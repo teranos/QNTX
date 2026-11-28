@@ -39,6 +39,8 @@ type StatusItem struct {
 type StatusLineResponse struct {
 	Items   []StatusItem `json:"items"`
 	Deploys []DeployData `json:"deploys"`
+	// Ephemeral is what the node says of itself: it comes and goes ([node] ephemeral).
+	Ephemeral bool `json:"ephemeral,omitempty"`
 }
 
 // A surface draws in its own escapes and cannot read another's: tmux prints
@@ -151,6 +153,8 @@ type StatusLineHandler struct {
 	// Each plugin's newest deploy (plugin_deploy.go). Nil draws none.
 	// Every deploy, and whether one is in flight: the carousel waits while one is.
 	Deploys func() ([]DeployData, bool)
+	// Whether this node says it is ephemeral, which its row tells the primary.
+	Ephemeral bool
 }
 
 // NewStatusLineHandler builds the handler behind /statusline. Everything it
@@ -565,7 +569,7 @@ func (h *StatusLineHandler) HandleStatusLine(w http.ResponseWriter, r *http.Requ
 	// The peers' rows come last: the primary's own row reads as it did.
 	items = append(items, h.peerItems(r.Context(), admitted)...)
 	if format == FormatJSON {
-		h.noteWriteFailure(writeJSON(w, http.StatusOK, StatusLineResponse{Items: items, Deploys: deploys}))
+		h.noteWriteFailure(writeJSON(w, http.StatusOK, StatusLineResponse{Items: items, Deploys: deploys, Ephemeral: h.Ephemeral}))
 		return
 	}
 	h.noteWriteFailure(writeStatusLine(w, format, items))

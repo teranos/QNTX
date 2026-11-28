@@ -186,3 +186,42 @@ func TestAPeerThatHasNotAnsweredForThirtyMinutesIsLeftOffTheRow(t *testing.T) {
 	now = now.Add(30 * time.Minute)
 	assert.Empty(t, named())
 }
+
+// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
+// "a node will say so about itself"
+// A peer that said it is ephemeral, the last time it answered, takes no place
+// on the row the moment it is away.
+func TestAPeerThatSaysItIsEphemeralIsLeftOffTheRowTheMomentItIsAway(t *testing.T) {
+	now := time.Date(2026, 11, 28, 20, 0, 0, 0, time.UTC)
+	answers := []auth.PeerAnswer{{Name: "l", Status: http.StatusOK, Body: []byte(`{"items":[],"deploys":[],"ephemeral":true}`)}}
+	h := aNodeWithPeers(func(context.Context, auth.Admission, string) []auth.PeerAnswer { return answers })
+	h.clock = func() time.Time { return now }
+	named := func() []StatusItem {
+		var of []StatusItem
+		for _, it := range drawRow(t, h, "format=json").Items {
+			if it.Name == "l" {
+				of = append(of, it)
+			}
+		}
+		return of
+	}
+
+	require.Len(t, named(), 1)
+	assert.Equal(t, SymbolWell, named()[0].Symbol)
+
+	answers = []auth.PeerAnswer{{Name: "l", Err: errors.New("l did not answer: context deadline exceeded")}}
+	assert.Empty(t, named(), "an ephemeral node away is no failure")
+
+	answers = []auth.PeerAnswer{{Name: "l", Status: http.StatusOK, Body: []byte(`{"items":[],"deploys":[]}`)}}
+	require.Len(t, named(), 1)
+	answers = []auth.PeerAnswer{{Name: "l", Err: errors.New("l did not answer")}}
+	assert.Len(t, named(), 1, "it no longer says it is ephemeral, so its being away is said")
+}
+
+// A node that says it is ephemeral says so on the row it gives the primary.
+func TestANodeSaysOnItsRowThatItIsEphemeral(t *testing.T) {
+	h := aNodeWithPeers(NoPeers)
+	assert.False(t, drawRow(t, h, "format=json&for=primary").Ephemeral)
+	h.Ephemeral = true
+	assert.True(t, drawRow(t, h, "format=json&for=primary").Ephemeral)
+}
