@@ -4,6 +4,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,6 +113,21 @@ func TestAPluginRouteIsOneTheNodeOffersAPlugin(t *testing.T) {
 	}
 }
 
+// "why is not a single session unerstanfing i want to use ag and my fingerprint for this"
+//
+// 「[Opus 5.5] A subsystem linked into this build answers its routes as the node's own,」
+// 「[Opus 5.5] and the compiled table names few of them. A line the person approved in ag」
+// 「[Opus 5.5] opens one of them to a level as it opens a plugin's.」
+func TestALinkedSubsystemsRouteIsOneARuntimeLineOpens(t *testing.T) {
+	s, _ := linkedServer(t)
+	for _, path := range []string{"/api/fake/ping", "/api/fake", "fake", "fake:ping", "http:fake:ping", "mcp:fake:ping"} {
+		assert.True(t, s.pluginRoute(path), path)
+	}
+	for _, path := range []string{"/api/staands", "staands:metrics", "/api/other/ping", "http:other:ping"} {
+		assert.False(t, s.pluginRoute(path), path)
+	}
+}
+
 // `by` is read at the write. A reach line says COORDINATOR may grant WORKER;
 // once the node serves it, a coordinator in garden grants WORKER in garden, a
 // worker cannot, and a coordinator cannot grant in orchard.
@@ -198,4 +214,21 @@ func TestALineOnARowIsNotARoleOnAnAdmission(t *testing.T) {
 	rec := grants(t, s, auth.Admitted(auth.LevelPublicRegistration, "garden"),
 		`{"subjects":["golem"],"predicates":["visit:done"],"contexts":["garden"]}`)
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+}
+
+// "122 live on k-stack"
+// 「[Opus 5.5] A line naming a linked subsystem's sigil, or a path of one, is answered by the」
+// 「[Opus 5.5] node, never handed to a plugin: on k each press of REACH is」
+// 「[Opus 5.5] 'http:provenance:pulls' of SUPER panicked, `parsing "http:provenance:pulls":」
+// 「[Opus 5.5] host/path missing /` (2026-11-29 12:40), and q said k did not answer.」
+func TestALinedLinkedSigilIsNotAnsweredAsAPluginPath(t *testing.T) {
+	s, _ := linkedServer(t)
+	runtime := reach.Runtime{Lines: []reach.Line{{
+		Paths: []string{"http:fake:ping", "fake:ping", "/api/fake"}, Roles: []string{"SUPER"}, Actor: rootAccount, At: time.Now(),
+	}}}
+	assert.NotPanics(t, func() { s.answerLinedPluginPaths(runtime) })
+	for _, path := range []string{"http:fake:ping", "fake:ping", "/api/fake"} {
+		_, handed := s.answering[path]
+		assert.False(t, handed, path+" was handed to a plugin")
+	}
 }

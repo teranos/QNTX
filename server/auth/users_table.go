@@ -77,10 +77,10 @@ func OpenUserTable(db *sql.DB, record UserStore) (*UserTable, Reconciled, error)
 			done.TakenIn++
 			continue
 		}
-		if sameUser(mine, theirs) {
+		if sameUser(asRecorded(mine), theirs) {
 			continue
 		}
-		if err := record.Put(mine); err != nil {
+		if err := record.Put(asRecorded(mine)); err != nil {
 			return nil, done, errors.Wrapf(err, "User %s in the table was not written back to the record", mine.ID)
 		}
 		done.WrittenBack++
@@ -175,10 +175,23 @@ func (t *UserTable) Put(u User) error {
 	if t.record == nil {
 		return nil
 	}
-	if err := t.record.Put(u); err != nil {
+	if err := t.record.Put(asRecorded(u)); err != nil {
 		return errors.Wrapf(err, "User %s is in the operational db but its record was not written", u.ID)
 	}
 	return nil
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] asRecorded is a User as the record keeps it: without the id the issuer keeps」
+// 「[Fable 5.2] for them (AtIssuer). That id is the issuer's to say and is said again at」
+// 「[Fable 5.2] every login, so the table holds it and the record does not. The record」
+// 「[Fable 5.2] refuses a field it does not name (crates/ats-duckdb/src/users.rs), so a node」
+// 「[Fable 5.2] put back on an earlier build would not have opened a record that held one,」
+// 「[Fable 5.2] its owner's among them.」
+func asRecorded(u User) User {
+	u.AtIssuer = ""
+	return u
 }
 
 func (t *UserTable) write(u User) error {

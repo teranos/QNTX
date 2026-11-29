@@ -107,6 +107,41 @@ func TestPutWritesTheTableThenTheRecord(t *testing.T) {
 	assert.Equal(t, "US-1", held[0].DisabledBy)
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] The id the issuer keeps for somebody is held in the table and never written」
+// 「[Fable 5.2] to the record: the record on an earlier build refuses a field it does not」
+// 「[Fable 5.2] name, and the issuer says the id again at every login.」
+func TestTheIssuersIdIsHeldInTheTableAndNotInTheRecord(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	record := &countingRecord{}
+	table, _, err := OpenUserTable(db, record)
+	require.NoError(t, err)
+
+	known := aUser("US-1", "did:key:one")
+	known.AtIssuer = "the-user-the-issuer-keeps"
+	require.NoError(t, table.Put(known))
+
+	here, found, err := table.ByRoute("did:key:one")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-the-issuer-keeps", here.AtIssuer)
+
+	kept, err := record.memUsers.List()
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	assert.Empty(t, kept[0].AtIssuer, "the record was handed the issuer's id")
+
+	// Opened again, the table still holds it, and nothing is written back for it.
+	again, done, err := OpenUserTable(db, record)
+	require.NoError(t, err)
+	assert.Equal(t, Reconciled{Held: 1}, done)
+	here, found, err = again.ByRoute("did:key:one")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-the-issuer-keeps", here.AtIssuer)
+}
+
 type recordThatWillNotTake struct{ memUsers }
 
 func (*recordThatWillNotTake) Put(User) error { return errors.New("S3 said no") }
