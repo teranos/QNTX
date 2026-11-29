@@ -13,6 +13,7 @@ import (
 
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
+	"github.com/teranos/QNTX/server/subsystem"
 )
 
 // What this node can answer, by the path it would answer on.
@@ -66,8 +67,11 @@ func (s *QNTXServer) wrapping() reach.Wrapping {
 	}
 }
 
-// pluginRoute is whether a name is a loaded plugin's, the only names a
-// runtime line may open to a level: a path, or a sigil by its reach name.
+// pluginRoute is whether a name is a loaded plugin's, or a signum of a
+// subsystem linked into this build, the only names a runtime line may open to
+// a level: a path, or a sigil by its reach name.
+//
+// "why is not a single session unerstanfing i want to use ag and my fingerprint for this"
 func (s *QNTXServer) pluginRoute(path string) bool {
 	var name string
 	switch {
@@ -99,8 +103,19 @@ func (s *QNTXServer) pluginRoute(path string) bool {
 	if name == "" {
 		return false
 	}
-	_, offered := s.pluginRoutes.Load(name)
-	return offered
+	if _, offered := s.pluginRoutes.Load(name); offered {
+		return true
+	}
+	// 「[Opus 5.5] A linked subsystem's signum: a line the person approved in ag opens one」
+	// 「[Opus 5.5] of its routes the compiled table does not name, as it opens a plugin's.」
+	for _, sub := range subsystem.Registered() {
+		for _, signum := range sub.Declare().GetSigna() {
+			if signum.GetName() == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pluginPathBody bounds what may be sent to a plugin path a line named. Such a
