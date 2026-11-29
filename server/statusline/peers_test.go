@@ -189,8 +189,8 @@ func TestAPeerThatHasNotAnsweredForThirtyMinutesIsLeftOffTheRow(t *testing.T) {
 
 // "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
 // "a node will say so about itself"
-// A peer that said it is ephemeral, the last time it answered, takes no place
-// on the row the moment it is away.
+// 「[Opus 5.5] A peer that said it is ephemeral, the last time it answered, takes no place」
+// 「[Opus 5.5] on the row the moment it is away.」
 func TestAPeerThatSaysItIsEphemeralIsLeftOffTheRowTheMomentItIsAway(t *testing.T) {
 	now := time.Date(2026, 11, 28, 20, 0, 0, 0, time.UTC)
 	answers := []auth.PeerAnswer{{Name: "l", Status: http.StatusOK, Body: []byte(`{"items":[],"deploys":[],"ephemeral":true}`)}}
@@ -218,7 +218,7 @@ func TestAPeerThatSaysItIsEphemeralIsLeftOffTheRowTheMomentItIsAway(t *testing.T
 	assert.Len(t, named(), 1, "it no longer says it is ephemeral, so its being away is said")
 }
 
-// A node that says it is ephemeral says so on the row it gives the primary.
+// 「[Opus 5.5] A node that says it is ephemeral says so on the row it gives the primary.」
 func TestANodeSaysOnItsRowThatItIsEphemeral(t *testing.T) {
 	h := aNodeWithPeers(NoPeers)
 	assert.False(t, drawRow(t, h, "format=json&for=primary").Ephemeral)
