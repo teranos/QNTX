@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ import (
 // 「[Opus 5.5] was answered with; a refusal is an answer, and a 503 a state.」
 func TestWhatAPersonWasAnsweredWithIsReportedAsTheySawIt(t *testing.T) {
 	transport := &sentry.MockTransport{}
-	if err := errors.Report(errors.Reporting{Client: sentry.ClientOptions{Dsn: "https://key@example.com/1", Transport: transport}, PerDay: 100}); err != nil {
+	if err := errors.Report(errors.Reporting{Client: sentry.ClientOptions{Dsn: (&url.URL{Scheme: "https", User: url.User("key"), Host: "sentry.invalid", Path: "/1"}).String(), Transport: transport}, PerDay: 100}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sentry.CurrentHub().BindClient(nil) })
