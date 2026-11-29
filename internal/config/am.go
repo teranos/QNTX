@@ -158,12 +158,8 @@ type CodexConfig struct {
 	Model string `mapstructure:"model"` // The model, by the id the gateway knows it as.
 	// Gateway is where every model call codex makes goes, over OpenAI's
 	// Responses API, the only wire codex speaks: a plugin on this node by its
-	// name, or another node's gateway by its /v1 URL.
+	// name, asked with the agent's DID, which the door admits.
 	Gateway string `mapstructure:"gateway"`
-	// TokenRef is what another node's gateway is reached with, ssm:// or env:,
-	// as the plan token is: that node knows nothing of this node's agent token.
-	// Empty is the agent's own token, for a gateway on this node.
-	TokenRef string `mapstructure:"token"`
 	// Sandbox is codex's own: read-only or workspace-write.
 	Sandbox string `mapstructure:"sandbox"`
 }
@@ -210,6 +206,11 @@ var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "manu
 type NodeConfig struct {
 	Name        string `mapstructure:"name"`        // What the node is called.
 	Description string `mapstructure:"description"` // What the node is for, in words.
+	// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
+	// "a node will say so about itself"
+	// 「[Opus 5.5] Ephemeral is a node that comes and goes, as its use expects: its being」
+	// 「[Opus 5.5] away is no failure, here or on the primary's row.」
+	Ephemeral bool `mapstructure:"ephemeral"`
 }
 
 // NodesConfig is the other nodes this one knows. A node with neither stands on its own.
@@ -232,6 +233,9 @@ type NodesConfig struct {
 // are laye's own. Empty is no laye in front.
 type LayeConfig struct {
 	DID string `mapstructure:"did"` // laye's did:key, which carries a session to this node.
+	// Origin is where laye answers. What a connector says to a session is
+	// handed there, and collected by laye. Empty, the node keeps it.
+	Origin string `mapstructure:"origin"`
 }
 
 // PeerConfig is one peer of the primary.
