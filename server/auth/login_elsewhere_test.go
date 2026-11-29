@@ -42,13 +42,6 @@ func loginElsewhere(t *testing.T) (issuer, node *Handler) {
 // them back to.
 func sentToTheIssuer(t *testing.T, issuer, node *Handler, going string) *url.URL {
 	t.Helper()
-	return sentToTheIssuerAs(t, issuer, node, going, User{})
-}
-
-// sentToTheIssuerAs is the same journey, taken as the User the issuer holds
-// for whoever logs in.
-func sentToTheIssuerAs(t *testing.T, issuer, node *Handler, going string, asUser User) *url.URL {
-	t.Helper()
 	start := httptest.NewRecorder()
 	node.handleElsewhere(start, httptest.NewRequest(http.MethodGet, elsewherePath+"?return="+url.QueryEscape(going), nil))
 	require.Equal(t, http.StatusFound, start.Code, start.Body.String())
@@ -63,7 +56,7 @@ func sentToTheIssuerAs(t *testing.T, issuer, node *Handler, going string, asUser
 
 	finish := httptest.NewRequest(http.MethodPost, "/auth/login/finish", nil)
 	finish.AddCookie(&http.Cookie{Name: homewardCookieName, Value: ticket.Value})
-	session, err := issuer.sessions.create(mastodonAccount, asUser)
+	session, err := issuer.sessions.create(mastodonAccount, User{})
 	require.NoError(t, err)
 	next, _ := issuer.finished(httptest.NewRecorder(), finish, session, mastodonAccount)["return"].(string)
 
@@ -130,10 +123,17 @@ func TestTheFirstListedRouteBackFromTheIssuerClaimsTheNode(t *testing.T) {
 // 「[Fable 5.2] same human, so its part of a person can be found by who they are there.」
 func TestTheIssuersUserIsKeptOnThisNodesUser(t *testing.T) {
 	issuer, node := loginElsewhere(t)
-	there := User{ID: "the-user-the-issuer-keeps", Level: LevelRoot}
+	// 「[Fable 5.2] The issuer says the User its own record holds for the route, so that」
+	// 「[Fable 5.2] is where the test puts one.」
+	there := User{
+		ID:       "the-user-the-issuer-keeps",
+		Level:    LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}
+	require.NoError(t, issuer.users.Put(there))
 
 	for range 2 {
-		back := sentToTheIssuerAs(t, issuer, node, "/", there)
+		back := sentToTheIssuer(t, issuer, node, "/")
 		w := httptest.NewRecorder()
 		node.handleElsewhereBack(w, httptest.NewRequest(http.MethodGet, elsewhereBackPath+"?"+back.RawQuery, nil))
 		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
