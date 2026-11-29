@@ -36,13 +36,13 @@ const peerAwayAfter = 30 * time.Minute
 type peersAway struct {
 	mu    sync.Mutex
 	since map[string]time.Time
-	// Which peers said, the last time they answered, that they are ephemeral.
+	// 「[Opus 5.5] Which peers said, the last time they answered, that they are ephemeral.」
 	ephemeral map[string]bool
 }
 
-// leftOff notes whether the peer answered now, and what it said of itself, and
-// says whether it is left off: a peer that said it is ephemeral the moment it
-// is away, any other once it has not answered for peerAwayAfter.
+// 「[Opus 5.5] leftOff notes whether the peer answered now, and what it said of itself, and」
+// 「[Opus 5.5] says whether it is left off: a peer that said it is ephemeral the moment it」
+// 「[Opus 5.5] is away, any other once it has not answered for peerAwayAfter.」
 func (p *peersAway) leftOff(name string, answered, ephemeral bool, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -86,7 +86,7 @@ func (h *StatusLineHandler) peerItems(ctx context.Context, a auth.Admission) []S
 	return items
 }
 
-// saysEphemeral is whether a peer's row says the peer is ephemeral.
+// 「[Opus 5.5] saysEphemeral is whether a peer's row says the peer is ephemeral.」
 func saysEphemeral(answer auth.PeerAnswer) bool {
 	if answer.Err != nil || answer.Status != http.StatusOK {
 		return false
