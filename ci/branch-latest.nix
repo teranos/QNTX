@@ -42,7 +42,8 @@
       }
       {
         name = "Install Nix";
-        uses = "cachix/install-nix-action@v26";
+        # 「[Opus 5.5] v30, as ci/nix.nix runs nix on macos-latest: v26 failed to install there.」
+        uses = "cachix/install-nix-action@v30";
         "with".extra_nix_config = ''
           experimental-features = nix-command flakes
         '';
