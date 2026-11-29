@@ -177,6 +177,7 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 		DID:                 said.DID,
 		MintedBy:            said.Subject,
 		MintedByUser:        here.ID,
+		UserAtIssuer:        said.User,
 		MintedByDisplayName: said.Name,
 		Level:               Level(said.Level),
 		Namespaces:          said.Namespaces,

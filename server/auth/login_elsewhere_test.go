@@ -42,6 +42,13 @@ func loginElsewhere(t *testing.T) (issuer, node *Handler) {
 // them back to.
 func sentToTheIssuer(t *testing.T, issuer, node *Handler, going string) *url.URL {
 	t.Helper()
+	return sentToTheIssuerAs(t, issuer, node, going, User{})
+}
+
+// sentToTheIssuerAs is the same journey, taken as the User the issuer holds
+// for whoever logs in.
+func sentToTheIssuerAs(t *testing.T, issuer, node *Handler, going string, asUser User) *url.URL {
+	t.Helper()
 	start := httptest.NewRecorder()
 	node.handleElsewhere(start, httptest.NewRequest(http.MethodGet, elsewherePath+"?return="+url.QueryEscape(going), nil))
 	require.Equal(t, http.StatusFound, start.Code, start.Body.String())
@@ -56,7 +63,7 @@ func sentToTheIssuer(t *testing.T, issuer, node *Handler, going string) *url.URL
 
 	finish := httptest.NewRequest(http.MethodPost, "/auth/login/finish", nil)
 	finish.AddCookie(&http.Cookie{Name: homewardCookieName, Value: ticket.Value})
-	session, err := issuer.sessions.create(mastodonAccount, User{})
+	session, err := issuer.sessions.create(mastodonAccount, asUser)
 	require.NoError(t, err)
 	next, _ := issuer.finished(httptest.NewRecorder(), finish, session, mastodonAccount)["return"].(string)
 
@@ -114,6 +121,44 @@ func TestTheFirstListedRouteBackFromTheIssuerClaimsTheNode(t *testing.T) {
 	assert.Equal(t, LevelRoot, held[0].Level)
 	assert.Equal(t, []UserAccount{{Provider: node.loginAt, CanonicalID: mastodonAccount}}, held[0].Accounts)
 	assert.Empty(t, held[0].Keys, "the route was written as a key")
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] One human is one User where they log in, whichever node they are on. The」
+// 「[Fable 5.2] node keeps its own User, and writes on it the id the issuer keeps for the」
+// 「[Fable 5.2] same human, so its part of a person can be found by who they are there.」
+func TestTheIssuersUserIsKeptOnThisNodesUser(t *testing.T) {
+	issuer, node := loginElsewhere(t)
+	there := User{ID: "the-user-the-issuer-keeps", Level: LevelRoot}
+
+	for range 2 {
+		back := sentToTheIssuerAs(t, issuer, node, "/", there)
+		w := httptest.NewRecorder()
+		node.handleElsewhereBack(w, httptest.NewRequest(http.MethodGet, elsewhereBackPath+"?"+back.RawQuery, nil))
+		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+	}
+
+	held, err := node.users.List()
+	require.NoError(t, err)
+	require.Len(t, held, 1, "a second return made a second User")
+	assert.Equal(t, there.ID, held[0].AtIssuer)
+	assert.NotEqual(t, there.ID, held[0].ID, "this node's own id for them is its own")
+	assert.Equal(t, LevelRoot, held[0].Level, "what they are on this node is this node's to say")
+}
+
+// 「[Fable 5.2] An issuer that says no User leaves this node's User as it was.」
+func TestAnIssuerThatSaysNoUserLeavesThisNodesUserAsItWas(t *testing.T) {
+	issuer, node := loginElsewhere(t)
+	back := sentToTheIssuer(t, issuer, node, "/")
+	w := httptest.NewRecorder()
+	node.handleElsewhereBack(w, httptest.NewRequest(http.MethodGet, elsewhereBackPath+"?"+back.RawQuery, nil))
+	require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+
+	held, err := node.users.List()
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	assert.Empty(t, held[0].AtIssuer)
 }
 
 // The issuer says who somebody is. Whether they are let in is this node's list.
