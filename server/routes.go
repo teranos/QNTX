@@ -103,7 +103,7 @@ func (s *QNTXServer) pluginRoute(path string) bool {
 	if name == "" {
 		return false
 	}
-	if _, offered := s.pluginRoutes.Load(name); offered {
+	if s.pluginNamed(name) {
 		return true
 	}
 	// 「[Opus 5.5] A linked subsystem's signum: a line the person approved in ag opens one」
@@ -118,6 +118,24 @@ func (s *QNTXServer) pluginRoute(path string) bool {
 	return false
 }
 
+// 「[Opus 5.5] pluginNamed is whether a loaded plugin goes by name.」
+func (s *QNTXServer) pluginNamed(name string) bool {
+	_, offered := s.pluginRoutes.Load(name)
+	return offered
+}
+
+// 「[Opus 5.5] pluginPath is whether path is under a loaded plugin's /api/{name} or /ws/{name}.」
+func (s *QNTXServer) pluginPath(path string) bool {
+	var name string
+	switch {
+	case strings.HasPrefix(path, "/ws/"):
+		name = strings.TrimPrefix(path, "/ws/")
+	case strings.HasPrefix(path, "/api/"):
+		name, _, _ = strings.Cut(strings.TrimPrefix(path, "/api/"), "/")
+	}
+	return name != "" && !strings.Contains(name, "/") && s.pluginNamed(name)
+}
+
 // pluginPathBody bounds what may be sent to a plugin path a line named. Such a
 // path may be open to anybody, and open to anybody is not open to any size.
 const pluginPathBody = 1 << 20
@@ -125,10 +143,14 @@ const pluginPathBody = 1 << 20
 // answerLinedPluginPaths answers every plugin path a runtime line names and
 // nothing answers yet, by handing it to the plugin like any plugin request.
 // Without it a line naming one would stop the node from serving at all.
+//
+// 「[Opus 5.5] Only a plugin's path is handed over: a sigil's reach name is no path, and a」
+// 「[Opus 5.5] linked subsystem's route is the node's own. On k a line naming」
+// 「[Opus 5.5] http:provenance:pulls panicked here (2026-11-29 12:40).」
 func (s *QNTXServer) answerLinedPluginPaths(runtime reach.Runtime) {
 	for _, line := range runtime.Lines {
 		for _, path := range line.Paths {
-			if _, answered := s.answering[path]; answered || !s.pluginRoute(path) {
+			if _, answered := s.answering[path]; answered || !strings.HasPrefix(path, "/") || !s.pluginPath(path) {
 				continue
 			}
 			s.answer(path, s.boundedPluginRequest)
