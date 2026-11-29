@@ -64,7 +64,7 @@ func TestWhatWaitsGoesToThePhoneAsAnA2UISurface(t *testing.T) {
 	assert.Less(t, len(raw), 4096, "Apple carries a Live Activity's state up to 4 KB")
 }
 
-// pressed is the action an island sends for option, of a surface whose presses ask path.
+// 「[Opus 5.5] pressed is the action an island sends for option, of a surface whose presses ask path.」
 func pressed(option, path string) []byte {
 	raw, _ := json.Marshal(map[string]any{"version": "1.0", "action": map[string]any{
 		"name": "decided", "surfaceId": "collected/did:key:zA", "sourceComponentId": "waits",
