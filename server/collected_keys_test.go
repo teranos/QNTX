@@ -100,8 +100,8 @@ func TestKeysEtcdDoesNotTakeAreSaid(t *testing.T) {
 }
 
 // "but l's instability is normal"
-// On a node that says it is ephemeral, etcd away is as its use expects, and
-// no failure is said of it; what was said is collected all the same.
+// 「[Opus 5.5] On a node that says it is ephemeral, etcd away is as its use expects, and」
+// 「[Opus 5.5] no failure is said of it; what was said is collected all the same.」
 func TestKeysEtcdDoesNotTakeOnAnEphemeralNodeAreNoFailure(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	cfg := appcfg.Config{}
