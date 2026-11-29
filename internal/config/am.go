@@ -206,6 +206,11 @@ var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "manu
 type NodeConfig struct {
 	Name        string `mapstructure:"name"`        // What the node is called.
 	Description string `mapstructure:"description"` // What the node is for, in words.
+	// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
+	// "a node will say so about itself"
+	// 「[Opus 5.5] Ephemeral is a node that comes and goes, as its use expects: its being」
+	// 「[Opus 5.5] away is no failure, here or on the primary's row.」
+	Ephemeral bool `mapstructure:"ephemeral"`
 }
 
 // NodesConfig is the other nodes this one knows. A node with neither stands on its own.
