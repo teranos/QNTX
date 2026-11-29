@@ -13,6 +13,7 @@ import (
 
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
+	"github.com/teranos/QNTX/server/subsystem"
 )
 
 // What this node can answer, by the path it would answer on.
@@ -66,8 +67,11 @@ func (s *QNTXServer) wrapping() reach.Wrapping {
 	}
 }
 
-// pluginRoute is whether a name is a loaded plugin's, the only names a
-// runtime line may open to a level: a path, or a sigil by its reach name.
+// pluginRoute is whether a name is a loaded plugin's, or a signum of a
+// subsystem linked into this build, the only names a runtime line may open to
+// a level: a path, or a sigil by its reach name.
+//
+// "why is not a single session unerstanfing i want to use ag and my fingerprint for this"
 func (s *QNTXServer) pluginRoute(path string) bool {
 	var name string
 	switch {
@@ -99,8 +103,37 @@ func (s *QNTXServer) pluginRoute(path string) bool {
 	if name == "" {
 		return false
 	}
+	if s.pluginNamed(name) {
+		return true
+	}
+	// 「[Opus 5.5] A linked subsystem's signum: a line the person approved in ag opens one」
+	// 「[Opus 5.5] of its routes the compiled table does not name, as it opens a plugin's.」
+	for _, sub := range subsystem.Registered() {
+		for _, signum := range sub.Declare().GetSigna() {
+			if signum.GetName() == name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// 「[Opus 5.5] pluginNamed is whether a loaded plugin goes by name.」
+func (s *QNTXServer) pluginNamed(name string) bool {
 	_, offered := s.pluginRoutes.Load(name)
 	return offered
+}
+
+// 「[Opus 5.5] pluginPath is whether path is under a loaded plugin's /api/{name} or /ws/{name}.」
+func (s *QNTXServer) pluginPath(path string) bool {
+	var name string
+	switch {
+	case strings.HasPrefix(path, "/ws/"):
+		name = strings.TrimPrefix(path, "/ws/")
+	case strings.HasPrefix(path, "/api/"):
+		name, _, _ = strings.Cut(strings.TrimPrefix(path, "/api/"), "/")
+	}
+	return name != "" && !strings.Contains(name, "/") && s.pluginNamed(name)
 }
 
 // pluginPathBody bounds what may be sent to a plugin path a line named. Such a
@@ -110,10 +143,14 @@ const pluginPathBody = 1 << 20
 // answerLinedPluginPaths answers every plugin path a runtime line names and
 // nothing answers yet, by handing it to the plugin like any plugin request.
 // Without it a line naming one would stop the node from serving at all.
+//
+// 「[Opus 5.5] Only a plugin's path is handed over: a sigil's reach name is no path, and a」
+// 「[Opus 5.5] linked subsystem's route is the node's own. On k a line naming」
+// 「[Opus 5.5] http:provenance:pulls panicked here (2026-11-29 12:40).」
 func (s *QNTXServer) answerLinedPluginPaths(runtime reach.Runtime) {
 	for _, line := range runtime.Lines {
 		for _, path := range line.Paths {
-			if _, answered := s.answering[path]; answered || !s.pluginRoute(path) {
+			if _, answered := s.answering[path]; answered || !strings.HasPrefix(path, "/") || !s.pluginPath(path) {
 				continue
 			}
 			s.answer(path, s.boundedPluginRequest)
