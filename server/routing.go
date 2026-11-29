@@ -72,6 +72,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The phone that is told what waits (phones.go): the app hands the node its
 	// token in ROOT's own session. A route and no sigil, as an approval's answer is.
 	s.answer(phonesPath, s.HandlePhone)
+	// A press on the island, as A2UI's action, carried to what it names (phones_island.go).
+	s.answer(phonesActionPath, s.HandlePhoneAction)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.

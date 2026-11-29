@@ -11,6 +11,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
+// 「[Fable 5.2] here is this node, as the layer that makes and receives Errors in auth.」
+var here = errors.From("qntx")
+
 // "i dont want to do it. i am pleasing begging for it to be via ag and live activity via laye"
 //
 // A reach line on a peer is ROOT's decision. Asked for by an agent, it waits
@@ -77,6 +80,25 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logger.Infow("A reach line approved at laye was written on a peer",
 		"by", asked.Person, "peer", peer.Label, "path", asked.Path, "to", asked.To, "status", status)
+	// "it means threaded through"
+	// "each adding things only they can now"
+	// 「[Fable 5.2] What the peer refused is received as the peer made it and passed on with」
+	// 「[Fable 5.2] this node's one line. This is every hop: Receive, Pass, write.」
+	if status >= http.StatusBadRequest {
+		passed := errors.Pass(
+			here.Receive(peer.Label+" POST /api/reach", string(said)),
+			"carried the reach line "+asked.Person+" approved to "+peer.Label)
+		said, err = json.Marshal(passed)
+		if err != nil {
+			// 「[agent] An Error that is not written is not dropped: it is kept whole in the」
+			// 「[agent] log, and the person is answered with its id.」
+			h.logger.Errorw("A peer's refusal was not passed on to laye",
+				"peer", peer.Label, "passed", passed.Error(), "error", err)
+			h.writeError(w, http.StatusInternalServerError,
+				"what "+peer.Label+" refused ("+passed.ID()+") was not passed on: "+err.Error())
+			return
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if _, err := w.Write(said); err != nil {

@@ -35,6 +35,7 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.statusLineHandler.Deploys = func() ([]statusline.DeployData, bool) { return deployData(s.deploys.held()) }
 	// The auth subsystem ran first and left how the peers are asked, or statusline.NoPeers.
 	s.statusLineHandler.Peers = s.askPeers
+	s.statusLineHandler.Ephemeral = s.deps.cfg.Node.Ephemeral
 
 	queue := s.daemon.GetQueue()
 
