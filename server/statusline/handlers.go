@@ -39,7 +39,7 @@ type StatusItem struct {
 type StatusLineResponse struct {
 	Items   []StatusItem `json:"items"`
 	Deploys []DeployData `json:"deploys"`
-	// Ephemeral is what the node says of itself: it comes and goes ([node] ephemeral).
+	// 「[Opus 5.5] Ephemeral is what the node says of itself: it comes and goes ([node] ephemeral).」
 	Ephemeral bool `json:"ephemeral,omitempty"`
 }
 
@@ -153,7 +153,7 @@ type StatusLineHandler struct {
 	// Each plugin's newest deploy (plugin_deploy.go). Nil draws none.
 	// Every deploy, and whether one is in flight: the carousel waits while one is.
 	Deploys func() ([]DeployData, bool)
-	// Whether this node says it is ephemeral, which its row tells the primary.
+	// 「[Opus 5.5] Whether this node says it is ephemeral, which its row tells the primary.」
 	Ephemeral bool
 }
 
