@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/getsentry/sentry-go"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -85,5 +87,65 @@ func TestNothingInQNTXCallsSentrysCapture(t *testing.T) {
 	}
 	for _, f := range found {
 		t.Errorf("%s: an issue is sacred-error's to raise (errors.Shown)", f)
+	}
+}
+
+// "sacred-error should be the main owner of what we see as an error, the way an end user would experience it."
+// 「[Opus 5.5] What a person is answered with is an Error the layer that asked receives」
+// 「[Opus 5.5] whole: its id is the one in the header, a refusal is a warn and a failure an」
+// 「[Opus 5.5] error, and what QNTX-Web reads today is still there.」
+func TestAnAnswerIsAnErrorReceivedWhole(t *testing.T) {
+	asker := errors.From("web")
+	for status, severity := range map[int]errors.Severity{http.StatusBadRequest: errors.Warn, http.StatusInternalServerError: errors.Err} {
+		w := httptest.NewRecorder()
+		writeErrorEnvelope(w, zap.NewNop().Sugar(), "pulse", errors.WithHint(errors.New("the schedule did not save"), "try again"), status)
+		body := w.Body.String()
+		received := asker.Receive("qntx", body)
+		if received.Title() != "the schedule did not save" {
+			t.Fatalf("%d: the answer was not received as an Error: %q, %q", status, received.Title(), received.Why())
+		}
+		if received.ID() != w.Header().Get("X-QNTX-Error-Id") || received.Severity() != severity || received.Context().Surface != "pulse" {
+			t.Errorf("%d: received %q %q at %q, want the header's id, %q, at pulse", status, received.ID(), received.Severity(), received.Context().Surface, severity)
+		}
+		var legacy struct {
+			Error     string   `json:"error"`
+			Hints     []string `json:"hints"`
+			Surface   string   `json:"surface"`
+			Timestamp int64    `json:"timestamp"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &legacy); err != nil || legacy.Error != "the schedule did not save" || len(legacy.Hints) != 1 || legacy.Surface != "pulse" || legacy.Timestamp == 0 {
+			t.Errorf("%d: what QNTX-Web reads is gone: %s", status, body)
+		}
+	}
+}
+
+// 「[Opus 5.5] A sigil's refusal is answered as the Error it is: its kind of no is its」
+// 「[Opus 5.5] code, the param it names its path, what it says its title.」
+func TestARefusalIsAnsweredAsTheErrorItIs(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeRefusal(w, "pulse.schedule", &protocol.Refusal{Why: "missing", Param: "cron", Says: "a schedule needs its cron"}, http.StatusBadRequest)
+	received := errors.From("web").Receive("qntx", w.Body.String())
+	code, coded := received.Code()
+	path, pathed := received.Path()
+	if received.Title() != "a schedule needs its cron" || !coded || code != (errors.Code{Domain: "qntx", Reason: "missing"}) || !pathed || path != "/cron" || received.Context().Surface != "pulse.schedule" {
+		t.Errorf("the refusal was answered as %s", w.Body.String())
+	}
+}
+
+// 「[Opus 5.5] On the socket the same Error goes out, with the type the router finds it by.」
+func TestTheSocketSendsTheSameError(t *testing.T) {
+	envelope := newErrorEnvelope("canvas", errors.New("the glyph did not move"))
+	body, err := json.Marshal(socketError{envelope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var typed struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(body, &typed); err != nil || typed.Type != "error" {
+		t.Errorf("the socket's type is gone: %s", body)
+	}
+	if received := errors.From("web").Receive("qntx", string(body)); received.ID() != envelope.ID {
+		t.Errorf("the socket sent %s, not the Error %s", body, envelope.ID)
 	}
 }

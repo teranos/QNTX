@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -43,7 +44,7 @@ func deliver(w http.ResponseWriter, logger *zap.SugaredLogger, body []byte, what
 func writeError(w http.ResponseWriter, status int, message string) {
 	// A refusal the caller is told is answered, not logged as the node failing;
 	// a body that never reaches them is the node's.
-	envelope := newErrorEnvelope("", errors.New(message))
+	envelope := newErrorEnvelopeAs("", errors.New(message), severityOf(status))
 	sayAnswered(logger.Logger, envelope, "", errors.New(message), status)
 	sendEnvelope(w, logger.Logger, envelope, status)
 }
@@ -74,9 +75,16 @@ func writeRichError(w http.ResponseWriter, logger *zap.SugaredLogger, err error,
 // `surface` names where it originated so the client can place it at the
 // interaction rather than in a console.
 func writeErrorEnvelope(w http.ResponseWriter, log *zap.SugaredLogger, surface string, err error, statusCode int) {
-	envelope := newErrorEnvelope(surface, err)
+	envelope := newErrorEnvelopeAs(surface, err, severityOf(statusCode))
 	sayAnswered(log, envelope, surface, err, statusCode)
 	sendEnvelope(w, log, envelope, statusCode)
+}
+
+// 「[Opus 5.5] writeRefusal answers with a sigil's refusal as the Error it is.」
+func writeRefusal(w http.ResponseWriter, sigilName string, refusal *protocol.Refusal, status int) {
+	envelope := refusalEnvelope(sigilName, refusal, status)
+	sayAnswered(logger.Logger, envelope, sigilName, errors.New(envelope.Error), status)
+	sendEnvelope(w, logger.Logger, envelope, status)
 }
 
 // sendEnvelope puts a failure on the wire. The status is sent before the body,
