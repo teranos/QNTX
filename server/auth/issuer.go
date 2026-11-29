@@ -171,6 +171,12 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 	}
 	if !found {
 		here = User{}
+	} else {
+		// "laye owns identity, laye owns login, laye owns A2A"
+		// 「[Fable 5.2] A node asks its issuer about tokens far more often than a person logs」
+		// 「[Fable 5.2] in at it. The issuer says who the token's person is there each time, so」
+		// 「[Fable 5.2] the id is kept here too, and a node holds it without anybody logging in.」
+		here = h.keptByTheIssuersUser(here, said.User)
 	}
 	return Grant{
 		Label:               said.Label,
