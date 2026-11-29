@@ -112,6 +112,21 @@ func TestAPluginRouteIsOneTheNodeOffersAPlugin(t *testing.T) {
 	}
 }
 
+// "why is not a single session unerstanfing i want to use ag and my fingerprint for this"
+//
+// 「[Opus 5.5] A subsystem linked into this build answers its routes as the node's own,」
+// 「[Opus 5.5] and the compiled table names few of them. A line the person approved in ag」
+// 「[Opus 5.5] opens one of them to a level as it opens a plugin's.」
+func TestALinkedSubsystemsRouteIsOneARuntimeLineOpens(t *testing.T) {
+	s, _ := linkedServer(t)
+	for _, path := range []string{"/api/fake/ping", "/api/fake", "fake", "fake:ping", "http:fake:ping", "mcp:fake:ping"} {
+		assert.True(t, s.pluginRoute(path), path)
+	}
+	for _, path := range []string{"/api/staands", "staands:metrics", "/api/other/ping", "http:other:ping"} {
+		assert.False(t, s.pluginRoute(path), path)
+	}
+}
+
 // `by` is read at the write. A reach line says COORDINATOR may grant WORKER;
 // once the node serves it, a coordinator in garden grants WORKER in garden, a
 // worker cannot, and a coordinator cannot grant in orchard.
