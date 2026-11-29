@@ -76,6 +76,10 @@ backup_interval_seconds = 3600
 # Default: "" (says nothing)
 # name = "the-node"
 # description = "What this node is for."
+# 「[Opus 5.5] A node that comes and goes, as its use expects (a laptop, a fleet for」
+# 「[Opus 5.5] today): its being away is no failure, on its own row or the primary's.」
+# 「[Opus 5.5] Default: false」
+# 「[Opus 5.5] ephemeral = true」
 
 [agent.root.claude]
 # The Node Agent (ADR-048): QNTX itself as ROOT talks to it, in each
