@@ -553,7 +553,7 @@ func (s *QNTXServer) startBatch(ctx context.Context, kept *collection, live map[
 			Token: token, Event: apns.ActivityStarts,
 			Type:       waitsType,
 			Attributes: waitsOf{Waits: batchWaits(did), Kind: "collected", Title: "for " + waits.Called},
-			State:      shown,
+			State:      islandShown{Waits: batchWaits(did), Shown: shown},
 			Title:      shown.Says + " for " + waits.Called, Body: shown.Preview,
 			// A phone that is not reached before it goes is not shown it afterwards.
 			Stale: until, Expires: until,
@@ -680,10 +680,10 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			if stands.Shows == as {
 				continue
 			}
-			says.Event, says.State, says.Stale = apns.ActivityMoves, *waits, stale
+			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits}, stale
 			recorded["gone"], recorded["shows"] = false, as
 		} else {
-			says.Event, says.State, says.Gone = apns.ActivityEnds, ended(became), now.Add(leavesAfter)
+			says.Event, says.State, says.Gone = apns.ActivityEnds, islandShown{Waits: stands.Waits, Shown: ended(became)}, now.Add(leavesAfter)
 			if became == "delayed" {
 				// Dismissed at once: it is not over, it stands again later.
 				says.Gone = now
