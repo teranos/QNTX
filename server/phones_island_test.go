@@ -99,7 +99,7 @@ func TestAPressIsCarriedToWhatItNames(t *testing.T) {
 
 // "i want A2UI typed sacred error throught the call chain from where it starts to whre it ends"
 // 「[Opus 5.5] What the path answers when it does not do it is received and passed on with the node's line:」
-// 「[Opus 5.5] the island gets the whole Error, the path's answer kept in it.」
+// 「[Opus 5.5] the island gets the path's own Error whole, with the node's line on its trace.」
 func TestAPressNotDoneIsAnsweredWithTheWholeError(t *testing.T) {
 	srv := servedForTest(t)
 	srv.answer("/api/test/cancel", func(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +112,9 @@ func TestAPressNotDoneIsAnsweredWithTheWholeError(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, w.Code)
 	var got errors.Error
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got), w.Body.String())
-	assert.Contains(t, got.Raw(), "nothing waits for did:key:zA", "what the path answered is not kept")
+	// 「[Opus 5.5] The path answers with its own Error, and the press passes it on as it came.」
+	assert.Equal(t, "nothing waits for did:key:zA", got.Title(), "the path's own Error is not what the press answered with")
+	assert.Equal(t, errors.Warn, got.Severity(), "a refusal is what a person is told")
 	assert.Equal(t, []string{"the node took the island's cancel on collected/did:key:zA, and /api/test/cancel did not do it"}, got.Trace())
 }
 
