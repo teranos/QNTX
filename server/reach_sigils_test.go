@@ -13,6 +13,7 @@ import (
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
 	"github.com/teranos/QNTX/server/sigil"
+	"github.com/teranos/QNTX/server/subsystem"
 )
 
 // "and we can expose this as a functionality as well so i can do this from my
@@ -179,4 +180,27 @@ func TestOnlyRootGrants(t *testing.T) {
 	require.NotNil(t, refusal)
 	assert.Equal(t, sigil.NotAllowed, refusal.GetWhy())
 	assert.Contains(t, refusal.GetSays(), reach.Subject)
+}
+
+// "122 live on k-stack"
+// 「[Opus 5.5] A level opens a linked subsystem's sigil at runtime as it opens a plugin's: the」
+// 「[Opus 5.5] person's press in ag wrote REACH is 'http:provenance:pulls' of SUPER, and k refused」
+// 「[Opus 5.5] it 403 because provenance is linked, not a plugin (2026-11-29 10:45). A sigil no」
+// 「[Opus 5.5] linked subsystem serves stays refused.」
+func TestAGrantOpensALinkedSubsystemsSigilToALevel(t *testing.T) {
+	require.NoError(t, subsystem.Register(&linkedForTest{}))
+	t.Cleanup(func() { subsystem.Withdraw(linkedName) })
+	s := rootKnowingServer(t)
+	root := auth.Admitted(auth.LevelRoot, "garden")
+	root.Identity = rootAccount
+	asked := auth.WithAdmission(context.Background(), root)
+
+	for _, path := range []string{"http:fake:ping", "/api/fake/ping"} {
+		_, refusal := s.reachGrant(asked, sigil.Sent{"path": path, "to": "SUPER"})
+		require.Nil(t, refusal, path+": "+refusal.GetSays())
+	}
+
+	_, refusal := s.reachGrant(asked, sigil.Sent{"path": "http:fake:nothing", "to": "SUPER"})
+	require.NotNil(t, refusal, "a sigil no linked subsystem serves was opened")
+	assert.Equal(t, sigil.NotAllowed, refusal.GetWhy())
 }

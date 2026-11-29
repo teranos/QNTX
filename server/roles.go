@@ -79,7 +79,7 @@ func (r roleLines) WordLines() ([]auth.WordLine, error) {
 // the reach package will not read is said and skipped: a bad line in the store
 // is not a reason for the node to serve nothing.
 func (s *QNTXServer) runtime() reach.Runtime {
-	runtime := reach.Runtime{Plugin: s.pluginRoute}
+	runtime := reach.Runtime{Plugin: s.runtimeOpenable}
 	if s.authHandler != nil {
 		runtime.IsRoot = s.authHandler.IsRoot
 	}

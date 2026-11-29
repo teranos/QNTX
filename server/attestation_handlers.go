@@ -632,7 +632,7 @@ func (s *QNTXServer) authorizeRoleWrite(w http.ResponseWriter, r *http.Request, 
 		}
 		// The compiled-in table is static and runtime never supersedes it: a
 		// level opens a plugin's route and nothing else.
-		if outside := line.Unopenable(s.pluginRoute); len(outside) > 0 {
+		if outside := line.Unopenable(s.runtimeOpenable); len(outside) > 0 {
 			writeError(w, http.StatusBadRequest, fmt.Sprintf(
 				"%v: a runtime line opens only a plugin's route the compiled table does not name to a level", outside))
 			return roleWrite{}, false

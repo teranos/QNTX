@@ -164,7 +164,7 @@ func (s *QNTXServer) writeReachLine(ctx context.Context, path, to string, revoke
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "to", Says: err.Error()}
 	}
-	if outside := line.Unopenable(s.pluginRoute); len(outside) > 0 {
+	if outside := line.Unopenable(s.runtimeOpenable); len(outside) > 0 {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Param: "path",
 			Says: strings.Join(outside, ", ") + ": a runtime line opens only a plugin's route the compiled table does not name to a level"}
 	}

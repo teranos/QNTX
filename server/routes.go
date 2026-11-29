@@ -103,6 +103,34 @@ func (s *QNTXServer) pluginRoute(path string) bool {
 	return offered
 }
 
+// "122 live on k-stack"
+// 「[Opus 5.5] runtimeOpenable is whether a runtime line may open path to a level: a plugin's」
+// 「[Opus 5.5] route, or a sigil a linked subsystem serves, named as {signum}:{sigil} (after」
+// 「[Opus 5.5] http: or mcp:) or by its endpoint. A person approving REACH is」
+// 「[Opus 5.5] 'http:provenance:pulls' in ag opens provenance's pulls as it opens a plugin's.」
+func (s *QNTXServer) runtimeOpenable(path string) bool {
+	return s.pluginRoute(path) || s.linkedSigil(path)
+}
+
+// 「[Opus 5.5] linkedSigil is whether a linked subsystem serves the sigil path names.」
+func (s *QNTXServer) linkedSigil(path string) bool {
+	named := path
+	for _, surface := range []string{reach.OverHTTP + ":", reach.OverMCP + ":"} {
+		named = strings.TrimPrefix(named, surface)
+	}
+	for _, signum := range s.linkedSigna() {
+		for _, served := range signum.GetSigils() {
+			if named == signum.GetName()+":"+served.GetName() {
+				return true
+			}
+			if at := served.GetHttp(); at != nil && at.GetPath() == path {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // pluginPathBody bounds what may be sent to a plugin path a line named. Such a
 // path may be open to anybody, and open to anybody is not open to any size.
 const pluginPathBody = 1 << 20
