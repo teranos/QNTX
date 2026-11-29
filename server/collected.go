@@ -376,6 +376,12 @@ func (s *QNTXServer) theCollection() (*collection, error) {
 		}
 		s.collected = &collection{path: filepath.Join(filepath.Dir(home), collectedFile), keys: keys,
 			failed: func(err error) {
+				// "but l's instability is normal"
+				// 「[Opus 5.5] An ephemeral node away from etcd is as its use expects: said, not a failure.」
+				if s.deps.cfg != nil && s.deps.cfg.Node.Ephemeral {
+					s.logger.Infow("etcd did not take what is collected, on a node that comes and goes", "error", err)
+					return
+				}
 				s.logger.Errorw("etcd did not take what is collected", "error", err)
 				s.noteHandlerFailure(statusline.HandlerFailure{Handler: "etcd-collected", Error: err.Error()})
 			}}

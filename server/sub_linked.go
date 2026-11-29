@@ -13,6 +13,7 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
+	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/parity"
 	"github.com/teranos/QNTX/server/reach"
@@ -128,6 +129,19 @@ func (h linkedHost) StoreFor(ctx context.Context) (ats.AttestationStore, error) 
 	return h.s.storeFor(caller)
 }
 
+func (h linkedHost) NamespaceFor(ctx context.Context) (string, error) {
+	caller := sigil.Caller(ctx)
+	if caller == nil {
+		return "", errors.New("the asking carried no request to find the caller's namespace by")
+	}
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	u, err := h.s.universeFor(admitted, gated)
+	if err != nil {
+		return "", err
+	}
+	return u.Name(), nil
+}
+
 func (h linkedHost) OfStandingRow(namespace string) (ats.AttestationStore, error) {
 	if h.s.held == nil {
 		return nil, errors.New("no namespaces are held to write in")
@@ -177,7 +191,7 @@ func (h linkedHost) AskGitHub(ctx context.Context, operation string, request any
 		return nil, errors.Wrapf(err, "whether %s goes through another node was not read", operation)
 	}
 	if relayed {
-		return relayAsk(ctx, relay, operation, raw)
+		return relayAsk(ctx, h.s.signedAsNode, relay, operation, raw)
 	}
 	answered, err := h.s.gitHubService().Ask(services.AsInstallation(ctx), operation, raw)
 	if err != nil {
@@ -194,6 +208,23 @@ func (h linkedHost) AskGitHub(ctx context.Context, operation string, request any
 		return nil, errors.Newf("%s: %s", operation, said.Error)
 	}
 	return answered, nil
+}
+
+// 「[Opus 5.5] GitCredential is minted here when this node holds the App, else asked of」
+// 「[Opus 5.5] the relay it asks GitHub through, as itself.」
+func (h linkedHost) GitCredential(ctx context.Context, owner, repo string) (subsystem.GitCredential, error) {
+	relay, relayed, err := h.s.nodeRecords().Relay()
+	if err != nil {
+		return subsystem.GitCredential{}, errors.Wrapf(err, "whether a credential for %s/%s is asked of another node was not read", owner, repo)
+	}
+	if relayed {
+		return relayCredential(ctx, h.s.signedAsNode, relay, owner, repo)
+	}
+	minted, err := h.s.gitHubService().InstallationToken(ctx, owner, repo)
+	if err != nil {
+		return subsystem.GitCredential{}, errors.Wrapf(err, "no credential for %s/%s was minted", owner, repo)
+	}
+	return subsystem.GitCredential{Username: gitCredentialUser, Password: minted.Token}, nil
 }
 
 func (h linkedHost) Logger() *zap.SugaredLogger { return h.s.logger }
