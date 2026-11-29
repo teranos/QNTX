@@ -173,6 +173,7 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer: "+err.Error())
 		return
 	}
+	user = h.keptByTheIssuersUser(user, grant.UserAtIssuer)
 	token, err := h.sessions.create(grant.MintedBy, user)
 	if err != nil {
 		h.writeError(w, http.StatusInternalServerError, "the session was not created: "+err.Error())
@@ -183,6 +184,32 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	h.logger.Infow("Logged in elsewhere, a session here", "login_at", h.loginAt, "identity", quoteIdentity(grant.MintedBy))
 	// To the page, which is not the node: the node serves none.
 	http.Redirect(w, r, h.homeOrigin()+gone.going, http.StatusSeeOther)
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] keptByTheIssuersUser writes the id the issuer keeps for a human onto this」
+// 「[Fable 5.2] node's User for them, the first time the issuer says it. Recording never」
+// 「[Fable 5.2] fails the thing it records (ADR-030): a login that worked stands, and the」
+// 「[Fable 5.2] next one writes it again. An id already written is not written over: two」
+// 「[Fable 5.2] humans at the issuer reaching one User here is said, and left as it was.」
+func (h *Handler) keptByTheIssuersUser(u User, there string) User {
+	if there == "" || u.ID == "" || u.AtIssuer == there {
+		return u
+	}
+	if u.AtIssuer != "" {
+		h.logger.Errorw("The issuer names another User for somebody this node already keeps by one",
+			"user", u.ID, "kept_by", u.AtIssuer, "issuer_says", there, "login_at", h.loginAt)
+		return u
+	}
+	known := u
+	known.AtIssuer = there
+	if err := h.users.Put(known); err != nil {
+		h.logger.Errorw("The issuer's User was not written onto this node's User",
+			"user", u.ID, "at_issuer", there, "login_at", h.loginAt, "error", err)
+		return u
+	}
+	return known
 }
 
 // exchangeElsewhere spends a code at the node logged in at, as this node, for
