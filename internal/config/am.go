@@ -208,8 +208,8 @@ type NodeConfig struct {
 	Description string `mapstructure:"description"` // What the node is for, in words.
 	// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
 	// "a node will say so about itself"
-	// Ephemeral is a node that comes and goes, as its use expects: its being
-	// away is no failure, here or on the primary's row.
+	// 「[Opus 5.5] Ephemeral is a node that comes and goes, as its use expects: its being」
+	// 「[Opus 5.5] away is no failure, here or on the primary's row.」
 	Ephemeral bool `mapstructure:"ephemeral"`
 }
 
