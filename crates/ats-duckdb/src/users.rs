@@ -113,12 +113,6 @@ pub struct UserRecord {
     pub accounts: Vec<AccountRecord>,
 
     pub created_at: i64,
-
-    /// 「[Fable 5.2] The id the node this User's people log in at keeps for the same」
-    /// 「[Fable 5.2] human: laye's, when laye is the primary (Go's `access.User.AtIssuer`).」
-    /// 「[Fable 5.2] Empty on a node whose people log in here, and until the issuer said one.」
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub at_issuer: String,
 }
 
 impl UserRecord {
@@ -242,7 +236,6 @@ mod tests {
             }],
             accounts: Vec::new(),
             created_at: 1,
-            at_issuer: String::new(),
         }
     }
 
@@ -286,31 +279,6 @@ mod tests {
             held[0].standing, "pond",
             "the step was written and read back as nowhere"
         );
-    }
-
-    /// 「[Fable 5.2] The id the issuer keeps for a human, as Go writes it onto this node's」
-    /// 「[Fable 5.2] User, is written and read back: a field Go writes that this record did」
-    /// 「[Fable 5.2] not name would be refused, and the node would keep nobody by it.」
-    #[test]
-    fn the_issuers_id_survives_the_write_that_records_it() {
-        let body = r#"{"id":"US-TIM-1","display_name":"Tim de Facile","email_addresses":null,
-            "phone_numbers":null,"level":"ROOT","created_by":"","disabled_by":"",
-            "keys":null,"accounts":null,"created_at":1,"at_issuer":"the-user-the-issuer-keeps"}"#;
-
-        let record: UserRecord = serde_json::from_str(body).expect("a User Go wrote");
-        assert_eq!(record.at_issuer, "the-user-the-issuer-keeps");
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let location = format!("file://{}", dir.path().display());
-        let store = UserStore::open(&location).expect("open");
-        store.put(&record).expect("put");
-
-        let held = UserStore::open(&location)
-            .expect("reopen")
-            .all()
-            .expect("all");
-        assert_eq!(held.len(), 1);
-        assert_eq!(held[0].at_issuer, "the-user-the-issuer-keeps");
     }
 
     /// A field this record does not name is refused rather than dropped. Go
