@@ -67,9 +67,9 @@ func (s *QNTXServer) wrapping() reach.Wrapping {
 	}
 }
 
-// pluginRoute is whether a name is a loaded plugin's, or a signum of a
-// subsystem linked into this build, the only names a runtime line may open to
-// a level: a path, or a sigil by its reach name.
+// 「[Opus 5.5] pluginRoute is whether a name is a loaded plugin's, or a signum of a」
+// 「[Opus 5.5] subsystem linked into this build, the only names a runtime line may open to」
+// 「[Opus 5.5] a level: a path, or a sigil by its reach name.」
 //
 // "why is not a single session unerstanfing i want to use ag and my fingerprint for this"
 func (s *QNTXServer) pluginRoute(path string) bool {
