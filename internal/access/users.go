@@ -76,7 +76,9 @@ type User struct {
 	// 「[Fable 5.2] same human: laye's, when laye is the primary. One human is one User」
 	// 「[Fable 5.2] there, whichever node they are on, and this node's part of them, the」
 	// 「[Fable 5.2] level, the namespace and where they stand, is found by it. Empty on a」
-	// 「[Fable 5.2] node whose people log in here, and until the issuer has said one.」
+	// 「[Fable 5.2] node whose people log in here, and until the issuer has said one. Held in」
+	// 「[Fable 5.2] the operational db and not in the record: the issuer says it again at」
+	// 「[Fable 5.2] every login.」
 	AtIssuer string `json:"at_issuer,omitempty"`
 }
 
