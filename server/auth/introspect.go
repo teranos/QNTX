@@ -84,7 +84,31 @@ func (h *Handler) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 		Namespaces: admitted.Namespaces,
 		Label:      grant.Label,
 		DID:        grant.DID,
-		User:       admitted.UserID,
+		User:       h.userSaidOn(admitted),
 		Name:       admitted.DisplayName,
 	})
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+// "all other nodes are peers of the primary"
+//
+// 「[Fable 5.2] userSaidOn is the User a node is told a token speaks for. One human is one」
+// 「[Fable 5.2] User where the logins start, which is laye. A node whose own people log in」
+// 「[Fable 5.2] elsewhere keeps the id its issuer said for somebody (User.AtIssuer), and says」
+// 「[Fable 5.2] that id on, so a peer behind it keeps the same human by the same id and not」
+// 「[Fable 5.2] by this node's. A node that was told none says its own, as it did.」
+func (h *Handler) userSaidOn(admitted Admission) string {
+	if admitted.UserID == "" {
+		return ""
+	}
+	here, found, err := h.users.ByRoute(admitted.Identity)
+	if err != nil {
+		h.logger.Errorw("The User store did not answer for who a token speaks for, so this node's own id is said",
+			"identity", quoteIdentity(admitted.Identity), "user", admitted.UserID, "error", err)
+		return admitted.UserID
+	}
+	if found && here.ID == admitted.UserID && here.AtIssuer != "" {
+		return here.AtIssuer
+	}
+	return admitted.UserID
 }
