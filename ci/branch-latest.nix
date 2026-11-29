@@ -27,6 +27,41 @@
     cancel-in-progress = true;
   };
 
+  # "this just seems like unfinished, not seen through work"
+  # 「[Opus 5.5] l is a Mac, and follows l-stack: its home holds QNTX's Rust libraries and」
+  # 「[Opus 5.5] ats.wasm (sbvh-nl/SBVH home), which for Apple Silicon nothing built, so every」
+  # 「[Opus 5.5] move of l-stack compiled them on l for over an hour. A push to l-stack builds」
+  # 「[Opus 5.5] them for aarch64-darwin here and puts them in the cache l reads.」
+  jobs.darwin-cache = {
+    "if" = "github.ref == 'refs/heads/l-stack'";
+    runs-on = "macos-latest";
+    steps = [
+      {
+        name = "Checkout repository";
+        uses = "actions/checkout@v5";
+      }
+      {
+        name = "Install Nix";
+        uses = "cachix/install-nix-action@v26";
+        "with".extra_nix_config = ''
+          experimental-features = nix-command flakes
+        '';
+      }
+      {
+        name = "Setup Cachix";
+        uses = "cachix/cachix-action@v14";
+        "with" = {
+          name = "qntx";
+          authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+        };
+      }
+      {
+        name = "Cache the Rust libraries and ats.wasm for aarch64-darwin";
+        run = "nix build .#ats-ffi-deps .#ats-ffi .#ats-wasm-deps .#ats-wasm --print-out-paths --no-link | cachix push qntx";
+      }
+    ];
+  };
+
   jobs.build = {
     # "when i do something, i want that the system understands that i am not to be scrutinised"
     # A vault edit QNTX syncs (syncbvh) changes no code: no binary is built for it.
