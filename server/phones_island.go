@@ -20,26 +20,26 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// elementsCatalog is the catalog the island draws a surface of.
+// 「[Opus 5.5] elementsCatalog is the catalog the island draws a surface of.」
 const elementsCatalog = "https://github.com/teranos/elements/blob/main/catalog/v1/catalog.json"
 
-// phonesActionPath is where every island sends a press: A2UI's action.
+// 「[Opus 5.5] phonesActionPath is where every island sends a press: A2UI's action.」
 const phonesActionPath = "/api/phones/action"
 
-// a2uiDomain is whose word an Error's A2UI code is.
+// 「[Opus 5.5] a2uiDomain is whose word an Error's A2UI code is.」
 const a2uiDomain = "a2ui.org"
 
-// islandPress is what an option of the Approval does: the path of the node's it asks, what is sent
-// there, and what it says once done. It rides in the action's context, as the node said it.
+// 「[Opus 5.5] islandPress is what an option of the Approval does: the path of the node's it asks, what is sent」
+// 「[Opus 5.5] there, and what it says once done. It rides in the action's context, as the node said it.」
 type islandPress struct {
 	Path string            `json:"path"`
 	Sent map[string]string `json:"sent"`
 	Then string            `json:"then"`
 }
 
-// islandState is shown said as the Live Activity's state: its A2UI messages, one createSurface
-// holding all of it, as each thing said to Apple says all of it. An option's mark is what its press
-// does: approve is yes, cancel is no, delay is later.
+// 「[Opus 5.5] islandState is shown said as the Live Activity's state: its A2UI messages, one createSurface」
+// 「[Opus 5.5] holding all of it, as each thing said to Apple says all of it. An option's mark is what its press」
+// 「[Opus 5.5] does: approve is yes, cancel is no, delay is later.」
 func islandState(waits string, shown waitsShown) map[string]any {
 	options := []map[string]any{}
 	presses := map[string]islandPress{}
@@ -82,18 +82,18 @@ func islandState(waits string, shown waitsShown) map[string]any {
 	}}}
 }
 
-// islandShown is what one shows as it goes to Apple: what is shown, written as islandState says it.
+// 「[Opus 5.5] islandShown is what one shows as it goes to Apple: what is shown, written as islandState says it.」
 type islandShown struct {
 	Waits string
 	Shown waitsShown
 }
 
-// MarshalJSON writes it as the Live Activity's state, its A2UI messages.
+// 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages.」
 func (i islandShown) MarshalJSON() ([]byte, error) {
 	return json.Marshal(islandState(i.Waits, i.Shown))
 }
 
-// islandAction is what an island sends for a press: A2UI's action, with the press the node said in its context.
+// 「[Opus 5.5] islandAction is what an island sends for a press: A2UI's action, with the press the node said in its context.」
 type islandAction struct {
 	Version string `json:"version"`
 	Action  struct {
@@ -107,10 +107,10 @@ type islandAction struct {
 	} `json:"action"`
 }
 
-// HandlePhoneAction carries a press from the island to what it names. No line names this path, so
-// ROOT alone reaches it, and the press is carried as the same person through the gate of where it
-// goes. What was not done answers with the Error whole: made here where the press was no press, or
-// what the path answered received and passed on with this node's one line.
+// 「[Opus 5.5] HandlePhoneAction carries a press from the island to what it names. No line names this path, so」
+// 「[Opus 5.5] ROOT alone reaches it, and the press is carried as the same person through the gate of where it」
+// 「[Opus 5.5] goes. What was not done answers with the Error whole: made here where the press was no press, or」
+// 「[Opus 5.5] what the path answered received and passed on with this node's one line.」
 func (s *QNTXServer) HandlePhoneAction(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
@@ -135,7 +135,7 @@ func (s *QNTXServer) HandlePhoneAction(w http.ResponseWriter, r *http.Request) {
 		s.answerWhole(w, http.StatusBadRequest, refusedPress(surface, "the island pressed an option the node did not say", option))
 		return
 	}
-	// A path of the node's API, and never this one: a press asks the node one thing.
+	// 「[Opus 5.5] A path of the node's API, and never this one: a press asks the node one thing.」
 	if !strings.HasPrefix(press.Path, "/api/") || strings.Contains(press.Path, "..") || press.Path == phonesActionPath {
 		s.answerWhole(w, http.StatusBadRequest, refusedPress(surface, "a press names no path of the node's", press.Path))
 		return
@@ -160,7 +160,7 @@ func (s *QNTXServer) HandlePhoneAction(w http.ResponseWriter, r *http.Request) {
 	s.answerWhole(w, answered.statusCode, failure)
 }
 
-// refusedPress is a press this node did not take, made here where it was refused, with A2UI's code.
+// 「[Opus 5.5] refusedPress is a press this node did not take, made here where it was refused, with A2UI's code.」
 func refusedPress(surface, title, why string) errors.Error {
 	if surface == "" {
 		surface = "island"
@@ -174,8 +174,8 @@ func refusedPress(surface, title, why string) errors.Error {
 	})
 }
 
-// answerWhole answers with the Error whole, as the island receives it (sacred-error's Receive).
-// An answer that does not reach the island is said in the node's log, with the Error it carried.
+// 「[Opus 5.5] answerWhole answers with the Error whole, as the island receives it (sacred-error's Receive).」
+// 「[Opus 5.5] An answer that does not reach the island is said in the node's log, with the Error it carried.」
 func (s *QNTXServer) answerWhole(w http.ResponseWriter, status int, failure errors.Error) {
 	raw, err := json.Marshal(failure)
 	if err != nil {
