@@ -10,10 +10,10 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// nodesPrefix is where each node holds its presence.
+// 「[Opus 5.5] nodesPrefix is where each node holds its presence.」
 const nodesPrefix = "/nodes/"
 
-// presenceOfNode is /nodes/ in the etcd am.toml names; nil when it names none.
+// 「[Opus 5.5] presenceOfNode is /nodes/ in the etcd am.toml names; nil when it names none.」
 func presenceOfNode(cfg *appcfg.Config) presenceKeeper {
 	if cfg == nil || cfg.Etcd.Endpoint == "" {
 		return nil
@@ -21,8 +21,8 @@ func presenceOfNode(cfg *appcfg.Config) presenceKeeper {
 	return &etcdPresence{endpoint: cfg.Etcd.Endpoint}
 }
 
-// etcdPresence opens etcd when first asked, and again after any ask it did not
-// answer, so an etcd that came back is held in again.
+// 「[Opus 5.5] etcdPresence opens etcd when first asked, and again after any ask it did not」
+// 「[Opus 5.5] answer, so an etcd that came back is held in again.」
 type etcdPresence struct {
 	mu       sync.Mutex
 	endpoint string
