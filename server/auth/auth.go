@@ -36,6 +36,11 @@ const SessionCookie = sessionCookieName
 
 // Handler provides WebAuthn authentication endpoints and middleware.
 type Handler struct {
+	// Present says of a peer, by its did, whether it holds its presence in etcd
+	// (server/nodes_present.go); known is false while nobody can say. Nil asks
+	// every peer.
+	Present func(did string) (present, known bool)
+
 	webauthn *webauthn.WebAuthn
 	// ownOrigins is rp_origins as am.toml gave it: the door onto default. The
 	// relying party above holds only the web ones; an app's scheme is here.

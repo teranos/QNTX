@@ -196,3 +196,43 @@ fn a_user_asks_an_etcd_that_authenticates_nobody_yet() {
     let keys = EtcdKeys::open_as(&endpoint(), &prefix(), Some(("qntx", "qntx-word"))).unwrap();
     assert!(keys.names().unwrap().is_empty());
 }
+
+// "lease based node presence ?"
+// A name held present is there while its lease is renewed, and goes by itself
+// once nobody renews it, or at once when its holder leaves.
+#[test]
+fn a_name_is_present_while_its_lease_is_renewed() {
+    let keys = EtcdKeys::open(&endpoint(), &prefix()).unwrap();
+    let lease = keys.present("l", b"{\"did\":\"did:key:l\"}", 2, 0).unwrap();
+    assert_ne!(lease, 0);
+    assert_eq!(
+        keys.held().unwrap(),
+        whole(&[("l", "{\"did\":\"did:key:l\"}")])
+    );
+
+    // Renewed within its lease, it stays under the same lease.
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert_eq!(
+        keys.present("l", b"{\"did\":\"did:key:l\"}", 2, lease)
+            .unwrap(),
+        lease
+    );
+    std::thread::sleep(std::time::Duration::from_millis(1200));
+    assert_eq!(keys.held().unwrap().len(), 1, "renewed, it is still there");
+
+    // Nobody renews it: etcd deletes it itself.
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    assert!(keys.held().unwrap().is_empty(), "unrenewed, it is gone");
+
+    // Held again with the lease that ended, it is under a new one.
+    let again = keys
+        .present("l", b"{\"did\":\"did:key:l\"}", 2, lease)
+        .unwrap();
+    assert_ne!(again, lease);
+    assert_eq!(keys.held().unwrap().len(), 1);
+
+    // Its holder leaves: it goes at once, and leaving twice is no error.
+    keys.absent(again).unwrap();
+    assert!(keys.held().unwrap().is_empty());
+    keys.absent(again).unwrap();
+}

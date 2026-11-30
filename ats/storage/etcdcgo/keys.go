@@ -177,6 +177,56 @@ func (k *Keys) Read(keys ...string) (map[string]Kept, error) {
 	return kept, nil
 }
 
+// "lease based node presence ?"
+//
+// Present keeps name under the prefix, as value, while lease is kept alive: lease
+// is renewed for another ttl seconds, and while it is not alive a new one is
+// granted and name put under it. It answers the lease name is held under, to
+// renew with next time. Etcd deletes name itself once nobody renews it for ttl
+// seconds.
+func (k *Keys) Present(name string, value []byte, ttlSeconds, lease int64) (int64, error) {
+	if !utf8.Valid(value) {
+		return 0, errors.Newf("what %s%s is to hold is not UTF-8", k.prefix, name)
+	}
+	cName := C.CString(name)
+	defer C.free(unsafe.Pointer(cName))
+	cValue := C.CString(string(value))
+	defer C.free(unsafe.Pointer(cValue))
+
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed {
+		return 0, errors.Newf("the keys under %s are closed", k.prefix)
+	}
+	result := C.etcd_keys_present((*C.EtcdKeys)(k.ptr), cName, cValue, C.int64_t(ttlSeconds), C.int64_t(lease))
+	defer C.etcd_held_result_free(result)
+	if !result.success {
+		return 0, failed(result.error_msg, "%s%s was not kept present", k.prefix, name)
+	}
+	var answered struct {
+		Lease int64 `json:"lease"`
+	}
+	if err := json.Unmarshal([]byte(C.GoString(result.json)), &answered); err != nil {
+		return 0, errors.Wrap(err, "etcd's answer to being present is not JSON")
+	}
+	return answered.Lease, nil
+}
+
+// Absent ends lease now, and the key held under it goes with it.
+func (k *Keys) Absent(lease int64) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed {
+		return errors.Newf("the keys under %s are closed", k.prefix)
+	}
+	result := C.etcd_keys_absent((*C.EtcdKeys)(k.ptr), C.int64_t(lease))
+	defer C.etcd_storage_result_free(result)
+	if !result.success {
+		return failed(result.error_msg, "the lease %d under %s was not ended", lease, k.prefix)
+	}
+	return nil
+}
+
 // 「[Opus 5.5] Swap puts put and deletes del only while each key in unchanged is at the
 // 「[Opus 5.5] revision named, 0 for a key etcd does not hold; each a whole key. False when
 // 「[Opus 5.5] one moved, and then nothing was written.」」
