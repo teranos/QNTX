@@ -487,6 +487,78 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
     })
 }
 
+/// 「[Opus 5.5] The prefix holds `name` as `value` while `lease` is kept alive (see」
+/// 「[Opus 5.5] `EtcdKeys::present`), answered as {"lease": id}. Freed with」
+/// 「[Opus 5.5] `etcd_held_result_free`.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_keys_present(
+    keys: *mut EtcdKeys,
+    name: *const c_char,
+    value: *const c_char,
+    ttl: i64,
+    lease: i64,
+) -> HeldResultC {
+    qntx_ffi_common::guarded_result("etcd_keys_present", || {
+        const CALL: &str = "etcd_keys_present";
+        if keys.is_null() {
+            return HeldResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "keys",
+                }
+                .crosses(CALL),
+            );
+        }
+        let args = || -> Result<(&str, &str), EtcdError> {
+            Ok((unsafe { argument(CALL, "name", name) }?, unsafe {
+                argument(CALL, "value", value)
+            }?))
+        };
+        let (name, value) = match args() {
+            Ok(a) => a,
+            Err(e) => return HeldResultC::error(e.crosses(CALL)),
+        };
+        let keys = unsafe { &*keys };
+        match keys.present(name, value.as_bytes(), ttl, lease) {
+            Ok(held) => HeldResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                json: qntx_ffi_common::cstring_new_or_empty(
+                    &serde_json::json!({ "lease": held }).to_string(),
+                ),
+            },
+            Err(e) => HeldResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
+/// 「[Opus 5.5] The key held under `lease` goes now: the lease is revoked.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_keys_absent(keys: *mut EtcdKeys, lease: i64) -> StorageResultC {
+    qntx_ffi_common::guarded_result("etcd_keys_absent", || {
+        const CALL: &str = "etcd_keys_absent";
+        if keys.is_null() {
+            return StorageResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "keys",
+                }
+                .crosses(CALL),
+            );
+        }
+        let keys = unsafe { &*keys };
+        match keys.absent(lease) {
+            Ok(()) => StorageResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+            },
+            Err(e) => StorageResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn etcd_keys_open_result_free(result: KeysOpenResultC) {
     qntx_ffi_common::guarded(

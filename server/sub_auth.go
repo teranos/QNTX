@@ -387,6 +387,12 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	// The status row asks them for theirs, as the person asking (statusline/peers.go).
 	s.askPeers = authHandler.AskPeers
+	// "lease based node presence ?"
+	// 「[Opus 5.5] This node holds its presence in etcd, and a peer holding none is not asked.」
+	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
+		s.keepPresent(keeper)
+		authHandler.Present = s.peerPresent
+	}
 	// Every other door am.toml names. The node's own relying party is
 	// already the door onto default; a door that cannot work is refused here
 	// rather than when somebody arrives at it, and one bad door does not take
