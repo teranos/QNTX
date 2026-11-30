@@ -8,8 +8,8 @@ import (
 )
 
 // "lease based node presence ?"
-// A node is present by the did it said in /nodes/, while that was read within
-// presenceTTL; before any read, or after, nobody can say.
+// 「[Opus 5.5] A node is present by the did it said in /nodes/, while that was read within」
+// 「[Opus 5.5] presenceTTL; before any read, or after, nobody can say.」
 func TestANodeIsPresentByTheDIDItSaidWhileTheReadIsFresh(t *testing.T) {
 	var p presentDIDs
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
