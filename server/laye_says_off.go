@@ -7,5 +7,5 @@ import "github.com/teranos/QNTX/server/auth"
 // layeSays in a build without ats-etcd: none.
 func layeSays() auth.LayeSays { return nil }
 
-// layeUserOf in a build without ats-etcd: none.
+// 「[Opus 5.5] layeUserOf in a build without ats-etcd: none.」
 func layeUserOf() auth.LayeUserOf { return nil }
