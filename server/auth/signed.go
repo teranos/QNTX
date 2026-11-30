@@ -84,6 +84,11 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 				return Grant{}, errors.Wrapf(err, "laye carried %s, and this node holds no live grant for it", claims.Subject)
 			}
 			held = said
+		} else {
+			// 「[Fable 5.2] A key laye carries that this node holds a grant of its own for is」
+			// 「[Fable 5.2] admitted on that grant, as it was. Its person is still the human laye」
+			// 「[Fable 5.2] keeps, and the node keeps laye's id for them here too (laye_says.go).」
+			h.keepLayesUserFor(held.MintedBy)
 		}
 	} else if carried {
 		if !h.signsForItsPeople(claims.Issuer) {
