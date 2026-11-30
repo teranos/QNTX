@@ -14,7 +14,7 @@ func TestATickTakesEveryQueuedJob(t *testing.T) {
 	db := qntxtest.CreateTestDB(t)
 	registry := NewHandlerRegistry()
 	registry.Register(&countingHandler{name: "data.drain"})
-	every := 400 * time.Millisecond
+	every := 2 * time.Second
 	pool := NewWorkerPoolWithRegistry(context.Background(), db, createTestConfig(),
 		WorkerPoolConfig{WorkerStopTimeout: DefaultWorkerStopTimeout, MaxConsecutiveErrors: DefaultMaxConsecutiveErrors, MaxBackoff: DefaultMaxBackoff, Workers: 1, PollInterval: &every},
 		createTestLogger(), registry, nil)
@@ -26,11 +26,22 @@ func TestATickTakesEveryQueuedJob(t *testing.T) {
 	pool.Start()
 	defer pool.Stop()
 
-	time.Sleep(every + every/2)
-	done, err := pool.queue.ListJobs(JobStatusCompleted, 100)
-	if err != nil {
-		t.Fatal(err)
+	// 「[Opus 5.5] The first tick is when the first job completes; what completed by half」
+	// 「[Opus 5.5] an interval after it is that tick's, whenever it came.」
+	completed := func() []*Job {
+		done, err := pool.queue.ListJobs(JobStatusCompleted, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return done
 	}
+	for deadline := time.Now().Add(10 * every); len(completed()) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no tick ran a job")
+		}
+	}
+	time.Sleep(every / 2)
+	done := completed()
 	if len(done) != queued {
 		t.Errorf("%d of %d queued jobs ran in one tick", len(done), queued)
 	}
