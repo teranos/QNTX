@@ -18,6 +18,23 @@ func (h *Handler) SetLayeSays(says LayeSays) {
 	h.layeSays = says
 }
 
+// 「[Fable 5.2] keepLayesUserFor keeps laye's id on the node's User for a person a grant of」
+// 「[Fable 5.2] this node's speaks for. What the grant admits them as does not change.」
+func (h *Handler) keepLayesUserFor(person string) {
+	if h.layeUserOf == nil || person == "" {
+		return
+	}
+	user, found, err := h.users.ByRoute(person)
+	if err != nil {
+		h.logger.Errorw("The User store did not answer for a person laye carried a key of", "error", err)
+		return
+	}
+	if !found {
+		user = User{}
+	}
+	h.keptByLayesUser(user, person)
+}
+
 // "laye owns identity, laye owns login, laye owns A2A"
 //
 // 「[Fable 5.2] LayeUserOf is the User laye keeps for a person, by laye's record of the route」
@@ -36,7 +53,9 @@ func (h *Handler) SetLayeUserOf(of LayeUserOf) {
 // 「[Fable 5.2] at the node for it, so this is where the node comes to hold the same human by」
 // 「[Fable 5.2] laye's id. Recording never fails the thing it records: an id not read is said.」
 func (h *Handler) keptByLayesUser(user User, person string) User {
-	if h.layeUserOf == nil {
+	// 「[Fable 5.2] An id once kept is not written over, so a User that holds one is not」
+	// 「[Fable 5.2] asked about again: no read of etcd for it on every request.」
+	if h.layeUserOf == nil || (user.ID != "" && user.AtIssuer != "") {
 		return user
 	}
 	id, routes, found, err := h.layeUserOf(person)
