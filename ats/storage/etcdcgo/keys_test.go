@@ -68,8 +68,8 @@ func TestKeysAtAPrefixThatIsNotOneAreRefused(t *testing.T) {
 }
 
 // "lease based node presence ?"
-// A name held present through the FFI is there under its lease, renewed under
-// the same one, and gone once its holder leaves.
+// 「[Opus 5.5] A name held present through the FFI is there under its lease, renewed under」
+// 「[Opus 5.5] the same one, and gone once its holder leaves.」
 func TestANameIsPresentUntilItsHolderLeaves(t *testing.T) {
 	keys := openKeys(t)
 	lease, err := keys.Present("l", []byte(`{"did":"did:key:l"}`), 30, 0)
