@@ -46,6 +46,29 @@ func layeSays() auth.LayeSays {
 	}
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] layeUserOf is laye's record of whose User a route is, in the etcd am.toml」
+// 「[Fable 5.2] names: /routes/<route> holds the id. Nil when am.toml names no etcd.」
+func layeUserOf() auth.LayeUserOf {
+	cfg, err := appcfg.Load()
+	if err != nil || cfg.Etcd.Endpoint == "" {
+		return nil
+	}
+	routes := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/routes/"}
+	return func(route string) (string, bool, error) {
+		held, err := routes.held()
+		if err != nil {
+			return "", false, err
+		}
+		id, found := held[route]
+		if !found || len(id) == 0 {
+			return "", false, nil
+		}
+		return string(id), true, nil
+	}
+}
+
 // personOf is the person laye's /keys/ record names for did.
 func personOf(keys *etcdPrefix, did string) (string, bool, error) {
 	held, err := keys.held()

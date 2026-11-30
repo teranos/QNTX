@@ -351,6 +351,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// What laye's etcd says a key is, for a key laye carries that this node holds no grant for.
 	if s.deps.cfg.Laye.DID != "" {
 		authHandler.SetLayeSays(layeSays())
+		authHandler.SetLayeUserOf(layeUserOf())
 	}
 	// A request refused for reach puts the reach it lacked before its person at laye.
 	if s.deps.cfg.Laye.Origin != "" {
