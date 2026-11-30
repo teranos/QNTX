@@ -487,9 +487,9 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
     })
 }
 
-/// The prefix holds `name` as `value` while `lease` is kept alive (see
-/// `EtcdKeys::present`), answered as {"lease": id}. Freed with
-/// `etcd_held_result_free`.
+/// 「[Opus 5.5] The prefix holds `name` as `value` while `lease` is kept alive (see」
+/// 「[Opus 5.5] `EtcdKeys::present`), answered as {"lease": id}. Freed with」
+/// 「[Opus 5.5] `etcd_held_result_free`.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn etcd_keys_present(
@@ -533,7 +533,7 @@ pub extern "C" fn etcd_keys_present(
     })
 }
 
-/// The key held under `lease` goes now: the lease is revoked.
+/// 「[Opus 5.5] The key held under `lease` goes now: the lease is revoked.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn etcd_keys_absent(keys: *mut EtcdKeys, lease: i64) -> StorageResultC {
