@@ -101,8 +101,8 @@ func TestAnAnswerPastWhatWasAskedForIsAnError(t *testing.T) {
 }
 
 // "lease based node presence ?"
-// A peer known to hold no presence is away, and is not asked; one present is,
-// and so is every peer while nobody can say.
+// 「[Opus 5.5] A peer known to hold no presence is away, and is not asked; one present is,」
+// 「[Opus 5.5] and so is every peer while nobody can say.」
 func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
 	primary, got, _ := anyPeer(t)
 	admitted := Admitted(LevelRoot)
