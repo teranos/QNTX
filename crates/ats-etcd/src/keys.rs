@@ -363,7 +363,7 @@ impl EtcdKeys {
     /// 「[Opus 5.5] granted and the key put under it. The lease the key is held under is」
     /// 「[Opus 5.5] answered, to be renewed with at the next call. Etcd deletes the key itself」
     /// 「[Opus 5.5] once nobody renews it for `ttl` seconds, so its being there is the holder's」
-    /// 「[Opus 5.5] being there.」
+    /// 「[Opus 5[1m]] being there.」
     pub fn present(&self, name: &str, value: &[u8], ttl: i64, lease: i64) -> Result<i64> {
         let key = format!("{}{name}", self.prefix);
         self.asked(|| {
