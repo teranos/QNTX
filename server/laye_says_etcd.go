@@ -56,16 +56,44 @@ func layeUserOf() auth.LayeUserOf {
 		return nil
 	}
 	routes := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/routes/"}
-	return func(route string) (string, bool, error) {
+	users := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/users/"}
+	return func(route string) (string, []string, bool, error) {
 		held, err := routes.held()
 		if err != nil {
-			return "", false, err
+			return "", nil, false, err
 		}
 		id, found := held[route]
 		if !found || len(id) == 0 {
-			return "", false, nil
+			return "", nil, false, nil
 		}
-		return string(id), true, nil
+		kept, err := users.held()
+		if err != nil {
+			return "", nil, false, err
+		}
+		// Held names each key under the prefix: /users/<id> is held as <id>.
+		raw, found := kept[string(id)]
+		if !found {
+			return string(id), []string{route}, true, nil
+		}
+		var user struct {
+			Keys []struct {
+				DID string `json:"did"`
+			} `json:"keys"`
+			Accounts []struct {
+				CanonicalID string `json:"canonical_id"`
+			} `json:"accounts"`
+		}
+		if err := json.Unmarshal(raw, &user); err != nil {
+			return "", nil, false, errors.Wrapf(err, "laye's User %s does not read", id)
+		}
+		all := []string{route}
+		for _, k := range user.Keys {
+			all = append(all, k.DID)
+		}
+		for _, a := range user.Accounts {
+			all = append(all, a.CanonicalID)
+		}
+		return string(id), all, true, nil
 	}
 }
 

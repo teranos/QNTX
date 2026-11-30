@@ -146,13 +146,47 @@ func TestANodeKeepsTheUserLayesRecordNamesForAKeyItCarries(t *testing.T) {
 	h.SetLayeSays(func(did string) (string, bool, error) {
 		return mastodonAccount, did == keyDID, nil
 	})
-	h.SetLayeUserOf(func(route string) (string, bool, error) {
-		return "the-user-laye-keeps", route == mastodonAccount, nil
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		return "the-user-laye-keeps", []string{route}, route == mastodonAccount, nil
 	})
 
 	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
 	require.True(t, ok, "a key laye's record names a person for was not admitted")
 	assert.Equal(t, "this-nodes-own-id", admitted.UserID, "what the node admits them as is its own User")
+
+	here, found, err := h.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
+}
+
+// "and in the future, when you try to login with a root_identity atproto, you get access to the user it belongs to, root in our case"
+//
+// 「[Fable 5.2] laye names a key's person by one route, and this node knows that human by」
+// 「[Fable 5.2] another. laye's User holds both, so the node's User reached by the other is」
+// 「[Fable 5.2] theirs: the key is admitted as that User, and the node keeps laye's id on it.」
+func TestANodeFindsItsUserByAnotherRouteOfTheHumanLayeKeeps(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	const another = "google:1"
+	h.SetIdentities([]string{mastodonAccount, another}, nil)
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return another, did == keyDID, nil
+	})
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		return "the-user-laye-keeps", []string{another, mastodonAccount}, route == another, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	require.True(t, ok, "a key laye's record names a person for was not admitted")
+	assert.Equal(t, another, admitted.Identity, "the route laye named stays what admitted them")
+	assert.Equal(t, "this-nodes-own-id", admitted.UserID, "the node's own User for the human")
 
 	here, found, err := h.users.ByRoute(mastodonAccount)
 	require.NoError(t, err)
