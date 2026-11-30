@@ -330,46 +330,60 @@ func (wp *WorkerPool) worker(id int) {
 		case <-wp.ctx.Done():
 			return
 		case <-ticker.C:
-			// Try to dequeue and process a job
-			if err := wp.processNextJob(); err != nil {
-				// Check if error is due to shutdown (context cancelled or database closed)
+			// 「[Opus 5.5] A tick takes jobs until none is queued, not one: on q one job per worker」
+			// 「[Opus 5.5] per five seconds held GitHub's deliveries 1h55m behind, and the quote loop」
+			// 「[Opus 5.5] read a pull request only after it had merged. The interval is how long an」
+			// 「[Opus 5.5] empty queue waits, and a job put back does not take the worker again.」
+			for {
+				ran, err := wp.takeNext()
+				if err != nil {
+					// Check if error is due to shutdown (context cancelled or database closed)
+					select {
+					case <-wp.ctx.Done():
+						// Context cancelled - exit silently without logging
+						return
+					default:
+						// Check if error is due to database being closed during shutdown
+						if errors.Is(err, sql.ErrConnDone) {
+							// Database closed during shutdown - exit silently
+							return
+						}
+						// Real error - log it and apply backoff
+						errorCount++
+						wp.logger.SugaredLogger.Errorw("Worker error processing job",
+							"worker_id", id,
+							"error", err,
+							"consecutive_errors", errorCount)
+
+						// Apply exponential backoff after multiple consecutive errors
+						if errorCount >= maxConsecutiveErrors {
+							wp.logger.SugaredLogger.Warnw("Worker backing off due to consecutive errors",
+								"worker_id", id,
+								"backoff", backoffDuration,
+								"consecutive_errors", errorCount)
+							time.Sleep(backoffDuration)
+							// Exponential backoff: double each time, cap at maxBackoff
+							backoffDuration = min(backoffDuration*2, maxBackoff)
+						}
+					}
+				} else {
+					// Success - reset error backoff
+					if errorCount > 0 {
+						wp.logger.SugaredLogger.Infow("Worker recovered from errors",
+							"worker_id", id,
+							"previous_error_count", errorCount)
+					}
+					errorCount = 0
+					backoffDuration = time.Second
+				}
+				if err != nil || !ran {
+					break
+				}
 				select {
 				case <-wp.ctx.Done():
-					// Context cancelled - exit silently without logging
 					return
 				default:
-					// Check if error is due to database being closed during shutdown
-					if errors.Is(err, sql.ErrConnDone) {
-						// Database closed during shutdown - exit silently
-						return
-					}
-					// Real error - log it and apply backoff
-					errorCount++
-					wp.logger.SugaredLogger.Errorw("Worker error processing job",
-						"worker_id", id,
-						"error", err,
-						"consecutive_errors", errorCount)
-
-					// Apply exponential backoff after multiple consecutive errors
-					if errorCount >= maxConsecutiveErrors {
-						wp.logger.SugaredLogger.Warnw("Worker backing off due to consecutive errors",
-							"worker_id", id,
-							"backoff", backoffDuration,
-							"consecutive_errors", errorCount)
-						time.Sleep(backoffDuration)
-						// Exponential backoff: double each time, cap at maxBackoff
-						backoffDuration = min(backoffDuration*2, maxBackoff)
-					}
 				}
-			} else {
-				// Success - reset error backoff
-				if errorCount > 0 {
-					wp.logger.SugaredLogger.Infow("Worker recovered from errors",
-						"worker_id", id,
-						"previous_error_count", errorCount)
-				}
-				errorCount = 0
-				backoffDuration = time.Second
 			}
 
 			// Update ticker interval based on startup phase
@@ -406,12 +420,19 @@ func (wp *WorkerPool) getWorkerInterval() time.Duration {
 	return 5 * time.Second
 }
 
-// processNextJob gets the next job from the queue and processes it
+// processNextJob takes the next job, if one is queued, and runs it.
 func (wp *WorkerPool) processNextJob() error {
+	_, err := wp.takeNext()
+	return err
+}
+
+// 「[Opus 5.5] takeNext is processNextJob saying whether a job ran to its end, completed or」
+// 「[Opus 5.5] failed. A job put back on the queue, paused, or none queued did not run.」
+func (wp *WorkerPool) takeNext() (ran bool, err error) {
 	// Check if worker pool is shutting down
 	select {
 	case <-wp.ctx.Done():
-		return nil // Graceful shutdown - don't process new jobs
+		return false, nil // Graceful shutdown - don't process new jobs
 	default:
 		// Continue processing
 	}
@@ -420,11 +441,11 @@ func (wp *WorkerPool) processNextJob() error {
 	job, err := wp.queue.Dequeue()
 	if errors.Is(err, ErrJobNotFound) {
 		// No jobs available
-		return nil
+		return false, nil
 	}
 	if err != nil {
 		err = errors.Wrap(err, "failed to dequeue job")
-		return err
+		return false, err
 	}
 
 	// TODO(QNTX #70): Add system load check as third gate before job execution
@@ -471,9 +492,9 @@ func (wp *WorkerPool) processNextJob() error {
 			err = errors.WithDetail(err, fmt.Sprintf("Job ID: %s", job.ID))
 			err = errors.WithDetail(err, fmt.Sprintf("Handler: %s", job.HandlerName))
 			err = errors.WithDetail(err, fmt.Sprintf("Source: %s", job.Source))
-			return err
+			return false, err
 		}
-		return nil // Job paused, no error
+		return false, nil // Job paused, no error
 	}
 
 	// Update pulse state with current rate stats
@@ -490,12 +511,12 @@ func (wp *WorkerPool) processNextJob() error {
 		if err != nil {
 			// Parent was deleted - cancel this child task
 			job.Cancel("parent job deleted")
-			return errors.Wrapf(wp.queue.UpdateJob(job), "failed to update cancelled child job %s (parent deleted)", job.ID)
+			return true, errors.Wrapf(wp.queue.UpdateJob(job), "failed to update cancelled child job %s (parent deleted)", job.ID)
 		}
 		if parent.Status == JobStatusFailed || parent.Status == JobStatusCancelled {
 			// Parent failed or was cancelled - cancel this child task
 			job.Cancel(fmt.Sprintf("parent job %s", parent.Status))
-			return errors.Wrapf(wp.queue.UpdateJob(job), "failed to update child job %s (parent %s %s)", job.ID, job.ParentJobID, parent.Status)
+			return true, errors.Wrapf(wp.queue.UpdateJob(job), "failed to update child job %s (parent %s %s)", job.ID, job.ParentJobID, parent.Status)
 		}
 	}
 
@@ -531,7 +552,7 @@ func (wp *WorkerPool) processNextJob() error {
 			if updateErr := wp.queue.UpdateJob(job); updateErr != nil {
 				wp.logger.SugaredLogger.Errorw("Failed to re-queue cancelled job", "job_id", job.ID, "error", updateErr)
 			}
-			return nil // Return nil to avoid logging as error
+			return false, nil // Return nil to avoid logging as error
 		default:
 			// 「[Fable 5.1] Handler not registered yet (e.g. plugins still loading) — re-queue,」
 			// 「[Fable 5.1] touched, so it stands behind every other queued job. A handler that」
@@ -548,12 +569,12 @@ func (wp *WorkerPool) processNextJob() error {
 					wp.logger.SugaredLogger.Errorw("Failed to re-queue job for missing handler",
 						"job_id", job.ID, "error", updateErr)
 				}
-				return nil
+				return false, nil
 			}
 			// Real error - fail the job
 			markSpan(span, sentry.SpanStatusInternalError, "failed")
 			span.SetData("error", err.Error())
-			return errors.Wrapf(wp.queue.FailJob(job.ID, err), "failed to mark job %s as failed (handler: %s)", job.ID, job.HandlerName)
+			return true, errors.Wrapf(wp.queue.FailJob(job.ID, err), "failed to mark job %s as failed (handler: %s)", job.ID, job.HandlerName)
 		}
 	}
 
@@ -561,7 +582,7 @@ func (wp *WorkerPool) processNextJob() error {
 	execDur := time.Since(execStart)
 	markSpan(span, sentry.SpanStatusOK, "completed")
 	wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Completed in %dms", execDur.Milliseconds()))
-	return errors.Wrapf(wp.queue.CompleteJob(job.ID), "failed to mark job %s as completed (handler: %s)", job.ID, job.HandlerName)
+	return true, errors.Wrapf(wp.queue.CompleteJob(job.ID), "failed to mark job %s as completed (handler: %s)", job.ID, job.HandlerName)
 }
 
 // startJobSpan opens the span that covers one handler execution, and returns
