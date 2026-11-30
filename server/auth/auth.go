@@ -36,9 +36,9 @@ const SessionCookie = sessionCookieName
 
 // Handler provides WebAuthn authentication endpoints and middleware.
 type Handler struct {
-	// Present says of a peer, by its did, whether it holds its presence in etcd
-	// (server/nodes_present.go); known is false while nobody can say. Nil asks
-	// every peer.
+	// 「[Opus 5.5] Present says of a peer, by its did, whether it holds its presence in etcd」
+	// 「[Opus 5.5] (server/nodes_present.go); known is false while nobody can say. Nil asks」
+	// 「[Opus 5.5] every peer.」
 	Present func(did string) (present, known bool)
 
 	webauthn *webauthn.WebAuthn
