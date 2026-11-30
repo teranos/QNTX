@@ -179,11 +179,11 @@ func (k *Keys) Read(keys ...string) (map[string]Kept, error) {
 
 // "lease based node presence ?"
 //
-// Present keeps name under the prefix, as value, while lease is kept alive: lease
-// is renewed for another ttl seconds, and while it is not alive a new one is
-// granted and name put under it. It answers the lease name is held under, to
-// renew with next time. Etcd deletes name itself once nobody renews it for ttl
-// seconds.
+// 「[Opus 5.5] Present keeps name under the prefix, as value, while lease is kept alive: lease」
+// 「[Opus 5.5] is renewed for another ttl seconds, and while it is not alive a new one is」
+// 「[Opus 5.5] granted and name put under it. It answers the lease name is held under, to」
+// 「[Opus 5.5] renew with next time. Etcd deletes name itself once nobody renews it for ttl」
+// 「[Opus 5.5] seconds.」
 func (k *Keys) Present(name string, value []byte, ttlSeconds, lease int64) (int64, error) {
 	if !utf8.Valid(value) {
 		return 0, errors.Newf("what %s%s is to hold is not UTF-8", k.prefix, name)
@@ -212,7 +212,7 @@ func (k *Keys) Present(name string, value []byte, ttlSeconds, lease int64) (int6
 	return answered.Lease, nil
 }
 
-// Absent ends lease now, and the key held under it goes with it.
+// 「[Opus 5.5] Absent ends lease now, and the key held under it goes with it.」
 func (k *Keys) Absent(lease int64) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
