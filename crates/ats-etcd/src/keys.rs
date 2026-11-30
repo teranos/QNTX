@@ -358,12 +358,12 @@ impl EtcdKeys {
 // "lease based node presence ?"
 // "yeah, go ahead."
 impl EtcdKeys {
-    /// The prefix holds `name` as `value` while `lease` is kept alive: `lease` is
-    /// renewed for another `ttl` seconds, and while it is not alive, a new one is
-    /// granted and the key put under it. The lease the key is held under is
-    /// answered, to be renewed with at the next call. Etcd deletes the key itself
-    /// once nobody renews it for `ttl` seconds, so its being there is the holder's
-    /// being there.
+    /// 「[Opus 5.5] The prefix holds `name` as `value` while `lease` is kept alive: `lease` is」
+    /// 「[Opus 5.5] renewed for another `ttl` seconds, and while it is not alive, a new one is」
+    /// 「[Opus 5.5] granted and the key put under it. The lease the key is held under is」
+    /// 「[Opus 5.5] answered, to be renewed with at the next call. Etcd deletes the key itself」
+    /// 「[Opus 5.5] once nobody renews it for `ttl` seconds, so its being there is the holder's」
+    /// 「[Opus 5.5] being there.」
     pub fn present(&self, name: &str, value: &[u8], ttl: i64, lease: i64) -> Result<i64> {
         let key = format!("{}{name}", self.prefix);
         self.asked(|| {
@@ -382,8 +382,8 @@ impl EtcdKeys {
                         )
                     }
                     .await;
-                    // A lease etcd no longer holds is answered with a ttl of 0, or
-                    // refused as not found: either way it is granted anew below.
+                    // 「[Opus 5.5] A lease etcd no longer holds is answered with a ttl of 0, or」
+                    // 「[Opus 5.5] refused as not found: either way it is granted anew below.」
                     match renewed {
                         Ok(true) => return Ok(lease),
                         Ok(false) => {}
@@ -401,8 +401,8 @@ impl EtcdKeys {
         })
     }
 
-    /// The key held under `lease` goes now, and not `ttl` seconds after its holder
-    /// stopped: the lease is revoked. One etcd no longer holds is gone already.
+    /// 「[Opus 5.5] The key held under `lease` goes now, and not `ttl` seconds after its holder」
+    /// 「[Opus 5.5] stopped: the lease is revoked. One etcd no longer holds is gone already.」
     pub fn absent(&self, lease: i64) -> Result<()> {
         if lease == 0 {
             return Ok(());
