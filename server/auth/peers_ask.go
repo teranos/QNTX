@@ -48,7 +48,7 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 	answers := make([]PeerAnswer, 0, len(peers))
 	for _, peer := range peers {
 		// "lease based node presence ?"
-		// A peer known to hold no presence is away, and is not asked.
+		// 「[Opus 5.5] A peer known to hold no presence is away, and is not asked.」
 		if h.Present != nil {
 			if present, known := h.Present(peer.DID); known && !present {
 				continue
