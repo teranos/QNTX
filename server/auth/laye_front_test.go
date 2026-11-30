@@ -63,6 +63,37 @@ func TestLayeCarriesASessionOnTheGrantTheNodeHoldsForIt(t *testing.T) {
 	assert.Equal(t, []string{"ground"}, admitted.Namespaces, "the namespaces are the node's grant's, not laye's word")
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] A key laye carries that the node holds a grant for is admitted on that grant,」
+// 「[Fable 5.2] and the node keeps the id laye holds for the grant's person all the same: on」
+// 「[Fable 5.2] q, 2026-11-30, a key with a grant of q's own was carried and nothing was kept.」
+func TestLayeCarryingASessionOnTheNodesGrantKeepsLayesUser(t *testing.T) {
+	h, session, laye, layeDID, nodeDID := behindLaye(t)
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	asked := 0
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		asked++
+		return "the-user-laye-keeps", []string{route}, route == mastodonAccount, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, session, nodeDID))
+	require.True(t, ok, "a session laye carried was not admitted")
+	assert.Equal(t, string(LevelAttestor), admitted.LevelName(), "the level is the node's grant's, not laye's word")
+
+	here, found, err := h.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
+
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, session, nodeDID))
+	require.True(t, ok)
+	assert.Equal(t, 1, asked, "laye's record was read again for a User that holds its id")
+}
+
 func TestLayeCarryingASessionTheNodeHoldsNoGrantForIsRefused(t *testing.T) {
 	h, _, laye, layeDID, nodeDID := behindLaye(t)
 	_, stranger, err := ed25519.GenerateKey(rand.Reader)
