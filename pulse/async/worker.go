@@ -337,37 +337,37 @@ func (wp *WorkerPool) worker(id int) {
 			for {
 				ran, err := wp.takeNext()
 				if err != nil {
-					// Check if error is due to shutdown (context cancelled or database closed)
+					// 「[Opus 5.5] Check if error is due to shutdown (context cancelled or database closed)」
 					select {
 					case <-wp.ctx.Done():
-						// Context cancelled - exit silently without logging
+						// 「[Opus 5.5] Context cancelled - exit silently without logging」
 						return
 					default:
-						// Check if error is due to database being closed during shutdown
+						// 「[Opus 5.5] Check if error is due to database being closed during shutdown」
 						if errors.Is(err, sql.ErrConnDone) {
-							// Database closed during shutdown - exit silently
+							// 「[Opus 5.5] Database closed during shutdown - exit silently」
 							return
 						}
-						// Real error - log it and apply backoff
+						// 「[Opus 5.5] Real error - log it and apply backoff」
 						errorCount++
 						wp.logger.SugaredLogger.Errorw("Worker error processing job",
 							"worker_id", id,
 							"error", err,
 							"consecutive_errors", errorCount)
 
-						// Apply exponential backoff after multiple consecutive errors
+						// 「[Opus 5.5] Apply exponential backoff after multiple consecutive errors」
 						if errorCount >= maxConsecutiveErrors {
 							wp.logger.SugaredLogger.Warnw("Worker backing off due to consecutive errors",
 								"worker_id", id,
 								"backoff", backoffDuration,
 								"consecutive_errors", errorCount)
 							time.Sleep(backoffDuration)
-							// Exponential backoff: double each time, cap at maxBackoff
+							// 「[Opus 5.5] Exponential backoff: double each time, cap at maxBackoff」
 							backoffDuration = min(backoffDuration*2, maxBackoff)
 						}
 					}
 				} else {
-					// Success - reset error backoff
+					// 「[Opus 5.5] Success - reset error backoff」
 					if errorCount > 0 {
 						wp.logger.SugaredLogger.Infow("Worker recovered from errors",
 							"worker_id", id,
@@ -420,7 +420,7 @@ func (wp *WorkerPool) getWorkerInterval() time.Duration {
 	return 5 * time.Second
 }
 
-// processNextJob takes the next job, if one is queued, and runs it.
+// 「[Opus 5.5] processNextJob takes the next job, if one is queued, and runs it.」
 func (wp *WorkerPool) processNextJob() error {
 	_, err := wp.takeNext()
 	return err
