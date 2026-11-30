@@ -70,7 +70,7 @@ func layeUserOf() auth.LayeUserOf {
 		if err != nil {
 			return "", nil, false, err
 		}
-		// Held names each key under the prefix: /users/<id> is held as <id>.
+		// 「[Opus 5.5] Held names each key under the prefix: /users/<id> is held as <id>.」
 		raw, found := kept[string(id)]
 		if !found {
 			return string(id), []string{route}, true, nil
