@@ -18,6 +18,58 @@ func (h *Handler) SetLayeSays(says LayeSays) {
 	h.layeSays = says
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] LayeUserOf is the User laye keeps for a person, by laye's record of the route」
+// 「[Fable 5.2] they are reached by (/routes/<route>): its id, and every route that User holds」
+// 「[Fable 5.2] (/users/<id>). Found false is a route laye keeps no User for.」
+type LayeUserOf func(route string) (id string, routes []string, found bool, err error)
+
+// 「[Opus 5.5] SetLayeUserOf gives the node laye's record of whose User a route is, or none.」
+func (h *Handler) SetLayeUserOf(of LayeUserOf) {
+	h.layeUserOf = of
+}
+
+// 「[Fable 5.2] keptByLayesUser is the node's User for a person laye carried a key of, with」
+// 「[Fable 5.2] the id laye keeps for them written on it the first time it is read. A node」
+// 「[Fable 5.2] behind laye reads laye's record on every key laye carries, and nobody logs in」
+// 「[Fable 5.2] at the node for it, so this is where the node comes to hold the same human by」
+// 「[Fable 5.2] laye's id. Recording never fails the thing it records: an id not read is said.」
+func (h *Handler) keptByLayesUser(user User, person string) User {
+	if h.layeUserOf == nil {
+		return user
+	}
+	id, routes, found, err := h.layeUserOf(person)
+	if err != nil {
+		h.logger.Errorw("The User laye keeps for somebody was not read", "user", user.ID, "error", err)
+		return user
+	}
+	if !found {
+		return user
+	}
+	// "and in the future, when you try to login with a root_identity atproto, you get access to the user it belongs to, root in our case"
+	// 「[Fable 5.2] laye knows one human by every route they hold; this node may know them by」
+	// 「[Fable 5.2] another than the one laye named for this key. Its User reached by any of」
+	// 「[Fable 5.2] them is the same human, and the first found is theirs.」
+	if user.ID == "" {
+		for _, route := range routes {
+			held, ok, err := h.users.ByRoute(route)
+			if err != nil {
+				h.logger.Errorw("The User store did not answer for a route laye's User holds", "error", err)
+				return user
+			}
+			if ok {
+				user = held
+				break
+			}
+		}
+	}
+	if user.ID == "" {
+		return user
+	}
+	return h.keptByTheIssuersUser(user, id)
+}
+
 // whoLayeSays is the grant a key laye carried stands on when the node holds
 // none of its own for it: the person laye's record names, at the level this
 // node gives that person. The person is laye's to say; what they may do here
@@ -42,6 +94,7 @@ func (h *Handler) whoLayeSays(did string) (TokenInfo, error) {
 	if err != nil {
 		return TokenInfo{}, errors.Wrapf(err, "the User laye's %s reaches was not read", person)
 	}
+	user = h.keptByLayesUser(user, person)
 	return TokenInfo{
 		Label:               "laye",
 		DID:                 did,
