@@ -198,8 +198,8 @@ fn a_user_asks_an_etcd_that_authenticates_nobody_yet() {
 }
 
 // "lease based node presence ?"
-// A name held present is there while its lease is renewed, and goes by itself
-// once nobody renews it, or at once when its holder leaves.
+// 「[Opus 5.5] A name held present is there while its lease is renewed, and goes by itself」
+// 「[Opus 5.5] once nobody renews it, or at once when its holder leaves.」
 #[test]
 fn a_name_is_present_while_its_lease_is_renewed() {
     let keys = EtcdKeys::open(&endpoint(), &prefix()).unwrap();
@@ -210,7 +210,7 @@ fn a_name_is_present_while_its_lease_is_renewed() {
         whole(&[("l", "{\"did\":\"did:key:l\"}")])
     );
 
-    // Renewed within its lease, it stays under the same lease.
+    // 「[Opus 5.5] Renewed within its lease, it stays under the same lease.」
     std::thread::sleep(std::time::Duration::from_millis(1200));
     assert_eq!(
         keys.present("l", b"{\"did\":\"did:key:l\"}", 2, lease)
@@ -220,18 +220,18 @@ fn a_name_is_present_while_its_lease_is_renewed() {
     std::thread::sleep(std::time::Duration::from_millis(1200));
     assert_eq!(keys.held().unwrap().len(), 1, "renewed, it is still there");
 
-    // Nobody renews it: etcd deletes it itself.
+    // 「[Opus 5.5] Nobody renews it: etcd deletes it itself.」
     std::thread::sleep(std::time::Duration::from_secs(4));
     assert!(keys.held().unwrap().is_empty(), "unrenewed, it is gone");
 
-    // Held again with the lease that ended, it is under a new one.
+    // 「[Opus 5.5] Held again with the lease that ended, it is under a new one.」
     let again = keys
         .present("l", b"{\"did\":\"did:key:l\"}", 2, lease)
         .unwrap();
     assert_ne!(again, lease);
     assert_eq!(keys.held().unwrap().len(), 1);
 
-    // Its holder leaves: it goes at once, and leaving twice is no error.
+    // 「[Opus 5.5] Its holder leaves: it goes at once, and leaving twice is no error.」
     keys.absent(again).unwrap();
     assert!(keys.held().unwrap().is_empty());
     keys.absent(again).unwrap();
