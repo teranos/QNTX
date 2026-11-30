@@ -25,7 +25,7 @@ func (h *Handler) SetLayeSays(says LayeSays) {
 // 「[Fable 5.2] keeps no User for.」
 type LayeUserOf func(route string) (id string, found bool, err error)
 
-// SetLayeUserOf gives the node laye's record of whose User a route is, or none.
+// 「[Opus 5.5] SetLayeUserOf gives the node laye's record of whose User a route is, or none.」
 func (h *Handler) SetLayeUserOf(of LayeUserOf) {
 	h.layeUserOf = of
 }
