@@ -84,7 +84,7 @@ func AddSentryOutput(opt SentryOptions) error {
 	// 「[Opus 5.5] The client is sacred-error's: it is the one that reports an error, as the」
 	// 「[Opus 5.5] person met it, within this node's own budget a day. This logger ships log」
 	// 「[Opus 5.5] lines on it and raises no issue of its own.」
-	if err := errors.Report(errors.Reporting{PerDay: issuesPerDay, Client: sentry.ClientOptions{
+	if err := errors.Report(errors.Reporting{PerDay: issuesPerDay, PerCaller: issuesPerCaller, Client: sentry.ClientOptions{
 		Dsn:         opt.DSN,
 		EnableLogs:  true,
 		Environment: opt.Environment,

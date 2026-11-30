@@ -22,6 +22,11 @@ import (
 // issuesPerDay is the most issues the node raises to Sentry in one UTC day.
 const issuesPerDay = 100
 
+// "why isnt the idea landing that sacred should own policy with regards to how many errors we send to sentry as a ceiling per caller ?"
+// 「[Opus 5.5] issuesPerCaller is the most one caller, the line of code that made the Error,」
+// 「[Opus 5.5] reports in one UTC day: ten callers can spend the day before one has spent it.」
+const issuesPerCaller = 10
+
 // Issue is one issue's day: what the node counted, and what of it went to Sentry.
 // Occurrences minus Raised is what Sentry did not get.
 type Issue struct {
