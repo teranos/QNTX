@@ -31,8 +31,7 @@ No configuration changes. It scales to available resources automatically.
 ## AI-Native Architecture
 
 QNTX provides:
-- Local and Cloud inference 
-- Cloud inference 
+- Local and Cloud inference: [[ADR-014-llm-as-plugin-provided-service]]
 - Persistent memory for LLMs via attestations
 - Tool-callable interface for AI agents
 
