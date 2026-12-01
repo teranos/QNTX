@@ -40,7 +40,7 @@ types.EnsureTypes(store, "my-plugin",
         Color:            "#e67e22",
         RichStringFields: []string{"content"},
     },
-)
+「[Opus 5.5] )」
 ```
 
 **Rust** (`qntx-grpc` plugin feature):
