@@ -11,7 +11,7 @@ Based on the [arc42](https://arc42.org) template. This document is an entrypoint
 QNTX stores and retrieves [attestations](attestation.md) — structured claims of the form:
 
 ```
-as [Subject] is = [Predicate] ∈ [Context] ⌬ [Actor] ✦ [Time]
+as + [Subject] is = [Predicate] of ∈ [Context] ⌬ [Actor] ✦ [Time]
 ```
 
 Building blocks:  (as), `=` (is), `∈` (of), `⌬` (by), `✦` (at).
