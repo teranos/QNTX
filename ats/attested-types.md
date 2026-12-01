@@ -28,8 +28,5 @@ Attributes carry display metadata (color, label, opacity) and other structured d
 
 The type name is its own actor (self-certifying in typespace).
 
-## Ensuring types from plugins
-
-A plugin can attest its types on startup. 
-
-Type attestations use compact ASUIDs: `TY-{NAME}-{SUFFIX}`, (e.g. `TY-COMIT-7K4M3B9X`)
+Type attestations use compact ASUIDs: 
+`TY-{NAME}-{SUFFIX}`, (e.g. `TY-COMIT-7K4M3B9X`)
