@@ -1,5 +1,5 @@
 # Attested Types
-A type exists because it is an [attestation](teranos/QNTX/ats/attestation.md) 
+A type exists because it's an [attestation](teranos/QNTX/ats/attestation.md) 
 'restaurant' is real because someone attested it, 
 not because a schema declares it. 
 
@@ -30,7 +30,7 @@ The type name is its own actor (self-certifying in typespace).
 
 ## Ensuring types from plugins
 
-A plugin attests its types on startup. Both Go and Rust SDKs provide convenience helpers that check-then-create, making the call idempotent.
+A plugin can attest its types on startup. Both Go and Rust SDKs provide convenience helpers that check-then-create, making the call idempotent.
 
 **Go** (`ats/types`):
 
