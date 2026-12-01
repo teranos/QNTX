@@ -13,12 +13,12 @@ Types can contradict, overlap, and evolve because they're attested - the mess is
 
 Multiple actors might attest different meanings for 'restaurant' - a health inspector sees safety fields, a food critic sees ambiance, a delivery app sees logistics. This multiplicity isn't a problem to solve - it's the actual shape of knowledge in contested domains. 
 
-「[Opus 5[1m]] Types become part of the conversation,」
-「[Opus 5[1m]] not the rules that govern it.」
+Types become part of the conversation, 
+not the rules that govern it.
 
 ## Symbol
 
-`⊢` (turnstile) — an actor's judgment that a pattern deserves a name. From type theory: "I assert this has type."
+`⊢` (turnstile) — an [[actor]]'s judgment that a pattern deserves a name. From type theory: "I assert this has type."
 
 ## Attestation format
 
