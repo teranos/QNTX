@@ -8,7 +8,7 @@ The atomic unit of QNTX. A signed, immutable claim.
 
 | Field | Symbol | What it answers |
 |-------|--------|-----------------|
-| [Subject](subjects.md) | — | What is being described? |
+| [Subject](subject.md) | — | What is being described? |
 | [Predicate](teranos/QNTX/ats/predicates.md) | `=` | What is being asserted? |
 | Context | `∈` | In what scope? |
 | Actor | `⌬` | Who claims this? |
