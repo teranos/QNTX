@@ -44,6 +44,6 @@ The server classifies through the cgo query path, not these.
 
 ## Elsewhere
 
-- **Embeddings** are a plugin's (ADR-017): the node asks an `EmbeddingService` over gRPC.
+
 - **Sync:** there is no sync protocol and no Merkle tree. The browser pushes its queued attestations with `POST /api/attestations` (`web/ts/api/attestation-sync.ts`).
 - **The browser's queries skip** alias expansion and classification: it holds no aliases, and `query_attestations` does not resolve.
