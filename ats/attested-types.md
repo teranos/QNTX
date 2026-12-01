@@ -44,6 +44,4 @@ Both helpers query for an existing `[name] is type` attestation before creating.
 
 ## Identity
 
-Type attestations use compact ASUIDs: `TY-{NAME}-{SUFFIX}` (e.g. `TY-COMIT-7K4M3B9X`).
-
-The prefix carries the semantics — no need to repeat "TYPE" as a segment.
+Type attestations use compact ASUIDs: `TY-{NAME}-{SUFFIX}` (e.g. `TY-COMIT-7K4M3B9X`)
