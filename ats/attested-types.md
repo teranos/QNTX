@@ -1,5 +1,5 @@
 # Attested Types
-
+a type exists because it was attested.
 Types exist through [attestation](teranos/QNTX/ats/attestation.md) 
 'restaurant' is real because someone attested it, not because a schema declares it. 
 That attestation carries everything:
@@ -19,7 +19,7 @@ Multiple actors might attest different meanings for 'restaurant' - a health insp
 ## Attestation format
 
 A type attestation is: `[typeSubject] is type`. No context 
-a type exists because it was attested.
+
 The `source` field records who attested it. 
 Attributes carry display metadata (color, label, opacity) and other structured data. 
 
