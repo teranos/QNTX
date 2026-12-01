@@ -18,8 +18,6 @@ See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-phi
 
 The intent is a public good. 
 
-
-
 ---
 
 ## 3. System Scope and Context
@@ -40,7 +38,6 @@ The intent is a public good.
               TCP, WebSocket, LoRa, satellite, serial
 ```
 
-- Browsers, phones, satellites — anything that runs a node
 - Any number of clients can connect to any node
 - Any number of nodes can sync with each other
 - Plugins attach per-node via gRPC
