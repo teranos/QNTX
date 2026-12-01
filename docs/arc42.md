@@ -18,18 +18,7 @@ See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-phi
 
 The intent is a public good. 
 
----
 
-## 2. Architecture Constraints
-
-- **Element Axiom** — an element is exactly one DOM element for its entire lifetime; reparented, never cloned
-- **One-Per-Side Axiom** — each side of an element accepts at most one meld connection
-- **DAG Axiom** — compositions are DAGs; cycles cannot form
-- **One attestation, one execution** — downstream fires once per incoming attestation, not batched
-- **Everything is an attestation** — the unit of flow through the DAG is always an attestation
-- **Subscriptions compile eagerly** — meld edges activate on assembly, not on play
-
-Full definitions: [AXIOMS.md](AXIOMS.md)
 
 ---
 
