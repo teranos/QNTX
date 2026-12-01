@@ -32,5 +32,5 @@ The difference: attestations capture relationships and context. Pulse schedules 
 ## Related Vision
 
 - [Elements](https://github.com/teranos/elements/blob/main/VISION.md) 
-- [Fractal Workspace](./fractal-workspace.md) - Visualize continuous intelligence through always-visible element surfaces
-- [Time-Travel](./time-travel.md) - Navigate the evolution of intelligence across time
+- [Fractal Workspace](./fractal-workspace.md) 
+- [Time-Travel](./time-travel.md) 
