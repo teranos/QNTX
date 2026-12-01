@@ -1,13 +1,6 @@
 **Read, Verify, Proof. Don't infer, don't assume, don't theorise.**
 
-- When a task cannot be completed, stop and explain the blocker.
 
-**Prose encodes vision:** PR descriptions, commit messages, and code comments **MUST** capture intent and reasoning from the user's own words, literally, don't describe implementation details and don't take the nearest go word, use the calm reading,
-
-User Vision outlives and code is derived from it. 
-
-Preserve the user's mental model _verbatim_ rather than descriptive interpreted summaries.
-**Maximize signal-to-noise: essential context only, no filler.**
 
 # The QNTX Project overview.
 
@@ -19,7 +12,7 @@ Each sigil is an MCP tool. Go: `DeclaredRoutes()`.
 REACH can be Attested.
 #### Tablet of REACH
 The reach table governs sigils with attestation-shaped DSL policy lines:
-「[Opus 5.5] `REACH is '/am/syscap' of ROOT`」
+`REACH is '/am/syscap' of ROOT`
 ## ERROR IS SACRED
 
 - **CRITICAL**: Use `errors "github.com/teranos/sacred-error"` for go, rust and ts, the one error package.
