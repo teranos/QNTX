@@ -1,6 +1,5 @@
 # Attested Types
-a type exists because it was attested.
-Types exist through [attestation](teranos/QNTX/ats/attestation.md) 
+a type exists because it is an [attestation](teranos/QNTX/ats/attestation.md) 
 'restaurant' is real because someone attested it, not because a schema declares it. 
 That attestation carries everything:
 - what fields matter
