@@ -1,6 +1,6 @@
 # Installing QNTX
 
-QNTX is available through multiple installation methods. Choose the one that best fits your workflow. After installation, see [Understanding QNTX](understanding-qntx.md) to learn the core concepts, [Configuration System](architecture/config-system.md) for setup options, and [`[storage] backend`](architecture/config-system.md#storage-backend-selection) to pick between the SQLite (default) and Parquet backends.
+QNTX is available through multiple installation methods. Choose the one that best fits your workflow. After installation, see [Understanding QNTX](understanding-qntx.md) to learn the core concepts, and [`[storage] backend`](architecture/config-system.md#storage-backend-selection) to pick between the SQLite (default) and Parquet backends.
 
 ## Nix (Recommended)
 
@@ -177,24 +177,6 @@ qntx --version
 
 ---
 
-## Package Managers (Coming Soon)
-
-The following package managers are planned:
-
-### Homebrew (macOS/Linux)
-```bash
-# Not yet available
-brew install teranos/tap/qntx
-```
-
-### APT (Debian/Ubuntu)
-```bash
-# Not yet available
-sudo apt install qntx
-```
-
----
-
 ## Verification
 
 After installation, verify QNTX is working:
@@ -255,8 +237,6 @@ sudo rm /usr/local/bin/qntx
 
 ---
 
-## Troubleshooting
-
 ### Nix: "experimental features" error
 
 Enable flakes in your Nix configuration:
@@ -265,43 +245,6 @@ Enable flakes in your Nix configuration:
 mkdir -p ~/.config/nix
 echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
 ```
-
-### Nix: Slow downloads
-
-If you declined the binary cache prompt, re-run with:
-
-```bash
-nix profile install github:teranos/QNTX --accept-flake-config
-```
-
-### Docker: Architecture mismatch
-
-Explicitly specify architecture:
-
-```bash
-docker pull --platform linux/amd64 ghcr.io/teranos/qntx:latest
-# or
-docker pull --platform linux/arm64 ghcr.io/teranos/qntx:latest
-```
-
-### Build from source: Missing Rust
-
-`make cli` requires Rust — the QNTX CLI links against the ats-sqlite
-static lib and the wazero-loaded ats WASM module. Install Rust:
-
-```bash
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-```
-
----
-
-## Next Steps
-
-After installing QNTX:
-
-1. **Configuration**: See [Configuration System](architecture/config-system.md)
-2. **Development**: See [Nix Development Guide](nix-development.md)
-3. **Elements**: Explore QNTX elements in the [Glossary](GLOSSARY.md#symbol-system)
 
 ---
 
