@@ -22,8 +22,6 @@ The intent is a public good.
 
 ## 2. Architecture Constraints
 
-Constraints are expressed as axioms — invariants that throw at runtime if violated.
-
 - **Element Axiom** — an element is exactly one DOM element for its entire lifetime; reparented, never cloned
 - **One-Per-Side Axiom** — each side of an element accepts at most one meld connection
 - **DAG Axiom** — compositions are DAGs; cycles cannot form
