@@ -11,7 +11,9 @@ Types exist through [attestation](teranos/QNTX/ats/attestation.md) - 'restaurant
 A type attestation is: `[typeSubject] is type`. No context 
 a type exists because it was attested.
 The `source` field records who attested it. 
-Attributes carry display metadata (color, label, opacity) and other information. `rich_string_fields` declares which attribute names contain searchable text (used for full-text search and embedding). `array_fields` declares which attributes hold lists.
+Attributes carry display metadata (color, label, opacity) and other structured data. 
+
+`rich_string_fields` declares which attribute names contain searchable text (used for full-text search and embedding). `array_fields` declares which attributes hold lists.
 
 The type name is its own actor (self-certifying in typespace).
 
