@@ -159,6 +159,5 @@ qntx am get pulse.workers         # Get specific value
 
 ## See Also
 
-- [Understanding QNTX](understanding-qntx.md) - Architectural overview
+- [Understanding QNTX](understanding-qntx.md) 
 - [Installation Guide](installation.md) - Getting started
-- [Configuration Architecture](architecture/config-system.md) - Config system details
