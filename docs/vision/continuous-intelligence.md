@@ -32,7 +32,7 @@ No configuration changes. It scales to available resources automatically.
 
 QNTX provides:
 - Local and Cloud inference: [[ADR-014-llm-as-plugin-provided-service]]
-- Persistent memory for LLMs via attestations
+- Persistent memory for 
 - Tool-callable interface for AI agents
 
 Your choice: privacy with local models or velocity with cloud providers.
