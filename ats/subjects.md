@@ -4,7 +4,7 @@ A subject is the entity being attested about. In the [attestation](teranos/QNTX/
 
 **Subjects are claim-bearing names, not identifiers.** Use `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b` — names a reader can recognize. Don't use UUIDs, content hashes, database IDs, or numeric identifiers; those carry no claim, they only point.
 
-Dates and bare years are also poor subjects: time already has its own slot via `✦`. Putting `2026-05-20` in the subject duplicates what the temporal field exists for.
+Dates and bare years are also invalid subjects: time already has its own slot via `✦`. Putting `2026-05-20` in the subject duplicates what the temporal field exists for.
 
 ## Write-time warning
 
