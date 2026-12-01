@@ -172,17 +172,7 @@ Attestations are append-only. Sync is set union — commutative, idempotent, con
 
 ## 9. Architecture Decisions
 
-| ADR | Decision |
-|-----|----------|
-| [001](adr/ADR-001-domain-plugin-architecture.md) | Domain logic lives in plugins, core stays minimal |
-| [002](adr/ADR-002-plugin-configuration.md) | Plugin configuration via ≡ config with layered precedence |
-| [003](adr/ADR-003-plugin-communication.md) | gRPC for all plugin communication |
-| [004](adr/ADR-004-plugin-pulse-integration.md) | Plugins register ꩜ Pulse handlers dynamically |
-| [005](adr/ADR-005-wasm-integration.md) | Rust → WASM for browser/mobile ATS parsing |
-| [006](adr/ADR-006-proto-as-source-of-truth.md) | Protobuf as single source of truth for types |
-| [007](adr/ADR-007-typescript-proto-interfaces-only.md) | TypeScript gets interfaces only from proto |
-| [008](adr/ADR-008-rust-proto-separation.md) | Separate prost (types) from tonic (transport) in Rust |
-| [009](https://github.com/teranos/elements/blob/main/docs/adr/ADR-009-edge-based-composition-dag.md) | Edge-based DAG for multi-directional element melding (Elements') |
+See [[adr/RE]]
 
 ---
 
