@@ -19,7 +19,7 @@ Each sigil is an MCP tool. Go: `DeclaredRoutes()`.
 REACH can be Attested.
 #### Tablet of REACH
 The reach table governs sigils with attestation-shaped DSL policy lines:
-`REACH is '/am/syscap' of ROOT`
+「[Opus 5.5] `REACH is '/am/syscap' of ROOT`」
 ## ERROR IS SACRED
 
 - **CRITICAL**: Use `errors "github.com/teranos/sacred-error"` for go, rust and ts, the one error package.
