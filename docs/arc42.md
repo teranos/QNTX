@@ -12,7 +12,7 @@ Based on the [arc42](https://arc42.org) template. This document is an entrypoint
 
 ### Requirements Overview
 
-QNTX stores and retrieves [attestations](attestation.md) — structured claims of the form:
+QNTX stores and retrieves [attestations](teranos/QNTX/ats/attestation.md) — structured claims of the form:
 
 ```
 as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
