@@ -6,7 +6,7 @@ AT Protocol plugin implemented. Posts, follows, likes, timeline, notifications a
 
 ## Open Questions
 
-**Should QNTX be a social client?** Post, follow, like directly from QNTX UI? -> Yes, the mobile App should be t
+**Should QNTX be a social client?** Post, follow, like directly from QNTX UI? --> Yes, the mobile App should be this.
 
 **What attestations should notifications create?** Every mention? Replies? Follows? High volume.
 
