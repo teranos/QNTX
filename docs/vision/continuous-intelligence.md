@@ -8,7 +8,6 @@ QNTX implements Continuous Intelligence through verifiable attestations and alwa
 
 ### Always Ingesting (⨳)
 Data flows in constantly from plugins, APIs, user actions. Everything becomes an attestation.
-
 ### Always Processing (꩜)
 Pulse orchestrates background jobs that enrich and connect knowledge while you work or sleep.
 
@@ -28,14 +27,11 @@ The same QNTX that runs on your laptop runs on a cluster:
 
 No configuration changes. It scales to available resources automatically.
 
-## AI-Native Architecture
+## AI-Native
 
 QNTX provides:
 - Local and Cloud inference: [[ADR-014-llm-as-plugin-provided-service]]
 - Persistent memory for Agents: [[ADR-055-Agent-Memory]]
-
-Your choice: privacy with local models or velocity with cloud providers.
-
 ## The Core Mechanism
 
 Traditional systems query static data stores.
