@@ -1,6 +1,6 @@
 
 
-
+Warning: This Document is hopelessly outdated.
 
 # QNTX Architecture Documentation
 
