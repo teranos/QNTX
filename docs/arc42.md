@@ -172,7 +172,7 @@ Attestations are append-only. Sync is set union — commutative, idempotent, con
 
 ## 9. Architecture Decisions
 
-See [[adr/RE]]
+See [[teranos/QNTX/docs/adr/README|ADR]]
 
 ---
 
