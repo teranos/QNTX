@@ -27,7 +27,7 @@ The intent is a public good.
 
 ```
 ┌──────────── Core ─────────────┐
-│  ATS (attestation type system) │
+│  ATS (attestation type system)│
 │  ⊔ DB (storage)               │
 │  ≡ config (configuration)     │
 │  ꩜ Pulse (async execution)    │
