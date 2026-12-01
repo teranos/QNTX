@@ -18,7 +18,8 @@ not the rules that govern it.
 
 ## Symbol
 
-`⊢` (turnstile) — an [[actor]]'s judgment that a pattern deserves a name. From type theory: "I assert this has type."
+`⊢` (turnstile) — an actor's judgment that a pattern deserves a name. 
+From type theory: "I assert this has type."
 
 ## Attestation format
 
