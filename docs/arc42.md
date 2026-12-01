@@ -14,12 +14,6 @@ QNTX stores and retrieves [attestations](attestation.md) — structured claims o
 as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
 ```
 
-Current subsystems:
-
-- **꩜ Pulse** — provides async execution with resource-aware scheduling
-- **Elements ⧉** — persistent interactive UI primitive
-- **Plugins** — domain logic via gRPC, isolated from core (e.g. local AI)
-
 ### Quality Goals
 
 | Priority | Quality Goal | Rationale |
