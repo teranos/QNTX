@@ -16,7 +16,7 @@ as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
 
 See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-philosophy.md).
 
-The intent is public a good. 
+The intent is a public good. 
 
 ---
 
