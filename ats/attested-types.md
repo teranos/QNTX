@@ -4,7 +4,7 @@ Types exist through [attestation](teranos/QNTX/ats/attestation.md) - 'restaurant
 
 ## Symbol
 
-`⊢` (turnstile) — an actor's judgment that a pattern deserves a name. From type theory: "I assert this has type." Available as `sym.Type` (Go) and `Type` from `@generated/sym.js` (frontend).
+`⊢` (turnstile) — an actor's judgment that a pattern deserves a name. From type theory: "I assert this has type."
 
 ## Attestation format
 
@@ -39,7 +39,5 @@ ensure_types(&channel, &auth_token, "my-plugin", vec![
         .rich_string_fields(vec!["content"]),
 ]).await?;
 ```
-
-Both helpers query for an existing `[name] is type` attestation before creating. Safe to call every startup.
 
 Type attestations use compact ASUIDs: `TY-{NAME}-{SUFFIX}`, (e.g. `TY-COMIT-7K4M3B9X`)
