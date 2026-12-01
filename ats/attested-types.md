@@ -1,6 +1,8 @@
 # Attested Types
-a type exists because it is an [attestation](teranos/QNTX/ats/attestation.md) 
-'restaurant' is real because someone attested it, not because a schema declares it. 
+A type exists because it is an [attestation](teranos/QNTX/ats/attestation.md) 
+'restaurant' is real because someone attested it, 
+not because a schema declares it. 
+
 That attestation carries everything:
 - what fields matter
 - which ones are searchable
@@ -40,7 +42,7 @@ types.EnsureTypes(store, "my-plugin",
         Color:            "#e67e22",
         RichStringFields: []string{"content"},
     },
-「[Opus 5.5] )」
+)
 ```
 
 **Rust** (`qntx-grpc` plugin feature):
