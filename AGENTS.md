@@ -1,7 +1,4 @@
 **Read, Verify, Proof. Don't infer, don't assume, don't theorise.**
-
-
-
 # The QNTX Project overview.
 
 QNTX is used to ensure quote provenance controls for Autonomous Agentic Engineering.
