@@ -1,3 +1,7 @@
+
+
+
+
 # QNTX Architecture Documentation
 
 Based on the [arc42](https://arc42.org) template. This document is an entrypoint — it links to existing docs where content lives and fills gaps inline.
