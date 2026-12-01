@@ -14,16 +14,6 @@ QNTX stores and retrieves [attestations](attestation.md) — structured claims o
 as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
 ```
 
-### Quality Goals
-
-| Priority | Quality Goal | Rationale |
-|----------|-------------|-----------|
-| 1 | **Privacy / Local-first** | Your data stays yours. Local inference, local storage, no mandatory cloud. |
-| 2 | **Data visibility** | Information density over aesthetics. Data-first hierarchy in all interfaces. |
-| 3 | **Performance** | Fast enables exploration. Minimal dependencies, efficient rendering, no decorative overhead. |
-| 4 | **Semantic clarity** | Symbols (⋈ ⨳ ⌬ ✦ ꩜) as namespaces. Meaning over decoration. |
-| 5 | **Extensibility** | Core is minimal. Everything else is a plugin via gRPC. Grammar itself is attestable. |
-
 See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-philosophy.md).
 
 ### Stakeholders
