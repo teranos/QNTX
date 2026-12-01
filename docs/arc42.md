@@ -22,25 +22,6 @@ The intent is a public good.
 
 ## 3. System Scope and Context
 
-### Business Context
-
-```
-  Browser ──▶ QNTX node ◀──▶ QNTX node ◀── Browser
-  Phone ────▶     │                │     ◀── Phone
-              Plugins          Plugins
-              (gRPC)           (gRPC)
-                  │                │
-                  └──── sync ──────┘
-                   Merkle / symmetric
-                   no coordinator
-
-              any transport:
-              TCP, WebSocket, LoRa, satellite, serial
-```
-
-- Any number of clients can connect to any node
-- Any number of nodes can sync with each other
-- Plugins attach per-node via gRPC
 
 ### Technical Context
 
@@ -54,11 +35,11 @@ The intent is a public good.
 └───────┬──────────┬────────────┘
         │          │
   gRPC (plugins)  WebSocket + REST (browser)
-        │          │
+        │         │
   ┌─────┴───┐  ┌──┴──────────────┐
-  │ Domain  │  │ Web UI           │
-  │ plugins │  │  Canvas (⧉)      │
-  └─────────┘  └──────────────────┘
+  │ Domain  │  │ Web UI          │
+  │ plugins │  │  Canvas (⧉)     │
+  └─────────┘  └─────────────────┘
 ```
 
 See [Understanding QNTX](understanding-qntx.md).
