@@ -84,7 +84,10 @@ func (s *QNTXServer) setupEmbeddingReclusterSchedule(cfg *appcfg.Config) {
 		State:           schedule.StateActive,
 	}
 
-	// Only run immediately if there are enough embeddings to cluster
+	// Only run immediately if there are enough embeddings to cluster.
+	// 「[Opus 5.5] Otherwise the first run is an interval away: a schedule with no next run is」
+	// 「[Opus 5.5] never due, and was created dead (#834).」
+	job.NextRunAt = now.Add(time.Duration(interval) * time.Second).Format(time.RFC3339)
 	count, err := s.embeddingStore.CountEmbeddings()
 	if err == nil && count >= 2 {
 		job.NextRunAt = now.Format(time.RFC3339)
@@ -169,7 +172,10 @@ func (s *QNTXServer) setupEmbeddingReprojectSchedule(cfg *appcfg.Config) {
 		State:           schedule.StateActive,
 	}
 
-	// Only run immediately if there are enough embeddings to project
+	// Only run immediately if there are enough embeddings to project.
+	// 「[Opus 5.5] Otherwise the first run is an interval away: a schedule with no next run is」
+	// 「[Opus 5.5] never due, and was created dead (#834).」
+	job.NextRunAt = now.Add(time.Duration(interval) * time.Second).Format(time.RFC3339)
 	count, err := s.embeddingStore.CountEmbeddings()
 	if err == nil && count >= 2 {
 		job.NextRunAt = now.Format(time.RFC3339)
