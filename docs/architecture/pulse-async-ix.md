@@ -75,7 +75,7 @@ type JobHandler interface {
 
 ### Configuration
 
-Example Pulse configuration (see [config package](https://github.com/teranos/QNTX/blob/main/internal/config/README.md) for full config system):
+Example Pulse configuration:
 
 ```toml
 [pulse]
