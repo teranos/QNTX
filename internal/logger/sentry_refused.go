@@ -3,6 +3,7 @@ package logger
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,10 @@ type SentryRefusal struct {
 	Last  time.Time
 	Times int
 	Said  string
+	// Ends is the latest time Sentry said it refuses until.
+	Ends time.Time
+	// saidAt is when Said was last taken: it changes once an hour at most.
+	saidAt time.Time
 }
 
 // refusedFor is how long one refusal stands: an SDK that was refused sends its errors no more until
@@ -49,8 +54,8 @@ func (r refusalSeen) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		return res, err
 	}
-	if said := refusedErrors(res); len(said) > 0 {
-		noteRefused(said, r.now())
+	if said, wait := refusedErrors(res); len(said) > 0 {
+		noteRefused(said, wait, r.now())
 	}
 	return res, nil
 }
@@ -58,9 +63,9 @@ func (r refusalSeen) RoundTrip(req *http.Request) (*http.Response, error) {
 // refusedErrors is what an answer says of a refusal of errors, and nothing where it says none.
 // X-Sentry-Rate-Limits is a comma list of retry_after:categories:scope:reason_code, where no
 // categories is every category.
-func refusedErrors(res *http.Response) string {
-	var none string
-	for _, one := range strings.Split(res.Header.Get("X-Sentry-Rate-Limits"), ",") {
+func refusedErrors(res *http.Response) (said string, wait time.Duration) {
+	limits := res.Header.Get("X-Sentry-Rate-Limits")
+	for _, one := range strings.Split(limits, ",") {
 		parts := strings.Split(strings.TrimSpace(one), ":")
 		if len(parts) < 2 || len(parts[0]) == 0 {
 			continue
@@ -76,31 +81,47 @@ func refusedErrors(res *http.Response) string {
 		if len(parts) > 2 && len(parts[2]) > 0 {
 			scope = parts[2]
 		}
-		return reason + " for the " + scope
+		if until := seconds(parts[0]); len(said) == 0 || until > wait {
+			said, wait = reason+" for the "+scope, until
+		}
 	}
-	if res.StatusCode == http.StatusTooManyRequests {
-		return "429 " + http.StatusText(http.StatusTooManyRequests)
+	// Where the header is, it alone says which categories are refused: a 429 for logs refuses no error.
+	if len(limits) == 0 && res.StatusCode == http.StatusTooManyRequests {
+		return "429 " + http.StatusText(http.StatusTooManyRequests), seconds(res.Header.Get("Retry-After"))
 	}
-	return none
+	return said, wait
 }
 
-func noteRefused(said string, now time.Time) {
+// seconds is what Sentry says to wait, and a minute where it is not a number of seconds.
+func seconds(said string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(said))
+	if err != nil || n < 0 {
+		return time.Minute
+	}
+	return time.Duration(n) * time.Second
+}
+
+func noteRefused(said string, wait time.Duration, now time.Time) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
-	if refusal == nil || now.Sub(refusal.Last) > refusedFor {
+	if refusal == nil || now.After(refusal.Until()) {
 		refusal = &SentryRefusal{Since: now}
 	}
 	refusal.Last = now
 	refusal.Times++
-	refusal.Said = said
+	if ends := now.Add(wait); ends.After(refusal.Ends) {
+		refusal.Ends = ends
+	}
+	if len(refusal.Said) == 0 || now.Sub(refusal.saidAt) >= time.Hour {
+		refusal.Said, refusal.saidAt = said, now
+	}
 }
 
-// SentryRefuses is Sentry refusing this node's errors as of now: the last refusal it said, within
-// refusedFor.
+// SentryRefuses is Sentry refusing this node's errors as of now.
 func SentryRefuses(now time.Time) (SentryRefusal, bool) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
-	if refusal == nil || now.Sub(refusal.Last) > refusedFor {
+	if refusal == nil || now.After(refusal.Until()) {
 		return SentryRefusal{}, false
 	}
 	return *refusal, true
@@ -114,7 +135,12 @@ func SentryQuiet(now time.Time) bool {
 }
 
 // Until is when the refusal no longer stands, if Sentry says it no more.
-func (r SentryRefusal) Until() time.Time { return r.Last.Add(refusedFor) }
+func (r SentryRefusal) Until() time.Time {
+	if quiet := r.Last.Add(refusedFor); quiet.After(r.Ends) {
+		return quiet
+	}
+	return r.Ends
+}
 
 // String is the refusal as one line. It is the same for as long as Sentry says the same: how many
 // answers said it is in Times.

@@ -1,13 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
 )
 
@@ -52,4 +55,47 @@ func TestSentryRefusingIsWornWholeOnTheIsland(t *testing.T) {
 	without, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown})
 	require.NoError(t, err)
 	assert.NotContains(t, string(without), `"failure"`, "nothing worn, no failure in the state")
+}
+
+// "Apple is saying max 8 hours per activity, we dont care, we keep it going by cancelling beofre it ends and starting again."
+func TestSentryRefusingIsRenewedBeforeApplesEightHours(t *testing.T) {
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	one := sentryStarted{since: at, at: at}
+	assert.False(t, one.renews(at.Add(sentryRenews-time.Second)))
+	assert.True(t, one.renews(at.Add(sentryRenews)))
+	assert.Less(t, sentryRenews, 8*time.Hour)
+}
+
+// 「[Opus 5.5] Started once with a sound; canceled and started again at seven hours, without one.」
+func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	apple := &told{}
+	srv.shows = apple
+	code, said := handsOver(t, srv, inROOTsSession(), naming(aPhone))
+	require.Equal(t, http.StatusOK, code, said)
+	sentryStartedOn.Clear()
+	t.Cleanup(sentryStartedOn.Clear)
+
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	refused := logger.SentryRefusal{Since: at, Last: at, Times: 1, Said: "usage_exceeded for the organization"}
+	ctx := context.Background()
+
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at))
+	require.Len(t, apple.sent, 1)
+	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
+	assert.Equal(t, "default", apple.sent[0].Sound)
+
+	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
+	require.NoError(t, srv.showSentryRefused(ctx, live, refused, at.Add(time.Hour)))
+	assert.Len(t, apple.sent, 1, "it stands: nothing more is started")
+
+	require.NoError(t, srv.showSentryRefused(ctx, live, refused, at.Add(sentryRenews)))
+	require.Len(t, apple.sent, 3)
+	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
+	assert.Equal(t, anActivity, apple.sent[1].Token)
+	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
+	assert.Empty(t, apple.sent[2].Sound, "the same news is not sounded again")
+
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at.Add(sentryRenews+time.Minute)))
+	assert.Len(t, apple.sent, 3, "its next seven hours count from the restart")
 }
