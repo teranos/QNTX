@@ -48,7 +48,7 @@ What clears a failed deploy:
 "yellow bg for building"
 "make it based on checks"
 
-"like percentage filled"
+"percentage filled"
 "yellow to green"
 
 "building on qntx"
