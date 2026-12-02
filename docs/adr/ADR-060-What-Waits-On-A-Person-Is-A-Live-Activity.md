@@ -184,7 +184,12 @@ These are decided. A session builds on them and does not reopen them.
 - A press is the person's own session. No token, pass or key is made for it.
 - A pull request never stands on its own.
 - What wakes nobody makes nothing stand.
-- No Live Activity is restarted to outlast Apple's eight hours.
+- A Live Activity is kept going past Apple's eight hours, for developers only:
+
+  "Apple is saying max 8 hours per activity, we dont care, we keep it going by cancelling beofre it ends and starting again."
+
+  "its developer only what we have now"
+
 - Nothing that fails is quiet: what could not be delivered stands in front of the person.
 - A room holds what was said in it; a collection holds its newest wake.
 - The node says what is shown. The app adds no kinds of its own.
