@@ -52,7 +52,7 @@ What clears a failed deploy:
 
 "like yellow bg for building"
 
-"o rmake it based on checks"
+"make it based on checks"
 
 "like percentage filled"
 
@@ -60,7 +60,7 @@ What clears a failed deploy:
 
 "building on qntx"
 
-"another line beign filled"
+"another line being filled"
 
 "WHEN ITS BUILDING IN GITHUB THE AREA BEHIND THE C NEEDS TO BE GREEN, THE OTHER LETTER YELLOW"
 
