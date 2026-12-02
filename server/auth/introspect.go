@@ -110,5 +110,11 @@ func (h *Handler) userSaidOn(admitted Admission) string {
 	if found && here.ID == admitted.UserID && here.AtIssuer != "" {
 		return here.AtIssuer
 	}
+	// 「[Fable 5.2] A node whose own people log in elsewhere is not where a human's id is」
+	// 「[Fable 5.2] made. Until its issuer has said one, it says none: a peer that was told」
+	// 「[Fable 5.2] this node's own id would keep it, and an id once kept is not written over.」
+	if h.logsInElsewhere {
+		return ""
+	}
 	return admitted.UserID
 }

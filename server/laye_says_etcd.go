@@ -46,6 +46,57 @@ func layeSays() auth.LayeSays {
 	}
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] layeUserOf is laye's record of whose User a route is, in the etcd am.toml」
+// 「[Fable 5.2] names: /routes/<route> holds the id. Nil when am.toml names no etcd.」
+func layeUserOf() auth.LayeUserOf {
+	cfg, err := appcfg.Load()
+	if err != nil || cfg.Etcd.Endpoint == "" {
+		return nil
+	}
+	routes := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/routes/"}
+	users := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/users/"}
+	return func(route string) (string, []string, bool, error) {
+		held, err := routes.held()
+		if err != nil {
+			return "", nil, false, err
+		}
+		id, found := held[route]
+		if !found || len(id) == 0 {
+			return "", nil, false, nil
+		}
+		kept, err := users.held()
+		if err != nil {
+			return "", nil, false, err
+		}
+		// 「[Opus 5.5] Held names each key under the prefix: /users/<id> is held as <id>.」
+		raw, found := kept[string(id)]
+		if !found {
+			return string(id), []string{route}, true, nil
+		}
+		var user struct {
+			Keys []struct {
+				DID string `json:"did"`
+			} `json:"keys"`
+			Accounts []struct {
+				CanonicalID string `json:"canonical_id"`
+			} `json:"accounts"`
+		}
+		if err := json.Unmarshal(raw, &user); err != nil {
+			return "", nil, false, errors.Wrapf(err, "laye's User %s does not read", id)
+		}
+		all := []string{route}
+		for _, k := range user.Keys {
+			all = append(all, k.DID)
+		}
+		for _, a := range user.Accounts {
+			all = append(all, a.CanonicalID)
+		}
+		return string(id), all, true, nil
+	}
+}
+
 // personOf is the person laye's /keys/ record names for did.
 func personOf(keys *etcdPrefix, did string) (string, bool, error) {
 	held, err := keys.held()

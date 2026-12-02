@@ -118,6 +118,8 @@ type Handler struct {
 	// What laye's etcd says a key is: the person whose passkey said yes to it
 	// (laye_says.go). Nil asks nobody.
 	layeSays LayeSays
+	// 「[Fable 5.2] laye's record of whose User a route is (laye_says.go).」
+	layeUserOf LayeUserOf
 	// outOfReach is told of each request refused for reach, the route and who
 	// was refused, so the reach it lacked waits on a person (out_of_reach.go). Nil tells nobody.
 	outOfReach func(admitted Admission, route string)
