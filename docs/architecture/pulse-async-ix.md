@@ -2,20 +2,8 @@
 
 ## Overview
 
-**Pulse** is QNTX's asynchronous job system. It enables long-running operations to run asynchronously while adhering to API rate limits. For the HTTP API that controls Pulse, see the [Pulse API Documentation](https://github.com/teranos/QNTX/blob/main/server/openapi/openapi.json).
-
-## Motivation
-
-Modern AI-powered applications often involve:
-- **Multiple API calls** per operation (batch processing)
-- **Time-intensive operations** (10-30+ seconds)
-- **Batch processing needs** (multiple items, re-processing)
-
-Without controls:
-- ❌ Blocking operations during processing (poor UX)
-- ❌ Rate limit violations (429 errors)
-- ❌ No visibility into running operations
-- ❌ Can't pause/stop expensive operations
+**Pulse** is QNTX's asynchronous job system. It enables long-running operations to run asynchronously while adhering to API rate limits. 
+For the HTTP API that controls Pulse, see the [Pulse API Documentation](https://github.com/teranos/QNTX/blob/main/server/openapi/openapi.json).
 
 ## Architecture
 
