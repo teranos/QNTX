@@ -1,7 +1,6 @@
 # Contributing to QNTX
 
 Thank you.
-
 ## Contribution Workflow
 
 1. **Write code** - Implement your feature or fix
@@ -17,5 +16,5 @@ Thank you.
 
 - Focus on "why" not "what" in comments
 - Incorporate conversation verbatim into comments and commits.
-- Use error wrapping with context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
+- Use error wrapping with relevant context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
 - Strict TDD
