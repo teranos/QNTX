@@ -16,6 +16,6 @@ Thank you.
 ## Code Standards
 
 - Focus on "why" not "what" in comments
-- Incorporate your words verbatim into comments and commits.
+- Incorporate human utterance verbatim into comments and commits.
 - Use error wrapping with context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
 - Strict TDD
