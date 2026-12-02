@@ -67,11 +67,7 @@ What clears a failed deploy:
 
 "the colored bg behind the text should communicate how far we are"
 
-"yes alternating"
-
 "i dont want blinking bg when its building, just slight blink on finish"
-
-"just give me the data"
 
 ## The carousel
 
