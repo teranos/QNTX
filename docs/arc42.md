@@ -84,11 +84,10 @@ See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-phi
 Architecture deep-dives:
 
 - [Config System](architecture/config-system.md)
-- [Pulse Async](architecture/pulse-async-ix.md)
+- [Pulse](../pulse/README.md)
 - [Two-Phase Jobs](architecture/two-phase-jobs.md)
 - [Resource Coordination](architecture/pulse-resource-coordination.md)
 - [Client State](architecture/client-state-storage.md)
-- [Plugin-Pulse Integration](architecture/plugin-pulse-integration.md)
 
 ---
 
