@@ -2,7 +2,7 @@
 
 **Continuous Intelligence** is a computational paradigm where systems continuously evolve their understanding rather than just storing data or answering queries.
 
-QNTX implements Continuous Intelligence 
+「[Opus 5.5] QNTX implements Continuous Intelligence」
 through verifiable attestations and always-on processing.
 
 ## What Makes It Continuous?
