@@ -68,6 +68,10 @@ type Ticker struct {
 	backupInterval  time.Duration // how often to backup (0 = disabled)
 	lastBackupAt    time.Time
 	backupRunning   atomic.Bool
+	// 「[Opus 5.5] startedAt and registered are how the ticker tells a schedule whose handler」
+	// 「[Opus 5.5] is gone from one whose plugin is still loading.」
+	startedAt  time.Time
+	registered func(handlerName string) bool
 }
 
 // TickerConfig contains configuration for the Pulse ticker
@@ -92,7 +96,13 @@ func NewTicker(store *Store, queue *async.Queue, workerPool *async.WorkerPool, b
 func NewTickerWithContext(ctx context.Context, store *Store, queue *async.Queue, workerPool *async.WorkerPool, broadcaster ExecutionBroadcaster, cfg TickerConfig, log *zap.SugaredLogger) *Ticker {
 	tickerCtx, cancel := context.WithCancel(ctx)
 
+	var registered func(string) bool
+	if workerPool != nil && workerPool.Registry() != nil {
+		registered = workerPool.Registry().Has
+	}
 	return &Ticker{
+		startedAt:   time.Now(),
+		registered:  registered,
 		store:       store,
 		queue:       queue,
 		workerPool:  workerPool,
@@ -312,6 +322,9 @@ func (t *Ticker) checkScheduledJobs(now time.Time) error {
 		if job.IntervalSeconds == 0 {
 			continue
 		}
+		if t.pausedForGoneHandler(job) {
+			continue
+		}
 
 		if err := t.executeScheduledJob(job, now); err != nil {
 			t.pulseLog.Errorw("Failed to execute scheduled job",
@@ -324,6 +337,27 @@ func (t *Ticker) checkScheduledJobs(now time.Time) error {
 	}
 
 	return nil
+}
+
+// 「[Opus 5.5] pausedForGoneHandler pauses a schedule whose handler has not registered within」
+// 「[Opus 5.5] async.HandlerGrace of the node starting, and says so once. On q the plugin.update」
+// 「[Opus 5.5] schedule outlived its handler by two months: every three minutes it queued a job」
+// 「[Opus 5.5] that could only wait an hour and fail.」
+func (t *Ticker) pausedForGoneHandler(job *Job) bool {
+	if t.registered == nil || job.HandlerName == "" || t.registered(job.HandlerName) {
+		return false
+	}
+	if time.Since(t.startedAt) < async.HandlerGrace {
+		return false
+	}
+	if err := t.store.UpdateJobState(job.Id, StatePaused); err != nil {
+		t.pulseLog.Errorw("A schedule whose handler is not registered was not paused",
+			"scheduled_job_id", job.Id, "handler", job.HandlerName, "error", err)
+		return true
+	}
+	t.pulseLog.Warnw("A schedule's handler is not registered; the schedule is paused",
+		"scheduled_job_id", job.Id, "handler", job.HandlerName, "grace", async.HandlerGrace.String())
+	return true
 }
 
 // executeScheduledJob creates an async job for the scheduled job and updates next_run_at
