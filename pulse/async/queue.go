@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/ats/identity"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -108,6 +109,19 @@ func (q *Queue) EnqueueContext(ctx context.Context, job *Job) error {
 			job.TraceContext = parent.ExecTraceContext
 			job.TraceBaggage = parent.ExecTraceBaggage
 		}
+	}
+
+	// 「[Opus 5.5] A job no handler name could ever run is refused here, where its caller」
+	// 「[Opus 5.5] hears it; one sent with no id is given one, so it can be addressed (#832).」
+	if job.HandlerName == "" {
+		return errors.Newf("a job with no handler name cannot run (source %q)", job.Source)
+	}
+	if job.ID == "" {
+		id, err := identity.GenerateJobID(job.HandlerName, job.Source)
+		if err != nil {
+			return errors.Wrapf(err, "a job for %s came with no id, and none was made", job.HandlerName)
+		}
+		job.ID = id
 	}
 
 	q.mu.Lock()
