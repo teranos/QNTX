@@ -29,8 +29,6 @@ the answer to the sieve being the same move as ritual_position.
 
 "Silence conditionally, in the sense, it can be expected because of a rolling update, but just seeing how long it has been is already signal"
 
-"i do think that what i want to have is, a ritual to kick off automatically after an hour"
-
 ## A plugin's deploy
 
 Built. `/am/statusline?format=json` carries `deploys` beside `items`
