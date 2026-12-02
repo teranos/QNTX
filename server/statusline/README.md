@@ -6,8 +6,7 @@ until something is built to hold it.
 
 Said in passing mid-turn, so unquoted: an event stays about fourteen seconds,
 longer when urgent. CI in general, being very low on context, and gh being down
-were named alongside the rest as things that happen. And QNTX owning this was
-the answer to the sieve being the same move as ritual_position.
+were named alongside the rest as things that happen. 
 
 ## What deserves to be said
 
