@@ -86,11 +86,19 @@ func islandState(waits string, shown waitsShown) map[string]any {
 type islandShown struct {
 	Waits string
 	Shown waitsShown
+	// "right, so it should be visibly red."
+	// 「[Opus 5.5] Failure is an Error the node itself wears on the island, whole: the island draws it red, and a」
+	// 「[Opus 5.5] tap opens it in the app (ios-common island/widget, SacredBlock and errorURL). Nil is none.」
+	Failure *errors.Error
 }
 
-// 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages.」
+// 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages, and the Error it wears.」
 func (i islandShown) MarshalJSON() ([]byte, error) {
-	return json.Marshal(islandState(i.Waits, i.Shown))
+	state := islandState(i.Waits, i.Shown)
+	if i.Failure != nil {
+		state["failure"] = *i.Failure
+	}
+	return json.Marshal(state)
 }
 
 // 「[Opus 5.5] islandAction is what an island sends for a press: A2UI's action, with the press the node said in its context.」
