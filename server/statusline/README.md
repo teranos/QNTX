@@ -62,10 +62,7 @@ What clears a failed deploy:
 
 "another line being filled"
 
-"WHEN ITS BUILDING IN GITHUB THE AREA BEHIND THE C NEEDS TO BE GREEN, THE OTHER LETTER YELLOW"
-
 "nothing next to name"
-
 "not 2/3 or 3/4"
 
 "the colored bg behind the text should communicate how far we are"
