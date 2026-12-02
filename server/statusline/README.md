@@ -34,7 +34,7 @@ the answer to the sieve being the same move as ritual_position.
 Built. `/am/statusline?format=json` carries `deploys` beside `items`
 (server/statusline/deploy.go); ug draws each on its plugin's name (ground, ug/tmux.d).
 
-"i wish ug would poll from QNTX some kind of indication that it knows a new plugin build and version is underway"
+"i wish ug would gently poll from QNTX some kind of indication that it knows a new plugin build and version is underway"
 
 "consider an ongoing deploy a higher priority thing to express than any other information at that moment"
 "until its actually active at which point it resumes the carrousel"
