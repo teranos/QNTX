@@ -36,8 +36,9 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 
 "
 consider an ongoing deploy
-as a higher priority thing to express than any other information at that moment"
-"until its actually active at which point it resumes the carrousel"
+as a higher priority thing to express 
+than any other information at that moment,
+until its actually active at which point it resumes in the carrousel"
 
 
 What clears a failed deploy:
