@@ -17,14 +17,6 @@ the answer to the sieve being the same move as ritual_position.
 
 "i want to consider a handler failing a very serious event, i dont expect to be in a situation where they arent failing, a failing handler is a fix now kind of event"
 
-## How, and whose
-
-"why not take the transparent sieve approach again"
-
-"make it not ug problem"
-
-"defer the whole thing"
-
 ## The two modes
 
 "sieve, it receives actionable data directly for me to copy into claude and be decisive on. it's a changing opportunistic selection over time driven by informed observer, and i do the selecting."
@@ -32,8 +24,6 @@ the answer to the sieve being the same move as ritual_position.
 "Everything is down, the goal is to get QNTX up and running again by whatever means"
 
 ## How long a thing stays
-
-"drop the marquee, not doing it"
 
 "some visual marker needs to exist to indicate how long a piece of information remains to be on screen, but its not a number."
 
