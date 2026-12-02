@@ -41,7 +41,7 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 What clears a failed deploy:
 "Time, or other news"
 
-"distinct can mean though the text bg"
+"distinct can mean though the text's bg"
 
 "nothing functional should be changing except for the states in ug how it looks like"
 
