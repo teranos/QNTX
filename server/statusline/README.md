@@ -67,11 +67,7 @@ What clears a failed deploy:
 
 "the colored bg behind the text should communicate how far we are"
 
-"my tmux only goes so wide, its alreayd not wide enough and you want to add more to it"
-
 "yes alternating"
-
-"no, i said version number"
 
 "i dont want blinking bg when its building, just slight blink on finish"
 
