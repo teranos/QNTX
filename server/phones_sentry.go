@@ -23,7 +23,7 @@ import (
 // 「[Opus 5.5] stands on ROOT's phone wearing that refusal as an Error, which the island draws red. It moves as」
 // 「[Opus 5.5] Sentry keeps refusing and ends when Sentry says it no more.」
 
-// sentryWaits names the Live Activity of Sentry refusing errors.
+// 「[Opus 5.5] sentryWaits names the Live Activity of Sentry refusing errors.」
 const sentryWaits = "sentry/errors"
 
 // "Apple is saying max 8 hours per activity, we dont care, we keep it going by cancelling beofre it ends and starting again."
@@ -39,7 +39,7 @@ func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= 
 // sentryStartedOn is each phone it was started on.
 var sentryStartedOn sync.Map
 
-// sentryShown is what the Live Activity of a refusal shows, and the Error it wears.
+// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears.」
 func sentryShown(refused logger.SentryRefusal) (waitsShown, *errors.Error) {
 	failure := node.Make(errors.What{
 		Severity: errors.Panic,
@@ -57,7 +57,7 @@ func sentryShown(refused logger.SentryRefusal) (waitsShown, *errors.Error) {
 	}, &failure
 }
 
-// showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.
+// 「[Opus 5.5] showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.」
 func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]started, now time.Time) error {
 	refused, refusing := logger.SentryRefuses(now)
 	if !refusing {

@@ -19,8 +19,8 @@ import (
 // 「[Opus 5.5] is Sentry refusing this node's errors. It is read off each answer as it comes, so the node」
 // 「[Opus 5.5] knows it the moment Sentry says it, and shows it (server/phones_sentry.go).」
 
-// SentryRefusal is Sentry refusing this node's errors: since when, last when, how many answers said it,
-// and what the last one said.
+// 「[Opus 5.5] SentryRefusal is Sentry refusing this node's errors: since when, last when, how many answers said it,」
+// 「[Opus 5.5] and what the last one said.」
 type SentryRefusal struct {
 	Since time.Time
 	Last  time.Time
@@ -32,18 +32,18 @@ type SentryRefusal struct {
 	saidAt time.Time
 }
 
-// refusedFor is how long one refusal stands: an SDK that was refused sends its errors no more until
-// Sentry's retry-after, so the refusal is not said again every minute.
+// 「[Opus 5.5] refusedFor is how long one refusal stands: an SDK that was refused sends its errors no more until」
+// 「[Opus 5.5] Sentry's retry-after, so the refusal is not said again every minute.」
 const refusedFor = 2 * time.Hour
 
 var (
 	refusalMu sync.Mutex
 	refusal   *SentryRefusal
-	// watchedSince is when this process began reading Sentry's answers.
+	// 「[Opus 5.5] watchedSince is when this process began reading Sentry's answers.」
 	watchedSince = time.Now()
 )
 
-// refusalSeen is the Sentry client's transport, reading each answer for a refusal of errors.
+// 「[Opus 5.5] refusalSeen is the Sentry client's transport, reading each answer for a refusal of errors.」
 type refusalSeen struct {
 	next http.RoundTripper
 	now  func() time.Time
@@ -127,8 +127,8 @@ func SentryRefuses(now time.Time) (SentryRefusal, bool) {
 	return *refusal, true
 }
 
-// SentryQuiet is whether this process has read Sentry's answers for refusedFor and saw no refusal in
-// that time. A node that just started has not, and knows nothing of what Sentry refused before it.
+// 「[Opus 5.5] SentryQuiet is whether this process has read Sentry's answers for refusedFor and saw no refusal in」
+// 「[Opus 5.5] that time. A node that just started has not, and knows nothing of what Sentry refused before it.」
 func SentryQuiet(now time.Time) bool {
 	_, refusing := SentryRefuses(now)
 	return !refusing && now.Sub(watchedSince) > refusedFor
@@ -142,8 +142,8 @@ func (r SentryRefusal) Until() time.Time {
 	return r.Ends
 }
 
-// String is the refusal as one line. It is the same for as long as Sentry says the same: how many
-// answers said it is in Times.
+// 「[Opus 5.5] String is the refusal as one line. It is the same for as long as Sentry says the same: how many」
+// 「[Opus 5.5] answers said it is in Times.」
 func (r SentryRefusal) String() string {
 	return r.Said + "; first seen by this node " + r.Since.UTC().Format(time.RFC3339)
 }
