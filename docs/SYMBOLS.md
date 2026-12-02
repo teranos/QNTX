@@ -64,3 +64,6 @@ Infrastructure and lifecycle markers:
 | `⌗` | Subcanvas | Nested canvas workspace |
 | `≍` | Parity | A signum held to a reference it follows, beside what each says of itself (server/parity) |
 | `⏿` | Watcher | Observer — rendered inline next to watched predicates in the UI. Color follows spice saturation: bright blue under low dilation, deep sea blue when relaxed, faded white when never fired |
+
+
+TODO: Determine one auth
