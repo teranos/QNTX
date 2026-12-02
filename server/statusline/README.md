@@ -14,15 +14,9 @@ the answer to the sieve being the same move as ritual_position.
 
 "i always felt that this one went away too fast"
 
-## What the second line is for
 
-"i wish the second line showed me web ui changing"
 
-"like missing meta ads payments"
 
-"so, not just qntx"
-
-"but missing meta payments need to also be in ug because its business critical"
 
 ## CRIER
 
