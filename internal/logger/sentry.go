@@ -3,6 +3,7 @@ package logger
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"sort"
 	"sync"
 	"time"
@@ -102,6 +103,8 @@ func AddSentryOutput(opt SentryOptions) error {
 		// session live. false is also the SDK's default; it is written out
 		// because it is a decision, not an omission.
 		SendDefaultPII: false,
+		// 「[Opus 5.5] Every answer Sentry gives is read for a refusal of errors (sentry_refused.go).」
+		HTTPTransport: refusalSeen{next: http.DefaultTransport, now: time.Now},
 	}}); err != nil {
 		return errors.Wrapf(err, "failed to start Sentry (environment=%q, release=%q, min_level=%s)",
 			opt.Environment, opt.Release, opt.MinLevel)

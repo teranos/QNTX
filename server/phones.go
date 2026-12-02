@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -482,6 +483,10 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
+	// 「[Opus 5.5] Sentry refusing this node's errors stands red on ROOT's phone (phones_sentry.go).」
+	if err := s.showSentryRefusing(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
 	if len(live) > 0 {
 		open, err := s.openApprovals()
 		if err != nil {
@@ -609,9 +614,18 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 	failed := []string{}
 	for token, stands := range live {
 		var waits *waitsShown
+		var wears *errors.Error
 		var stale time.Time
 		became := ""
-		if did, aBatch := strings.CutPrefix(stands.Waits, "collected/"); aBatch {
+		if stands.Waits == sentryWaits {
+			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it accepts again.」
+			if refused, refusing := logger.SentryRefuses(now); refusing {
+				shown, failure := sentryShown(refused)
+				waits, wears, stale = &shown, failure, refused.Until()
+			} else {
+				became = "Sentry accepts errors again"
+			}
+		} else if did, aBatch := strings.CutPrefix(stands.Waits, "collected/"); aBatch {
 			if !batchesKnown {
 				continue
 			}
@@ -680,7 +694,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			if stands.Shows == as {
 				continue
 			}
-			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits}, stale
+			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits, Failure: wears}, stale
 			recorded["gone"], recorded["shows"] = false, as
 		} else {
 			says.Event, says.State, says.Gone = apns.ActivityEnds, islandShown{Waits: stands.Waits, Shown: ended(became)}, now.Add(leavesAfter)

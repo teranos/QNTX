@@ -1,0 +1,50 @@
+package server
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/teranos/QNTX/internal/logger"
+)
+
+// "right, so it should be visibly red."
+// 「[Opus 5.5] The Live Activity of a refusal wears it whole, as the island reads a failure: red, a panic,」
+// 「[Opus 5.5] what Sentry said, and nothing to press.」
+func TestSentryRefusingIsWornWholeOnTheIsland(t *testing.T) {
+	since := time.Date(2026, 11, 28, 6, 0, 0, 0, time.UTC)
+	refused := logger.SentryRefusal{
+		Since: since, Last: since.Add(time.Hour), Times: 3,
+		Said: "usage_exceeded for the organization, retry after 60s",
+	}
+	shown, failure := sentryShown(refused)
+	assert.Empty(t, shown.Presses)
+	assert.Equal(t, float64(refused.Until().Unix()), shown.Due)
+
+	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
+	require.NoError(t, err)
+	var state struct {
+		A2UI    []json.RawMessage `json:"a2ui"`
+		Failure struct {
+			Severity string `json:"severity"`
+			Title    string `json:"title"`
+			Why      string `json:"why"`
+			Context  struct {
+				Surface string `json:"surface"`
+			} `json:"context"`
+		} `json:"failure"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &state))
+	assert.NotEmpty(t, state.A2UI)
+	assert.Equal(t, "panic", state.Failure.Severity)
+	assert.Equal(t, "Sentry refuses this node's errors", state.Failure.Title)
+	assert.Contains(t, state.Failure.Why, "usage_exceeded for the organization")
+	assert.Equal(t, "sentry", state.Failure.Context.Surface)
+
+	without, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown})
+	require.NoError(t, err)
+	assert.NotContains(t, string(without), `"failure"`, "nothing worn, no failure in the state")
+}
