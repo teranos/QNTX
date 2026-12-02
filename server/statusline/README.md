@@ -66,7 +66,6 @@ What clears a failed deploy:
 "not 2/3 or 3/4"
 
 "the colored bg behind the text should communicate how far we are"
-
 "i dont want blinking bg when its building, just slight blink on finish"
 
 ## The carousel
