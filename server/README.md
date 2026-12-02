@@ -9,7 +9,7 @@ I like that we treat state very seriously.
 I like that i tried a lot of different ideas, not everything works out.
 I'm happy about the Plugin pattern, where you can do a lot in a gRPC plugin, what we would otherwise be doing in this part of QNTX, ideally this package isn't as large as it is now.
 
-This thing seems like a constant work in progress, but honestly this part of the system seems to have become super stable, im still not happy about howmany files there are here, but it's just cow things came to be. 
+This thing seems like a constant work in progress, but honestly this part of the system seems to have become super stable, im still not happy about how many files there are here, but it's just cow things came to be. 
 
 I would really like to see a cleaner code base, like moving somethings into their  own subpackages, but this is what you get when you vibecode things.
 
