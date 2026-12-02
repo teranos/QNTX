@@ -37,29 +37,23 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 "i wish ug would poll from QNTX some kind of indication that it knows a new plugin build and version is underway"
 
 "consider an ongoing deploy a higher priority thing to express than any other information at that moment"
+"until its actually active at which point it resumes the carrousel"
 
-"until its actually active at which point it resumes the carriousel"
-
-"in a way that is a lot more distinct from what i see now"
 
 What clears a failed deploy:
-
 "Time, or other news"
 
 "distinct can mean though the text bg"
 
 "nothing functional should be changing except for the states in ug how it looks like"
 
-"like yellow bg for building"
-
+"yellow bg for building"
 "make it based on checks"
 
 "like percentage filled"
-
 "yellow to green"
 
 "building on qntx"
-
 "another line being filled"
 
 "nothing next to name"
