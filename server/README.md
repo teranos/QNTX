@@ -17,7 +17,7 @@ I don't know when the LLM is going to get a lot better at writing concurrent cod
 
 Sometimes it really does feel like the only way is by writing another integration test for the functionality you desire, even if its a very small thing, especially thn actually.
 
-I took avery heavily tdd approach in many of the packages, so when refactoring i think its important to keep that in mind.
+I took a very heavily tdd approach in many of the packages, so when refactoring i think its important to keep that in mind.
 
 what the node serves is written down by `make openapi` (cmd/openapi), which reads the reach table and the handlers' own prose into server/openapi/openapi.json. the gRPC surface is the .proto files in plugin/grpc/protocol/.
 
