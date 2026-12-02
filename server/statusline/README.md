@@ -81,7 +81,6 @@ node advances the slot, not the caller, so every surface drawing the row is on t
 frame.
 
 "and it goes fast on the first three times"
-
 "and gets slower and slower until its 5m per carousel item"
 
 Three sweeps of the whole set at two seconds a frame, which is how the set becomes known;
