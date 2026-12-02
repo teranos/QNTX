@@ -16,7 +16,3 @@ Job handler_name="python.script"
   → ExecuteJob RPC
   → plugin
 ```
-
-## Open
-
-- `ixgest.git` is still a handler in core; it is to move into the code plugin, leaving the ATS parser generic.
