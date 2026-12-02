@@ -8,26 +8,6 @@ longer when urgent. CI in general, being very low on context, and gh being down
 were named alongside the rest as things that happen. And QNTX owning this was
 the answer to the sieve being the same move as ritual_position.
 
-## The deploy marker
-
-"i still see signal in the verion nr's changing though"
-
-"i always felt that this one went away too fast"
-
-
-
-
-
-## CRIER
-
-"CRIER is involved with this"
-
-"the thing CRIER really is, is python scripts on ON qntx,"
-
-"and these scripts there called handlers, and a function can have a decorator that makes it be scheduled or it can watch on creation of data from other handlers"
-
-"yes, almost the 007 runs between 003 and 004, common mistake, i know, i have tripped over it"
-
 ## What deserves to be said
 
 "i want to know if handlers are failing, i want to know if they work as well, but i want to especially know if they dont , i care about newly stoked handlers the most and their result, i care less about that later and even less if it doesnt return errors and works for awhile, in that case i care very little to nothing about it, unless it goes wrong. i also care about things that run infrequently and together, but if that has happened before i care a lot less of their results, i care more that it happened, for infrequent ones it remains interesting to me,"
