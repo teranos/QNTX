@@ -1,6 +1,7 @@
 # SIEVE
 
-Deferred, and not ug's. QNTX owns it. The words are here so the shape survives
+
+The words are here so the shape survives
 until something is built to hold it.
 
 Said in passing mid-turn, so unquoted: an event stays about fourteen seconds,
