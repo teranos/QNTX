@@ -36,12 +36,13 @@ func sentryShown(refused logger.SentryRefusal) (waitsShown, *errors.Error) {
 		Severity: errors.Panic,
 		Context:  errors.Context{Surface: "sentry", Region: "errors"},
 		Title:    "Sentry refuses this node's errors",
-		Why:      refused.String() + ": every error since is dropped, this node's and every other project's in the org",
+		Why:      refused.String(),
 	})
 	return waitsShown{
-		Says:     "Sentry refuses errors",
-		Preview:  refused.String(),
-		Due:      float64(refused.Until().Unix()),
+		Says:    "Sentry refuses errors",
+		Preview: refused.String(),
+		// 「[Opus 5.5] By the hour: what it shows changes, and is pushed, once an hour at most.」
+		Due:      float64(refused.Until().Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
 	}, &failure
@@ -79,7 +80,7 @@ func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]sta
 			Type:       waitsType,
 			Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: "Sentry"},
 			State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
-			Title:      failure.Title(), Body: refused.String(),
+			Title:      failure.Title(), Body: refused.String(), Sound: "default",
 			Stale: refused.Until(), Expires: refused.Until(),
 		})
 		done()

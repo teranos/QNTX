@@ -18,7 +18,7 @@ func TestSentrySaysItRefusesErrors(t *testing.T) {
 		}
 		return res
 	}
-	assert.Equal(t, "usage_exceeded for the organization, retry after 60s",
+	assert.Equal(t, "usage_exceeded for the organization",
 		refusedErrors(answer(200, "60:error;transaction:organization:usage_exceeded")))
 	assert.Equal(t, "rate_limited for the key, retry after 30s", refusedErrors(answer(429, "30::key")))
 	assert.Equal(t, "", refusedErrors(answer(200, "60:transaction:organization:usage_exceeded")),
@@ -34,14 +34,18 @@ func TestARefusalStandsUntilSentryStopsSayingIt(t *testing.T) {
 	_, refusing := SentryRefuses(at)
 	assert.False(t, refusing)
 
-	noteRefused("usage_exceeded for the organization, retry after 60s", at)
-	noteRefused("usage_exceeded for the organization, retry after 60s", at.Add(time.Hour))
+	noteRefused("usage_exceeded for the organization", at)
+	noteRefused("usage_exceeded for the organization", at.Add(time.Hour))
 	said, refusing := SentryRefuses(at.Add(90 * time.Minute))
 	assert.True(t, refusing)
 	assert.Equal(t, at, said.Since)
 	assert.Equal(t, 2, said.Times)
 
 	_, refusing = SentryRefuses(at.Add(time.Hour + refusedFor + time.Minute))
-	assert.False(t, refusing, "Sentry said nothing of it for refusedFor: it accepts again")
-	refusal = nil
+	assert.False(t, refusing, "Sentry said nothing of it for refusedFor")
+
+	refusal, watchedSince = nil, at
+	assert.False(t, SentryQuiet(at.Add(time.Minute)), "a node that just started knows of no refusal before it")
+	assert.True(t, SentryQuiet(at.Add(refusedFor+time.Minute)))
+	watchedSince = time.Now()
 }

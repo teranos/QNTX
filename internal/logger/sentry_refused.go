@@ -3,7 +3,6 @@ package logger
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +34,8 @@ const refusedFor = 2 * time.Hour
 var (
 	refusalMu sync.Mutex
 	refusal   *SentryRefusal
+	// watchedSince is when this process began reading Sentry's answers.
+	watchedSince = time.Now()
 )
 
 // refusalSeen is the Sentry client's transport, reading each answer for a refusal of errors.
@@ -75,7 +76,7 @@ func refusedErrors(res *http.Response) string {
 		if len(parts) > 2 && len(parts[2]) > 0 {
 			scope = parts[2]
 		}
-		return reason + " for the " + scope + ", retry after " + parts[0] + "s"
+		return reason + " for the " + scope
 	}
 	if res.StatusCode == http.StatusTooManyRequests {
 		return "429 " + http.StatusText(http.StatusTooManyRequests)
@@ -105,10 +106,18 @@ func SentryRefuses(now time.Time) (SentryRefusal, bool) {
 	return *refusal, true
 }
 
+// SentryQuiet is whether this process has read Sentry's answers for refusedFor and saw no refusal in
+// that time. A node that just started has not, and knows nothing of what Sentry refused before it.
+func SentryQuiet(now time.Time) bool {
+	_, refusing := SentryRefuses(now)
+	return !refusing && now.Sub(watchedSince) > refusedFor
+}
+
 // Until is when the refusal no longer stands, if Sentry says it no more.
 func (r SentryRefusal) Until() time.Time { return r.Last.Add(refusedFor) }
 
-// String is the refusal as one line.
+// String is the refusal as one line. It is the same for as long as Sentry says the same: how many
+// answers said it is in Times.
 func (r SentryRefusal) String() string {
-	return r.Said + "; " + strconv.Itoa(r.Times) + " answers refused since " + r.Since.UTC().Format(time.RFC3339)
+	return r.Said + "; first seen by this node " + r.Since.UTC().Format(time.RFC3339)
 }

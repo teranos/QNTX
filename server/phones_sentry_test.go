@@ -18,11 +18,16 @@ func TestSentryRefusingIsWornWholeOnTheIsland(t *testing.T) {
 	since := time.Date(2026, 11, 28, 6, 0, 0, 0, time.UTC)
 	refused := logger.SentryRefusal{
 		Since: since, Last: since.Add(time.Hour), Times: 3,
-		Said: "usage_exceeded for the organization, retry after 60s",
+		Said: "usage_exceeded for the organization",
 	}
 	shown, failure := sentryShown(refused)
 	assert.Empty(t, shown.Presses)
-	assert.Equal(t, float64(refused.Until().Unix()), shown.Due)
+	assert.Equal(t, float64(refused.Until().Truncate(time.Hour).Unix()), shown.Due)
+
+	again := refused
+	again.Times++
+	moved, _ := sentryShown(again)
+	assert.Equal(t, shownAs(shown), shownAs(moved), "one more refused answer pushes nothing")
 
 	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
 	require.NoError(t, err)

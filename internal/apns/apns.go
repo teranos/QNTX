@@ -155,6 +155,9 @@ type Activity struct {
 	State any
 	// Title and Body are what the phone says as it begins: Apple starts none unannounced.
 	Title, Body string
+	// "and like a subtle sound"
+	// 「[Opus 5.5] Sound is what the phone plays as it begins: default, or a file in the app. Empty plays none.」
+	Sound string
 	// Stale is when what it shows is no longer so, were nothing said after this.
 	Stale time.Time
 	// Gone is when an ended one leaves the lock screen. Zero is Apple's own time, hours later.
@@ -183,7 +186,11 @@ func (s *Sender) Show(ctx context.Context, a Activity) (string, error) {
 	aps := map[string]any{"timestamp": s.Now().Unix(), "event": a.Event, "content-state": a.State}
 	if a.Event == ActivityStarts {
 		aps["attributes-type"], aps["attributes"] = a.Type, a.Attributes
-		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
+		alert := map[string]string{"title": a.Title, "body": a.Body}
+		if len(a.Sound) > 0 {
+			alert["sound"] = a.Sound
+		}
+		aps["alert"] = alert
 		// iOS 18 hands the app the started activity's own token only when asked: it is what moves and ends it.
 		aps["input-push-token"] = 1
 	}
