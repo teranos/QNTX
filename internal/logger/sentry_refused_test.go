@@ -20,7 +20,7 @@ func TestSentrySaysItRefusesErrors(t *testing.T) {
 	}
 	assert.Equal(t, "usage_exceeded for the organization",
 		refusedErrors(answer(200, "60:error;transaction:organization:usage_exceeded")))
-	assert.Equal(t, "rate_limited for the key, retry after 30s", refusedErrors(answer(429, "30::key")))
+	assert.Equal(t, "rate_limited for the key", refusedErrors(answer(429, "30::key")))
 	assert.Equal(t, "", refusedErrors(answer(200, "60:transaction:organization:usage_exceeded")),
 		"a limit on another category is no refusal of errors")
 	assert.Equal(t, "429 Too Many Requests", refusedErrors(answer(429, "")))
