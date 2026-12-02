@@ -34,7 +34,9 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 
 "i wish ug would gently poll from QNTX some kind of indication that it knows a new [[ADR-018-Plugin-lifecycle|plugin]] build and version is underway"
 
-"consider an ongoing deploy a higher priority thing to express than any other information at that moment"
+"
+consider an ongoing deploy
+as a higher priority thing to express than any other information at that moment"
 "until its actually active at which point it resumes the carrousel"
 
 
