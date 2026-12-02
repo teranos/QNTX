@@ -46,9 +46,9 @@ What clears a failed deploy:
 
 "Time, or other news"
 
-"distict can mean though the text bg"
+"distinct can mean though the text bg"
 
-"nothing functional should be changign except for the states in ug how it looks like"
+"nothing functional should be changing except for the states in ug how it looks like"
 
 "like yellow bg for building"
 
