@@ -306,10 +306,10 @@ const roomDigestMostBytes = 100_000
 // Messages said at one time are never split: the mark is a time, and the next
 // read begins after it, so one left behind at the mark's own time would never
 // be told.
-func whatFits(messages []*protocol.RoomMessage, agent string, truncated bool) (said []roomcomments.Said, last string, more bool) {
+func whatFits(messages []*protocol.RoomMessage, agent string, truncated bool, skip func(roomcomments.Said) bool) (said []roomcomments.Said, last string, more bool) {
 	for _, m := range messages {
 		heard := roomcomments.Said{Sender: m.GetSenderName(), Body: m.GetBody(), At: m.GetAt()}
-		if !roomcomments.Unheard(heard, agent) {
+		if !roomcomments.Unheard(heard, agent) && !skip(heard) {
 			if len(said) > 0 && heard.At != last && len(roomcomments.Digest(append(slices.Clone(said), heard), truncated)) > roomDigestMostBytes {
 				return said, last, true
 			}
@@ -318,6 +318,30 @@ func whatFits(messages []*protocol.RoomMessage, agent string, truncated bool) (s
 		last = heard.At
 	}
 	return said, last, false
+}
+
+// "Have the digest skip comments on PRs an agent did not run"
+//
+// notRunByAnAgent is whether a message read of the room is a comment on a pull
+// request no agent ran, and so is not told: it stays in the room, and the mark
+// moves past it. One of a pull request the node kept nothing of is from before
+// it kept whether an agent ran one, and is not told either. A message that is
+// no pull request's, a person's or an agent's, is always told.
+func (s *QNTXServer) notRunByAnAgent(ctx context.Context, read []*protocol.RoomMessage) (func(roomcomments.Said) bool, error) {
+	var pulls []string
+	for _, m := range read {
+		if repo, number, of := roomcomments.PullOf(m.GetBody()); of {
+			pulls = append(pulls, roomcomments.PullName(repo, number))
+		}
+	}
+	ran, err := roomcomments.Outbox{DB: s.nodeDB}.AgentsRan(ctx, pulls)
+	if err != nil {
+		return nil, err
+	}
+	return func(said roomcomments.Said) bool {
+		repo, number, of := roomcomments.PullOf(said.Body)
+		return of && !ran[roomcomments.PullName(repo, number)]
+	}, nil
 }
 
 // tellAgentTheRoom runs a turn of the Node Agent told everything said in the
@@ -357,7 +381,11 @@ func (s *QNTXServer) tellAgentTheRoom(target roomcomments.Target, agent, speaker
 	if err != nil {
 		return false, err
 	}
-	said, last, more := whatFits(read, agent, short)
+	skip, err := s.notRunByAnAgent(ctx, read)
+	if err != nil {
+		return false, err
+	}
+	said, last, more := whatFits(read, agent, short, skip)
 	// Read back as far as a wake reads, and not to the mark: more waits.
 	more = more || short
 	if len(said) == 0 {

@@ -113,7 +113,7 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 // carriedGrant is the person the primary signed for, as this node's own User
 // for their route: the primary's User is the primary's record.
 func (h *Handler) carriedGrant(claims carriedClaims) (Grant, error) {
-	subject, err := h.routeSaid(claims.Subject)
+	subject, err := h.routeByID(claims.User, claims.Subject)
 	if err != nil {
 		return Grant{}, errors.Wrapf(err, "the person the primary signed for was not read")
 	}

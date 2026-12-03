@@ -18,7 +18,31 @@ func (o Outbox) Keep(ctx context.Context, c *Comment) error {
 		return errors.Wrap(err, "the room comment did not encode")
 	}
 	_, err = o.DB.ExecContext(ctx, `INSERT INTO github_room_comments(key,payload,received_at) VALUES(?,?,?) ON CONFLICT(key) DO NOTHING`, c.Key, payload, time.Now().UTC().Format(time.RFC3339Nano))
-	return errors.Wrap(err, "the room comment was not kept")
+	if err != nil {
+		return errors.Wrap(err, "the room comment was not kept")
+	}
+	// Whether an agent ran its pull request, as it reads now: a description
+	// edited later says so with the next comment.
+	_, err = o.DB.ExecContext(ctx, `INSERT INTO pulls_agents_ran(pull,ran) VALUES(?,?) ON CONFLICT(pull) DO UPDATE SET ran=excluded.ran`, c.Pull(), c.AgentRan())
+	return errors.Wrap(err, "whether an agent ran the comment's pull request was not kept")
+}
+
+// AgentsRan is, for each of pulls the node has kept a comment of, whether an
+// agent ran it. A pull it holds nothing of is not in it.
+func (o Outbox) AgentsRan(ctx context.Context, pulls []string) (map[string]bool, error) {
+	ran := map[string]bool{}
+	for _, pull := range pulls {
+		var said bool
+		err := o.DB.QueryRowContext(ctx, `SELECT ran FROM pulls_agents_ran WHERE pull=?`, pull).Scan(&said)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, errors.Wrapf(err, "whether an agent ran %s was not read", pull)
+		}
+		ran[pull] = said
+	}
+	return ran, nil
 }
 
 // One node owns the outbox. Its single sweep retries failures and pins the
