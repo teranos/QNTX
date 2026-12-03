@@ -519,6 +519,8 @@ github.com/teranos/sacred-error v0.0.0-20261128192831-ec87704756bc h1:POBGjU5TO1
 github.com/teranos/sacred-error v0.0.0-20261128192831-ec87704756bc/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
 github.com/teranos/sacred-error v0.0.0-20261203071729-30fec3a0b46b h1:j6izK42rNurLhBpeTVzmkwTwRn/zTDqxIsNMdRHivpc=
 github.com/teranos/sacred-error v0.0.0-20261203071729-30fec3a0b46b/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
+github.com/teranos/sacred-error v0.0.0-20261203075924-3977baef6e13 h1:oWN+1eBo1SM08yNFADp+Y2Q3V5bYHqk72d4OP5tS5+M=
+github.com/teranos/sacred-error v0.0.0-20261203075924-3977baef6e13/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
 github.com/tetratelabs/wazero v1.11.0 h1:+gKemEuKCTevU4d7ZTzlsvgd1uaToIDtlQlmNbwqYhA=
 github.com/tetratelabs/wazero v1.11.0/go.mod h1:eV28rsN8Q+xwjogd7f4/Pp4xFxO7uOGbLcD/LzB1wiU=
 github.com/tidwall/gjson v1.14.2/go.mod h1:/wbyibRr2FHMks5tjHJ5F8dMZh3AcwJEMf5vlfC0lxk=
