@@ -207,8 +207,8 @@ type running interface {
 	// logs is the ring of its recent output, for live streaming, or why
 	// there is none.
 	logs() (*LogBuffer, error)
-	// gone is closed once the process has exited and been reaped, also when
-	// that happens after stop gave up waiting.
+	// 「[Opus 5.5] gone is closed once the process has exited and been reaped, also when」
+	// 「[Opus 5.5] that happens after stop gave up waiting.」
 	gone() <-chan struct{}
 }
 
@@ -224,7 +224,7 @@ func (attachedPlugin) logs() (*LogBuffer, error) {
 	return nil, errors.New("QNTX did not launch it, so its output is not kept here")
 }
 
-// attachedGone is closed: a plugin QNTX did not launch has no process to wait for.
+// 「[Opus 5.5] attachedGone is closed: a plugin QNTX did not launch has no process to wait for.」
 var attachedGone = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
 
 func (attachedPlugin) gone() <-chan struct{} { return attachedGone }
@@ -245,8 +245,8 @@ type launchedPlugin struct {
 	waited   chan struct{}
 }
 
-// reap waits for the process once, and closes waited when it is gone. The
-// wait keeps going when stop stops waiting for it.
+// 「[Opus 5.5] reap waits for the process once, and closes waited when it is gone. The」
+// 「[Opus 5.5] wait keeps going when stop stops waiting for it.」
 func (p *launchedPlugin) reap() <-chan struct{} {
 	p.reapOnce.Do(func() {
 		p.waited = make(chan struct{})
@@ -1453,8 +1453,8 @@ func (m *PluginManager) relaunchLoaded(ctx context.Context, name string, p *mana
 		m.failedPlugins[name] = stopErr.Error()
 		m.mu.Unlock()
 		registry.MarkFailed(name, stopErr.Error())
-		// A second copy is not launched beside one that still holds its port
-		// and DB locks; the plugin is not left down either.
+		// 「[Opus 5.5] A second copy is not launched beside one that still holds its port」
+		// 「[Opus 5.5] and DB locks; the plugin is not left down either.」
 		m.onceGone(name, p.proc.gone(), func(ctx context.Context) {
 			m.logger.Infow("A plugin that stopped late is gone, and is launched again", "plugin", name)
 			if err := p.client.Close(); err != nil {
@@ -1495,9 +1495,9 @@ func (m *PluginManager) relaunchLoaded(ctx context.Context, name string, p *mana
 	return alongside(initErr, closeErr)
 }
 
-// onceGone runs then when gone is closed, unless the node shuts down or a
-// restart takes the plugin over first. The wait is held where a retry loop is:
-// an enable leaves it to the wait, and a restart cancels it.
+// 「[Opus 5.5] onceGone runs then when gone is closed, unless the node shuts down or a」
+// 「[Opus 5.5] restart takes the plugin over first. The wait is held where a retry loop is:」
+// 「[Opus 5.5] an enable leaves it to the wait, and a restart cancels it.」
 func (m *PluginManager) onceGone(name string, gone <-chan struct{}, then func(ctx context.Context)) {
 	ctx, cancel := context.WithCancel(m.shutdownCtx)
 	m.mu.Lock()

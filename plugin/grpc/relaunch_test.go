@@ -11,8 +11,8 @@ import (
 
 // "they dont come back? oh, that sounddddds like an issue"
 //
-// A plugin whose old process outlived the 5s stop was never launched again.
-// These hold that it is launched once that process is gone.
+// 「[Opus 5.5] A plugin whose old process outlived the 5s stop was never launched again.」
+// 「[Opus 5.5] These hold that it is launched once that process is gone.」
 
 func newRelaunchManager(t *testing.T) *PluginManager {
 	t.Helper()
@@ -57,7 +57,7 @@ func TestOnceGone_TakenOverFirstIsNotLaunched(t *testing.T) {
 	ran := make(chan struct{})
 	m.onceGone("qntx-qdrant", gone, func(context.Context) { close(ran) })
 
-	// An enable, restart or disable cancels what waits, as takeLoaded does.
+	// 「[Opus 5.5] An enable, restart or disable cancels what waits, as takeLoaded does.」
 	m.mu.Lock()
 	m.retryCancels["qntx-qdrant"]()
 	delete(m.retryCancels, "qntx-qdrant")
