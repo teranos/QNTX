@@ -626,8 +626,11 @@ func (h *Handler) writeJSON(w http.ResponseWriter, status int, data any) {
 // 「[Opus 5.5] and a refused caller gets the outcome.」
 func (h *Handler) writeError(w http.ResponseWriter, status int, message string) {
 	made := answered.With("login", errors.New(message), status, "writeError", "refuse", "refusePasskey")
-	h.logger.Infow("Login answered no",
-		"error_id", made.ID(), "status", status, "location", made.Location(), "error", message)
+	// 「[Opus 5.5] What is said of an answer never stands in the way of it.」
+	if h.logger != nil {
+		h.logger.Infow("Login answered no",
+			"error_id", made.ID(), "status", status, "location", made.Location(), "error", message)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
