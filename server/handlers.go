@@ -223,10 +223,7 @@ func (s *QNTXServer) sendErrorToClient(client *Client, surface string, err error
 
 	// Same envelope the HTTP path writes, with a type so the socket router can
 	// find it. One failure looks the same wherever it surfaces.
-	msg := struct {
-		Type string `json:"type"`
-		ErrorEnvelope
-	}{Type: "error", ErrorEnvelope: envelope}
+	msg := socketError{envelope}
 
 	req := &broadcastRequest{
 		reqType: "message",
@@ -497,4 +494,12 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		state = plugin.StateRestarting
 	}
 	return &protocol.PluginAction{Name: name, State: string(state), Action: action}, nil
+}
+
+// 「[Opus 5.5] socketError is the envelope on the socket: the Error, with the type the」
+// 「[Opus 5.5] socket router finds it by.」
+type socketError struct{ envelope ErrorEnvelope }
+
+func (s socketError) MarshalJSON() ([]byte, error) {
+	return s.envelope.marshalWith(map[string]any{"type": "error"})
 }

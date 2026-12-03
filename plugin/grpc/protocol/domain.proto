@@ -240,7 +240,7 @@ message ScheduleInfo {
 // InitializeResponse is returned by Initialize RPC
 message InitializeResponse {
   // Handler names this plugin can execute
-  // Examples: ["python.script", "python.webhook", "ixgest.git"]
+  // 「[Opus 5.5] Examples: ["python.script", "python.webhook"]」
   // Empty list means plugin provides no async handlers (backward compatible)
   repeated string handler_names = 1;
 

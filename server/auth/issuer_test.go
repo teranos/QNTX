@@ -53,6 +53,33 @@ func TestANodeAdmitsATokenItsIssuerVouchesFor(t *testing.T) {
 	assert.Equal(t, "ground-writer", admission.Grant.Label)
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] A node that asks its issuer about a token is told who the token's person is」
+// 「[Fable 5.2] there, and keeps that id on its own User for them: nobody has to log in at」
+// 「[Fable 5.2] the node for it to hold the same human by the id the issuer keeps.」
+func TestANodeKeepsTheIssuersUserWhenItAsksAboutAToken(t *testing.T) {
+	issuer, store, node := issuerAndNode(t)
+	token := tokenOf(t, issuer, store, User{
+		ID: "the-user-the-issuer-keeps", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	})
+	require.NoError(t, node.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+
+	admission, admitted := node.admissionOf(node.presented(bearing(token)))
+	require.True(t, admitted, "the issuer's token was not admitted at the node")
+	assert.Equal(t, "this-nodes-own-id", admission.UserID, "what the node admits them as is its own User")
+
+	here, found, err := node.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "this-nodes-own-id", here.ID)
+	assert.Equal(t, "the-user-the-issuer-keeps", here.AtIssuer)
+}
+
 // What the issuer revoked, the node does not admit.
 func TestANodeDoesNotAdmitWhatItsIssuerRevoked(t *testing.T) {
 	_, store, node := issuerAndNode(t)

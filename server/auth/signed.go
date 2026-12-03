@@ -84,6 +84,11 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 				return Grant{}, errors.Wrapf(err, "laye carried %s, and this node holds no live grant for it", claims.Subject)
 			}
 			held = said
+		} else {
+			// 「[Fable 5.2] A key laye carries that this node holds a grant of its own for is」
+			// 「[Fable 5.2] admitted on that grant, as it was. Its person is still the human laye」
+			// 「[Fable 5.2] keeps, and the node keeps laye's id for them here too (laye_says.go).」
+			h.keepLayesUserFor(held.MintedBy)
 		}
 	} else if carried {
 		if !h.signsForItsPeople(claims.Issuer) {
@@ -108,6 +113,11 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 // carriedGrant is the person the primary signed for, as this node's own User
 // for their route: the primary's User is the primary's record.
 func (h *Handler) carriedGrant(claims carriedClaims) (Grant, error) {
+	subject, err := h.routeSaid(claims.Subject)
+	if err != nil {
+		return Grant{}, errors.Wrapf(err, "the person the primary signed for was not read")
+	}
+	claims.Subject = subject
 	here, found, err := h.users.ByRoute(claims.Subject)
 	if err != nil {
 		return Grant{}, errors.Wrapf(err, "the User store did not answer for %s", claims.Subject)
@@ -115,11 +125,15 @@ func (h *Handler) carriedGrant(claims carriedClaims) (Grant, error) {
 	if !found {
 		here = User{}
 	}
+	// 「[Opus 5.5] The primary carries a person far more often than they log in here. The id」
+	// 「[Opus 5.5] laye keeps for them comes with them, and this node keeps it.」
+	here = h.keptByTheIssuersUser(here, claims.User)
 	return Grant{
 		Label:               claims.Label,
 		DID:                 claims.Issuer,
 		MintedBy:            claims.Subject,
 		MintedByUser:        here.ID,
+		UserAtIssuer:        claims.User,
 		MintedByDisplayName: claims.Name,
 		Level:               Level(claims.Level),
 		Namespaces:          claims.Namespaces,
