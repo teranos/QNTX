@@ -89,7 +89,7 @@
           # sacred-error is a git dependency (github.com/teranos/sacred-error,
           # the rev in Cargo.toml). Change the rev, change this hash: nix hash
           # path --sri on a `git archive` of that rev.
-          outputHashes."sacred-error-0.1.0" = "sha256-AFWB5DT1EjfHvjuODxri3Dw+vGYo/EAnTwF0xpJwSQQ=";
+          outputHashes."sacred-error-0.1.0" = "sha256-yHb0turJ3i4fsLiQHEJiKwHjGFOw8bQ/Yn0YTSKoINE=";
         };
 
         # "i doubt we need to build ats each and every time / or laye / or the go backend"
