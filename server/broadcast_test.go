@@ -29,7 +29,7 @@ func TestHandlePulseExecutionUpdate_Failure(t *testing.T) {
 	now := time.Now()
 	scheduledJob := &schedule.Job{
 		Id:              "PSJFORCETRIGGER1",
-		HandlerName:     "ixgest.git",
+		HandlerName:     "data.batch-import",
 		State:           schedule.StateInactive,
 		IntervalSeconds: 0,
 		CreatedFromDoc:  "__force_trigger__",
@@ -59,14 +59,14 @@ func TestHandlePulseExecutionUpdate_Failure(t *testing.T) {
 	asyncJobID := "JB_ASYNC_FAILED"
 
 	// Simulate handler error with rich context
-	handlerErr := errors.New("no handler registered for handler name: ixgest.git")
-	handlerErr = errors.WithDetail(handlerErr, "Handler: ixgest.git")
+	handlerErr := errors.New("no handler registered for handler name: data.batch-import")
+	handlerErr = errors.WithDetail(handlerErr, "Handler: data.batch-import")
 	handlerErr = errors.WithDetail(handlerErr, "Source: https://example.com/repo.git")
 	handlerErr = errors.WithDetail(handlerErr, "Available handlers: []")
 
 	failedJob := &async.Job{
 		ID:           asyncJobID,
-		HandlerName:  "ixgest.git",
+		HandlerName:  "data.batch-import",
 		Source:       "https://example.com/repo.git",
 		Status:       async.JobStatusFailed,
 		Error:        handlerErr.Error(),
@@ -133,7 +133,7 @@ func TestHandlePulseExecutionUpdate_Failure(t *testing.T) {
 	}
 
 	expectedDetails := []string{
-		"Handler: ixgest.git",
+		"Handler: data.batch-import",
 		"Source: https://example.com/repo.git",
 		"Available handlers: []",
 	}
