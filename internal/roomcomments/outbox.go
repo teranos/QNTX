@@ -21,14 +21,14 @@ func (o Outbox) Keep(ctx context.Context, c *Comment) error {
 	if err != nil {
 		return errors.Wrap(err, "the room comment was not kept")
 	}
-	// Whether an agent ran its pull request, as it reads now: a description
-	// edited later says so with the next comment.
+	// 「[Opus 5.5] Whether an agent ran its pull request, as it reads now: a description」
+	// 「[Opus 5.5] edited later says so with the next comment.」
 	_, err = o.DB.ExecContext(ctx, `INSERT INTO pulls_agents_ran(pull,ran) VALUES(?,?) ON CONFLICT(pull) DO UPDATE SET ran=excluded.ran`, c.Pull(), c.AgentRan())
 	return errors.Wrap(err, "whether an agent ran the comment's pull request was not kept")
 }
 
-// AgentsRan is, for each of pulls the node has kept a comment of, whether an
-// agent ran it. A pull it holds nothing of is not in it.
+// 「[Opus 5.5] AgentsRan is, for each of pulls the node has kept a comment of, whether an」
+// 「[Opus 5.5] agent ran it. A pull it holds nothing of is not in it.」
 func (o Outbox) AgentsRan(ctx context.Context, pulls []string) (map[string]bool, error) {
 	ran := map[string]bool{}
 	for _, pull := range pulls {
