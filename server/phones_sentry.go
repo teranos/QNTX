@@ -30,13 +30,13 @@ const sentryWaits = "sentry/errors"
 // 「[Opus 5.5] As laye does it (crates/laye-front/src/island.rs, RENEW): canceled at seven hours, and started again.」
 const sentryRenews = 7 * time.Hour
 
-// sentryStarted is when one was started on a phone, and for the refusal that began when.
+// 「[Opus 5.5] sentryStarted is when one was started on a phone, and for the refusal that began when.」
 type sentryStarted struct{ since, at time.Time }
 
-// renews is whether one started then is canceled and started again now.
+// 「[Opus 5.5] renews is whether one started then is canceled and started again now.」
 func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= sentryRenews }
 
-// sentryStartedOn is each phone it was started on.
+// 「[Opus 5.5] sentryStartedOn is each phone it was started on.」
 var sentryStartedOn sync.Map
 
 // 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears.」
@@ -66,7 +66,7 @@ func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]sta
 	return s.showSentryRefused(ctx, live, refused, now)
 }
 
-// showSentryRefused starts it where it does not stand, and where it stood seven hours cancels it and starts it again.
+// 「[Opus 5.5] showSentryRefused starts it where it does not stand, and where it stood seven hours cancels it and starts it again.」
 func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]started, refused logger.SentryRefusal, now time.Time) error {
 	tokens, err := s.phones()
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 	return nil
 }
 
-// cancelSentryOn ends every one that stands on a phone, at once, so the next is started in its place.
+// 「[Opus 5.5] cancelSentryOn ends every one that stands on a phone, at once, so the next is started in its place.」
 func (s *QNTXServer) cancelSentryOn(ctx context.Context, shows shower, live map[string]started, phone string, now time.Time) error {
 	for token, one := range live {
 		if one.Waits != sentryWaits || one.Phone != phone {
