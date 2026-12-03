@@ -26,9 +26,9 @@ type SentryRefusal struct {
 	Last  time.Time
 	Times int
 	Said  string
-	// Ends is the latest time Sentry said it refuses until.
+	// 「[Opus 5.5] Ends is the latest time Sentry said it refuses until.」
 	Ends time.Time
-	// saidAt is when Said was last taken: it changes once an hour at most.
+	// 「[Opus 5.5] saidAt is when Said was last taken: it changes once an hour at most.」
 	saidAt time.Time
 }
 
@@ -60,9 +60,9 @@ func (r refusalSeen) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
-// refusedErrors is what an answer says of a refusal of errors, and nothing where it says none.
-// X-Sentry-Rate-Limits is a comma list of retry_after:categories:scope:reason_code, where no
-// categories is every category.
+// 「[Opus 5.5] refusedErrors is what an answer says of a refusal of errors, and nothing where it says none.」
+// 「[Opus 5.5] X-Sentry-Rate-Limits is a comma list of retry_after:categories:scope:reason_code, where no」
+// 「[Opus 5.5] categories is every category.」
 func refusedErrors(res *http.Response) (said string, wait time.Duration) {
 	limits := res.Header.Get("X-Sentry-Rate-Limits")
 	for _, one := range strings.Split(limits, ",") {
@@ -85,14 +85,14 @@ func refusedErrors(res *http.Response) (said string, wait time.Duration) {
 			said, wait = reason+" for the "+scope, until
 		}
 	}
-	// Where the header is, it alone says which categories are refused: a 429 for logs refuses no error.
+	// 「[Opus 5.5] Where the header is, it alone says which categories are refused: a 429 for logs refuses no error.」
 	if len(limits) == 0 && res.StatusCode == http.StatusTooManyRequests {
 		return "429 " + http.StatusText(http.StatusTooManyRequests), seconds(res.Header.Get("Retry-After"))
 	}
 	return said, wait
 }
 
-// seconds is what Sentry says to wait, and a minute where it is not a number of seconds.
+// 「[Opus 5.5] seconds is what Sentry says to wait, and a minute where it is not a number of seconds.」
 func seconds(said string) time.Duration {
 	n, err := strconv.Atoi(strings.TrimSpace(said))
 	if err != nil || n < 0 {
@@ -117,7 +117,7 @@ func noteRefused(said string, wait time.Duration, now time.Time) {
 	}
 }
 
-// SentryRefuses is Sentry refusing this node's errors as of now.
+// 「[Opus 5.5] SentryRefuses is Sentry refusing this node's errors as of now.」
 func SentryRefuses(now time.Time) (SentryRefusal, bool) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
@@ -134,7 +134,7 @@ func SentryQuiet(now time.Time) bool {
 	return !refusing && now.Sub(watchedSince) > refusedFor
 }
 
-// Until is when the refusal no longer stands, if Sentry says it no more.
+// 「[Opus 5.5] Until is when the refusal no longer stands, if Sentry says it no more.」
 func (r SentryRefusal) Until() time.Time {
 	if quiet := r.Last.Add(refusedFor); quiet.After(r.Ends) {
 		return quiet
