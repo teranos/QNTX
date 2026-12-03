@@ -47,6 +47,8 @@ REACH is '/auth/device' '/auth/device/approve' '/auth/device/done'        of ANY
 # Another node asks whether a token this one issued is live, holding no session:
 # its signed assertion is the credential, checked at the endpoint itself.
 REACH is '/auth/introspect'                                               of ANYONE
+# 「[Opus 5.5] A node asks who laye says the roots are, the same way.」
+REACH is '/laye/roots'                                                    of ANYONE
 # A peer asks for the lines about the namespaces it serves, the same way.
 REACH is '/auth/lines/served'                                             of ANYONE
 # laye has the node mail an invitation it holds, holding no session: laye's
