@@ -19,14 +19,14 @@ Without centralized control, this never ends. You add another cron job, another 
 A handler is a name (`domain.operation`, or `<plugin>/<handler>` for a plugin) and an `Execute(ctx, job)`. The job's payload belongs to the handler's domain; Pulse does not read it.
 
 ```toml
-「[Opus 5.5] [pulse]」
-「[Opus 5.5] workers = 1」
+[pulse]
+workers = 1
 ticker_interval_seconds = 1
 ```
 
 The HTTP API is in [openapi.json](https://github.com/teranos/QNTX/blob/main/server/openapi/openapi.json).
 
-## 「[Opus 5[1m]] Plugins」
+## Plugins
 
 A plugin's handlers run as Pulse jobs, with no Go code in core per handler ([ADR-004](../docs/adr/ADR-004-plugin-pulse-integration.md)). A plugin announces the handler names it can execute when it initializes; the node registers a proxy for each once the plugins have loaded, and a job with that name is forwarded to the plugin over the `ExecuteJob` RPC. Pulse owns the job's state and timeout; the plugin only executes.
 
@@ -40,7 +40,7 @@ GET /api/pulse/executions/{execution_id}
 GET /api/pulse/executions/{execution_id}/logs
 ```
 
-「[Opus 5.5] Finished jobs and executions are kept for 7 days.」
+Finished jobs and executions are kept for 7 days.
 
 Starts, completions and failures are broadcast over WebSocket as `pulse_execution_started`, `pulse_execution_completed` and `pulse_execution_failed`.
 
@@ -48,7 +48,7 @@ Starts, completions and failures are broadcast over WebSocket as `pulse_executio
 
 ATS actions (⟶) run asynchronously as Pulse jobs. The actions and their configuration are described in [ats/so](../ats/so/README.md).
 
-## 「[Opus 5.5] Open」
+## Open
 
 - A job naming a handler that is not registered is accepted, and fails only when a worker takes it ([#832](https://github.com/teranos/QNTX/issues/832)).
 - Priority levels and rich schedule expressions ([#809](https://github.com/teranos/QNTX/issues/809)).
