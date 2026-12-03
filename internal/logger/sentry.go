@@ -85,27 +85,19 @@ func AddSentryOutput(opt SentryOptions) error {
 	// 「[Opus 5.5] The client is sacred-error's: it is the one that reports an error, as the」
 	// 「[Opus 5.5] person met it, within this node's own budget a day. This logger ships log」
 	// 「[Opus 5.5] lines on it and raises no issue of its own.」
-	if err := errors.Report(errors.Reporting{PerDay: issuesPerDay, Client: sentry.ClientOptions{
-		Dsn:         opt.DSN,
-		EnableLogs:  true,
+	if err := errors.Report(errors.Reporting{
+		PerDay:      issuesPerDay,
+		DSN:         opt.DSN,
+		Logs:        true,
 		Environment: opt.Environment,
 		Release:     opt.Release,
 		ServerName:  opt.ServerName,
 		Debug:       opt.Debug,
-		// Both, because the SDK reads them separately: the rate alone with
-		// EnableTracing false drops every span at sample() and says so only to
-		// the debug log. A rate of 0 is therefore the same off switch twice.
-		EnableTracing:    opt.TracesSampleRate > 0,
+		// A rate of 0 is tracing off.
 		TracesSampleRate: opt.TracesSampleRate,
-		// An issue without a stack is a string. With one it names the line.
-		AttachStacktrace: true,
-		// A request's cookies, headers and body are where a DID, an email and a
-		// session live. false is also the SDK's default; it is written out
-		// because it is a decision, not an omission.
-		SendDefaultPII: false,
 		// 「[Opus 5.5] Every answer Sentry gives is read for a refusal of errors (sentry_refused.go).」
-		HTTPTransport: refusalSeen{next: http.DefaultTransport, now: time.Now},
-	}}); err != nil {
+		HTTP: refusalSeen{next: http.DefaultTransport, now: time.Now},
+	}); err != nil {
 		return errors.Wrapf(err, "failed to start Sentry (environment=%q, release=%q, min_level=%s)",
 			opt.Environment, opt.Release, opt.MinLevel)
 	}
@@ -134,7 +126,7 @@ func FlushSentry() {
 	if !sentryRunning {
 		return
 	}
-	sentry.Flush(sentryFlushIn)
+	errors.Flush(sentryFlushIn)
 }
 
 // SentryRunning reports whether logs are being shipped. The startup banner and
