@@ -73,6 +73,40 @@ func TestAKeyApprovedAtLayeIsAdmittedOnThePeer(t *testing.T) {
 	assert.Equal(t, string(LevelRoot), admitted.LevelName())
 }
 
+// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+//
+// 「[Opus 5.5] laye names who approved a key by the id it keeps for them. The key is held as」
+// 「[Opus 5.5] them, by their route. An id no User here holds approves nothing.」
+func TestAKeyApprovedAtLayeByItsOwnIDIsHeldAsThePerson(t *testing.T) {
+	primary, _, _ := authorizingHandler(t)
+	primaryURL := servedNode(t, primary)
+	primary.configuredOrigin = primaryURL
+	primary.users = &memUsers{held: []User{{ID: "US-AT-THE-PRIMARY", Level: LevelRoot, AtIssuer: "the-user-laye-keeps",
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}}}}}
+	_, laye, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	layeDID := EncodeDIDKey(laye.Public().(ed25519.PublicKey))
+	require.NoError(t, primary.SetLaye(layeDID))
+
+	nodeKey, nodeDID := otherNode(t)
+	node := handlerWithDoors(t)
+	node.tokens = newMemTokenStore()
+	node.nodeKey = nodeKey
+	require.NoError(t, node.SetPrimary(primaryURL))
+	nodeURL := servedNode(t, node)
+	require.NoError(t, primary.DeclarePeer(peerName, nodeDID, []string{"ground"}, nodeURL, nodeURL))
+
+	ramen, ramenDID := aSessionsKey(t)
+	w := layeAsks(t, primary, laye, layeDID, layeAdmit{Person: "nobodys-id", Peer: nodeDID, DID: ramenDID, Label: "ramen"})
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+
+	w = layeAsks(t, primary, laye, layeDID, layeAdmit{Person: "the-user-laye-keeps", Peer: nodeDID, DID: ramenDID, Label: "ramen"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	admitted, ok := presentedSigned(node, calling(t, ramen, ramenDID, "ramen", node.publicOrigin()))
+	require.True(t, ok, "the key approved by laye's id is not admitted on the peer")
+	assert.Equal(t, mastodonAccount, admitted.Identity)
+}
+
 // "ok, but the fix can you please do it now"
 // 「[Opus 5.5] A key already held, approved again by the person at laye, is held as the」
 // 「[Opus 5.5] person from then on: on kapteyn on 2026-11-28 Keeper's key stood at SUPER and」

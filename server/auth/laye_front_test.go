@@ -225,6 +225,53 @@ func TestANodeFindsItsUserByAnotherRouteOfTheHumanLayeKeeps(t *testing.T) {
 	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
 }
 
+// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+//
+// 「[Opus 5.5] laye names a key's person by the id it keeps for them. The node admits them」
+// 「[Opus 5.5] as its own User that holds the id, at the level its own list gives.」
+func TestANodeAdmitsThePersonLayeNamesByItsOwnID(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot, AtIssuer: "the-user-laye-keeps",
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return "the-user-laye-keeps", did == keyDID, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	require.True(t, ok, "a person laye named by its own id was not admitted")
+	assert.Equal(t, mastodonAccount, admitted.Identity)
+	assert.Equal(t, "this-nodes-own-id", admitted.UserID)
+	assert.Equal(t, string(LevelRoot), admitted.LevelName())
+}
+
+// 「[Opus 5.5] An id no User here holds is nobody, and so is one two Users hold.」
+func TestAnIDLayeNamesThatIsNotOneUsersAdmitsNobody(t *testing.T) {
+	for _, holding := range []int{0, 2} {
+		h, _, laye, layeDID, nodeDID := behindLaye(t)
+		_, key, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+		for i, id := range []string{"one", "other"} {
+			user := User{ID: id, Level: LevelRoot}
+			if i == 0 {
+				user.Accounts = []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}}
+			}
+			if i < holding {
+				user.AtIssuer = "the-user-laye-keeps"
+			}
+			require.NoError(t, h.users.Put(user))
+		}
+		h.SetLayeSays(func(string) (string, bool, error) { return "the-user-laye-keeps", true, nil })
+		_, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+		assert.False(t, ok, "an id %d Users hold admitted somebody", holding)
+	}
+}
+
 // A person the node no longer lists is nobody, whatever laye's record says.
 func TestLayeNamingAPersonTheNodeDoesNotAdmitAdmitsNobody(t *testing.T) {
 	h, _, laye, layeDID, nodeDID := behindLaye(t)
