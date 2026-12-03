@@ -93,7 +93,7 @@ func AddSentryOutput(opt SentryOptions) error {
 		Release:     opt.Release,
 		ServerName:  opt.ServerName,
 		Debug:       opt.Debug,
-		// A rate of 0 is tracing off.
+		// 「[Opus 5.5] A rate of 0 is tracing off.」
 		TracesSampleRate: opt.TracesSampleRate,
 		// 「[Opus 5.5] Every answer Sentry gives is read for a refusal of errors (sentry_refused.go).」
 		HTTP: refusalSeen{next: http.DefaultTransport, now: time.Now},
