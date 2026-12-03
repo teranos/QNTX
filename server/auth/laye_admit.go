@@ -49,6 +49,13 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "person, peer, did and label are each named")
 		return
 	}
+	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
+	if route, err := h.routeSaid(asked.Person); err != nil {
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error())
+		return
+	} else {
+		asked.Person = route
+	}
 	if h.levelOf(asked.Person) != LevelRoot {
 		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and admitting a key is ROOT's")
 		return
