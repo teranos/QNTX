@@ -54,6 +54,13 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "person, peer, path and to are each named")
 		return
 	}
+	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
+	if route, err := h.routeSaid(asked.Person); err != nil {
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error())
+		return
+	} else {
+		asked.Person = route
+	}
 	// A reach line is ROOT's to write, here and on the peer.
 	if h.levelOf(asked.Person) != LevelRoot {
 		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and a reach line is ROOT's to write")
