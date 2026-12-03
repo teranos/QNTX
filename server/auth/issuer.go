@@ -163,7 +163,7 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 	if said.Issuer != issuer {
 		return Grant{}, false, errors.Newf("the answer says it is from %q, and this node asked %s", said.Issuer, issuer)
 	}
-	if said.Subject, err = h.routeSaid(said.Subject); err != nil {
+	if said.Subject, err = h.routeByID(said.User, said.Subject); err != nil {
 		return Grant{}, false, errors.Wrapf(err, "who %s says a token is was not read", issuer)
 	}
 	// The issuer's User is the issuer's record. Here the route reaches this
