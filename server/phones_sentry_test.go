@@ -66,7 +66,7 @@ func TestSentryRefusingIsRenewedBeforeApplesEightHours(t *testing.T) {
 	assert.Less(t, sentryRenews, 8*time.Hour)
 }
 
-// 「[Opus 5.5] Started once with a sound; canceled and started again at seven hours, without one.」
+// 「[Opus 5.5] Started once; canceled and started again at seven hours.」
 func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	apple := &told{}
@@ -83,7 +83,6 @@ func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at))
 	require.Len(t, apple.sent, 1)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
-	assert.Equal(t, "default", apple.sent[0].Sound)
 
 	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
 	require.NoError(t, srv.showSentryRefused(ctx, live, refused, at.Add(time.Hour)))
@@ -94,7 +93,6 @@ func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
 	assert.Equal(t, anActivity, apple.sent[1].Token)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
-	assert.Empty(t, apple.sent[2].Sound, "the same news is not sounded again")
 
 	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at.Add(sentryRenews+time.Minute)))
 	assert.Len(t, apple.sent, 3, "its next seven hours count from the restart")

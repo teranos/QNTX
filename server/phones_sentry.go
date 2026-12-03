@@ -97,13 +97,9 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 		return err
 	}
 	shown, failure := sentryShown(refused)
-	var none string
 	begun, failed := 0, []string{}
 	for _, token := range without {
-		// 「[Opus 5.5] A renewal is the same news: it is not sounded again.」
-		sound := "default"
 		if renewing[token] {
-			sound = none
 			if err := s.cancelSentryOn(ctx, shows, live, token, now); err != nil {
 				failed = append(failed, err.Error())
 				continue
@@ -115,7 +111,7 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 			Type:       waitsType,
 			Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: "Sentry"},
 			State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
-			Title:      failure.Title(), Body: refused.String(), Sound: sound,
+			Title:      failure.Title(), Body: refused.String(),
 			Stale: refused.Until(), Expires: refused.Until(),
 		})
 		done()
