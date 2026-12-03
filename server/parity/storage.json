@@ -372,6 +372,16 @@
     ]
   },
   {
+    "name": "pulls_agents_ran",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/outbox.go"
+    ]
+  },
+  {
     "name": "pulse_executions",
     "sqlite": true,
     "duckdb": false,
