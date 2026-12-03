@@ -125,11 +125,15 @@ func (h *Handler) carriedGrant(claims carriedClaims) (Grant, error) {
 	if !found {
 		here = User{}
 	}
+	// 「[Opus 5.5] The primary carries a person far more often than they log in here. The id」
+	// 「[Opus 5.5] laye keeps for them comes with them, and this node keeps it.」
+	here = h.keptByTheIssuersUser(here, claims.User)
 	return Grant{
 		Label:               claims.Label,
 		DID:                 claims.Issuer,
 		MintedBy:            claims.Subject,
 		MintedByUser:        here.ID,
+		UserAtIssuer:        claims.User,
 		MintedByDisplayName: claims.Name,
 		Level:               Level(claims.Level),
 		Namespaces:          claims.Namespaces,
