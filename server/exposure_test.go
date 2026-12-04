@@ -88,8 +88,8 @@ func TestPublicBindRefusesEmptyRPID(t *testing.T) {
 	}
 }
 
-// A public deploy naming nobody, and no primary to hear the roots from, has
-// nobody it could ever admit.
+// 「[Fable 5.2] A public deploy naming nobody, and no primary to hear the roots from, has」
+// 「[Fable 5.2] nobody it could ever admit.」
 func TestPublicBindRefusesEmptyRootIdentities(t *testing.T) {
 	auth := publicAuth()
 	auth.RootIdentities = nil
@@ -103,7 +103,7 @@ func TestPublicBindRefusesEmptyRootIdentities(t *testing.T) {
 }
 
 // "laye decides who a person is, by one id"
-// k and l name no roots of their own: they hear them from q, where their people log in.
+// 「[Fable 5.2] k and l name no roots of their own: they hear them from q, where their people log in.」
 func TestPublicBindWhosePeopleLogInAtThePrimaryNamesNoRoots(t *testing.T) {
 	auth := publicAuth()
 	auth.RootIdentities = nil
