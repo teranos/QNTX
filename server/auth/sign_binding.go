@@ -662,6 +662,11 @@ func decodePeerPubkey(hexKey string) (ed25519.PublicKey, error) {
 // publicOrigin is the origin a provider redirects back to — where this node
 // answers, not auth.rp_origins, which is where the page is. It becomes the
 // redirect_uri, so it is never read off a request the caller wrote.
+// 「[Fable 5.2] Audience is the origin a request signed for this node must name.」
+func (h *Handler) Audience() string {
+	return h.publicOrigin()
+}
+
 func (h *Handler) publicOrigin() string {
 	if h.configuredOrigin != "" {
 		return h.configuredOrigin

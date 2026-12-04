@@ -39,7 +39,7 @@ func TestQuickDevRefusesAuth(t *testing.T) {
 func TestPublicBindRefusesEmptyPublicOrigin(t *testing.T) {
 	auth := publicAuth()
 	auth.PublicOrigin = ""
-	err := refusePublicDeploy("0.0.0.0", auth)
+	err := refusePublicDeploy("0.0.0.0", auth, "")
 	if err == nil {
 		t.Fatal("a public bind naming no public origin started")
 	}
@@ -50,7 +50,7 @@ func TestPublicBindRefusesEmptyPublicOrigin(t *testing.T) {
 
 func TestLoopbackAsksForNothing(t *testing.T) {
 	for _, addr := range []string{"127.0.0.1", "::1", "localhost"} {
-		if err := refusePublicDeploy(addr, appcfg.AuthConfig{}); err != nil {
+		if err := refusePublicDeploy(addr, appcfg.AuthConfig{}, ""); err != nil {
 			t.Fatalf("bind %q is loopback and answered %v", addr, err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestLoopbackAsksForNothing(t *testing.T) {
 // An empty address is no address: it is not loopback, so it is held to what
 // a public bind is held to.
 func TestAnEmptyBindIsNotLoopback(t *testing.T) {
-	if err := refusePublicDeploy("", appcfg.AuthConfig{}); err == nil {
+	if err := refusePublicDeploy("", appcfg.AuthConfig{}, ""); err == nil {
 		t.Fatal("bind \"\" was read as loopback")
 	}
 }
@@ -67,7 +67,7 @@ func TestAnEmptyBindIsNotLoopback(t *testing.T) {
 func TestPublicBindRefusesAuthDisabled(t *testing.T) {
 	auth := publicAuth()
 	auth.Enabled = false
-	err := refusePublicDeploy("0.0.0.0", auth)
+	err := refusePublicDeploy("0.0.0.0", auth, "")
 	if err == nil {
 		t.Fatal("a public bind with auth off started")
 	}
@@ -79,7 +79,7 @@ func TestPublicBindRefusesAuthDisabled(t *testing.T) {
 func TestPublicBindRefusesEmptyRPID(t *testing.T) {
 	auth := publicAuth()
 	auth.RPID = ""
-	err := refusePublicDeploy("192.0.2.10", auth)
+	err := refusePublicDeploy("192.0.2.10", auth, "")
 	if err == nil {
 		t.Fatal("a public bind with no rp_id started")
 	}
@@ -88,13 +88,12 @@ func TestPublicBindRefusesEmptyRPID(t *testing.T) {
 	}
 }
 
-// A public deploy naming nobody has no identity for a passkey to speak for,
-// and mayRegister's ungoverned path decides enrolment on the credential table
-// instead of on who is asking.
+// 「[Fable 5.2] A public deploy naming nobody, and no primary to hear the roots from, has」
+// 「[Fable 5.2] nobody it could ever admit.」
 func TestPublicBindRefusesEmptyRootIdentities(t *testing.T) {
 	auth := publicAuth()
 	auth.RootIdentities = nil
-	err := refusePublicDeploy("0.0.0.0", auth)
+	err := refusePublicDeploy("0.0.0.0", auth, "")
 	if err == nil {
 		t.Fatal("a public bind naming no root identity started")
 	}
@@ -103,8 +102,18 @@ func TestPublicBindRefusesEmptyRootIdentities(t *testing.T) {
 	}
 }
 
+// "laye decides who a person is, by one id"
+// 「[Fable 5.2] k and l name no roots of their own: they hear them from q, where their people log in.」
+func TestPublicBindWhosePeopleLogInAtThePrimaryNamesNoRoots(t *testing.T) {
+	auth := publicAuth()
+	auth.RootIdentities = nil
+	if err := refusePublicDeploy("0.0.0.0", auth, "https://api.q.example"); err != nil {
+		t.Fatalf("a node whose people log in at its primary was refused for naming no roots: %v", err)
+	}
+}
+
 func TestPublicBindStartsWhenEverythingIsNamed(t *testing.T) {
-	if err := refusePublicDeploy("0.0.0.0", publicAuth()); err != nil {
+	if err := refusePublicDeploy("0.0.0.0", publicAuth(), ""); err != nil {
 		t.Fatalf("a fully configured public deploy was refused: %v", err)
 	}
 }
@@ -231,7 +240,7 @@ func loadedFrom(t *testing.T, amToml string) *appcfg.Config {
 func TestRefusalNamesTheBindAddress(t *testing.T) {
 	auth := publicAuth()
 	auth.RootIdentities = nil
-	err := refusePublicDeploy("198.51.100.7", auth)
+	err := refusePublicDeploy("198.51.100.7", auth, "")
 	if err == nil || !strings.Contains(err.Error(), "198.51.100.7") {
 		t.Fatalf("the refusal does not name the bind address: %v", err)
 	}

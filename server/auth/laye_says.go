@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"time"
+
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -104,34 +106,71 @@ func (h *Handler) routeSaid(said string) (string, error) {
 	if _, found, err := h.users.ByRoute(said); err != nil || found {
 		return said, err
 	}
+	theirs, found, err := h.holdingID(said)
+	if err != nil || !found {
+		return said, err
+	}
+	return h.admittedRouteOf(theirs, said), nil
+}
+
+// "laye decides who a person is, by one id"
+//
+// 「[Opus 5.5] routeByID is the route this node knows somebody by whom it was told of by both:」
+// 「[Opus 5.5] the id laye keeps for them and the route they came in by. The id decides. A」
+// 「[Opus 5.5] route of that User stays the one they came in by, and a route that is another」
+// 「[Opus 5.5] User's here, or nobody's, is the id's User's instead. Until a User here holds」
+// 「[Opus 5.5] the id, the route is what is known of them, as it was.」
+func (h *Handler) routeByID(id, route string) (string, error) {
+	if id != "" {
+		theirs, found, err := h.holdingID(id)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			if theirs.Reaches(route) {
+				return route, nil
+			}
+			return h.admittedRouteOf(theirs, id), nil
+		}
+	}
+	return h.routeSaid(route)
+}
+
+// 「[Opus 5.5] holdingID is the one User here that holds the id laye keeps for them.」
+func (h *Handler) holdingID(id string) (User, bool, error) {
 	held, err := h.users.List()
 	if err != nil {
-		return "", err
+		return User{}, false, err
 	}
 	var theirs *User
 	for i := range held {
-		if held[i].AtIssuer != said {
+		if held[i].AtIssuer != id {
 			continue
 		}
 		if theirs != nil {
-			return "", errors.Newf("Users %s and %s both hold the id %s", theirs.ID, held[i].ID, said)
+			return User{}, false, errors.Newf("Users %s and %s both hold the id %s", theirs.ID, held[i].ID, id)
 		}
 		theirs = &held[i]
 	}
 	if theirs == nil {
-		return said, nil
+		return User{}, false, nil
 	}
+	return *theirs, true, nil
+}
+
+// 「[Opus 5.5] admittedRouteOf is a route of theirs this node admits, else what was said.」
+func (h *Handler) admittedRouteOf(theirs User, said string) string {
 	for _, a := range theirs.Accounts {
 		if h.levelOf(a.CanonicalID) != "" {
-			return a.CanonicalID, nil
+			return a.CanonicalID
 		}
 	}
 	for _, k := range theirs.Keys {
 		if h.levelOf(k.DID) != "" {
-			return k.DID, nil
+			return k.DID
 		}
 	}
-	return said, nil
+	return said
 }
 
 // whoLayeSays is the grant a key laye carried stands on when the node holds
@@ -139,7 +178,15 @@ func (h *Handler) routeSaid(said string) (string, error) {
 // node gives that person. The person is laye's to say; what they may do here
 // is the node's, as the device flow decides it (device.go): a person this
 // node no longer admits is nobody.
-func (h *Handler) whoLayeSays(did string) (TokenInfo, error) {
+//
+// "say it wants to request a grant, like k does"
+// "why would i not be able to see q grant requests here on the ag on this machine from q?"
+//
+// 「[Fable 5.2] A key laye holds nothing of is nobody's yet, so it is put before this」
+// 「[Fable 5.2] node's ROOT to admit, as a key that signed to the node itself is」
+// 「[Fable 5.2] (unknown_key.go). The name laye carries it under is laye's own, so the key」
+// 「[Fable 5.2] is told by its did alone.」
+func (h *Handler) whoLayeSays(did string, now time.Time) (TokenInfo, error) {
 	if h.layeSays == nil {
 		return TokenInfo{}, errors.New("this node reads no record of laye's")
 	}
@@ -148,6 +195,7 @@ func (h *Handler) whoLayeSays(did string) (TokenInfo, error) {
 		return TokenInfo{}, errors.Wrapf(err, "laye's record of %s was not read", did)
 	}
 	if !found {
+		h.toldUnknown(did, "", now)
 		return TokenInfo{}, errors.Newf("laye holds no person for %s", did)
 	}
 	if person, err = h.routeSaid(person); err != nil {

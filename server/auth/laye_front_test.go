@@ -160,6 +160,35 @@ func TestLayeCarriesAKeyItsRecordSaysIsAPersons(t *testing.T) {
 	assert.Equal(t, string(LevelRoot), admitted.LevelName(), "the level is the node's for the person, not laye's word")
 }
 
+// "say it wants to request a grant, like k does"
+// "why would i not be able to see q grant requests here on the ag on this machine from q?"
+//
+// 「[Fable 5.2] A key laye carried that laye's record names nobody for is refused, and is」
+// 「[Fable 5.2] told once as a key to admit. One laye's record names a person for is not told.」
+func TestAKeyLayeCarriedThatIsNobodysIsToldOnceAsAKeyToAdmit(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	_, known, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	knownDID := EncodeDIDKey(known.Public().(ed25519.PublicKey))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return mastodonAccount, did == knownDID, nil
+	})
+	var told []string
+	h.SetUnknownKey(func(did, label string) { told = append(told, did, label) })
+
+	_, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	assert.False(t, ok, "a key laye holds nobody for was admitted")
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	assert.False(t, ok)
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, knownDID, nodeDID))
+	require.True(t, ok)
+
+	require.Equal(t, []string{keyDID, ""}, told, "the key was told twice, not at all, or a person's key was told")
+}
+
 // "laye owns identity, laye owns login, laye owns A2A"
 //
 // 「[Fable 5.2] A key laye carries is a person's by laye's record, and laye's record also」

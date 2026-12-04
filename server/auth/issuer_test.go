@@ -80,6 +80,36 @@ func TestANodeKeepsTheIssuersUserWhenItAsksAboutAToken(t *testing.T) {
 	assert.Equal(t, "the-user-the-issuer-keeps", here.AtIssuer)
 }
 
+// "laye decides who a person is, by one id"
+//
+// 「[Opus 5.5] The issuer says a token's person by the id it keeps for them, and by a route this」
+// 「[Opus 5.5] node knows as somebody else's, or as nobody's. The id decides who they are here.」
+func TestANodeGoesByTheIDItsIssuerKeeps(t *testing.T) {
+	for _, anothers := range []bool{true, false} {
+		issuer, store, node := issuerAndNode(t)
+		token := tokenOf(t, issuer, store, User{
+			ID: "the-user-the-issuer-keeps", Level: LevelRoot,
+			Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+		})
+		const known = "google:1"
+		node.SetIdentities([]string{mastodonAccount, known}, nil)
+		require.NoError(t, node.users.Put(User{
+			ID: "theirs-here", Level: LevelRoot, AtIssuer: "the-user-the-issuer-keeps",
+			Accounts: []UserAccount{{Provider: "google", CanonicalID: known}},
+		}))
+		if anothers {
+			require.NoError(t, node.users.Put(User{
+				ID: "another-here", Level: LevelRoot,
+				Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+			}))
+		}
+		admission, admitted := node.admissionOf(node.presented(bearing(token)))
+		require.True(t, admitted)
+		assert.Equal(t, "theirs-here", admission.UserID)
+		assert.Equal(t, known, admission.Identity)
+	}
+}
+
 // What the issuer revoked, the node does not admit.
 func TestANodeDoesNotAdmitWhatItsIssuerRevoked(t *testing.T) {
 	_, store, node := issuerAndNode(t)
