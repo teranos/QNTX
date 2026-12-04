@@ -44,3 +44,17 @@ func TestTheBodyIsTheErrorAndTheSentenceBesideIt(t *testing.T) {
 func TestAnAnswerThatSaysNothingIsStillAnError(t *testing.T) {
 	assert.Equal(t, "Conflict", With("here", errors.New(""), http.StatusConflict).Title())
 }
+
+// "we own errors, not sentry"
+func TestEveryErrorIsHandedToTheKeeper(t *testing.T) {
+	var kept []string
+	KeepWith(func(made errors.Error, where string) { kept = append(kept, where) })
+	defer KeepWith(nil)
+	outer(http.StatusForbidden)
+	require.Len(t, kept, 1)
+	assert.Contains(t, kept[0], "TestEveryErrorIsHandedToTheKeeper:")
+
+	KeepWith(nil)
+	outer(http.StatusForbidden)
+	assert.Len(t, kept, 1, "nothing is kept after the keeper stops")
+}
