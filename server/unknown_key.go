@@ -19,7 +19,7 @@ const keyUnknownPath = "/laye/pack/admit"
 // keyUnknown is what laye is handed of one key.
 type keyUnknown struct {
 	NodeDID string `json:"node_did"`
-	// Node is what the node is called, its host's name, so the item says it and not its key.
+	// Node is what the node is called, so the item says it and not its key.
 	Node   string `json:"node"`
 	DID    string `json:"did"`
 	Label  string `json:"label"`
@@ -38,12 +38,15 @@ func (s *QNTXServer) tellLayeUnknownKey(did, label string) {
 		s.logger.Errorw("A key this node holds nothing for was not put before its ROOT", "did", did, "error", err)
 		return
 	}
-	host, err := os.Hostname()
-	if err != nil {
-		host = ""
+	// 「[Opus 5.5] The node goes by its own name ([node] name); only a node with none goes by its host's.」
+	name := s.deps.cfg.Node.Name
+	if name == "" {
+		if host, err := os.Hostname(); err == nil {
+			name = host
+		}
 	}
 	for _, person := range s.authHandler.Roots() {
-		unknown := keyUnknown{NodeDID: own, Node: host, DID: did, Label: label, Person: person}
+		unknown := keyUnknown{NodeDID: own, Node: name, DID: did, Label: label, Person: person}
 		go func() {
 			if err := s.handLaye(context.Background(), keyUnknownPath, unknown); err != nil {
 				s.logger.Errorw("A key this node holds nothing for was not put before its ROOT",
