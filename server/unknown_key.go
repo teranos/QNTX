@@ -19,7 +19,7 @@ const keyUnknownPath = "/laye/pack/admit"
 // keyUnknown is what laye is handed of one key.
 type keyUnknown struct {
 	NodeDID string `json:"node_did"`
-	// Node is what the node is called, so the item says it and not its key.
+	// 「[Fable 5.2] Node is what the node is called, so the item says it and not its key.」
 	Node   string `json:"node"`
 	DID    string `json:"did"`
 	Label  string `json:"label"`
@@ -38,7 +38,7 @@ func (s *QNTXServer) tellLayeUnknownKey(did, label string) {
 		s.logger.Errorw("A key this node holds nothing for was not put before its ROOT", "did", did, "error", err)
 		return
 	}
-	// 「[Opus 5.5] The node goes by its own name ([node] name); only a node with none goes by its host's.」
+	// 「[Fable 5.2] The node goes by its own name ([node] name); only a node with none goes by its host's.」
 	name := s.deps.cfg.Node.Name
 	if name == "" {
 		if host, err := os.Hostname(); err == nil {
