@@ -348,7 +348,7 @@ waiting:
 
 	// The last of what the node logged as it stopped is counted; it is written now.
 	s.flushIssues()
-	// The last of the errors the node answered with is written now too.
+	// 「[Opus 5.5] The last of the errors the node answered with is written now too.」
 	s.flushErrors()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
