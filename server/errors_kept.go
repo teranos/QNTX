@@ -76,9 +76,10 @@ func sameError(made errors.Error, where string) string {
 
 func (l *errorLedger) count(made errors.Error, where string) {
 	key := sameError(made, where)
-	now := l.now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// 「[Opus 5.5] The time is taken under the lock, so a later one is never written before an earlier.」
+	now := l.now()
 	seen, held := l.seen[key]
 	if !held {
 		if len(l.seen) >= errorsHeld {
@@ -99,6 +100,18 @@ func (l *errorLedger) take() (map[string]*errorSeen, int) {
 	taken, missed := l.seen, l.missed
 	l.seen, l.missed = map[string]*errorSeen{}, 0
 	return taken, missed
+}
+
+// 「[Opus 5.5] forget drops what waits to be written of one error, or of all with no key: a」
+// 「[Opus 5.5] deleted row is not written again by what was seen before it was deleted.」
+func (l *errorLedger) forget(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if key == "" {
+		l.seen = map[string]*errorSeen{}
+		return
+	}
+	delete(l.seen, key)
 }
 
 // 「[Opus 5.5] giveBack puts back what a write did not keep. What was seen since is added to it.」
@@ -265,6 +278,9 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key string) {
+	// 「[Opus 5.5] Not while a write is taking or committing what was seen: it would put the row back.」
+	s.errorsWrite.Lock()
+	defer s.errorsWrite.Unlock()
 	var gone sql.Result
 	var err error
 	if key == "" {
@@ -275,6 +291,9 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 	if err != nil {
 		writeWrappedError(w, s.logger, err, "failed to delete from errors_kept", http.StatusInternalServerError)
 		return
+	}
+	if s.errorsSeen != nil {
+		s.errorsSeen.forget(key)
 	}
 	n, err := gone.RowsAffected()
 	if err != nil {

@@ -100,6 +100,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 			ownPaths[held.GetHttp().GetPath()] = true
 		}
 	}
+	// 「[Opus 5.5] The node's own errors are a path it answers itself, as a sigil's is.」
+	ownPaths[errorsPath] = true
 	for _, name := range s.pluginRegistry.ListEnabled() {
 		// A plugin named as a path the node answers itself (rooms) does not take it over.
 		if ownPaths["/api/"+name] {

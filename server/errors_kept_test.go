@@ -114,6 +114,20 @@ func TestOneErrorIsDeletedAndTheTableEmpties(t *testing.T) {
 	assert.Zero(t, keptRows(t, s))
 }
 
+// A deleted row is not put back by what was seen before the delete.
+func TestADeletedErrorIsNotWrittenBack(t *testing.T) {
+	s := keptServer(t, time.Now)
+	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
+	s.writeErrorsOnce(context.Background())
+	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
+
+	all := httptest.NewRecorder()
+	s.HandleErrors(all, httptest.NewRequest(http.MethodDelete, errorsPath, nil))
+	require.Equal(t, http.StatusOK, all.Code)
+	s.writeErrorsOnce(context.Background())
+	assert.Zero(t, keptRows(t, s))
+}
+
 // "dleeting is about i want errors to go"
 func TestAnErrorGoesSevenDaysAfterItWasLastSeen(t *testing.T) {
 	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
