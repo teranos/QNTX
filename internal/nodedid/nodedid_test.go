@@ -109,6 +109,25 @@ func TestHandleDIDDocument(t *testing.T) {
 	assert.Equal(t, h.DID, doc.ID)
 }
 
+// "The Node should state their own name right?"
+func TestDIDDocumentSaysTheNodesNameAndOrigin(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	h, err := New(db, testLogger())
+	require.NoError(t, err)
+
+	require.NoError(t, h.Says("l", "http://l.localhost:8780"))
+
+	rec := httptest.NewRecorder()
+	h.HandleDIDDocument(rec, httptest.NewRequest(http.MethodGet, "/.well-known/did.json", nil))
+
+	var doc didDocument
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &doc))
+	assert.Equal(t, h.DID, doc.ID)
+	assert.Equal(t, "l", doc.Name)
+	assert.Equal(t, "http://l.localhost:8780", doc.Origin)
+	require.Len(t, doc.VerificationMethod, 1, "the key is still said")
+}
+
 func TestSignAndVerify(t *testing.T) {
 	db := qntxtest.CreateTestDB(t)
 	h, err := New(db, testLogger())

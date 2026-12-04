@@ -337,6 +337,12 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// auth.rp_origins — a deployment can serve the page and the API on
 	// different hosts, and a real one does.
 	authHandler.SetPublicOrigin(s.deps.cfg.Auth.PublicOrigin)
+	// "The Node should state their own name right?"
+	if s.nodeDID != nil {
+		if err := s.nodeDID.Says(s.deps.cfg.Node.Name, authHandler.Audience()); err != nil {
+			return errors.Wrap(err, "the node's DID document does not say its name")
+		}
+	}
 	// The primary node: people log in there, and its tokens are accepted here.
 	if err := authHandler.SetDirect(s.deps.cfg.Nodes.Direct); err != nil {
 		return err
