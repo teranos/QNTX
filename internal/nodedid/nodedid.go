@@ -94,7 +94,7 @@ type didDocument struct {
 	VerificationMethod []verificationMethod `json:"verificationMethod"`
 	Authentication     []string             `json:"authentication"`
 	// "The Node should state their own name right?"
-	// 「[Opus 5.5] Name is `[node] name`. Origin is what a request signed for this node must name.」
+	// 「[Fable 5.2] Name is `[node] name`. Origin is what a request signed for this node must name.」
 	Name   string `json:"name,omitempty"`
 	Origin string `json:"origin,omitempty"`
 }
@@ -119,8 +119,8 @@ func (h *Handler) KeyID() string {
 	return KeyIDOf(h.DID)
 }
 
-// Says puts the node's name and the origin it accepts a signature for in its
-// DID document, beside its key.
+// 「[Fable 5.2] Says puts the node's name and the origin it accepts a signature for in its」
+// 「[Fable 5.2] DID document, beside its key.」
 func (h *Handler) Says(name, origin string) error {
 	doc, err := buildDIDDocument(h.DID, h.PublicKey, name, origin)
 	if err != nil {
