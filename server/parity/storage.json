@@ -303,6 +303,16 @@
     ]
   },
   {
+    "name": "errors_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go"
+    ]
+  },
+  {
     "name": "github_room_comments",
     "sqlite": true,
     "duckdb": false,

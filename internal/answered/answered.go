@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	errors "github.com/teranos/sacred-error"
 )
@@ -31,25 +32,54 @@ func With(surface string, err error, status int, helpers ...string) errors.Error
 	if status >= http.StatusInternalServerError {
 		severity = errors.Err
 	}
-	return node.Make(errors.What{
+	where := saidNo(helpers)
+	made := node.Make(errors.What{
 		Severity: severity,
 		Context:  errors.Context{Surface: surface},
 		Title:    title,
 		Why:      strings.Join(why, "\n"),
-		Location: saidNo(helpers),
+		Location: where,
 	})
+	Seen(made, where)
+	return made
 }
 
+// "we own errors, not sentry"
+// 「[Opus 5.5] keeper is what every Error an answer is made of is handed to: the node's」
+// 「[Opus 5.5] own record of its errors. Nil keeps nothing.」
+var keeper atomic.Pointer[func(made errors.Error, where string)]
+
+// 「[Opus 5.5] KeepWith hands every Error from here on to keep; nil stops.」
+func KeepWith(keep func(made errors.Error, where string)) {
+	if keep == nil {
+		keeper.Store(nil)
+		return
+	}
+	keeper.Store(&keep)
+}
+
+// 「[Opus 5.5] Seen hands made to the keeper. where is the line of code that said no, when」
+// 「[Opus 5.5] the Error's own location is a helper's.」
+func Seen(made errors.Error, where string) {
+	if keep := keeper.Load(); keep != nil {
+		(*keep)(made, where)
+	}
+}
+
+// 「[Opus 5.5] Where is the first function up the stack that is not in this package and not」
+// 「[Opus 5.5] one of the named helpers.」
+func Where(helpers ...string) string { return saidNo(helpers) }
+
 func saidNo(helpers []string) string {
-	pcs := make([]uintptr, 16)
-	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	pcs := make([]uintptr, 24)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(1, pcs)])
 	for {
 		frame, more := frames.Next()
 		if frame.Function == "" {
 			return ""
 		}
 		name := frame.Function[strings.LastIndexByte(frame.Function, '.')+1:]
-		if !slices.Contains(helpers, name) {
+		if !(strings.HasPrefix(frame.Function, here) && slices.Contains(own, name)) && !slices.Contains(helpers, name) {
 			return fmt.Sprintf("%s:%d", frame.Function, frame.Line)
 		}
 		if !more {
@@ -57,6 +87,12 @@ func saidNo(helpers []string) string {
 		}
 	}
 }
+
+// 「[Opus 5.5] here is this package, and own are its functions an answer is made through:」
+// 「[Opus 5.5] never where something said no.」
+const here = "github.com/teranos/QNTX/internal/answered."
+
+var own = []string{"saidNo", "Where", "With", "Seen"}
 
 // 「[Opus 5.5] Body is the Error on the wire, and beside it error, the sentence a reader of」
 // 「[Opus 5.5] the answer before it reads.」
