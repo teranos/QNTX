@@ -175,7 +175,7 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 	defer s.errorsWrite.Unlock()
 	taken, missed := s.errorsSeen.take()
 	if missed > 0 {
-		// Warn, not Error: an Error here would be one more for a ledger that is full.
+		// 「[Opus 5.5] Warn, not Error: an Error here would be one more for a ledger that is full.」
 		s.logger.Named("errors").Warnw("Different errors past what one write holds were not kept", "missed", missed, "held", errorsHeld)
 	}
 	if err := writeErrors(ctx, s.nodeDB, taken); err != nil {

@@ -21,7 +21,7 @@ func madeHere(title string, code errors.Code) errors.Error {
 	return keptBy.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: title, Code: code})
 }
 
-// Two Errors are one error when the same line said no, whatever their words.
+// 「[Opus 5.5] Two Errors are one error when the same line said no, whatever their words.」
 func TestTheSameLineIsTheSameError(t *testing.T) {
 	ledger := newErrorLedger(time.Now)
 	ledger.count(madeHere("no session for 10.0.0.1", errors.Code{}), "auth.reject:892")
@@ -37,7 +37,7 @@ func TestTheSameLineIsTheSameError(t *testing.T) {
 	assert.ElementsMatch(t, []int{2, 1}, counts)
 }
 
-// An Error with a code is the same error wherever it was said.
+// 「[Opus 5.5] An Error with a code is the same error wherever it was said.」
 func TestTheSameCodeIsTheSameError(t *testing.T) {
 	code := errors.Code{Domain: "qntx", Reason: "NOT_YOURS"}
 	assert.Equal(t,
@@ -59,7 +59,7 @@ func keptServer(t *testing.T, now func() time.Time) *QNTXServer {
 	return &QNTXServer{nodeDB: qntxtest.CreateTestDB(t), errorsSeen: newErrorLedger(now), logger: zap.NewNop().Sugar()}
 }
 
-// A row adds up across writes, and keeps the latest Error of it.
+// 「[Opus 5.5] A row adds up across writes, and keeps the latest Error of it.」
 func TestARowAddsUpAndKeepsTheLatestError(t *testing.T) {
 	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	s := keptServer(t, func() time.Time { return at })
@@ -114,7 +114,7 @@ func TestOneErrorIsDeletedAndTheTableEmpties(t *testing.T) {
 	assert.Zero(t, keptRows(t, s))
 }
 
-// A deleted row is not put back by what was seen before the delete.
+// 「[Opus 5.5] A deleted row is not put back by what was seen before the delete.」
 func TestADeletedErrorIsNotWrittenBack(t *testing.T) {
 	s := keptServer(t, time.Now)
 	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
@@ -146,7 +146,7 @@ func TestAnErrorGoesSevenDaysAfterItWasLastSeen(t *testing.T) {
 	assert.Equal(t, 1, keptRows(t, s), "the one last seen over seven days ago is gone")
 }
 
-// A write that fails gives back what it took, and the next one writes it.
+// 「[Opus 5.5] A write that fails gives back what it took, and the next one writes it.」
 func TestAFailedWriteIsWrittenNextTime(t *testing.T) {
 	s := keptServer(t, time.Now)
 	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
