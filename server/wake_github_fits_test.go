@@ -129,13 +129,13 @@ func TestARoomIsReadPastATimeMoreWasSaidAtThanAPageHolds(t *testing.T) {
 	assert.Equal(t, "after", read[151].GetId())
 }
 
-// tellsAll skips nothing.
+// 「[Opus 5.5] tellsAll skips nothing.」
 func tellsAll(roomcomments.Said) bool { return false }
 
 // "Have the digest skip comments on PRs an agent did not run"
-// A comment on a pull request no agent ran is not told, nor one the node kept
-// nothing of; one an agent ran is, and so is whatever a person said. The mark
-// moves past what was skipped.
+// 「[Opus 5.5] A comment on a pull request no agent ran is not told, nor one the node kept」
+// 「[Opus 5.5] nothing of; one an agent ran is, and so is whatever a person said. The mark」
+// 「[Opus 5.5] moves past what was skipped.」
 func TestTheDigestSkipsCommentsOnPullRequestsNoAgentRan(t *testing.T) {
 	db := qntxtest.CreateTestDB(t)
 	kept := roomcomments.Outbox{DB: db}

@@ -31,6 +31,7 @@ base64 = "=0.22.1"
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 ats-sqlite = { path = "../ats-sqlite" }
 libp2p-identity = { version = "=0.2.14", features = ["ed25519"] }
+qntx-ffi-common = { path = "../qntx-ffi-common" }
 sacred-error.workspace = true
 serde_json.workspace = true
 
