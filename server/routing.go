@@ -100,6 +100,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 			ownPaths[held.GetHttp().GetPath()] = true
 		}
 	}
+	// 「[Opus 5.5] The node's own errors are a path it answers itself, as a sigil's is.」
+	ownPaths[errorsPath] = true
 	for _, name := range s.pluginRegistry.ListEnabled() {
 		// A plugin named as a path the node answers itself (rooms) does not take it over.
 		if ownPaths["/api/"+name] {
@@ -139,6 +141,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/dev", s.HandleDevMode)                                              // Dev mode status
 	s.answer("/api/debug", s.HandleDebug)                                              // Browser console debugging (dev mode only)
 	s.answer("/api/crash-test", s.HandleCrashTest)                                     // Flight recorder crash test (dev mode only)
+	s.answer(errorsPath, s.HandleErrors)                                               // The errors the node answered with (GET), all deleted (DELETE)
+	s.answer(errorsPath+"/", s.HandleErrors)                                           // One deleted (DELETE /api/errors/{key})
 	s.answer("/api/pulse/executions/", s.HandlePulseExecution)                         // Individual execution (GET) and logs (GET /logs)
 	s.answer("/api/pulse/schedules/", s.HandlePulseSchedule)                           // Individual schedule (GET/PATCH/DELETE)
 	s.answer("/api/pulse/schedules", s.HandlePulseSchedules)                           // List/create schedules (GET/POST)

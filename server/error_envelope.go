@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 )
@@ -62,6 +63,7 @@ func newErrorEnvelopeAs(surface string, err error, severity errors.Severity) Err
 		Title:    err.Error(),
 		Why:      strings.Join(why, "\n"),
 	})
+	answering.Seen(made, answering.Where(answeringHelpers...))
 	return ErrorEnvelope{
 		ID:        made.ID(),
 		Surface:   surface,
@@ -71,6 +73,14 @@ func newErrorEnvelopeAs(surface string, err error, severity errors.Severity) Err
 		Timestamp: time.Now().Unix(),
 		made:      made,
 	}
+}
+
+// 「[Opus 5.5] answeringHelpers are the functions an answer is said through. The place that」
+// 「[Opus 5.5] said no is the first one up the stack that is none of them.」
+var answeringHelpers = []string{
+	"newErrorEnvelope", "newErrorEnvelopeAs", "refusalEnvelope",
+	"writeError", "writeRichError", "writeErrorEnvelope", "writeWrappedError", "writeRefusal", "handleError",
+	"sendErrorToClient", "publishStatsFailure",
 }
 
 // 「[Fable 5.2] A failure with no surface named happened on this node, and is said so.」
@@ -108,6 +118,7 @@ func refusalEnvelope(sigilName string, refusal *protocol.Refusal, status int) Er
 		what.Path = errors.At("/" + refusal.GetParam())
 	}
 	made := node.Make(what)
+	answering.Seen(made, answering.Where(answeringHelpers...))
 	return ErrorEnvelope{
 		ID:        made.ID(),
 		Surface:   sigilName,
