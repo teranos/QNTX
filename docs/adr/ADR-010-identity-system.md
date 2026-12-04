@@ -29,7 +29,7 @@ The third layer is described here and decided nowhere. `internal/nodedid/store.g
 
 "The Node should state their own name right?"
 
-「[Opus 5.5] `/.well-known/did.json` says, beside the node's key, its `name` (`[node] name`) and the `origin` a request signed for it must name (`auth.public_origin`, else this machine's loopback). Request for change `NODE_001`.」
+「[Fable 5.2] `/.well-known/did.json` says, beside the node's key, its `name` (`[node] name`) and the `origin` a request signed for it must name (`auth.public_origin`, else this machine's loopback). Request for change `NODE_001`.」
 
 ### Vanity IDs
 
