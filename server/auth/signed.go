@@ -79,7 +79,7 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 	if byLaye {
 		var live bool
 		if held, live = h.askingToken(claims.Subject); !live {
-			said, err := h.whoLayeSays(claims.Subject)
+			said, err := h.whoLayeSays(claims.Subject, now)
 			if err != nil {
 				return Grant{}, errors.Wrapf(err, "laye carried %s, and this node holds no live grant for it", claims.Subject)
 			}
