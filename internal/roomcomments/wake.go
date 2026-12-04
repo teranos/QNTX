@@ -3,6 +3,7 @@ package roomcomments
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -38,6 +39,24 @@ func (g Guests) Admits(room, app string) bool {
 		}
 	}
 	return false
+}
+
+// 「[Opus 5.5] Pull is the pull request the comment is on, as owner/repo#number.」
+func (c Comment) Pull() string {
+	return PullName(c.Repo, c.Number)
+}
+
+// 「[Opus 5.5] PullName is a pull request as owner/repo#number.」
+func PullName(repo string, number int64) string {
+	return fmt.Sprintf("%s#%d", repo, number)
+}
+
+// "Have the digest skip comments on PRs an agent did not run"
+//
+// 「[Opus 5.5] AgentRan is whether an agent ran the pull request the comment is on: its」
+// 「[Opus 5.5] description ends as Claude Code ends one, or a GitHub App opened it.」
+func (c Comment) AgentRan() bool {
+	return c.OfClaude() || c.PRByApp
 }
 
 // OfClaude is whether the comment is on a pull request Claude Code opened.

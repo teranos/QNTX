@@ -292,6 +292,7 @@ dependencies = [
  "base64 0.22.1",
  "libp2p-identity",
  "qntx-ats",
+ "qntx-ffi-common",
  "sacred-error",
  "serde_json",
  "tempfile",
@@ -3059,9 +3060,10 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 [[package]]
 name = "sacred-error"
 version = "0.1.0"
-source = "git+https://github.com/teranos/sacred-error?rev=aaf9a743a2b9b0d22c6059dddbfdc4897f6528c7#aaf9a743a2b9b0d22c6059dddbfdc4897f6528c7"
+source = "git+https://github.com/teranos/sacred-error?rev=b375c72e53cc7e7a0515c58dbc0e8ede97449df9#b375c72e53cc7e7a0515c58dbc0e8ede97449df9"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]

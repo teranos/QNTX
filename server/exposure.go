@@ -86,7 +86,8 @@ func refuseQuickDevAuth(isQuickDev bool, auth appcfg.AuthConfig) error {
 
 // refusePublicDeploy names what a deployment on this bind address has not said
 // yet. A non-nil return stops startup. Loopback answers nil to all of it.
-func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig) error {
+// 「[Fable 5.2] primary is nodes.primary: where this node's people log in, if not here.」
+func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig, primary string) error {
 	if !offLoopback(bindAddr) {
 		return nil
 	}
@@ -108,11 +109,12 @@ func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig) error {
 			bindAddr,
 		)
 	}
-	// Without a list, mayRegister falls to the ungoverned path and enrolment is
-	// gated on there being no credential yet rather than on who is asking.
-	if len(auth.RootIdentities) == 0 {
+	// "laye decides who a person is, by one id"
+	// 「[Fable 5.2] A node whose people log in at its primary hears the roots from it (RefreshPrimaryRoots).」
+	// 「[Fable 5.2] One with neither has nobody to admit, and nobody could ever run it.」
+	if len(auth.RootIdentities) == 0 && primary == "" {
 		return errors.Newf(
-			"auth.root_identities must name at least one identity when server.bind_address is %q and auth.enabled is true (ADR-030)",
+			"auth.root_identities must name at least one identity, or nodes.primary where people log in, when server.bind_address is %q and auth.enabled is true (ADR-030)",
 			bindAddr,
 		)
 	}

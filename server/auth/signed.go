@@ -79,7 +79,7 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 	if byLaye {
 		var live bool
 		if held, live = h.askingToken(claims.Subject); !live {
-			said, err := h.whoLayeSays(claims.Subject)
+			said, err := h.whoLayeSays(claims.Subject, now)
 			if err != nil {
 				return Grant{}, errors.Wrapf(err, "laye carried %s, and this node holds no live grant for it", claims.Subject)
 			}
@@ -113,7 +113,7 @@ func (h *Handler) signedGrant(signed string, now time.Time) (Grant, error) {
 // carriedGrant is the person the primary signed for, as this node's own User
 // for their route: the primary's User is the primary's record.
 func (h *Handler) carriedGrant(claims carriedClaims) (Grant, error) {
-	subject, err := h.routeSaid(claims.Subject)
+	subject, err := h.routeByID(claims.User, claims.Subject)
 	if err != nil {
 		return Grant{}, errors.Wrapf(err, "the person the primary signed for was not read")
 	}

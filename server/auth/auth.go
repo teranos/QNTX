@@ -682,6 +682,8 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	mux.answer(admitPath, h.handleAdmit)
 	// A node asks whether a token this node issued is live, signing as itself.
 	mux.answer(introspectPath, h.handleIntrospect)
+	// 「[Opus 5.5] A node whose primary this is asks who the roots are, signing as itself.」
+	mux.answer(rootsPath, h.handlePrimaryRoots)
 	// A peer asks for the lines about the namespaces it serves, signing as itself.
 	mux.answer(linesPath, h.handleLines)
 	// A peer asks GitHub through this node, signing as itself.

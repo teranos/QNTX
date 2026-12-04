@@ -67,7 +67,7 @@ use ats::{ax, AliasStore, AttestationStore, QueryStore, TemporalConfig};
 use ats::{Attestation, Parser};
 use ats_sqlite::SqliteStore;
 use backend::{Kind, Store};
-use sacred_error::{Context, Error, Severity};
+use sacred_error::{Error, Origin, Severity, What};
 
 /// Puts per transaction on `put -`. Unbatched, each put is five commits
 /// (`SqliteStore::put` commits the row and each junction loop on its own).
@@ -83,27 +83,16 @@ fn main() {
     }
 }
 
+static HERE: Origin = Origin::new("ats-dev", qntx_ffi_common::store::now);
+
+#[track_caller]
 fn fail(title: &str, why: impl std::fmt::Display) -> Box<Error> {
-    Box::new(Error {
-        id: format!("ats-dev-{}", now_ms()),
-        severity: Severity::Error,
-        context: Context {
-            surface: "ats-dev".into(),
-            region: None,
-            anchor: None,
-        },
-        title: title.into(),
-        why: why.to_string(),
-        trace: Vec::new(),
-        raw: None,
-        at: now_ms().to_string(),
-        source: Some("ats-dev".into()),
-        ffi_call: None,
-        location: None,
-        js_stack: None,
-        raw_stderr: None,
-        requires_reload: false,
-    })
+    Box::new(HERE.make(What::new(
+        Severity::Error,
+        "ats-dev",
+        title,
+        why.to_string(),
+    )))
 }
 
 fn now_ms() -> i64 {
@@ -914,7 +903,7 @@ fn put_stdin(s: &mut Store, keys: &Keys) -> Result<(), Box<Error>> {
         }
         let a = match complete(&line).and_then(|a| seal(keys, a)) {
             Ok(a) => a,
-            Err(e) => return abandon(s, &batch, fail(&format!("line {at}: {}", e.title), e.why)),
+            Err(e) => return abandon(s, &batch, fail(&format!("line {at}: {}", e.title()), e.why())),
         };
         if batch.is_empty() {
             if let Some(q) = s.as_sqlite() {
@@ -1245,7 +1234,7 @@ impl<W: Write> Pushing<W> {
         };
         let auth = match sg.authorization(origin, PUSH_SIGNED_FOR) {
             Ok(a) => a,
-            Err(e) => return unanswered(self, format!("the request was not signed: {}", e.why)),
+            Err(e) => return unanswered(self, format!("the request was not signed: {}", e.why())),
         };
         let body =
             serde_json::Value::Array(rows.iter().map(|(_, v)| v.clone()).collect()).to_string();

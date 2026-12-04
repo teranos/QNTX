@@ -222,6 +222,12 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
+	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
+	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
+	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
+	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
+	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
 	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
@@ -238,6 +244,7 @@ var nodeReaders = map[string]string{
 	"sub_ticker.go:openPulseReadDB":               "a second connection to the same file, so a read does not wait on a write",
 	"wake_github.go:dueWakes":                     "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":                "the sweep that tells each agent whose room has gone quiet, from the node's own file",
+	"wake_github.go:notRunByAnAgent":              "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
 	"wake_github.go:tellAgentTheRoom":             "what an agent was last told in a room, kept in the node's own file beside the comments waiting to be said into it",
 }
 

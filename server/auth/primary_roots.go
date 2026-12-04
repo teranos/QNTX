@@ -62,3 +62,41 @@ func (h *Handler) RefreshPrimaryRoots(now time.Time) error {
 	h.identities.setFromPrimary(said.RootIdentities)
 	return nil
 }
+
+// "laye decides who a person is, by one id"
+// "all other nodes are peers of the primary"
+//
+// 「[Opus 5.5] handlePrimaryRoots says the roots laye said to a node whose primary this is,」
+// 「[Opus 5.5] signing as itself: k and l ask q, and q asks laye. What am.toml lists here is not」
+// 「[Opus 5.5] said on. A node laye said nothing to has nothing to say.」
+func (h *Handler) handlePrimaryRoots(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		return
+	}
+	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
+		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion")
+		return
+	}
+	asked, err := h.assertedClient(r.PostForm, time.Now())
+	if err != nil {
+		h.logger.Infow("Who the roots are was not said", "client", r.PostFormValue("client_id"), "error", err)
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself")
+		return
+	}
+	asker, ok := h.clientByDID(asked.GetID())
+	if !ok || !asker.Node {
+		h.writeError(w, http.StatusUnauthorized, "only a node asks who the roots are")
+		return
+	}
+	heard := h.identities.heardFromPrimary()
+	if len(heard) == 0 {
+		h.writeError(w, http.StatusNotFound, "laye has said no roots to this node")
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string][]string{"root_identities": heard})
+}
