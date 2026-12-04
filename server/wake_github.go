@@ -322,11 +322,11 @@ func whatFits(messages []*protocol.RoomMessage, agent string, truncated bool, sk
 
 // "Have the digest skip comments on PRs an agent did not run"
 //
-// notRunByAnAgent is whether a message read of the room is a comment on a pull
-// request no agent ran, and so is not told: it stays in the room, and the mark
-// moves past it. One of a pull request the node kept nothing of is from before
-// it kept whether an agent ran one, and is not told either. A message that is
-// no pull request's, a person's or an agent's, is always told.
+// 「[Opus 5.5] notRunByAnAgent is whether a message read of the room is a comment on a pull」
+// 「[Opus 5.5] request no agent ran, and so is not told: it stays in the room, and the mark」
+// 「[Opus 5.5] moves past it. One of a pull request the node kept nothing of is from before」
+// 「[Opus 5.5] it kept whether an agent ran one, and is not told either. A message that is」
+// 「[Opus 5.5] no pull request's, a person's or an agent's, is always told.」
 func (s *QNTXServer) notRunByAnAgent(ctx context.Context, read []*protocol.RoomMessage) (func(roomcomments.Said) bool, error) {
 	var pulls []string
 	for _, m := range read {
