@@ -222,6 +222,12 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
+	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
+	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
+	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
+	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
+	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
 	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
