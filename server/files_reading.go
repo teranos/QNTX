@@ -48,12 +48,8 @@ const (
 	readPerRound = 20
 	// readPause is the pause between one picture and the next.
 	readPause = 5 * time.Second
-	// "so, the existing prompt is kind of like already tailored to a certain type right? Screenshots?"
-	// screenshotAsks is what the reader is asked of a screenshot.
-	screenshotAsks = "Describe what is in this picture in three sentences. Name the app if it is a screenshot and you can tell."
-	// "What do you see? Describe this photograph"
-	// photographAsks is what the reader is asked of every other picture.
-	photographAsks = "What do you see? Describe this photograph"
+	// readingAsks is what the reader is asked of each picture.
+	readingAsks = "Describe what is in this picture in three sentences. Name the app if it is a screenshot and you can tell."
 	// "well, it makes sense to give a smaller jpeg to gaze always right?"
 	// readSize is the long side, in pixels, of the JPEG the reader is given.
 	readSize = 1024
@@ -80,8 +76,6 @@ type toRead struct {
 	asset  string
 	fileID string
 	heldAt time.Time
-	// asks is what the reader is asked of it: by what its EXIF says it is.
-	asks string
 	// lookedFrom is when the reader began looking at it.
 	lookedFrom time.Time
 }
@@ -170,7 +164,7 @@ func (s *QNTXServer) readOne(ctx context.Context, with string, picture toRead) e
 	picture.lookedFrom = time.Now()
 	s.looking.begin(picture.asset, picture.lookedFrom)
 	defer s.looking.end()
-	ask := provider.ChatRequest{UserPrompt: picture.asks, Attachments: []provider.ContentPart{{
+	ask := provider.ChatRequest{UserPrompt: readingAsks, Attachments: []provider.ContentPart{{
 		Type:     "image_url",
 		ImageURL: &provider.ContentPartImage{URL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(small)},
 	}}}
@@ -202,7 +196,7 @@ func (s *QNTXServer) attestRead(picture toRead, with, model, said string) error 
 	at := time.Now()
 	attributes := map[string]any{
 		"file_id": picture.fileID,
-		"asked":   picture.asks,
+		"asked":   readingAsks,
 		"read_as": fmt.Sprintf("jpeg, %d pixels on the long side", readSize),
 		"said":    said,
 		"read_at": at.UTC().Format(time.RFC3339),
@@ -223,11 +217,8 @@ func (s *QNTXServer) attestRead(picture toRead, with, model, said string) error 
 	return nil
 }
 
-// "we should do what we can before we send it to a model, becayse its cheap and opportunistic"
-//
 // stillToRead is up to most of the pictures this node holds that no line says
-// were read, newest first. A picture whose EXIF this node has not attested yet
-// waits for that: what it is asked comes of its EXIF.
+// were read, newest first.
 func (s *QNTXServer) stillToRead(most int) ([]toRead, error) {
 	if s.nodeDID == nil || s.nodeDID.DID == "" {
 		return nil, nil
@@ -249,22 +240,6 @@ func (s *QNTXServer) stillToRead(most int) ([]toRead, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "the read lines of this node did not read")
 	}
-	carries := everything
-	carries.Predicates, carries.Contexts = []string{assetEXIF}, []string{s.nodeDID.DID}
-	exifLines, err := store.GetAttestations(carries)
-	if err != nil {
-		return nil, errors.Wrap(err, "the exif lines of this node did not read")
-	}
-	asks := map[string]string{}
-	for _, line := range exifLines {
-		tags, _ := line.Attributes["tags"].(map[string]any)
-		for _, asset := range line.Subjects {
-			asks[asset] = photographAsks
-			if saysScreenshot(tags) {
-				asks[asset] = screenshotAsks
-			}
-		}
-	}
 	done := map[string]bool{}
 	for _, line := range readings {
 		for _, asset := range line.Subjects {
@@ -284,13 +259,10 @@ func (s *QNTXServer) stillToRead(most int) ([]toRead, error) {
 			continue
 		}
 		asset := line.Subjects[0]
-		if asks[asset] == "" {
-			continue
-		}
 		if earlier, seen := first[asset]; seen && !line.Timestamp.Before(earlier.heldAt) {
 			continue
 		}
-		first[asset] = toRead{asset: asset, fileID: fileID, heldAt: line.Timestamp, asks: asks[asset]}
+		first[asset] = toRead{asset: asset, fileID: fileID, heldAt: line.Timestamp}
 	}
 	waiting := make([]toRead, 0, len(first))
 	for _, picture := range first {

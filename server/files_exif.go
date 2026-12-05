@@ -43,15 +43,13 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	if err != nil {
 		return errors.Wrapf(err, "the bytes of %s did not read", asset)
 	}
-	// EXIF that does not read is said on the line, with the tags that did.
-	read, unread := exif.Of(content)
+	read, err := exif.Of(content)
+	if err != nil {
+		return errors.Wrapf(err, "the EXIF of %s did not read", asset)
+	}
 	tags := make(map[string]any, len(read))
 	for name, said := range read {
 		tags[name] = said
-	}
-	attributes := map[string]any{"tags": tags}
-	if unread != nil {
-		attributes["unread"] = unread.Error()
 	}
 	id, err := identity.GenerateASUIDWithRetry("AS", asset, assetEXIF, node, store.AttestationExists)
 	if err != nil {
@@ -61,24 +59,12 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	if err := store.CreateAttestation(&types.As{
 		ID: id, Subjects: []string{asset}, Predicates: []string{assetEXIF}, Contexts: []string{node},
 		Actors: []string{node}, Timestamp: at, CreatedAt: at, Source: pluginSource,
-		Attributes: attributes,
+		Attributes: map[string]any{"tags": tags},
 	}); err != nil {
 		return errors.Wrapf(err, "the %s line of %s was not written", assetEXIF, asset)
 	}
 	measure.Count(measure.AttestationsWritten, 1)
 	return nil
-}
-
-// exifDescription is the EXIF tag an iPhone says "Screenshot" in, of a
-// screenshot it made.
-const exifDescription = "IFD/ImageDescription"
-
-// "WE KNOW WHEN SOMETHING IS A SCREENSHOT, WE DONT NEED IT AS AN OPTION IN THE FC"
-//
-// saysScreenshot is whether the EXIF tags of an asset say it is a screenshot.
-func saysScreenshot(tags map[string]any) bool {
-	said, _ := tags[exifDescription].(string)
-	return said == "Screenshot"
 }
 
 // 「[Fable 5.2] exifPause is the pause between one asset and the next, when the EXIF of」
