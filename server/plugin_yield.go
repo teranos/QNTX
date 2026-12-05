@@ -57,7 +57,7 @@ func (s *QNTXServer) yieldLoop() {
 		if pressed >= yieldPressedTimes {
 			for _, name := range pm.Yielding() {
 				if err := pm.DisablePlugin(stops, name, s.pluginRegistry); err != nil {
-					s.logger.Errorw("A plugin that yields did not stop for memory pressure", "plugin", name, "pressure_avg10", avg10, "error", err)
+					s.logger.Errorw("Stopping a plugin that yields to memory pressure", "plugin", name, "pressure_avg10", avg10, "error", err)
 					continue
 				}
 				s.pluginMuxes.Delete(name)

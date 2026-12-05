@@ -270,24 +270,19 @@ func exited(pid int, waitErr error) error {
 	return errors.Wrapf(waitErr, "plugin pid %d was not reaped", pid)
 }
 
-// stop terminates the plugin process and waits for exit.
-// Sends SIGTERM first for graceful shutdown (lock file cleanup), then SIGKILL.
-// Uses a timeout because cmd.Wait() blocks until stdout/stderr pipes close,
-// and child processes may inherit those pipes.
+// stop signals the plugin process, then kills it, and waits for cmd.Wait,
+// which returns once the process and every holder of its output are gone.
 func (p *launchedPlugin) stop() error {
 	proc := p.cmd.Process
 	pid := proc.Pid
 	reaped := p.reap()
 
-	// SIGTERM the entire process group first. If the process was launched with
-	// Setpgid (its own group leader), this kills it and all children.
-	// If not (legacy launch), the negative-pid kill returns ESRCH and we
-	// fall back to signaling the process directly. A plugin no signal reaches
-	// is left to the SIGKILL below, and said if that misses too.
+	// No plugin is launched as a group leader here, so the group SIGTERM finds
+	// no group and the process itself is sent Interrupt.
 	var termErr error
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 		if sigErr := proc.Signal(os.Interrupt); sigErr != nil {
-			termErr = errors.Wrapf(sigErr, "plugin pid %d reached by neither group SIGTERM (%v) nor Interrupt", pid, err)
+			termErr = errors.Wrapf(sigErr, "signalling plugin pid %d", pid)
 		}
 	}
 
@@ -300,24 +295,23 @@ func (p *launchedPlugin) stop() error {
 
 	// Force kill — try process group first, fall back to direct kill
 	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
-		if killErr := proc.Kill(); killErr != nil {
-			return alongside(errors.Wrapf(killErr, "plugin pid %d survived SIGKILL of its group (%v) and of itself; it keeps its port and DB locks", pid, err), termErr)
+		if killErr := proc.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
+			return alongside(errors.Wrapf(killErr, "killing plugin pid %d", pid), termErr)
 		}
 	}
 	select {
 	case <-reaped:
 		return exited(pid, p.reapErr)
 	case <-time.After(2 * time.Second):
-		return alongside(errors.Newf("plugin pid %d did not exit within 5s of being stopped", pid), termErr)
+		return alongside(errors.Newf("waited 5s for plugin pid %d", pid), termErr)
 	}
 }
 
 // abandon kills a plugin process a failing path is giving up on and reaps it.
-// A kill that misses leaves the plugin holding its port and DB locks.
 func (p *launchedPlugin) abandon() error {
 	pid := p.cmd.Process.Pid
 	if err := p.cmd.Process.Kill(); err != nil {
-		return alongside(errors.Wrapf(err, "the abandoned plugin pid %d was not killed; it may keep its port", pid), p.closeLog())
+		return alongside(errors.Wrapf(err, "killing abandoned plugin pid %d", pid), p.closeLog())
 	}
 	<-p.reap()
 	return alongside(exited(pid, p.reapErr), p.closeLog())
@@ -636,7 +630,7 @@ func (j pulseJoint) part(name string, proxy *ExternalDomainProxy) error {
 	}
 	// Prune watchers: pass empty list so all watchers with this plugin's prefix are deleted
 	if err := SetupPluginWatchers(j.db, name, nil, nil, j.m.logger); err != nil {
-		return errors.Wrapf(err, "plugin %s was stopped but its watchers were not pruned — they keep firing at a plugin that is gone", name)
+		return errors.Wrapf(err, "pruning the watchers of stopped plugin %s", name)
 	}
 	j.m.watchersSet()
 	return nil
@@ -867,7 +861,7 @@ func (m *PluginManager) relaunch(ctx context.Context, pluginCfg PluginConfig) er
 	}
 	m.mu.Unlock()
 	if stopErr != nil {
-		return errors.Wrapf(stopErr, "what was left of plugin %s did not stop, so it was not launched again", pluginCfg.Name)
+		return errors.Wrapf(stopErr, "stopping what was left of plugin %s", pluginCfg.Name)
 	}
 	return m.loadPlugin(ctx, pluginCfg)
 }
@@ -1448,15 +1442,13 @@ func (m *PluginManager) takeLoaded(name string) (*managedPlugin, bool, error) {
 func (m *PluginManager) relaunchLoaded(ctx context.Context, name string, p *managedPlugin, stopErr error, registry *plugin.Registry, services plugin.ServiceRegistry) error {
 	pluginCfg := p.pluginCfg
 	if stopErr != nil {
-		stopErr = errors.Wrapf(stopErr, "plugin %s did not stop in time; it is launched again once its process is gone", name)
+		stopErr = errors.Wrapf(stopErr, "stopping plugin %s; it is launched again when its wait returns", name)
 		m.mu.Lock()
 		m.failedPlugins[name] = stopErr.Error()
 		m.mu.Unlock()
 		registry.MarkFailed(name, stopErr.Error())
-		// 「[Opus 5.5] A second copy is not launched beside one that still holds its port」
-		// 「[Opus 5.5] and DB locks; the plugin is not left down either.」
 		m.onceGone(name, p.proc.gone(), func(ctx context.Context) {
-			m.logger.Infow("A plugin that stopped late is gone, and is launched again", "plugin", name)
+			m.logger.Infow("A plugin's wait returned, and it is launched again", "plugin", name)
 			if err := p.client.Close(); err != nil {
 				m.logger.Warnw("The old connection to a plugin did not close", "plugin", name, "error", err)
 			}
@@ -1573,7 +1565,7 @@ func (m *PluginManager) killStalePluginProcesses(name string) {
 			continue
 		}
 		if err := proc.Kill(); err != nil {
-			m.logger.Warnw("Stale plugin process not killed; it may keep its port",
+			m.logger.Warnw("Killing stale plugin process",
 				"plugin", name, "pid", pid, "error", err)
 			continue
 		}
@@ -1760,7 +1752,7 @@ func (m *PluginManager) DisablePlugin(ctx context.Context, name string, registry
 
 	m.emitLifecycle(name, meta.Version, "disabled", nil)
 
-	return alongside(errors.Wrapf(stopErr, "plugin %s did not stop", name), partErr)
+	return alongside(errors.Wrapf(stopErr, "stopping plugin %s", name), partErr)
 }
 
 // LoadedPluginNames returns the names of all currently loaded or retrying plugins.
