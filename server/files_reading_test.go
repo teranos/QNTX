@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
+	"github.com/teranos/QNTX/internal/exif/exiftest"
 	"github.com/teranos/QNTX/pulse/schedule"
 )
 
@@ -52,6 +54,34 @@ func TestThePicturesReadAreTheNewestNotYetRead(t *testing.T) {
 	}
 	if left, _ := srv.stillToRead(readPerRound); len(left) != 1 || left[0].asset != older.Asset {
 		t.Errorf("after reading %s, waiting = %+v", newer.Asset, left)
+	}
+}
+
+// "WE KNOW WHEN SOMTHING IS SCREENSHOR, AND WE KNOW WHEN IT IS NOT"
+// "THEY ARE TWO DIFFERENT THINGS"
+func TestAScreenshotAndAPhotographAreAskedDifferentThings(t *testing.T) {
+	srv := createFileTestServer(t)
+	logo, err := os.ReadFile("../web/qntx.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	photograph, err := srv.KeepFileForPlugin("ipluk", "qntx.jpg", logo, "")
+	if err != nil {
+		t.Fatalf("the node did not keep it: %v", err)
+	}
+	shot, err := srv.KeepFileForPlugin("ipluk", "qntx-says-screenshot.jpg", exiftest.Describing(logo, "Screenshot"), "")
+	if err != nil {
+		t.Fatalf("the node did not keep it: %v", err)
+	}
+	waiting, err := srv.stillToRead(readPerRound)
+	if err != nil || len(waiting) != 2 {
+		t.Fatalf("%d pictures wait to be read (%v), want 2", len(waiting), err)
+	}
+	for _, picture := range waiting {
+		want := map[string]string{photograph.Asset: photographAsks, shot.Asset: screenshotAsks}[picture.asset]
+		if picture.asks != want {
+			t.Errorf("%s is asked %q, want %q", picture.asset, picture.asks, want)
+		}
 	}
 }
 
