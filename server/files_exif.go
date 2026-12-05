@@ -15,14 +15,14 @@ import (
 // "know everythign that is possible to know about it, and then based on that data, decide what else we want to do,"
 // "but its simpe exif in this case, why hide the technology"
 
-// assetEXIF is the line that holds the EXIF an asset carries.
+// 「[Fable 5.2] assetEXIF is the line that holds the EXIF an asset carries.」
 const assetEXIF = "exif"
 
 // "it is always attest, regardless of the asset supplying its own metadata"
 //
-// attestEXIF writes the EXIF of the asset kept at path, as this node read it
-// from the bytes: every tag, or none where the asset carries none. The same
-// bytes are read once.
+// 「[Fable 5.2] attestEXIF writes the EXIF of the asset kept at path, as this node read it」
+// 「[Fable 5.2] from the bytes: every tag, or none where the asset carries none. The same」
+// 「[Fable 5.2] bytes are read once.」
 func (s *QNTXServer) attestEXIF(asset, path string) error {
 	store := s.held.TheNodesOwnRecords()
 	if store == nil {
@@ -67,17 +67,17 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	return nil
 }
 
-// exifPause is the pause between one asset and the next, when the EXIF of
-// what was kept before is read.
+// 「[Fable 5.2] exifPause is the pause between one asset and the next, when the EXIF of」
+// 「[Fable 5.2] what was kept before is read.」
 const exifPause = time.Second
 
 // "QNTX to own its media assets"
 // "and slowly" "it needs to kind of get out of the way of other things happening"
 //
-// exifWhatIsHeld attests the EXIF of every asset this node holds that has no
-// exif line yet: what was kept before the node read EXIF, and what it kept
-// while a line was not written. One at a time, a pause between, until the
-// node stops. Called when the node has started.
+// 「[Fable 5.2] exifWhatIsHeld attests the EXIF of every asset this node holds that has no」
+// 「[Fable 5.2] exif line yet: what was kept before the node read EXIF, and what it kept」
+// 「[Fable 5.2] while a line was not written. One at a time, a pause between, until the」
+// 「[Fable 5.2] node stops. Called when the node has started.」
 func (s *QNTXServer) exifWhatIsHeld() {
 	s.wg.Go("files.exif", func() {
 		stops := s.stopping()
@@ -97,7 +97,7 @@ func (s *QNTXServer) exifWhatIsHeld() {
 				return
 			case <-time.After(exifPause):
 			}
-			// The file it is still kept as here: one it let go of has none.
+			// 「[Fable 5.2] The file it is still kept as here: one it let go of has none.」
 			fileID, here, err := s.fileIDOf(asset)
 			if err != nil || !here {
 				s.logger.Warnw("An asset this node says it holds has no file here; its EXIF is not read", "asset", asset, "error", err)
@@ -118,8 +118,8 @@ func (s *QNTXServer) exifWhatIsHeld() {
 	})
 }
 
-// stillWithoutEXIF is every asset this node holds that no exif line of its
-// own is about, each once, by its name.
+// 「[Fable 5.2] stillWithoutEXIF is every asset this node holds that no exif line of its」
+// 「[Fable 5.2] own is about, each once, by its name.」
 func (s *QNTXServer) stillWithoutEXIF() ([]string, error) {
 	if s.nodeDID == nil || s.nodeDID.DID == "" {
 		return nil, nil
