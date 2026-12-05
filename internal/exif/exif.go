@@ -1,4 +1,4 @@
-// Package exif reads the EXIF an asset carries.
+// 「[Fable 5.2] Package exif reads the EXIF an asset carries.」
 package exif
 
 import (
@@ -12,7 +12,7 @@ import (
 // "know everythign that is possible to know about it, and then based on that data, decide what else we want to do,"
 // "but its simpe exif in this case, why hide the technology"
 
-// Of is every EXIF tag content carries, by where it stands: "IFD0/Model" is
+// 「[Fable 5.2] Of is every EXIF tag content carries, by where it stands: "IFD0/Model" is」
 // "iPhone 14 Pro". An asset without EXIF has none, and that is no error.
 func Of(content []byte) (map[string]string, error) {
 	tags := map[string]string{}
@@ -43,7 +43,7 @@ func Of(content []byte) (map[string]string, error) {
 	return tags, nil
 }
 
-// Names is where each tag stands, sorted: one order to show them in.
+// 「[Fable 5.2] Names is where each tag stands, sorted: one order to show them in.」
 func Names(tags map[string]string) []string {
 	names := make([]string, 0, len(tags))
 	for name := range tags {
