@@ -43,13 +43,16 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	if err != nil {
 		return errors.Wrapf(err, "the bytes of %s did not read", asset)
 	}
-	read, err := exif.Of(content)
-	if err != nil {
-		return errors.Wrapf(err, "the EXIF of %s did not read", asset)
-	}
+	// "it is always attest, regardless of the asset supplying its own metadata"
+	// 「[Fable 5.2] EXIF that does not read is said on the line, beside the tags that did.」
+	read, unread := exif.Of(content)
 	tags := make(map[string]any, len(read))
 	for name, said := range read {
 		tags[name] = said
+	}
+	attributes := map[string]any{"tags": tags}
+	if unread != nil {
+		attributes["unread"] = unread.Error()
 	}
 	id, err := identity.GenerateASUIDWithRetry("AS", asset, assetEXIF, node, store.AttestationExists)
 	if err != nil {
@@ -59,7 +62,7 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	if err := store.CreateAttestation(&types.As{
 		ID: id, Subjects: []string{asset}, Predicates: []string{assetEXIF}, Contexts: []string{node},
 		Actors: []string{node}, Timestamp: at, CreatedAt: at, Source: pluginSource,
-		Attributes: map[string]any{"tags": tags},
+		Attributes: attributes,
 	}); err != nil {
 		return errors.Wrapf(err, "the %s line of %s was not written", assetEXIF, asset)
 	}
