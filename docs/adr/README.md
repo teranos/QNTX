@@ -22,7 +22,6 @@ In this repository:
 - [[ADR-057-Agent-Rooms]]
 - [[ADR-059-Harness-is-a-Plugin]]
 
-
 - [[ADR-041-mail-service]]
 - [[ADR-046-a-plugin-stands-in-a-namespace]]
 

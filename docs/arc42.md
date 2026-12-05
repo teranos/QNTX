@@ -1,3 +1,7 @@
+
+
+Warning: This Document is hopelessly outdated.
+
 # QNTX Architecture Documentation
 
 Based on the [arc42](https://arc42.org) template. This document is an entrypoint — it links to existing docs where content lives and fills gaps inline.
@@ -8,88 +12,26 @@ Based on the [arc42](https://arc42.org) template. This document is an entrypoint
 
 ### Requirements Overview
 
-QNTX stores and retrieves [attestations](attestation.md) — structured claims of the form:
+QNTX stores and retrieves [attestations](teranos/QNTX/ats/attestation.md) — structured claims of the form:
 
 ```
-[Subject] = [Predicate] ∈ [Context] ⌬ [Actor] ✦ [Time]
+as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
 ```
-
-Building blocks: `+` (as), `=` (is), `∈` (of), `⌬` (by), `✦` (at).
-
-Current subsystems:
-
-- **꩜ Pulse** — provides async execution with resource-aware scheduling
-- **Elements ⧉** — persistent interactive UI primitive
-- **Plugins** — domain logic via gRPC, isolated from core (e.g. local AI)
-
-### Quality Goals
-
-| Priority | Quality Goal | Rationale |
-|----------|-------------|-----------|
-| 1 | **Privacy / Local-first** | Your data stays yours. Local inference, local storage, no mandatory cloud. |
-| 2 | **Data visibility** | Information density over aesthetics. Data-first hierarchy in all interfaces. |
-| 3 | **Performance** | Fast enables exploration. Minimal dependencies, efficient rendering, no decorative overhead. |
-| 4 | **Semantic clarity** | Symbols (⋈ ⨳ ⌬ ✦ ꩜) as namespaces. Meaning over decoration. |
-| 5 | **Extensibility** | Core is minimal. Everything else is a plugin via gRPC. Grammar itself is attestable. |
 
 See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-philosophy.md).
 
-### Stakeholders
-
-| Stakeholder | Expectation |
-|-------------|-------------|
-| Creator / steward | System works, vision intact, honest documentation |
-| Community (forming) | Participation, transparency, shared governance |
-| Organizations wanting local AI | Private LLM capabilities, no cloud dependency |
-| The public | A public good — intelligence tooling |
-
-The intent is public good. Governance is centralized now, with decentralized stakeholdership as a future direction.
-
----
-
-## 2. Architecture Constraints
-
-Constraints are expressed as axioms — invariants that throw at runtime if violated.
-
-- **Element Axiom** — an element is exactly one DOM element for its entire lifetime; reparented, never cloned
-- **One-Per-Side Axiom** — each side of an element accepts at most one meld connection
-- **DAG Axiom** — compositions are DAGs; cycles cannot form
-- **One attestation, one execution** — downstream fires once per incoming attestation, not batched
-- **Everything is an attestation** — the unit of flow through the DAG is always an attestation
-- **Subscriptions compile eagerly** — meld edges activate on assembly, not on play
-
-Full definitions: [AXIOMS.md](AXIOMS.md)
+The intent is a public good. 
 
 ---
 
 ## 3. System Scope and Context
 
-### Business Context
-
-```
-  Browser ──▶ QNTX node ◀──▶ QNTX node ◀── Browser
-  Phone ────▶     │                │     ◀── Phone
-              Plugins          Plugins
-              (gRPC)           (gRPC)
-                  │                │
-                  └──── sync ──────┘
-                   Merkle / symmetric
-                   no coordinator
-
-              any transport:
-              TCP, WebSocket, LoRa, satellite, serial
-```
-
-- Browsers, phones, satellites — anything that runs a node
-- Any number of clients can connect to any node
-- Any number of nodes can sync with each other
-- Plugins attach per-node via gRPC
 
 ### Technical Context
 
 ```
 ┌──────────── Core ─────────────┐
-│  ATS (attestation type system) │
+│  ATS (attestation type system)│
 │  ⊔ DB (storage)               │
 │  ≡ config (configuration)     │
 │  ꩜ Pulse (async execution)    │
@@ -97,11 +39,11 @@ Full definitions: [AXIOMS.md](AXIOMS.md)
 └───────┬──────────┬────────────┘
         │          │
   gRPC (plugins)  WebSocket + REST (browser)
-        │          │
+        │         │
   ┌─────┴───┐  ┌──┴──────────────┐
-  │ Domain  │  │ Web UI           │
-  │ plugins │  │  Canvas (⧉)      │
-  └─────────┘  └──────────────────┘
+  │ Domain  │  │ Web UI          │
+  │ plugins │  │  Canvas (⧉)     │
+  └─────────┘  └─────────────────┘
 ```
 
 See [Understanding QNTX](understanding-qntx.md).
@@ -142,11 +84,10 @@ See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-phi
 Architecture deep-dives:
 
 - [Config System](architecture/config-system.md)
-- [Pulse Async](architecture/pulse-async-ix.md)
+- [Pulse](../pulse/README.md)
 - [Two-Phase Jobs](architecture/two-phase-jobs.md)
 - [Resource Coordination](architecture/pulse-resource-coordination.md)
 - [Client State](architecture/client-state-storage.md)
-- [Plugin-Pulse Integration](architecture/plugin-pulse-integration.md)
 
 ---
 
@@ -234,17 +175,7 @@ Attestations are append-only. Sync is set union — commutative, idempotent, con
 
 ## 9. Architecture Decisions
 
-| ADR | Decision |
-|-----|----------|
-| [001](adr/ADR-001-domain-plugin-architecture.md) | Domain logic lives in plugins, core stays minimal |
-| [002](adr/ADR-002-plugin-configuration.md) | Plugin configuration via ≡ config with layered precedence |
-| [003](adr/ADR-003-plugin-communication.md) | gRPC for all plugin communication |
-| [004](adr/ADR-004-plugin-pulse-integration.md) | Plugins register ꩜ Pulse handlers dynamically |
-| [005](adr/ADR-005-wasm-integration.md) | Rust → WASM for browser/mobile ATS parsing |
-| [006](adr/ADR-006-proto-as-source-of-truth.md) | Protobuf as single source of truth for types |
-| [007](adr/ADR-007-typescript-proto-interfaces-only.md) | TypeScript gets interfaces only from proto |
-| [008](adr/ADR-008-rust-proto-separation.md) | Separate prost (types) from tonic (transport) in Rust |
-| [009](https://github.com/teranos/elements/blob/main/docs/adr/ADR-009-edge-based-composition-dag.md) | Edge-based DAG for multi-directional element melding (Elements') |
+See [[teranos/QNTX/docs/adr/README|ADR]]
 
 ---
 
