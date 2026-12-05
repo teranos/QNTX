@@ -83,7 +83,7 @@ func saidOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 	return said
 }
 
-// 「[Fable 5.2] heldOf is the held lines about an asset: one for each time it was brought.」
+// 「[agent] heldOf is the held lines about an asset: one for each time it was brought.」
 func heldOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 	t.Helper()
 	var held []*types.As
@@ -571,7 +571,7 @@ func TestTheNodeAttestsTheEXIFOfEachFileItKeeps(t *testing.T) {
 }
 
 // "QNTX to own its media assets"
-// What was kept before the node read EXIF has no exif line, and is found; once its EXIF is attested, it is found no more.
+// 「[Fable 5.2] What was kept before the node read EXIF has no exif line, and is found; once its EXIF is attested, it is found no more.」
 func TestTheNodeFindsWhatItHoldsWithoutEXIF(t *testing.T) {
 	srv := createFileTestServer(t)
 	logo, err := os.ReadFile("../web/qntx.jpg")
