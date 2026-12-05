@@ -27,6 +27,10 @@ The third layer is described here and decided nowhere. `internal/nodedid/store.g
 
 「[Opus 5.5] A browser takes its signer identity from `laye-p2p`, which [Ground-Institute/laye](https://github.com/Ground-Institute/laye) releases and QNTX-Web loads. laye-p2p mints an ed25519 keypair and persists it to IndexedDB, so a tab holds the same key across reloads. That key is what a node DID names — `did:key:z` + base58btc(`0xed 0x01` ‖ pubkey) — so a browser's node DID is an encoding of its peer key, not a second identity.」
 
+"The Node should state their own name right?"
+
+「[Fable 5.2] `/.well-known/did.json` says, beside the node's key, its `name` (`[node] name`) and the `origin` a request signed for it must name (`auth.public_origin`, else this machine's loopback). Request for change `NODE_001`.」
+
 ### Vanity IDs
 
 Vanity IDs are human-readable handles for **subjects only**. They are names, not keys.
