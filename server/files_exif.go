@@ -66,3 +66,97 @@ func (s *QNTXServer) attestEXIF(asset, path string) error {
 	measure.Count(measure.AttestationsWritten, 1)
 	return nil
 }
+
+// exifPause is the pause between one asset and the next, when the EXIF of
+// what was kept before is read.
+const exifPause = time.Second
+
+// "QNTX to own its media assets"
+// "and slowly" "it needs to kind of get out of the way of other things happening"
+//
+// exifWhatIsHeld attests the EXIF of every asset this node holds that has no
+// exif line yet: what was kept before the node read EXIF, and what it kept
+// while a line was not written. One at a time, a pause between, until the
+// node stops. Called when the node has started.
+func (s *QNTXServer) exifWhatIsHeld() {
+	s.wg.Go("files.exif", func() {
+		stops := s.stopping()
+		waiting, err := s.stillWithoutEXIF()
+		if err != nil {
+			s.logger.Errorw("What this node holds without an exif line was not read", "error", err)
+			return
+		}
+		if len(waiting) == 0 {
+			return
+		}
+		s.logger.Infow("Reading the EXIF of what this node already holds", "assets", len(waiting))
+		attested := 0
+		for _, asset := range waiting {
+			select {
+			case <-stops.Done():
+				return
+			case <-time.After(exifPause):
+			}
+			// The file it is still kept as here: one it let go of has none.
+			fileID, here, err := s.fileIDOf(asset)
+			if err != nil || !here {
+				s.logger.Warnw("An asset this node says it holds has no file here; its EXIF is not read", "asset", asset, "error", err)
+				continue
+			}
+			path, here, err := s.storedFile(fileID)
+			if err != nil || !here {
+				s.logger.Warnw("An asset this node says it holds has no file here; its EXIF is not read", "asset", asset, "file_id", fileID, "error", err)
+				continue
+			}
+			if err := s.attestEXIF(asset, path); err != nil {
+				s.logger.Errorw("The EXIF of an asset this node holds was not attested", "asset", asset, "file_id", fileID, "error", err)
+				continue
+			}
+			attested++
+		}
+		s.logger.Infow("Read the EXIF of what this node already holds", "attested", attested, "of", len(waiting))
+	})
+}
+
+// stillWithoutEXIF is every asset this node holds that no exif line of its
+// own is about, each once, by its name.
+func (s *QNTXServer) stillWithoutEXIF() ([]string, error) {
+	if s.nodeDID == nil || s.nodeDID.DID == "" {
+		return nil, nil
+	}
+	store := s.held.ReadTheNodesOwnRecords()
+	if store == nil {
+		return nil, nil
+	}
+	ofThisNode := ats.AttestationFilter{
+		Contexts:  []string{s.nodeDID.DID},
+		TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Limit: ats.EveryRow,
+	}
+	heldHere := ofThisNode
+	heldHere.Predicates = []string{assetHeld}
+	held, err := store.GetAttestations(heldHere)
+	if err != nil {
+		return nil, errors.Wrap(err, "the held lines of this node did not read")
+	}
+	carries := ofThisNode
+	carries.Predicates = []string{assetEXIF}
+	read, err := store.GetAttestations(carries)
+	if err != nil {
+		return nil, errors.Wrap(err, "the exif lines of this node did not read")
+	}
+	done := map[string]bool{}
+	for _, line := range read {
+		for _, asset := range line.Subjects {
+			done[asset] = true
+		}
+	}
+	var waiting []string
+	for _, line := range held {
+		if len(line.Subjects) != 1 || done[line.Subjects[0]] {
+			continue
+		}
+		done[line.Subjects[0]] = true
+		waiting = append(waiting, line.Subjects[0])
+	}
+	return waiting, nil
+}

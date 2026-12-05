@@ -569,3 +569,43 @@ func TestTheNodeAttestsTheEXIFOfEachFileItKeeps(t *testing.T) {
 		}
 	}
 }
+
+// "QNTX to own its media assets"
+// What was kept before the node read EXIF has no exif line, and is found; once its EXIF is attested, it is found no more.
+func TestTheNodeFindsWhatItHoldsWithoutEXIF(t *testing.T) {
+	srv := createFileTestServer(t)
+	logo, err := os.ReadFile("../web/qntx.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := exiftest.Describing(logo, "Screenshot")
+	asset := nameOf(content)
+	dir, err := srv.filesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "0a0a0a0a-0000-4000-8000-000000000001"
+	if err := os.WriteFile(filepath.Join(dir, id+".jpg"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.attestHeld("qntx", asset, id, "kept-before.jpg", "image/jpeg", int64(len(content)), ""); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := srv.stillWithoutEXIF()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(waiting) != 1 || waiting[0] != asset {
+		t.Fatalf("without EXIF: %v, want [%s]", waiting, asset)
+	}
+	path, here, err := srv.storedFile(id)
+	if err != nil || !here {
+		t.Fatalf("the file kept as %s is not here: %v", id, err)
+	}
+	if err := srv.attestEXIF(asset, path); err != nil {
+		t.Fatal(err)
+	}
+	if waiting, err = srv.stillWithoutEXIF(); err != nil || len(waiting) != 0 {
+		t.Fatalf("without EXIF after its EXIF was attested: %v (%v), want none", waiting, err)
+	}
+}
