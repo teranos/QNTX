@@ -153,8 +153,8 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 	if len(listed) > 0 && len(roots) == 0 {
 		return errors.New("auth.root_identities names nobody, so there is nobody for auth.grants to speak for")
 	}
-	// 「[Opus 5.5] A node whose people log in at its primary says auth.words by the roots it」
-	// 「[Opus 5.5] hears from it (declaredWordsHeld).」
+	// 「[Fable 5.2] A node whose people log in at its primary says auth.words by the roots it」
+	// 「[Fable 5.2] hears from it (declaredWordsHeld).」
 	if len(words) > 0 && len(roots) == 0 && !h.logsInElsewhere {
 		return errors.New("auth.root_identities names nobody, and nodes.primary names no node to hear them from, so there is nobody for auth.words to be said by")
 	}
@@ -250,8 +250,8 @@ func (h *Handler) declaredRoleLines(namespace string) []RoleLine {
 	return lines.byNamespace[strings.ToLower(namespace)]
 }
 
-// 「[Opus 5.5] declaredWordsHeld is the word lines am.toml says, each said by the first root」
-// 「[Opus 5.5] there is now: am.toml's own, or else the first the primary said.」
+// 「[Fable 5.2] declaredWordsHeld is the word lines am.toml says, each said by the first root」
+// 「[Fable 5.2] there is now: am.toml's own, or else the first the primary said.」
 func (h *Handler) declaredWordsHeld() []WordLine {
 	lines := h.declaredRoles.Load()
 	if lines == nil {
