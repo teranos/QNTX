@@ -91,5 +91,23 @@ func (p Pin) Ensure(ctx context.Context, dir string) (string, error) {
 	if err := pinned.ExtractBeside(f, "herdr-core", member, target, beside...); err != nil {
 		return "", errors.Wrapf(err, "could not install herdr-core %s from %s", p.Version, cached)
 	}
+	if err := point(dir, p.Version); err != nil {
+		return "", err
+	}
 	return target, nil
+}
+
+// point makes dir/current the pinned version: q's herdr-core.service runs
+// current/herdr-core, so a node that pins a new release is what moves it.
+func point(dir, version string) error {
+	current := filepath.Join(dir, "current")
+	if held, err := os.Readlink(current); err == nil && held == version {
+		return nil
+	}
+	staged := current + ".staged"
+	_ = os.Remove(staged)
+	if err := os.Symlink(version, staged); err != nil {
+		return errors.Wrapf(err, "could not link %s to %s", staged, version)
+	}
+	return errors.Wrapf(os.Rename(staged, current), "could not point %s at %s", current, version)
 }
