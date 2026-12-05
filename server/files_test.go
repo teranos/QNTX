@@ -17,6 +17,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	pb "github.com/teranos/QNTX/element/proto"
+	"github.com/teranos/QNTX/internal/exif/exiftest"
 	"github.com/teranos/QNTX/internal/nodedid"
 )
 
@@ -80,6 +81,18 @@ func saidOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 		t.Fatalf("the lines about %s did not read: %v", name, err)
 	}
 	return said
+}
+
+// 「[Fable 5.2] heldOf is the held lines about an asset: one for each time it was brought.」
+func heldOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
+	t.Helper()
+	var held []*types.As
+	for _, line := range saidOf(t, srv, name) {
+		if len(line.Predicates) == 1 && line.Predicates[0] == assetHeld {
+			held = append(held, line)
+		}
+	}
+	return held
 }
 
 // 「[Fable 5.2] The sounds a phone or a browser records, by the bytes each starts with.」
@@ -176,9 +189,9 @@ func TestTheNodeAttestsEachFileItKeeps(t *testing.T) {
 	content := recordings["voice.m4a"]
 	result := keptFile(t, bring(t, srv, "voice.m4a", content))
 
-	said := saidOf(t, srv, nameOf(content))
+	said := heldOf(t, srv, nameOf(content))
 	if len(said) != 1 {
-		t.Fatalf("%d lines about %s, want 1", len(said), nameOf(content))
+		t.Fatalf("%d held lines about %s, want 1", len(said), nameOf(content))
 	}
 	line := said[0]
 	if len(line.Predicates) != 1 || line.Predicates[0] != "held" {
@@ -220,8 +233,8 @@ func TestTheSameBytesBroughtTwiceAreOneAsset(t *testing.T) {
 	if first.Asset != second.Asset {
 		t.Fatalf("the same bytes were named %q and %q", first.Asset, second.Asset)
 	}
-	if said := saidOf(t, srv, first.Asset); len(said) != 2 {
-		t.Errorf("%d lines about %s, want 2", len(said), first.Asset)
+	if said := heldOf(t, srv, first.Asset); len(said) != 2 {
+		t.Errorf("%d held lines about %s, want 2", len(said), first.Asset)
 	}
 }
 
@@ -512,3 +525,47 @@ func TestFileUploadStoresOnDisk(t *testing.T) {
 
 // Ensure io is used (for the multipart helper)
 var _ = io.Discard
+
+// "know everythign that is possible to know about it, and then based on that data, decide what else we want to do,"
+// "it is always attest, regardless of the asset supplying its own metadata"
+func TestTheNodeAttestsTheEXIFOfEachFileItKeeps(t *testing.T) {
+	srv := createFileTestServer(t)
+	logo, err := os.ReadFile("../web/qntx.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range []struct {
+		filename string
+		content  []byte
+		tags     map[string]any
+	}{
+		{"qntx.jpg", logo, map[string]any{}},
+		{"qntx-says-screenshot.jpg", exiftest.Describing(logo, "Screenshot"), map[string]any{"IFD/ImageDescription": "Screenshot"}},
+	} {
+		keptFile(t, bring(t, srv, kept.filename, kept.content))
+		var line *types.As
+		for _, said := range saidOf(t, srv, nameOf(kept.content)) {
+			if len(said.Predicates) == 1 && said.Predicates[0] == "exif" {
+				line = said
+			}
+		}
+		if line == nil {
+			t.Fatalf("%s: no exif line on the asset", kept.filename)
+		}
+		if len(line.Contexts) != 1 || line.Contexts[0] != fileTestNode || len(line.Actors) != 1 || line.Actors[0] != fileTestNode {
+			t.Errorf("%s: the exif line is of %v by %v, want of and by the node that holds it, %s", kept.filename, line.Contexts, line.Actors, fileTestNode)
+		}
+		tags, ok := line.Attributes["tags"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: tags = %v, want the EXIF tags", kept.filename, line.Attributes["tags"])
+		}
+		for name, want := range kept.tags {
+			if tags[name] != want {
+				t.Errorf("%s: %s = %v, want %v", kept.filename, name, tags[name], want)
+			}
+		}
+		if len(kept.tags) == 0 && len(tags) != 0 {
+			t.Errorf("%s: %d tags, and the file carries none", kept.filename, len(tags))
+		}
+	}
+}
