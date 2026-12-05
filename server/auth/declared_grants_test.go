@@ -125,8 +125,8 @@ func TestAGuestIsRefusedOnceRootIsStruckOut(t *testing.T) {
 }
 
 // "laye decides who a person is, by one id"
-// 「[Opus 5.5] k names no roots of its own and lists auth.words: they are said by the」
-// 「[Opus 5.5] roots it hears from q, once it hears them. A node with neither is refused.」
+// 「[Fable 5.2] k names no roots of its own and lists auth.words: they are said by the」
+// 「[Fable 5.2] roots it hears from q, once it hears them. A node with neither is refused.」
 func TestAuthWordsAreSaidByTheRootsHeardFromThePrimary(t *testing.T) {
 	words := []DeclaredWords{{Write: []string{"laye:island"}, Of: []string{"LAYE"}}}
 
