@@ -176,36 +176,6 @@ func TestAnErrorIsCountedByTheHourAndTheHoursGoWithIt(t *testing.T) {
 	assert.Zero(t, hours, "an error's hours go with it")
 }
 
-// "when opened i want to see the event timeline (as a wide sparkline)"
-func TestAnErrorIsCountedByTheHour(t *testing.T) {
-	at := time.Date(2026, 12, 4, 9, 10, 0, 0, time.UTC)
-	s := keptServer(t, func() time.Time { return at })
-	ctx := context.Background()
-
-	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
-	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
-	s.writeErrorsOnce(ctx)
-	at = at.Add(time.Hour)
-	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
-	s.writeErrorsOnce(ctx)
-
-	listed := httptest.NewRecorder()
-	s.HandleErrors(listed, httptest.NewRequest(http.MethodGet, errorsPath, nil))
-	var read struct {
-		Errors []errorKept `json:"errors"`
-	}
-	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &read))
-	require.Len(t, read.Errors, 1)
-	assert.Equal(t, map[string]int{"2026-12-04T09": 2, "2026-12-04T10": 1}, read.Errors[0].Hours)
-
-	gone := httptest.NewRecorder()
-	s.HandleErrors(gone, httptest.NewRequest(http.MethodDelete, errorsPath+"/"+read.Errors[0].Key, nil))
-	require.Equal(t, http.StatusOK, gone.Code)
-	var hours int
-	require.NoError(t, s.nodeDB.QueryRow(`SELECT COUNT(*) FROM errors_kept_hours`).Scan(&hours))
-	assert.Zero(t, hours, "an error's hours go with it")
-}
-
 // 「[Opus 5.5] A write that fails gives back what it took, and the next one writes it.」
 func TestAFailedWriteIsWrittenNextTime(t *testing.T) {
 	s := keptServer(t, time.Now)
