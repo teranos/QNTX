@@ -168,6 +168,11 @@ const (
 	PluginCalled = "qntx.plugin.called"
 	PluginTook   = "qntx.plugin.took"
 
+	// "STOPPING A PLUGIN DUE TO MEMORY PRESSUE IS NORMAL STATE OF AFFAIRS, ITS NOT WORTH AN ERROR"
+	// 「[Thole] PluginGaveWay is one per plugin that yields, stopped for memory pressure,」
+	// 「[Thole] sliced by the plugin and the outcome: stopped, or not stopped.」
+	PluginGaveWay = "qntx.plugin.gave_way"
+
 	// MCPToolTook is how long one MCP tool call ran, from its request arriving
 	// to the MCP server being done with it, sliced by the tool and by how it
 	// ended: answered, refused (a tool error), unwritten (answered, and nothing

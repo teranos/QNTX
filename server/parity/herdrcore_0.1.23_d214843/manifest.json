@@ -1,0 +1,23 @@
+{
+  "version": "0.1.23",
+  "tag": "v0.1.23",
+  "commit": "d21484342a1431b018f41e753b328ad049983649",
+  "artifacts": {
+    "linux-x86_64": {
+      "file": "herdr-core-linux-x86_64.tar.gz",
+      "sha256": "c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d"
+    },
+    "linux-aarch64": {
+      "file": "herdr-core-linux-aarch64.tar.gz",
+      "sha256": "7ea2d4a3ed1d5b8b93331f72666aabf6e219dc73c1791a84ab4ff4a6ef93483d"
+    },
+    "macos-x86_64": {
+      "file": "herdr-core-macos-x86_64.tar.gz",
+      "sha256": "e0fb56a1ed6209bfff082ad78344e2b5847fbe3122db55df355d5bbb4c2a8e33"
+    },
+    "macos-aarch64": {
+      "file": "herdr-core-macos-aarch64.tar.gz",
+      "sha256": "42627cb9328d181b80aaa82f64e4f404fd7df12f9f8c723269d7208d5ea76d09"
+    }
+  }
+}
