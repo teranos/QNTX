@@ -352,6 +352,12 @@ func (s *QNTXServer) keepFile(by, filename string, file io.ReadSeeker, meantFor 
 		return nil, &notKept{http.StatusInternalServerError, "failed to attest file"}
 	}
 
+	// "it is always attest, regardless of the asset supplying its own metadata"
+	// 「[agent] The file is kept either way: one whose EXIF was not attested here says so.」
+	if err := s.attestEXIF(asset, destPath); err != nil {
+		s.logger.Errorw("The EXIF of a kept file was not attested", "path", destPath, "asset", asset, "error", err)
+	}
+
 	s.logger.Infow("File kept", "id", id, "asset", asset, "by", by, "filename", filename, "size", written, "content_type", detectedType)
 
 	return &pb.FileUploadResult{
