@@ -270,15 +270,15 @@ func exited(pid int, waitErr error) error {
 	return errors.Wrapf(waitErr, "plugin pid %d was not reaped", pid)
 }
 
-// stop signals the plugin process, then kills it, and waits for cmd.Wait,
-// which returns once the process and every holder of its output are gone.
+// 「[Opus 5.5] stop signals the plugin process, then kills it, and waits for cmd.Wait,」
+// 「[Opus 5.5] which returns once the process and every holder of its output are gone.」
 func (p *launchedPlugin) stop() error {
 	proc := p.cmd.Process
 	pid := proc.Pid
 	reaped := p.reap()
 
-	// No plugin is launched as a group leader here, so the group SIGTERM finds
-	// no group and the process itself is sent Interrupt.
+	// 「[Opus 5.5] No plugin is launched as a group leader here, so the group SIGTERM finds」
+	// 「[Opus 5.5] no group and the process itself is sent Interrupt.」
 	var termErr error
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 		if sigErr := proc.Signal(os.Interrupt); sigErr != nil {
