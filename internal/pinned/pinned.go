@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	errors "github.com/teranos/sacred-error"
@@ -93,6 +94,13 @@ func Download(ctx context.Context, product, url, target, want string) error {
 // Extract writes the one regular file the gzipped tar src holds, named member,
 // to target as an executable.
 func Extract(src io.Reader, product, member, target string) error {
+	return ExtractBeside(src, product, member, target)
+}
+
+// ExtractBeside is Extract for an archive that also holds the regular files
+// named beside, such as a LICENSE. They are read past and not written; any
+// other member still refuses the archive.
+func ExtractBeside(src io.Reader, product, member, target string, beside ...string) error {
 	gz, err := gzip.NewReader(src)
 	if err != nil {
 		return errors.Wrap(err, "invalid gzip archive")
@@ -113,6 +121,9 @@ func Extract(src io.Reader, product, member, target string) error {
 		}
 		if err != nil {
 			return errors.Wrapf(err, "invalid %s tar archive", product)
+		}
+		if h.Name != member && h.Typeflag == tar.TypeReg && slices.Contains(beside, h.Name) {
+			continue
 		}
 		if h.Name != member {
 			return errors.Newf("unexpected %s archive member %q, want %q", product, h.Name, member)
