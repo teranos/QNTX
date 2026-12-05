@@ -48,7 +48,7 @@ Starts, completions and failures are broadcast over WebSocket as `pulse_executio
 
 ATS actions (⟶) run asynchronously as Pulse jobs. The actions and their configuration are described in [ats/so](../ats/so/README.md).
 
-## 「[agent] Open」
+## 「[Opus 5.5] Open」
 
 - A job naming a handler that is not registered is accepted, and fails only when a worker takes it ([#832](https://github.com/teranos/QNTX/issues/832)).
 - Priority levels and rich schedule expressions ([#809](https://github.com/teranos/QNTX/issues/809)).
