@@ -124,6 +124,26 @@ func TestAGuestIsRefusedOnceRootIsStruckOut(t *testing.T) {
 	assert.False(t, ok, "a guest was admitted with nobody left in auth.root_identities")
 }
 
+// "laye decides who a person is, by one id"
+// 「[Opus 5.5] k names no roots of its own and lists auth.words: they are said by the」
+// 「[Opus 5.5] roots it hears from q, once it hears them. A node with neither is refused.」
+func TestAuthWordsAreSaidByTheRootsHeardFromThePrimary(t *testing.T) {
+	words := []DeclaredWords{{Write: []string{"laye:island"}, Of: []string{"LAYE"}}}
+
+	alone := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: newMemTokenStore(), logger: testLogger()}
+	assert.Error(t, alone.SetGrants(nil, words), "a node with no roots and no primary has nobody to say auth.words")
+
+	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: newMemTokenStore(), logger: testLogger()}
+	require.NoError(t, h.SetPrimary("https://api.q.example"))
+	require.NoError(t, h.SetGrants(nil, words))
+	require.Len(t, h.declaredWordsHeld(), 1)
+	assert.False(t, h.IsRoot(h.declaredWordsHeld()[0].Actor), "before q answers, nobody is ROOT to have said them")
+
+	h.identities.setFromPrimary([]string{"github:1739143"})
+	assert.Equal(t, "github:1739143", h.declaredWordsHeld()[0].Actor)
+	assert.True(t, h.IsRoot(h.declaredWordsHeld()[0].Actor))
+}
+
 // 「[Opus 5.5] A list of grants with nobody in auth.root_identities is refused: there is」
 // 「[Opus 5.5] nobody for them to speak for.」
 func TestAuthGrantsWithNoRootIsRefused(t *testing.T) {

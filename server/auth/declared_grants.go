@@ -153,8 +153,10 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 	if len(listed) > 0 && len(roots) == 0 {
 		return errors.New("auth.root_identities names nobody, so there is nobody for auth.grants to speak for")
 	}
-	if len(words) > 0 && len(roots) == 0 {
-		return errors.New("auth.root_identities names nobody, so there is nobody for auth.words to be said by")
+	// 「[Opus 5.5] A node whose people log in at its primary says auth.words by the roots it」
+	// 「[Opus 5.5] hears from it (declaredWordsHeld).」
+	if len(words) > 0 && len(roots) == 0 && !h.logsInElsewhere {
+		return errors.New("auth.root_identities names nobody, and nodes.primary names no node to hear them from, so there is nobody for auth.words to be said by")
 	}
 	saidAt := time.Now()
 	var root string
@@ -162,7 +164,7 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 		root = roots[0]
 	}
 	lines := declaredLines{byNamespace: map[string][]RoleLine{}}
-	if lines.words, err = declaredWordLines(words, root, saidAt); err != nil {
+	if lines.words, err = declaredWordLines(words, "", saidAt); err != nil {
 		return err
 	}
 	held := make(map[string]TokenInfo, len(listed))
@@ -248,13 +250,23 @@ func (h *Handler) declaredRoleLines(namespace string) []RoleLine {
 	return lines.byNamespace[strings.ToLower(namespace)]
 }
 
-// 「[Opus 5.5] declaredWordsHeld is the word lines am.toml says.」
+// 「[Opus 5.5] declaredWordsHeld is the word lines am.toml says, each said by the first root」
+// 「[Opus 5.5] there is now: am.toml's own, or else the first the primary said.」
 func (h *Handler) declaredWordsHeld() []WordLine {
 	lines := h.declaredRoles.Load()
 	if lines == nil {
 		return nil
 	}
-	return lines.words
+	var root string
+	if roots := h.identities.roots(); len(roots) > 0 {
+		root = roots[0]
+	}
+	said := make([]WordLine, len(lines.words))
+	for i, line := range lines.words {
+		line.Actor = root
+		said[i] = line
+	}
+	return said
 }
 
 // 「[Opus 5.5] declaredGrant is the grant auth.grants lists for did, and whether it lists one.」
