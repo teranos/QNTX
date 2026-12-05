@@ -39,11 +39,15 @@ const (
 // 「[Opus 5.5] keptTime sorts as time does, so last_seen compares as text.」
 const keptTime = "2006-01-02T15:04:05.000000000Z"
 
+// 「[Opus 5.5] keptHour is the UTC hour an error was seen in, as the page's sparklines key one.」
+const keptHour = "2006-01-02T15"
+
 // 「[Opus 5.5] errorSeen is one different error since the last write.」
 type errorSeen struct {
 	made        errors.Error
 	count       int
 	first, last time.Time
+	hours       map[string]int
 }
 
 // 「[Opus 5.5] errorLedger is what was seen since the last write.」
@@ -86,11 +90,12 @@ func (l *errorLedger) count(made errors.Error, where string) {
 			l.missed++
 			return
 		}
-		seen = &errorSeen{first: now}
+		seen = &errorSeen{first: now, hours: map[string]int{}}
 		l.seen[key] = seen
 	}
 	seen.made, seen.last = made, now
 	seen.count++
+	seen.hours[now.UTC().Format(keptHour)]++
 }
 
 // 「[Opus 5.5] take hands over what was seen, and how many were missed, since the last take.」
@@ -130,6 +135,9 @@ func (l *errorLedger) giveBack(taken map[string]*errorSeen) {
 		}
 		since.count += back.count
 		since.first = back.first
+		for hour, n := range back.hours {
+			since.hours[hour] += n
+		}
 	}
 }
 
@@ -183,9 +191,15 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 		s.logger.Named("errors").Warnw("The errors the node answered with were not written to errors_kept", "errors", len(taken), "error", err)
 		return
 	}
-	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC().Format(keptTime)
+	before := s.errorsSeen.now().Add(-errorsKeptFor).UTC()
+	gone := before.Format(keptTime)
 	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone); err != nil {
 		s.logger.Named("errors").Warnw("Errors last seen before "+gone+" were not taken away", "error", err)
+	}
+	// 「[Opus 5.5] An hour goes errorsKeptFor after it, and with the error it counted.」
+	if _, err := s.nodeDB.ExecContext(ctx,
+		`DELETE FROM errors_kept_hours WHERE hour < ? OR key NOT IN (SELECT key FROM errors_kept)`, before.Format(keptHour)); err != nil {
+		s.logger.Named("errors").Warnw("Hours of errors that have gone were not taken away", "error", err)
 	}
 }
 
@@ -211,7 +225,20 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 		return errors.Wrap(err, "failed to prepare the errors_kept upsert")
 	}
 	defer stmt.Close()
+	hours, err := tx.PrepareContext(ctx, `
+		INSERT INTO errors_kept_hours (key, hour, count)
+		VALUES (?, ?, ?)
+		ON CONFLICT (key, hour) DO UPDATE SET count = errors_kept_hours.count + excluded.count`)
+	if err != nil {
+		return errors.Wrap(err, "failed to prepare the errors_kept_hours upsert")
+	}
+	defer hours.Close()
 	for key, seen := range taken {
+		for hour, n := range seen.hours {
+			if _, err := hours.ExecContext(ctx, key, hour, n); err != nil {
+				return errors.Wrapf(err, "failed to count error %s in hour %s", seen.made.ID(), hour)
+			}
+		}
 		said, err := json.Marshal(seen.made)
 		if err != nil {
 			return errors.Wrapf(err, "error %s did not marshal", seen.made.ID())
@@ -231,6 +258,8 @@ type errorKept struct {
 	FirstSeen string          `json:"first_seen"`
 	LastSeen  string          `json:"last_seen"`
 	Error     json.RawMessage `json:"error"`
+	// 「[Opus 5.5] Hours is how often it was seen in each UTC hour it was, keyed as keptHour.」
+	Hours map[string]int `json:"hours"`
 }
 
 // 「[Opus 5.5] HandleErrors answers /api/errors: GET reads the rows, the latest first;」
@@ -268,13 +297,46 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row.Error = json.RawMessage(said)
+		row.Hours = map[string]int{}
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {
 		writeWrappedError(w, s.logger, err, "failed to read every row of errors_kept", http.StatusInternalServerError)
 		return
 	}
+	if err := readHours(r.Context(), s.nodeDB, kept); err != nil {
+		writeWrappedError(w, s.logger, err, "failed to read errors_kept_hours", http.StatusInternalServerError)
+		return
+	}
 	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept)})
+}
+
+// 「[Opus 5.5] readHours fills in each row's hours.」
+func readHours(ctx context.Context, db *sql.DB, kept []errorKept) (err error) {
+	of := map[string]*errorKept{}
+	for i := range kept {
+		of[kept[i].Key] = &kept[i]
+	}
+	rows, err := db.QueryContext(ctx, `SELECT key, hour, count FROM errors_kept_hours`)
+	if err != nil {
+		return errors.Wrap(err, "failed to read errors_kept_hours")
+	}
+	defer func() {
+		if closed := rows.Close(); err == nil && closed != nil {
+			err = errors.Wrap(closed, "failed to close the read of errors_kept_hours")
+		}
+	}()
+	for rows.Next() {
+		var key, hour string
+		var n int
+		if err := rows.Scan(&key, &hour, &n); err != nil {
+			return errors.Wrap(err, "failed to read an hour of errors_kept_hours")
+		}
+		if row, listed := of[key]; listed {
+			row.Hours[hour] = n
+		}
+	}
+	return errors.Wrap(rows.Err(), "failed to read every hour of errors_kept_hours")
 }
 
 func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key string) {
@@ -285,8 +347,14 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 	var err error
 	if key == "" {
 		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept`)
+		if err == nil {
+			_, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept_hours`)
+		}
 	} else {
 		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept WHERE key = ?`, key)
+		if err == nil {
+			_, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept_hours WHERE key = ?`, key)
+		}
 	}
 	if err != nil {
 		writeWrappedError(w, s.logger, err, "failed to delete from errors_kept", http.StatusInternalServerError)
