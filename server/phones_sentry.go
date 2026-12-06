@@ -11,7 +11,6 @@ import (
 
 	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
-	"github.com/teranos/QNTX/server/statusline"
 )
 
 // "so, the island should scream at you"
@@ -41,20 +40,20 @@ func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= 
 var sentryStartedOn sync.Map
 
 // 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears: the refusal」
-// 「[Opus 5.5] once, as the Error, and under it the insight whose turn it is (phones_insights.go).」
-func sentryShown(n statusline.StatusLineNode, refused logger.SentryRefusal, now time.Time) (waitsShown, *errors.Error) {
+// 「[Opus 5.5] once, as the Error, and under it the latest error whose turn it is (phones_insights.go).」
+func sentryShown(latest func() []insight, refused logger.SentryRefusal, now time.Time) (waitsShown, *errors.Error) {
 	failure := node.Make(errors.What{
 		Severity: errors.Panic,
 		Context:  errors.Context{Surface: "sentry", Region: "errors"},
 		Title:    "Sentry refuses this node's errors",
 		Why:      refused.String(),
 	})
-	turn := insightNow(n, refused, now)
+	turn := insightNow(latest, now)
 	return waitsShown{
 		Says:    turn.says,
 		Preview: turn.preview,
-		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the insight's turn,」
-		// 「[Opus 5.5] every fifteen minutes, about five pushes an hour.」
+		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest error's」
+		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(refused.Until().Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
@@ -100,7 +99,7 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 	if err != nil {
 		return err
 	}
-	shown, failure := sentryShown(s, refused, now)
+	shown, failure := sentryShown(s.latestErrors, refused, now)
 	begun, failed := 0, []string{}
 	for _, token := range without {
 		if renewing[token] {
