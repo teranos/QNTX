@@ -10,7 +10,9 @@ package claudeharness
 
 import (
 	"context"
+	"fmt"
 	"iter"
+	"os"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -37,6 +39,8 @@ type Run struct {
 	Allow  []string
 	Env    []string
 	Apart  bool
+	// Herdr is the herdr-core the node holds, which a turn apart runs in.
+	Herdr string
 }
 
 // Record is one record Claude Code prints while a turn runs.
@@ -71,7 +75,7 @@ func (r Run) said(binary, says string, started func(string)) claudecode.Said {
 	return claudecode.Said{
 		Binary: binary, Home: r.Home, Session: r.Session, Resumes: r.Resumes, Says: says,
 		Model: r.Model, Effort: r.Effort, Token: r.Token, System: r.System, MCP: r.MCP,
-		Mode: r.Mode, Allow: r.Allow, Env: r.Env, Apart: r.Apart, Started: started,
+		Mode: r.Mode, Allow: r.Allow, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr, Started: started,
 	}
 }
 
@@ -138,6 +142,9 @@ func (e *Executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 			}
 		}
 		answer, err := run.said(binary, says, func(stream string) { print(Started(stream)) }).Run(running, print)
+		if answer.NotInHerdr != nil {
+			fmt.Fprintln(os.Stderr, "a turn apart ran outside herdr-core:", answer.NotInHerdr.Error())
+		}
 		if !listening {
 			return
 		}

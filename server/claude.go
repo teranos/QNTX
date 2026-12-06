@@ -370,6 +370,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
 				Started: t.started,
 			}
+			if said.Apart && s.herdrCore != nil {
+				if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+					said.Herdr = hc
+				}
+			}
 			if reach := s.reachOf(agent); reach != "" {
 				said.MCP = []claudecode.MCPServer{{Name: nodeAgentMCP, URL: reach + "/mcp"}}
 				// "THE NODE'S MCP NEEDS"
@@ -383,6 +388,9 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			answer, err := s.spend(agent, said, t.shot, func(m claudecode.Message) { t.write(t.writes.rowsOf(m, t.now())) })
 			if answer.NotLetGo != nil {
 				s.logger.Errorw("A turn ran, and what the node handed it was not tidied after it", "session", t.session, "error", answer.NotLetGo)
+			}
+			if answer.NotInHerdr != nil {
+				s.logger.Errorw("A turn apart ran outside herdr-core", "session", t.session, "error", answer.NotInHerdr)
 			}
 			if err != nil {
 				// The node stopping leaves the turn to the node that comes
