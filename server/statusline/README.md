@@ -34,13 +34,13 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 
 "i wish ug would gently poll from QNTX some kind of indication that it knows a new [[ADR-018-Plugin-lifecycle|plugin]] build and version is underway"
 
-「[Fable 5.2] "」
-「[Sonnet 5.5] consider an ongoing deploy」
+"
+consider an ongoing deploy
 as a higher priority thing to express 
-「[Sonnet 5.5] than any other information at that moment,」
-「[Sonnet 5.5] until its actually active」
+than any other information at that moment,
+until its actually active 
 at which point it resumes in the carrousel
-「[Fable 5.2] "」
+"
 
 
 What clears a failed deploy:
