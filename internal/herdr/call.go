@@ -72,6 +72,8 @@ type Terminal struct {
 	Labels   map[string]string `json:"labels"`
 	Status   *Status           `json:"status"`
 	StatusMS int64             `json:"status_ms"`
+	// CreatedMS is when the terminal was started, in milliseconds.
+	CreatedMS int64 `json:"created_ms"`
 }
 
 // Blocked is whether the terminal's program waits on a person.

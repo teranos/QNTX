@@ -110,6 +110,18 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	if err != nil {
 		return false, err
 	}
+	// A session started before this node reaches the node it was started by:
+	// its MCP servers stopped answering when that node did, and Claude Code
+	// does not reach them again. It is ended between turns and resumed.
+	if live && term.CreatedMS < nodeStarted.UnixMilli() {
+		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
+			return false, errors.Wrapf(err, "the session %s, started before this node, was not ended to be resumed", name)
+		}
+		if err := gone(ctx, socket, name); err != nil {
+			return false, err
+		}
+		live, s.Resumes = false, true
+	}
 	if !live {
 		if err := onboarded(config, at); err != nil {
 			return false, err
@@ -176,6 +188,31 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		return false, errors.WithSecondaryError(err, ended(stream))
 	}
 	return true, nil
+}
+
+// nodeStarted is when this node's process started.
+var nodeStarted = time.Now()
+
+// gone waits for the session's terminal to end.
+func gone(ctx context.Context, socket, name string) error {
+	deadline := time.Now().Add(sessionStarts)
+	for {
+		_, live, err := hcGet(ctx, socket, name)
+		if err != nil {
+			return err
+		}
+		if !live {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.Newf("the session %s in herdr-core did not end within %s", name, sessionStarts)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // ready waits for the session to say, to herdr-core, that it can be said to.
