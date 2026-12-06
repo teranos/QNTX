@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -122,4 +123,39 @@ func TestEveryWayInCollectsWhereTheNodeSaysItIsCollected(t *testing.T) {
 		assert.True(t, said.Quiet)
 		assert.Nil(t, whatWaitsFor(t, srv, "did:key:z6Mkbirch"), "the node kept what GitHub said, which laye collects")
 	})
+}
+
+// 「[Opus 5.5] On a node that names a laye, laye holds what is collected: the node's own collection」
+// 「[Opus 5.5] is not asked or changed, and what asks is told where it is, not that nothing waits.」
+func TestOnANodeThatNamesALayeTheNodesCollectionIsNotAskedFor(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	handed := layeCollecting(t, srv)
+	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
+	sayTo(t, srv, alder, "Birch", "pull request one is open")
+	handedOnce(t, handed, "what an agent said to Birch")
+
+	for _, asked := range []struct {
+		name string
+		sent sigil.Sent
+	}{
+		{"list", sigil.Sent{}},
+		{"hold", sigil.Sent{"to": "Birch", "until": "2030-01-01T00:00:00Z"}},
+		{"release", sigil.Sent{"to": "Birch"}},
+		{"edit", sigil.Sent{"to": "Birch", "id": "x", "says": "y"}},
+		{"later", sigil.Sent{"to": "Birch"}},
+		{"cancel", sigil.Sent{"to": "Birch"}},
+	} {
+		got, refused := srv.collectedSignum().Answers[asked.name](asAPerson(), asked.sent)
+		require.NotNil(t, refused, "collected %s answered from the node's own collection, which laye's replaced: %v", asked.name, got)
+		assert.Contains(t, refused.GetSays(), srv.layeOrigin()+"/laye/collected", "collected %s did not say where what is collected is", asked.name)
+	}
+}
+
+// 「[Opus 5.5] A collection the node could not read is said, not answered as one where nothing waits.」
+func TestACollectionTheNodeCouldNotReadIsNotNothingWaiting(t *testing.T) {
+	t.Setenv("HOME", "")
+	s := &QNTXServer{deps: &serverDependencies{cfg: &appcfg.Config{}}}
+	got, refused := s.collectedList(asAPerson(), sigil.Sent{})
+	require.NotNil(t, refused, "collected list answered %v for a collection it could not read", got)
+	assert.Equal(t, sigil.Failed, refused.GetWhy())
 }

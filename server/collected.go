@@ -447,7 +447,7 @@ func startedByAPerson(r *http.Request) bool {
 // 「[Opus 5.5] (here, said). Every way in asks here: where the collection is is chosen once, not by」
 // 「[Opus 5.5] each caller, so no way in can keep what the others hand to laye.」
 func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said collectedSaid, atLaye layeSaid) (string, error) {
-	if s.layeOrigin() != "" {
+	if s.collectedAtLaye() {
 		return s.handToLayeAs(ctx, atLaye)
 	}
 	due, err := s.collect(here, said)
@@ -455,6 +455,22 @@ func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said co
 		return "", err
 	}
 	return collectedSays(here.Called, due), nil
+}
+
+// 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node: where am.toml」
+// 「[Opus 5.5] names a laye. What collects and what reads the collection both ask here.」
+func (s *QNTXServer) collectedAtLaye() bool {
+	return s.layeOrigin() != ""
+}
+
+// 「[Opus 5.5] atLaye refuses what asks the node's own collection where laye holds it, saying where.」
+func (s *QNTXServer) atLaye(answer sigil.Answer) sigil.Answer {
+	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+		if s.collectedAtLaye() {
+			return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "what is collected for this node is laye's, at " + s.layeOrigin() + "/laye/collected: the node keeps none of it"}
+		}
+		return answer(ctx, sent)
+	}
 }
 
 // collect keeps what an agent said to another, to be delivered with what else
@@ -796,8 +812,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.collectedList, "hold": s.collectedHold, "release": s.collectedRelease,
-			"edit": s.collectedEdit, "later": s.collectedLater, "cancel": s.collectedCancel,
+			"list": s.atLaye(s.collectedList), "hold": s.atLaye(s.collectedHold), "release": s.atLaye(s.collectedRelease),
+			"edit": s.atLaye(s.collectedEdit), "later": s.atLaye(s.collectedLater), "cancel": s.atLaye(s.collectedCancel),
 		},
 	}
 }
@@ -813,7 +829,7 @@ func (s *QNTXServer) collectedList(context.Context, sigil.Sent) (any, *protocol.
 	answer := &protocol.CollectedAll{Collected: []*protocol.Collected{}}
 	kept, err := s.theCollection()
 	if err != nil {
-		return answer, nil
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	kept.mu.Lock()
 	held, err := kept.read()
