@@ -369,6 +369,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 			return err
 		}
 	}
+	// "i say no two Nodes may hold the same name"
+	if s.nodeDID != nil {
+		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames()
+	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {
 		return err
