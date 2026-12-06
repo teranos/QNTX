@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 )
@@ -33,8 +34,9 @@ const errorsOnIsland = 4
 // 「[Opus 5.5] insight is one error the island shows under the refusal: its title, its why, and the whole」
 // 「[Opus 5.5] of it, which a tap opens in the app.」
 type insight struct {
-	says, preview string
-	whole         json.RawMessage
+	// 「[Opus 5.5] key is which error it is, as errors_kept keys it.」
+	key, says, preview string
+	whole              json.RawMessage
 }
 
 // 「[Opus 5.5] latestErrors is the node's latest errors, the latest first, as the island shows them. None」
@@ -46,7 +48,7 @@ func (s *QNTXServer) latestErrors() []insight {
 	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
 	rows, err := s.nodeDB.QueryContext(ctx,
-		`SELECT error FROM errors_kept ORDER BY last_seen DESC LIMIT ?`, errorsOnIsland)
+		`SELECT key, error FROM errors_kept ORDER BY last_seen DESC LIMIT ?`, errorsOnIsland)
 	if err != nil {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read", "error", err)
 		return nil
@@ -54,8 +56,8 @@ func (s *QNTXServer) latestErrors() []insight {
 	defer rows.Close()
 	latest := []insight{}
 	for rows.Next() {
-		var said string
-		if err := rows.Scan(&said); err != nil {
+		var key, said string
+		if err := rows.Scan(&key, &said); err != nil {
 			s.logger.Named("phones").Warnw("The island shows no errors: a row of errors_kept was not read", "error", err)
 			return nil
 		}
@@ -67,7 +69,7 @@ func (s *QNTXServer) latestErrors() []insight {
 			s.logger.Named("phones").Warnw("An error in errors_kept is not shown on the island: it does not read", "error", err)
 			continue
 		}
-		latest = append(latest, insight{says: made.Title, preview: made.Why, whole: json.RawMessage(said)})
+		latest = append(latest, insight{key: key, says: made.Title, preview: made.Why, whole: json.RawMessage(said)})
 	}
 	if err := rows.Err(); err != nil {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read to its end", "error", err)
@@ -85,7 +87,9 @@ var insightHeld struct {
 }
 
 // 「[Opus 5.5] insightNow is the error whose turn it is: read when its turn begins, and the same until the」
-// 「[Opus 5.5] next. No errors, nothing under the refusal.」
+// 「[Opus 5.5] next. Each turn shows the one after the error the turn before showed, and from the end the」
+// 「[Opus 5.5] latest; when that error is no longer among the latest, the latest. No errors, nothing under」
+// 「[Opus 5.5] the refusal.」
 func insightNow(latest func() []insight, now time.Time) insight {
 	turn := now.Unix() / int64(insightTurn/time.Second)
 	insightHeld.Lock()
@@ -93,9 +97,16 @@ func insightNow(latest func() []insight, now time.Time) insight {
 	if insightHeld.held && insightHeld.turn == turn {
 		return insightHeld.shown
 	}
+	before := insightHeld.shown.key
 	insightHeld.turn, insightHeld.shown, insightHeld.held = turn, insight{}, true
-	if all := latest(); len(all) > 0 {
-		insightHeld.shown = all[turn%int64(len(all))]
+	all := latest()
+	if len(all) == 0 {
+		return insightHeld.shown
 	}
+	next := 0
+	if i := slices.IndexFunc(all, func(one insight) bool { return one.key == before }); before != "" && i >= 0 {
+		next = (i + 1) % len(all)
+	}
+	insightHeld.shown = all[next]
 	return insightHeld.shown
 }

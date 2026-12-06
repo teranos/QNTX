@@ -169,13 +169,14 @@ type started struct {
 	Phone string
 }
 
-// shownAs marks all one shows, so that what stands is said again only when it changed.
+// shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
+// tap opens too, which is not written with the rest.
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
 

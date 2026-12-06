@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	errors "github.com/teranos/sacred-error"
 
+	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
 )
 
@@ -38,6 +39,7 @@ func TestTheIslandCyclesThroughTheLatestErrors(t *testing.T) {
 	assert.NotContains(t, []string{latest[0].says, latest[1].says, latest[2].says, latest[3].says}, "oldest")
 
 	// Each turn shows the next error, the same one throughout its turn.
+	forget()
 	turn := time.Unix(0, 0).Add(1000 * insightTurn)
 	seen := []string{}
 	for i := range errorsOnIsland {
@@ -46,7 +48,8 @@ func TestTheIslandCyclesThroughTheLatestErrors(t *testing.T) {
 		assert.Equal(t, one, insightNow(s.latestErrors, begins.Add(insightTurn-time.Second)))
 		seen = append(seen, one.says)
 	}
-	assert.ElementsMatch(t, []string{"latest", "fourth", "third", "second"}, seen, "four turns, four errors")
+	assert.Equal(t, []string{"latest", "fourth", "third", "second"}, seen, "four turns, four errors")
+	assert.Equal(t, "latest", insightNow(s.latestErrors, turn.Add(errorsOnIsland*insightTurn)).says, "and again from the latest")
 
 	// No errors kept, nothing under the refusal.
 	none := keptServer(t, time.Now)
@@ -75,10 +78,63 @@ func TestATapOpensTheErrorShown(t *testing.T) {
 	assert.Equal(t, "Sentry refuses this node's errors", state.Failure.Title, "worn, red")
 	assert.Equal(t, "the batch was not sent", state.Opens.Title, "shown under it, and opened by a tap")
 
-	// Past what Apple takes, the state goes without it: a tap opens the refusal.
-	shown.opens = json.RawMessage(`{"title":"` + strings.Repeat("x", opensAtMost) + `"}`)
-	raw, err = json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
-	require.NoError(t, err)
-	assert.NotContains(t, string(raw), `"opens"`)
-	assert.LessOrEqual(t, len(raw), opensAtMost)
+	// A tap opens what changed of it, though what is shown did not.
+	again := shown
+	again.opens = json.RawMessage(`{"title":"the batch was not sent","count":2}`)
+	assert.NotEqual(t, shownAs(shown), shownAs(again))
+	assert.Equal(t, shownAs(shown), shownAs(shown))
+}
+
+// 「[Opus 5.5] forget is the island as it was before any turn.」
+func forget() {
+	insightHeld.Lock()
+	defer insightHeld.Unlock()
+	insightHeld.turn, insightHeld.shown, insightHeld.held = 0, insight{}, false
+}
+
+// 「[Opus 5.5] A newer error does not give the turn back to the one just shown.」
+func TestANewerErrorDoesNotShowTheSameTwice(t *testing.T) {
+	forget()
+	one := func(key string) insight { return insight{key: key, says: key} }
+	latest := []insight{one("A"), one("B"), one("C"), one("D")}
+	turn := time.Unix(0, 0).Add(1000 * insightTurn)
+	assert.Equal(t, "A", insightNow(func() []insight { return latest }, turn).says)
+
+	latest = []insight{one("E"), one("A"), one("B"), one("C")}
+	assert.Equal(t, "B", insightNow(func() []insight { return latest }, turn.Add(insightTurn)).says, "after A")
+
+	// The one shown is no longer among the latest: the latest.
+	latest = []insight{one("H"), one("G"), one("F"), one("E")}
+	assert.Equal(t, "H", insightNow(func() []insight { return latest }, turn.Add(2*insightTurn)).says)
+}
+
+// 「[Opus 5.5] What Apple does not take goes first, and the refusal stands either way.」
+func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
+	refused := logger.SentryRefusal{Since: time.Unix(0, 0), Last: time.Unix(0, 0), Times: 1, Said: "error_usage_exceeded for the organization"}
+	turn := time.Unix(0, 0).Add(3000 * insightTurn)
+	starts := func(shown waitsShown, failure *errors.Error) bool {
+		return apns.Fits(sentryStarts("", shown, failure, refused))
+	}
+
+	// Its whole is too much: shown, and a tap opens the refusal.
+	forget()
+	long := func() []insight {
+		return []insight{{key: "k", says: "the batch was not sent", preview: "anthropic answered 529",
+			whole: json.RawMessage(`{"title":"` + strings.Repeat("x", 3000) + `"}`)}}
+	}
+	shown, failure := sentryShown(long, refused, turn)
+	assert.Equal(t, "the batch was not sent", shown.Says)
+	assert.Empty(t, shown.opens)
+	assert.True(t, starts(shown, failure))
+
+	// Its title is too much: the refusal alone.
+	forget()
+	longer := func() []insight {
+		return []insight{{key: "k", says: strings.Repeat("x", 2049), preview: "anthropic answered 529", whole: json.RawMessage(`{}`)}}
+	}
+	shown, failure = sentryShown(longer, refused, turn.Add(insightTurn))
+	assert.Empty(t, shown.Says)
+	assert.Empty(t, shown.Preview)
+	assert.Empty(t, shown.opens)
+	assert.True(t, starts(shown, failure))
 }

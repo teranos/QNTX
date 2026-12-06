@@ -92,12 +92,6 @@ type islandShown struct {
 	Failure *errors.Error
 }
 
-// "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
-// 「[Opus 5.5] opensAtMost is the most a state may weigh with the Error a tap opens in it. Apple takes 4096」
-// 「[Opus 5.5] bytes a push (internal/apns atMost), and a start also carries its attributes and alert: past」
-// 「[Opus 5.5] this the state goes without it, and a tap opens the Error it wears.」
-const opensAtMost = 3584
-
 // 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages, the Error it wears, and」
 // 「[Opus 5.5] the Error a tap opens where that is another: the one shown under it (ios-common, opens).」
 func (i islandShown) MarshalJSON() ([]byte, error) {
@@ -105,15 +99,11 @@ func (i islandShown) MarshalJSON() ([]byte, error) {
 	if i.Failure != nil {
 		state["failure"] = *i.Failure
 	}
-	if len(i.Shown.opens) == 0 {
-		return json.Marshal(state)
+	// "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
+	// 「[Opus 5.5] Whether it fits is sentryShown's: what Apple does not take is not shown.」
+	if len(i.Shown.opens) > 0 {
+		state["opens"] = i.Shown.opens
 	}
-	state["opens"] = i.Shown.opens
-	whole, err := json.Marshal(state)
-	if err != nil || len(whole) <= opensAtMost {
-		return whole, err
-	}
-	delete(state, "opens")
 	return json.Marshal(state)
 }
 

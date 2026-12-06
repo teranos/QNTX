@@ -180,7 +180,32 @@ func (s *Sender) Show(ctx context.Context, a Activity) (string, error) {
 	case a.Event == ActivityStarts && (a.Type == "" || a.Attributes == nil || a.Title == ""):
 		return "", errors.New("a Live Activity that starts names its type, its attributes and what the phone says as it begins")
 	}
-	aps := map[string]any{"timestamp": s.Now().Unix(), "event": a.Event, "content-state": a.State}
+	body, err := a.body(s.Now().Unix())
+	if err != nil {
+		return "", err
+	}
+	if len(body) > atMost {
+		return "", errors.Newf("what the Live Activity is told is %d bytes, and Apple takes %d at most", len(body), atMost)
+	}
+	expires := "0"
+	if !a.Expires.IsZero() {
+		expires = strconv.FormatInt(a.Expires.Unix(), 10)
+	}
+	return s.post(ctx, a.Token, map[string]string{
+		"apns-push-type": "liveactivity", "apns-topic": s.BundleID + ".push-type.liveactivity", "apns-expiration": expires,
+	}, body)
+}
+
+// Fits is whether Apple takes what a is told, by its size: a start is told the most, so one that fits
+// as a start fits as each move after it.
+func Fits(a Activity) bool {
+	body, err := a.body(time.Now().Unix())
+	return err == nil && len(body) <= atMost
+}
+
+// body is what a is told, as it goes to Apple at the time at.
+func (a Activity) body(at int64) ([]byte, error) {
+	aps := map[string]any{"timestamp": at, "event": a.Event, "content-state": a.State}
 	if a.Event == ActivityStarts {
 		aps["attributes-type"], aps["attributes"] = a.Type, a.Attributes
 		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
@@ -195,18 +220,9 @@ func (s *Sender) Show(ctx context.Context, a Activity) (string, error) {
 	}
 	body, err := json.Marshal(map[string]any{"aps": aps})
 	if err != nil {
-		return "", errors.Wrap(err, "what the Live Activity is told did not marshal")
+		return nil, errors.Wrap(err, "what the Live Activity is told did not marshal")
 	}
-	if len(body) > atMost {
-		return "", errors.Newf("what the Live Activity is told is %d bytes, and Apple takes %d at most", len(body), atMost)
-	}
-	expires := "0"
-	if !a.Expires.IsZero() {
-		expires = strconv.FormatInt(a.Expires.Unix(), 10)
-	}
-	return s.post(ctx, a.Token, map[string]string{
-		"apns-push-type": "liveactivity", "apns-topic": s.BundleID + ".push-type.liveactivity", "apns-expiration": expires,
-	}, body)
+	return body, nil
 }
 
 // post hands Apple one body for one token, and answers Apple's id for it. What Apple refuses is a *Refused.
