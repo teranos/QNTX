@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // "right now, we are on fire"
@@ -34,10 +35,10 @@ func TestSentrySaysItRefusesErrors(t *testing.T) {
 // 「[Opus 5.5] A refusal stands from the first answer that said it until Sentry takes an error again, however」
 // 「[Opus 5.5] quiet Sentry is meanwhile, and what keeps it is told each change.」
 func TestARefusalStandsUntilSentryTakesAnErrorAgain(t *testing.T) {
-	refusal = nil
-	var kept []*SentryRefusal
-	KeepRefusalWith(func(r *SentryRefusal) { kept = append(kept, r) })
-	t.Cleanup(func() { KeepRefusalWith(nil); refusal = nil })
+	refusal, keepRefusal, changes, kept = nil, nil, 0, 0
+	var told []*SentryRefusal
+	KeepRefusalWith(func(r *SentryRefusal) bool { told = append(told, r); return true })
+	t.Cleanup(func() { KeepRefusalWith(nil); refusal, tookAt = nil, time.Time{} })
 	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 	_, refusing := SentryRefuses(at)
 	assert.False(t, refusing)
@@ -48,17 +49,45 @@ func TestARefusalStandsUntilSentryTakesAnErrorAgain(t *testing.T) {
 	assert.True(t, refusing, "a day of quiet is no error taken")
 	assert.Equal(t, at, said.Since)
 	assert.Equal(t, 2, said.Times)
-	assert.Len(t, kept, 2)
+	assert.Len(t, told, 2)
+	assert.False(t, SentryTookAnError())
 
 	noteTaken()
 	_, refusing = SentryRefuses(at.Add(30 * time.Hour))
 	assert.False(t, refusing, "Sentry took an error")
-	assert.Nil(t, kept[len(kept)-1], "what keeps it is told it stands no more")
+	assert.True(t, SentryTookAnError(), "the island ends it at once, not two hours on")
+	assert.Nil(t, told[len(told)-1], "what keeps it is told it stands no more")
 
 	refusal, watchedSince = nil, at
 	assert.False(t, SentryQuiet(at.Add(time.Minute)), "a node that just started knows of no refusal before it")
 	assert.True(t, SentryQuiet(at.Add(refusedFor+time.Minute)))
 	watchedSince = time.Now()
+}
+
+// 「[Opus 5.5] A refusal noted before the node keeps refusals is kept when it starts to; one not kept is」
+// 「[Opus 5.5] handed again, and what is kept is always the refusal as it stands last.」
+func TestARefusalIsKeptWhateverCameFirstAndWhateverFailed(t *testing.T) {
+	refusal, keepRefusal, changes, kept = nil, nil, 0, 0
+	t.Cleanup(func() { KeepRefusalWith(nil); refusal, tookAt = nil, time.Time{} })
+	at := time.Date(2026, 12, 6, 18, 44, 0, 0, time.UTC)
+	noteRefused("usage_exceeded for the organization", time.Minute, at)
+
+	var told []*SentryRefusal
+	takes := false
+	KeepRefusalWith(func(r *SentryRefusal) bool { told = append(told, r); return takes })
+	require.Len(t, told, 1, "what was noted before the keeper was not kept")
+	require.NotNil(t, told[0])
+
+	noteTaken()
+	require.Len(t, told, 2)
+	assert.Nil(t, told[1], "Sentry took an error: it stands no more")
+
+	takes = true
+	KeepRefusal()
+	require.Len(t, told, 3, "what failed to be kept was not handed again")
+	assert.Nil(t, told[2], "the refusal as it stands last, not as it stood when it failed")
+	KeepRefusal()
+	assert.Len(t, told, 3, "what is kept is not handed again")
 }
 
 // 「[Opus 5.5] A restarted node knows the refusal it kept; one Sentry says since stands over it.」

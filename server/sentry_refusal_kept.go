@@ -34,7 +34,7 @@ func (s *QNTXServer) keepSentryRefusal() {
 			logger.SeedRefusal(refused)
 		}
 	}
-	logger.KeepRefusalWith(func(refused *logger.SentryRefusal) {
+	logger.KeepRefusalWith(func(refused *logger.SentryRefusal) bool {
 		said := map[string]any{"gone": true}
 		if refused != nil {
 			said = map[string]any{
@@ -46,8 +46,11 @@ func (s *QNTXServer) keepSentryRefusal() {
 			}
 		}
 		if err := s.nodeRecords().nodeRecord(s.nodeActor(), sentryRefusalSubject, sentryRefusalOf, "_", said); err != nil {
+			// 「[Opus 5.5] Handed again within a minute (errors_kept.go, writeErrorsOnce).」
 			s.logger.Named("errors").Warnw("Sentry refusing the node's errors was not kept", "error", err)
+			return false
 		}
+		return true
 	})
 	if _, known := logger.SentryRefuses(time.Now()); !known && logger.SentryRunning() {
 		s.wg.Go("errors.sentry.asked", func() { s.askSentry(s.ctx, func(made errors.Error) bool { return errors.Shown(made, nil) }) })

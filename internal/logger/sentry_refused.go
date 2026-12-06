@@ -41,9 +41,15 @@ const refusedFor = 2 * time.Hour
 var (
 	refusalMu sync.Mutex
 	refusal   *SentryRefusal
-	// 「[Opus 5.5] keepRefusal is told each change of the refusal, nil when Sentry took an error again,」
-	// 「[Opus 5.5] so the node keeps it past a restart (server/sentry_refusal_kept.go).」
-	keepRefusal func(*SentryRefusal)
+	// 「[Opus 5.5] keepRefusal is told the refusal as it stands, nil when Sentry took an error again, so the」
+	// 「[Opus 5.5] node keeps it past a restart (server/sentry_refusal_kept.go). It says whether it was kept.」
+	keepRefusal func(*SentryRefusal) bool
+	// 「[Opus 5.5] changes counts each change of the refusal; kept is the last count keepRefusal kept.」
+	changes, kept int
+	// 「[Opus 5.5] tookAt is when Sentry last took an error in this process; zero, not yet.」
+	tookAt time.Time
+	// 「[Opus 5.5] keepMu holds one keeping at a time, so what is kept is always the refusal as it stands last.」
+	keepMu sync.Mutex
 	// 「[Opus 5.5] watchedSince is when this process began reading Sentry's answers.」
 	watchedSince = time.Now()
 )
@@ -126,31 +132,68 @@ func carriesAnError(req *http.Request) bool {
 // 「[Opus 5.5] noteTaken is Sentry taking an error: what it refused stands no more.」
 func noteTaken() {
 	refusalMu.Lock()
+	tookAt = time.Now()
 	if refusal == nil {
 		refusalMu.Unlock()
 		return
 	}
 	refusal = nil
-	keep := keepRefusal
+	changes++
 	refusalMu.Unlock()
-	if keep != nil {
-		keep(nil)
+	KeepRefusal()
+}
+
+// 「[Opus 5.5] SentryTookAnError is whether Sentry took an error from this process since its last refusal.」
+func SentryTookAnError() bool {
+	refusalMu.Lock()
+	defer refusalMu.Unlock()
+	return refusal == nil && !tookAt.IsZero()
+}
+
+// 「[Opus 5.5] KeepRefusal hands keepRefusal the refusal as it stands now, when a change of it is not kept yet.」
+// 「[Opus 5.5] One that was not kept is handed again by the next call: the node calls it every minute too.」
+func KeepRefusal() {
+	keepMu.Lock()
+	defer keepMu.Unlock()
+	refusalMu.Lock()
+	keep, now, at := keepRefusal, changes, refusal
+	var standing *SentryRefusal
+	if at != nil {
+		copied := *at
+		standing = &copied
+	}
+	refusalMu.Unlock()
+	if keep == nil || now == kept {
+		return
+	}
+	if keep(standing) {
+		refusalMu.Lock()
+		kept = now
+		refusalMu.Unlock()
 	}
 }
 
 // 「[Opus 5.5] KeepRefusalWith hands each change of the refusal to keep, as it is made.」
-func KeepRefusalWith(keep func(*SentryRefusal)) {
+// 「[Opus 5.5] A refusal noted before it, while the node was still starting, is kept at once.」
+func KeepRefusalWith(keep func(*SentryRefusal) bool) {
 	refusalMu.Lock()
-	defer refusalMu.Unlock()
 	keepRefusal = keep
+	if refusal != nil && kept == changes {
+		changes++
+	}
+	refusalMu.Unlock()
+	KeepRefusal()
 }
 
 // 「[Opus 5.5] SeedRefusal is what the node kept of a refusal before it restarted. One noted since stands over it.」
-func SeedRefusal(kept SentryRefusal) {
+func SeedRefusal(seen SentryRefusal) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
 	if refusal == nil {
-		refusal = &kept
+		refusal = &seen
+		// 「[Opus 5.5] It is what was kept: nothing of it waits to be kept again.」
+		changes++
+		kept = changes
 	}
 }
 
@@ -167,11 +210,9 @@ func noteRefused(said string, wait time.Duration, now time.Time) {
 	if len(refusal.Said) == 0 || now.Sub(refusal.saidAt) >= time.Hour {
 		refusal.Said, refusal.saidAt = said, now
 	}
-	kept, keep := *refusal, keepRefusal
+	changes++
 	refusalMu.Unlock()
-	if keep != nil {
-		keep(&kept)
-	}
+	KeepRefusal()
 }
 
 // "so the island needs another way to represent the degraded but not totally fucked up error budget exhaustion"

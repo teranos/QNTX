@@ -643,7 +643,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			if standing, stands := s.sentryStandingNow(ctx, now); stands {
 				shown, failure := sentryShown(s.latestErrors, standing, now)
 				waits, wears, stale = &shown, failure, standing.until
-			} else if logger.SentryQuiet(now) {
+			} else if logger.SentryTookAnError() || logger.SentryQuiet(now) {
 				became = "every error goes to Sentry again"
 			} else {
 				// 「[Opus 5.5] Just started: whether Sentry still refuses is not known, and what stands is left.」
