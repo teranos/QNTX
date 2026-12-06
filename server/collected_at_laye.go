@@ -1,0 +1,170 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/sigil"
+	errors "github.com/teranos/sacred-error"
+)
+
+// 「[Opus 5.5] On a node that names a laye, laye holds what is collected. A person the node」
+// 「[Opus 5.5] admitted holds the node's session, which laye passes on unread, so the node asks」
+// 「[Opus 5.5] laye for them, signed as itself and naming the route they came in by. laye says」
+// 「[Opus 5.5] whose it is and who is root, as for a session it issued itself.」
+
+// 「[Opus 5.5] askedOfLaye answers collected's sigil act for the person asking, from laye.」
+func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sent) (any, *protocol.Refusal) {
+	if act != "list" {
+		if refused := aPersonsToSay(ctx, act); refused != nil {
+			return nil, refused
+		}
+	}
+	admitted, ok := auth.AdmissionFrom(ctx)
+	if !ok || admitted.Identity == "" {
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "what is collected is laye's, and laye is asked for a person: nobody the node admitted asks"}
+	}
+	person := admitted.Identity
+	all, refused := s.layeShows(ctx, person)
+	if refused != nil || act == "list" {
+		return all, refused
+	}
+	did, refused := collectedNamedIn(all, sent["to"])
+	if refused != nil {
+		return nil, refused
+	}
+	asked := map[string]any{"person": person, "did": did}
+	switch act {
+	case "release":
+		if ids := idsOf(sent["ids"]); len(ids) > 0 {
+			asked["ids"] = ids
+		}
+		if sent["drawn"] != "" && !drawnAs(all, did, sent["drawn"]) {
+			return nil, changedSince(sent["to"])
+		}
+	case "cancel":
+		if sent["drawn"] != "" && !drawnAs(all, did, sent["drawn"]) {
+			return nil, changedSince(sent["to"])
+		}
+	}
+	for _, field := range []string{"says", "until", "id"} {
+		if v := sent[field]; v != "" {
+			asked[field] = v
+		}
+	}
+	if _, refused := s.askLaye(ctx, collectedForPath+"/"+act, asked); refused != nil {
+		return nil, refused
+	}
+	by, client := decidedBy(ctx)
+	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "by", by, "client_named_itself", client)
+	return s.layeShows(ctx, person)
+}
+
+// 「[Opus 5.5] layeShows is what waits for person at laye, as collected list says it.」
+func (s *QNTXServer) layeShows(ctx context.Context, person string) (*protocol.CollectedAll, *protocol.Refusal) {
+	answered, refused := s.askLaye(ctx, collectedForPath, map[string]any{"person": person})
+	if refused != nil {
+		return nil, refused
+	}
+	all := &protocol.CollectedAll{}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(answered, all); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "laye's answer is not what is collected: " + err.Error() + ": " + string(answered)}
+	}
+	if all.Collected == nil {
+		all.Collected = []*protocol.Collected{}
+	}
+	slices.SortFunc(all.Collected, func(a, b *protocol.Collected) int { return strings.Compare(a.GetTo(), b.GetTo()) })
+	return all, nil
+}
+
+// 「[Opus 5.5] askLaye posts asked to laye at path, signed as the node, and answers what laye」
+// 「[Opus 5.5] said; what laye refused is refused in laye's words.」
+func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]any) ([]byte, *protocol.Refusal) {
+	failed := func(err error) *protocol.Refusal { return &protocol.Refusal{Why: sigil.Failed, Says: err.Error()} }
+	origin := s.layeOrigin()
+	if refused := layeReachable(origin); refused != nil {
+		return nil, failed(refused)
+	}
+	if s.authHandler == nil {
+		return nil, failed(errors.New("this node has no key to sign as, so laye is not asked what is collected"))
+	}
+	signed, err := s.authHandler.SignedAsNode(origin)
+	if err != nil {
+		return nil, failed(err)
+	}
+	body, err := json.Marshal(asked)
+	if err != nil {
+		return nil, failed(errors.Wrap(err, "what laye is asked did not serialize"))
+	}
+	within, done := context.WithTimeout(ctx, handedWithin)
+	defer done()
+	req, err := http.NewRequestWithContext(within, http.MethodPost, origin+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, failed(errors.Wrap(err, "the request to laye was not made"))
+	}
+	req.Header.Set("Authorization", signed)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := toLaye.Do(req)
+	if err != nil {
+		return nil, failed(errors.Wrapf(err, "laye at %s did not answer", origin))
+	}
+	defer resp.Body.Close()
+	answered, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, failed(errors.Wrap(err, "laye's answer did not arrive"))
+	}
+	if resp.StatusCode == http.StatusOK {
+		return answered, nil
+	}
+	why := sigil.Failed
+	switch resp.StatusCode {
+	case http.StatusBadRequest:
+		why = sigil.Invalid
+	case http.StatusForbidden, http.StatusUnauthorized:
+		why = sigil.NotAllowed
+	case http.StatusNotFound:
+		why = sigil.NotFound
+	}
+	return nil, &protocol.Refusal{Why: why, Says: "laye answered " + path + " " + resp.Status + ": " + strings.TrimSpace(string(answered))}
+}
+
+// 「[Opus 5.5] collectedNamedIn is the DID of the agent something waits for in all, under its」
+// 「[Opus 5.5] DID or its name, as collectedNamed is for the node's own collection.」
+func collectedNamedIn(all *protocol.CollectedAll, name string) (string, *protocol.Refusal) {
+	name = strings.TrimSpace(name)
+	for _, one := range all.GetCollected() {
+		if one.GetDid() == name {
+			return name, nil
+		}
+	}
+	for _, one := range all.GetCollected() {
+		if strings.EqualFold(one.GetTo(), name) {
+			return one.GetDid(), nil
+		}
+	}
+	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "to", Says: "nothing is collected for " + name}
+}
+
+// 「[Opus 5.5] drawnAs is whether what waits for did in all is still what was drawn.」
+func drawnAs(all *protocol.CollectedAll, did, drawn string) bool {
+	for _, one := range all.GetCollected() {
+		if one.GetDid() != did || len(one.GetWaiting()) == 0 {
+			continue
+		}
+		waiting := make([]collectedSaid, 0, len(one.GetWaiting()))
+		for _, said := range one.GetWaiting() {
+			waiting = append(waiting, collectedSaid{ID: said.GetId(), Says: said.GetSays()})
+		}
+		return drawnOf(waiting) == drawn
+	}
+	return false
+}
