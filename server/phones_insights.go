@@ -30,8 +30,12 @@ const insightTurn = 15 * time.Minute
 // 「[Opus 5.5] errorsOnIsland is how many of the latest errors the island cycles through.」
 const errorsOnIsland = 4
 
-// 「[Opus 5.5] insight is one error the island shows under the refusal: its title, and its why.」
-type insight struct{ says, preview string }
+// 「[Opus 5.5] insight is one error the island shows under the refusal: its title, its why, and the whole」
+// 「[Opus 5.5] of it, which a tap opens in the app.」
+type insight struct {
+	says, preview string
+	whole         json.RawMessage
+}
 
 // 「[Opus 5.5] latestErrors is the node's latest errors, the latest first, as the island shows them. None」
 // 「[Opus 5.5] read is none shown: the island then draws the refusal alone.」
@@ -63,7 +67,7 @@ func (s *QNTXServer) latestErrors() []insight {
 			s.logger.Named("phones").Warnw("An error in errors_kept is not shown on the island: it does not read", "error", err)
 			continue
 		}
-		latest = append(latest, insight{says: made.Title, preview: made.Why})
+		latest = append(latest, insight{says: made.Title, preview: made.Why, whole: json.RawMessage(said)})
 	}
 	if err := rows.Err(); err != nil {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read to its end", "error", err)

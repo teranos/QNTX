@@ -2,12 +2,16 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/logger"
 )
 
 // 「[Opus 5.5] someErrors is the node's latest errors, as a test says them.」
@@ -50,4 +54,31 @@ func TestTheIslandCyclesThroughTheLatestErrors(t *testing.T) {
 
 	// "Do we know how much screen-time we give any thing for a 8 or 7 h period?"
 	assert.Equal(t, 28, int(sentryRenews/insightTurn), "seven hours are 28 turns")
+}
+
+// "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
+func TestATapOpensTheErrorShown(t *testing.T) {
+	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at })
+	s.errorsSeen.count(madeHere("the batch was not sent", errors.Code{}), "line:batch")
+	s.writeErrorsOnce(context.Background())
+	refused := logger.SentryRefusal{Since: at, Last: at, Times: 1, Said: "error_usage_exceeded for the organization"}
+
+	shown, failure := sentryShown(s.latestErrors, refused, time.Unix(0, 0).Add(2000*insightTurn))
+	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
+	require.NoError(t, err)
+	var state struct {
+		Failure struct{ Title string } `json:"failure"`
+		Opens   struct{ Title string } `json:"opens"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &state))
+	assert.Equal(t, "Sentry refuses this node's errors", state.Failure.Title, "worn, red")
+	assert.Equal(t, "the batch was not sent", state.Opens.Title, "shown under it, and opened by a tap")
+
+	// Past what Apple takes, the state goes without it: a tap opens the refusal.
+	shown.opens = json.RawMessage(`{"title":"` + strings.Repeat("x", opensAtMost) + `"}`)
+	raw, err = json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), `"opens"`)
+	assert.LessOrEqual(t, len(raw), opensAtMost)
 }

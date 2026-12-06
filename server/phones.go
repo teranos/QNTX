@@ -76,6 +76,9 @@ type waitsShown struct {
 	Due      float64        `json:"due"`
 	Segments []waitsSegment `json:"segments"`
 	Presses  []waitsPress   `json:"presses"`
+	// 「[Opus 5.5] opens is the whole Error a tap opens in the app, where it is not the one worn: the error」
+	// 「[Opus 5.5] shown under Sentry's refusal. Not hashed: what is shown changes with it.」
+	opens json.RawMessage
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.

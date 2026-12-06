@@ -52,6 +52,7 @@ func sentryShown(latest func() []insight, refused logger.SentryRefusal, now time
 	return waitsShown{
 		Says:    turn.says,
 		Preview: turn.preview,
+		opens:   turn.whole,
 		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest error's」
 		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(refused.Until().Truncate(time.Hour).Unix()),
