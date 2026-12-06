@@ -39,22 +39,48 @@ func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= 
 // 「[Opus 5.5] sentryStartedOn is each phone it was started on.」
 var sentryStartedOn sync.Map
 
-// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears.」
-func sentryShown(refused logger.SentryRefusal) (waitsShown, *errors.Error) {
+// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears: the refusal」
+// 「[Opus 5.5] once, as the Error, and under it the latest error whose turn it is (phones_insights.go). What」
+// 「[Opus 5.5] Apple does not take goes first: the Error a tap opens, then the error under the refusal. The」
+// 「[Opus 5.5] refusal stands either way.」
+func sentryShown(latest func() []insight, refused logger.SentryRefusal, now time.Time) (waitsShown, *errors.Error) {
 	failure := node.Make(errors.What{
 		Severity: errors.Panic,
 		Context:  errors.Context{Surface: "sentry", Region: "errors"},
 		Title:    "Sentry refuses this node's errors",
 		Why:      refused.String(),
 	})
-	return waitsShown{
-		Says:    "Sentry refuses errors",
-		Preview: refused.String(),
-		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, about two pushes an hour.」
+	turn := insightNow(latest, now)
+	alone := waitsShown{
+		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest error's」
+		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(refused.Until().Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
-	}, &failure
+	}
+	said := alone
+	said.Says, said.Preview = turn.says, turn.preview
+	opened := said
+	opened.opens = turn.whole
+	for _, shown := range []waitsShown{opened, said} {
+		if apns.Fits(sentryStarts("", shown, &failure, refused)) {
+			return shown, &failure
+		}
+	}
+	return alone, &failure
+}
+
+// 「[Opus 5.5] sentryStarts is the start of the Live Activity of a refusal on one phone, showing shown.」
+func sentryStarts(token string, shown waitsShown, failure *errors.Error, refused logger.SentryRefusal) apns.Activity {
+	return apns.Activity{
+		Token: token, Event: apns.ActivityStarts,
+		Type: waitsType,
+		// 「[Opus 5.5] No title: the island says what stands after its line, and "Sentry" is the Error's already.」
+		Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: ""},
+		State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
+		Title:      failure.Title(), Body: refused.String(),
+		Stale: refused.Until(), Expires: refused.Until(),
+	}
 }
 
 // 「[Opus 5.5] showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.」
@@ -96,7 +122,11 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 	if err != nil {
 		return err
 	}
-	shown, failure := sentryShown(refused)
+	shown, failure := sentryShown(s.latestErrors, refused, now)
+	// 「[Opus 5.5] Known before one stands is canceled: a start Apple would not take ends none.」
+	if !apns.Fits(sentryStarts("", shown, failure, refused)) {
+		return errors.Newf("Sentry refusing this node's errors is not started: what Sentry said, %d bytes, is more than Apple takes", len(refused.String()))
+	}
 	begun, failed := 0, []string{}
 	for _, token := range without {
 		if renewing[token] {
@@ -106,14 +136,7 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 			}
 		}
 		within, done := context.WithTimeout(ctx, shownWithin)
-		_, err := shows.Show(within, apns.Activity{
-			Token: token, Event: apns.ActivityStarts,
-			Type:       waitsType,
-			Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: "Sentry"},
-			State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
-			Title:      failure.Title(), Body: refused.String(),
-			Stale: refused.Until(), Expires: refused.Until(),
-		})
+		_, err := shows.Show(within, sentryStarts(token, shown, failure, refused))
 		done()
 		var gone *apns.Refused
 		switch {
