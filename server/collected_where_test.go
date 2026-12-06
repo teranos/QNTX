@@ -235,8 +235,19 @@ func TestOnANodeThatNamesALayeWhatWaitsForAPersonIsAskedOfLaye(t *testing.T) {
 	assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
 	assert.Contains(t, refused.GetSays(), "is not google:1's to act on")
 
-	// 「[Opus 5.5] A name nothing waits under is not pressed.」
+	// 「[Opus 5.5] ids that name nothing are no way to say everything, as at the node: laye is not」
+	// 「[Opus 5.5] asked to release all of it.」
 	before := len(asked())
+	_, refused = askCollected(t, srv, asAPerson(), "release", sigil.Sent{"to": "Lamplighter", "ids": ","})
+	require.NotNil(t, refused)
+	assert.Equal(t, sigil.Invalid, refused.GetWhy())
+	assert.Equal(t, "ids", refused.GetParam())
+	for _, one := range asked()[before:] {
+		assert.Equal(t, collectedForPath, one.Path, "a release naming nothing reached laye as one of everything")
+	}
+
+	// 「[Opus 5.5] A name nothing waits under is not pressed.」
+	before = len(asked())
 	_, refused = askCollected(t, srv, asAPerson(), "later", sigil.Sent{"to": "Nobody"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.NotFound, refused.GetWhy())

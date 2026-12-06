@@ -45,6 +45,10 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 	asked := map[string]any{"person": person, "did": did}
 	switch act {
 	case "release":
+		// ids that name nothing are no way to say everything, as at the node (collectedRelease).
+		if sent["ids"] != "" && len(idsOf(sent["ids"])) != len(strings.Split(sent["ids"], ",")) {
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "ids", Says: "ids names each thing said that goes, separated by commas, and this names nothing in one of its places: leave it out to release everything that waits"}
+		}
 		if ids := idsOf(sent["ids"]); len(ids) > 0 {
 			asked["ids"] = ids
 		}
