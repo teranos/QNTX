@@ -71,7 +71,7 @@ func TestWhatSacredErrorShowsArrivesAtTheNodeAsItWasShown(t *testing.T) {
 	assert.Equal(t, "hooks", seen.made.Context().Surface)
 }
 
-// "no project may take down the rest"
+// "right, so another issue is that the island actually took down observability for the rest"
 // 「[Opus 5.5] One sender past its share is missed; another sender's error is still held.」
 func TestOneSenderCannotTakeTheRestDown(t *testing.T) {
 	ledger := newErrorLedger(time.Now)

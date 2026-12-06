@@ -31,7 +31,7 @@ const (
 	// 「[Opus 5.5] errorsHeld is how many different errors wait for the next write. Past it,」
 	// 「[Opus 5.5] a new one is counted as missed, and the write says how many were.」
 	errorsHeld = 4096
-	// "no project may take down the rest"
+	// "right, so another issue is that the island actually took down observability for the rest"
 	// 「[Opus 5.5] errorsHeldBySender is how many of those one sender's errors may be: past it,」
 	// 「[Opus 5.5] a new one of that sender is missed, and every other sender's still held.」
 	errorsHeldBySender = errorsHeld / 8
