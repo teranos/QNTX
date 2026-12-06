@@ -463,11 +463,16 @@ func (s *QNTXServer) collectedAtLaye() bool {
 	return s.layeOrigin() != ""
 }
 
-// 「[Opus 5.5] atLaye refuses what asks the node's own collection where laye holds it, saying where.」
-func (s *QNTXServer) atLaye(answer sigil.Answer) sigil.Answer {
+// 「[Opus 5.5] collectedForPath is where laye answers what waits for a person the node admitted,」
+// 「[Opus 5.5] and takes their press at collectedForPath/<act> (laye-front COLLECTED_FOR).」
+const collectedForPath = "/laye/collected/for"
+
+// 「[Opus 5.5] atLaye answers act from laye where laye holds what is collected (collected_at_laye.go),」
+// 「[Opus 5.5] and from the node's own collection where it does not.」
+func (s *QNTXServer) atLaye(act string, answer sigil.Answer) sigil.Answer {
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		if s.collectedAtLaye() {
-			return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "what is collected for this node is laye's, at " + s.layeOrigin() + "/laye/collected: the node keeps none of it"}
+			return s.askedOfLaye(ctx, act, sent)
 		}
 		return answer(ctx, sent)
 	}
@@ -812,8 +817,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.atLaye(s.collectedList), "hold": s.atLaye(s.collectedHold), "release": s.atLaye(s.collectedRelease),
-			"edit": s.atLaye(s.collectedEdit), "later": s.atLaye(s.collectedLater), "cancel": s.atLaye(s.collectedCancel),
+			"list": s.atLaye("list", s.collectedList), "hold": s.atLaye("hold", s.collectedHold), "release": s.atLaye("release", s.collectedRelease),
+			"edit": s.atLaye("edit", s.collectedEdit), "later": s.atLaye("later", s.collectedLater), "cancel": s.atLaye("cancel", s.collectedCancel),
 		},
 	}
 }
