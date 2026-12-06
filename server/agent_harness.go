@@ -340,10 +340,23 @@ func (s *QNTXServer) harnessSay(ctx context.Context, h *harness, sent sigil.Sent
 	return s.sayTo(ctx, h, agent, h.spec(), sent)
 }
 
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+// "which is also wrong because i keep expecting it to land in a waking collection, not like a direct link"
+//
 // collectsFor is whether what caller says to agent is collected for it rather
-// than said: the Node Agent, spoken to by no person.
+// than said: the Node Agent, spoken to by no person, or by a connector.
+// 「[Fable 5.2] A connector is admitted as the person who signed it in, so it read as that」
+// 「[Fable 5.2] person speaking, and ChatGPT's words, or an agent's holding claude.ai's」
+// 「[Fable 5.2] connector, ran the Node Agent's turn at once. What it says to a session was」
+// 「[Fable 5.2] collected already (a2a_named.go); what it says to the Node Agent is too.」
 func (s *QNTXServer) collectsFor(agent *rootAgent, caller *http.Request) bool {
-	return agent != nil && agent == s.nodeAgent && agent.element == "" && !aPersonSpeaks(caller)
+	if agent == nil || agent != s.nodeAgent || agent.element != "" {
+		return false
+	}
+	if _, connector := aConnectorSpeaks(caller); connector {
+		return true
+	}
+	return !aPersonSpeaks(caller)
 }
 
 // sayTo says something to one agent in h, running as spec says.
