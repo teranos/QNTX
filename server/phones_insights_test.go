@@ -67,7 +67,7 @@ func TestATapOpensTheErrorShown(t *testing.T) {
 	s.writeErrorsOnce(context.Background())
 	refused := logger.SentryRefusal{Since: at, Last: at, Times: 1, Said: "error_usage_exceeded for the organization"}
 
-	shown, failure := sentryShown(s.latestErrors, refused, time.Unix(0, 0).Add(2000*insightTurn))
+	shown, failure := sentryShown(s.latestErrors, refusedStanding(refused), time.Unix(0, 0).Add(2000*insightTurn))
 	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
 	require.NoError(t, err)
 	var state struct {
@@ -113,7 +113,7 @@ func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
 	refused := logger.SentryRefusal{Since: time.Unix(0, 0), Last: time.Unix(0, 0), Times: 1, Said: "error_usage_exceeded for the organization"}
 	turn := time.Unix(0, 0).Add(3000 * insightTurn)
 	starts := func(shown waitsShown, failure *errors.Error) bool {
-		return apns.Fits(sentryStarts("", shown, failure, refused))
+		return apns.Fits(sentryStarts("", shown, failure, refusedStanding(refused)))
 	}
 
 	// Its whole is too much: shown, and a tap opens the refusal.
@@ -122,7 +122,7 @@ func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
 		return []insight{{key: "k", says: "the batch was not sent", preview: "anthropic answered 529",
 			whole: json.RawMessage(`{"title":"` + strings.Repeat("x", 3000) + `"}`)}}
 	}
-	shown, failure := sentryShown(long, refused, turn)
+	shown, failure := sentryShown(long, refusedStanding(refused), turn)
 	assert.Equal(t, "the batch was not sent", shown.Says)
 	assert.Empty(t, shown.opens)
 	assert.True(t, starts(shown, failure))
@@ -132,7 +132,7 @@ func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
 	longer := func() []insight {
 		return []insight{{key: "k", says: strings.Repeat("x", 2049), preview: "anthropic answered 529", whole: json.RawMessage(`{}`)}}
 	}
-	shown, failure = sentryShown(longer, refused, turn.Add(insightTurn))
+	shown, failure = sentryShown(longer, refusedStanding(refused), turn.Add(insightTurn))
 	assert.Empty(t, shown.Says)
 	assert.Empty(t, shown.Preview)
 	assert.Empty(t, shown.opens)
