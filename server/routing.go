@@ -242,6 +242,8 @@ func (s *QNTXServer) corsMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		// refused preflight, which arrives as a network error naming nothing.
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		// 「[Opus 5.5] The page is on another origin than the node: Server-Timing unexposed is unread.」
+		w.Header().Set("Access-Control-Expose-Headers", "Server-Timing")
 
 		// Handle preflight requests
 		if r.Method == "OPTIONS" {
