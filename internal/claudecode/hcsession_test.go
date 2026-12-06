@@ -107,6 +107,10 @@ func TestATurnInASessionIsReadFromTheSessionToWhereHerdrCoreSaysItEnded(t *testi
 }
 
 func TestASessionThatWaitsOnAPersonAnswersSo(t *testing.T) {
+	// Waited on no longer: the turn answers that it waits.
+	held := sessionWaitsOnAPerson
+	sessionWaitsOnAPerson = 0
+	t.Cleanup(func() { sessionWaitsOnAPerson = held })
 	home := t.TempDir()
 	sent := time.Now().UnixMilli()
 	socket := standInCore(t, func() map[string]any {
@@ -161,5 +165,34 @@ func TestASessionIsSetUpToAskNobodyBeforeItIsSaidTo(t *testing.T) {
 	project := held["projects"].(map[string]any)["/w"].(map[string]any)
 	if held["hasCompletedOnboarding"] != true || project["hasTrustDialogAccepted"] != true || held["userID"] != "kept" || project["allowedTools"] == nil {
 		t.Errorf("the config is %s", raw)
+	}
+}
+
+func TestASessionThatWaitsOnAPersonGoesOnOnceAnswered(t *testing.T) {
+	home := t.TempDir()
+	sent := time.Now().UnixMilli()
+	answered := time.Now().Add(700 * time.Millisecond)
+	socket := standInCore(t, func() map[string]any {
+		if time.Now().Before(answered) {
+			return map[string]any{"status": map[string]any{"state": "blocked", "kind": "permission", "msg": "Bash wants to run"}, "status_ms": sent + 1}
+		}
+		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent + 2}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: filepath.Join(home, "none.jsonl"), Sent: sent}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(context.Background(), func(Message) {})
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if answer.IsError || time.Now().Before(answered) {
+		t.Errorf("the turn did not wait for the person, and answered %+v", answer)
 	}
 }
