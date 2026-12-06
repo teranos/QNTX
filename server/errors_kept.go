@@ -31,6 +31,10 @@ const (
 	// 「[Opus 5.5] errorsHeld is how many different errors wait for the next write. Past it,」
 	// 「[Opus 5.5] a new one is counted as missed, and the write says how many were.」
 	errorsHeld = 4096
+	// "right, so another issue is that the island actually took down observability for the rest"
+	// 「[Opus 5.5] errorsHeldBySender is how many of those one sender's errors may be: past it,」
+	// 「[Opus 5.5] a new one of that sender is missed, and every other sender's still held.」
+	errorsHeldBySender = errorsHeld / 8
 	// 「[Opus 5.5] errorsListed is how many rows one read answers, the latest first.」
 	errorsListed = 500
 	errorsPath   = "/api/errors"
@@ -52,10 +56,12 @@ type errorLedger struct {
 	now    func() time.Time
 	seen   map[string]*errorSeen
 	missed int
+	// 「[Opus 5.5] held is how many different errors of each sender wait, by its source.」
+	held map[string]int
 }
 
 func newErrorLedger(now func() time.Time) *errorLedger {
-	return &errorLedger{now: now, seen: map[string]*errorSeen{}}
+	return &errorLedger{now: now, seen: map[string]*errorSeen{}, held: map[string]int{}}
 }
 
 // 「[Opus 5.5] sameError is the key of the error made is: its code, or, without one, who」
@@ -82,12 +88,13 @@ func (l *errorLedger) count(made errors.Error, where string) {
 	now := l.now()
 	seen, held := l.seen[key]
 	if !held {
-		if len(l.seen) >= errorsHeld {
+		if len(l.seen) >= errorsHeld || l.held[made.Source()] >= errorsHeldBySender {
 			l.missed++
 			return
 		}
 		seen = &errorSeen{first: now}
 		l.seen[key] = seen
+		l.held[made.Source()]++
 	}
 	seen.made, seen.last = made, now
 	seen.count++
@@ -98,7 +105,7 @@ func (l *errorLedger) take() (map[string]*errorSeen, int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	taken, missed := l.seen, l.missed
-	l.seen, l.missed = map[string]*errorSeen{}, 0
+	l.seen, l.missed, l.held = map[string]*errorSeen{}, 0, map[string]int{}
 	return taken, missed
 }
 
@@ -108,10 +115,13 @@ func (l *errorLedger) forget(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if key == "" {
-		l.seen = map[string]*errorSeen{}
+		l.seen, l.held = map[string]*errorSeen{}, map[string]int{}
 		return
 	}
-	delete(l.seen, key)
+	if seen, held := l.seen[key]; held {
+		l.held[seen.made.Source()]--
+		delete(l.seen, key)
+	}
 }
 
 // 「[Opus 5.5] giveBack puts back what a write did not keep. What was seen since is added to it.」
@@ -121,11 +131,12 @@ func (l *errorLedger) giveBack(taken map[string]*errorSeen) {
 	for key, back := range taken {
 		since, held := l.seen[key]
 		if !held {
-			if len(l.seen) >= errorsHeld {
+			if len(l.seen) >= errorsHeld || l.held[back.made.Source()] >= errorsHeldBySender {
 				l.missed += back.count
 				continue
 			}
 			l.seen[key] = back
+			l.held[back.made.Source()]++
 			continue
 		}
 		since.count += back.count
