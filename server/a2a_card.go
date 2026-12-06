@@ -56,12 +56,18 @@ func (s *QNTXServer) cardBase(r *http.Request) agentCard {
 	}
 }
 
-// nodeExtension is the node's DID, its health as /health says it, its
+// nodeExtension is the node's DID, the origin a request signed for it names,
+// its health as /health says it, its
 // system capabilities as am syscap says them, and where its MCP answers.
 func (s *QNTXServer) nodeExtension(r *http.Request) a2asdk.AgentExtension {
 	params := map[string]any{}
 	if node, held := s.nodeKey(); held {
 		params["did"] = node.DID
+	}
+	// "The Node should state their own name right?"
+	// 「[Opus 5.5] The card's name is the node's; origin is what a request signed for this node names.」
+	if s.authHandler != nil {
+		params["origin"] = s.authHandler.PublicOrigin()
 	}
 	_, params["health"] = s.health(r.Context())
 	// "it lets agents figure out MCP surface amongst other things"
@@ -75,7 +81,7 @@ func (s *QNTXServer) nodeExtension(r *http.Request) a2asdk.AgentExtension {
 	}
 	return a2asdk.AgentExtension{
 		URI:         nodeExtensionURI,
-		Description: "The node's DID, its health, what this build can do, and where its MCP answers.",
+		Description: "The node's DID, the origin a request signed for it names, its health, what this build can do, and where its MCP answers.",
 		Params:      params,
 	}
 }

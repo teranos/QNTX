@@ -1,0 +1,125 @@
+package herdr
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func archive(t *testing.T, members map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, name := range []string{"herdr-core", "LICENSE", "THIRD-PARTY-NOTICES", "extra"} {
+		body, ok := members[name]
+		if !ok {
+			continue
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tw.Close()
+	gz.Close()
+	return buf.Bytes()
+}
+
+func pinFor(t *testing.T, body []byte) Pin {
+	t.Helper()
+	platform, err := Platform()
+	if err != nil {
+		t.Skip(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(body) }))
+	t.Cleanup(srv.Close)
+	sum := sha256.Sum256(body)
+	return Pin{Base: srv.URL, Version: "9.9.9", Artifacts: map[string]Artifact{
+		platform: {File: "herdr-core-" + platform + ".tar.gz", SHA256: hex.EncodeToString(sum[:])},
+	}}
+}
+
+func TestThePinReads(t *testing.T) {
+	p, err := Pinned()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Version != "0.1.23" || PinnedVersion != "0.1.23" {
+		t.Fatalf("pinned %q, %q", p.Version, PinnedVersion)
+	}
+	for _, platform := range []string{"linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64"} {
+		if a := p.Artifacts[platform]; len(a.SHA256) != 64 || a.File != "herdr-core-"+platform+".tar.gz" {
+			t.Fatalf("%s: %+v", platform, a)
+		}
+	}
+}
+
+func TestEnsureExtractsTheExecutableAndPassesTheLicences(t *testing.T) {
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "#!/bin/sh\n", "LICENSE": "apache", "THIRD-PARTY-NOTICES": "notices"}))
+	dir := t.TempDir()
+	path, err := p.Ensure(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != filepath.Join(dir, "9.9.9", "herdr-core") {
+		t.Fatalf("path %s", path)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "#!/bin/sh\n" {
+		t.Fatalf("extracted %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "9.9.9", "LICENSE")); !os.IsNotExist(err) {
+		t.Fatalf("LICENSE was written: %v", err)
+	}
+	if held, err := os.Readlink(filepath.Join(dir, "current")); err != nil || held != "9.9.9" {
+		t.Fatalf("current is %q, %v", held, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "current", "herdr-core")); string(got) != "#!/bin/sh\n" {
+		t.Fatalf("current/herdr-core is %q", got)
+	}
+}
+
+func TestANewPinMovesCurrent(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "0.0.1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("0.0.1", filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "new"}))
+	if _, err := p.Ensure(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "9.9.9" {
+		t.Fatalf("current stayed %q", held)
+	}
+}
+
+func TestEnsureRefusesAnArchiveWithAnythingElse(t *testing.T) {
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "x", "extra": "y"}))
+	if _, err := p.Ensure(context.Background(), t.TempDir()); err == nil {
+		t.Fatal("an archive holding an unnamed member was installed")
+	}
+}
+
+func TestEnsureRefusesAWrongDigest(t *testing.T) {
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "x"}))
+	for k, a := range p.Artifacts {
+		a.SHA256 = hex.EncodeToString(make([]byte, 32))
+		p.Artifacts[k] = a
+	}
+	if _, err := p.Ensure(context.Background(), t.TempDir()); err == nil {
+		t.Fatal("an archive that is not the pinned one was installed")
+	}
+}
