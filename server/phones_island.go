@@ -92,11 +92,17 @@ type islandShown struct {
 	Failure *errors.Error
 }
 
-// 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages, and the Error it wears.」
+// 「[Opus 5.5] MarshalJSON writes it as the Live Activity's state, its A2UI messages, the Error it wears, and」
+// 「[Opus 5.5] the Error a tap opens where that is another: the one shown under it (ios-common, opens).」
 func (i islandShown) MarshalJSON() ([]byte, error) {
 	state := islandState(i.Waits, i.Shown)
 	if i.Failure != nil {
 		state["failure"] = *i.Failure
+	}
+	// "AND PRESSING IT BRINGS ME TO THE ACTUAL ERROR EXPANDED IN APP ?"
+	// 「[Opus 5.5] Whether it fits is sentryShown's: what Apple does not take is not shown.」
+	if len(i.Shown.opens) > 0 {
+		state["opens"] = i.Shown.opens
 	}
 	return json.Marshal(state)
 }

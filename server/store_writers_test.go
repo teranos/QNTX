@@ -239,6 +239,7 @@ var nodeReaders = map[string]string{
 	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
 	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
 	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
+	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
 	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
