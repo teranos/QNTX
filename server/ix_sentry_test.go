@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	stderrors "errors"
 	"net/http"
 	"net/http/httptest"
@@ -116,4 +117,24 @@ func TestAnEventWithNoLineIsNotSaidToComeFromTheNode(t *testing.T) {
 
 	seen := onlyErrorKept(t, s)
 	assert.Equal(t, "the sender named no line of code", seen.made.Location())
+}
+
+// 「[Opus 5.5] An Error sacred-error's TypeScript or Rust sends whole is kept as its maker made it.」
+func TestAnErrorSentWholeIsKeptAsItWasMade(t *testing.T) {
+	made := errors.From("ag").Make(errors.What{Severity: errors.Err, Context: errors.Context{Surface: "hooks"}, Title: "the hook did not register", Why: "mycelia did not answer"})
+	whole, err := json.Marshal(made)
+	require.NoError(t, err)
+	for _, under := range []string{"contexts", "extra"} {
+		s := keptServer(t, time.Now)
+		r := httptest.NewRequest(http.MethodPost, ixSentryPrefix+"api/1/envelope/",
+			strings.NewReader("{}\n{\"type\":\"event\"}\n{\"message\":\"the hook did not register\",\""+under+"\":{\"sacred_error\":"+string(whole)+"}}\n"))
+		r.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key=ag")
+		w := httptest.NewRecorder()
+		s.HandleIxSentry(w, r)
+		require.Equal(t, http.StatusOK, w.Code, under)
+
+		seen := onlyErrorKept(t, s)
+		assert.Equal(t, made.ID(), seen.made.ID(), under)
+		assert.Equal(t, "mycelia did not answer", seen.made.Why(), under)
+	}
 }
