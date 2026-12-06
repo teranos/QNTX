@@ -442,6 +442,21 @@ func startedByAPerson(r *http.Request) bool {
 	return aPersonSpeaks(r) && r.Context().Value(deliversCollected{}) == nil
 }
 
+// 「[Opus 5.5] collectSaid collects one thing said by no person, and answers what to tell whoever」
+// 「[Opus 5.5] said it. Where am.toml names a laye, laye collects it (atLaye); else this node does」
+// 「[Opus 5.5] (here, said). Every way in asks here: where the collection is is chosen once, not by」
+// 「[Opus 5.5] each caller, so no way in can keep what the others hand to laye.」
+func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said collectedSaid, atLaye layeSaid) (string, error) {
+	if s.layeOrigin() != "" {
+		return s.handToLayeAs(ctx, atLaye)
+	}
+	due, err := s.collect(here, said)
+	if err != nil {
+		return "", err
+	}
+	return collectedSays(here.Called, due), nil
+}
+
 // collect keeps what an agent said to another, to be delivered with what else
 // is collected for it, and answers when that is if nobody holds or releases it.
 func (s *QNTXServer) collect(to collectedFor, said collectedSaid) (time.Time, error) {
