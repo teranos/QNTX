@@ -1,0 +1,450 @@
+package claudecode
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/teranos/QNTX/internal/herdr"
+	errors "github.com/teranos/sacred-error"
+)
+
+// A session in herdr-core is one Claude Code that stays open in a terminal of
+// herdr-core's: what is said is pasted into it, herdr-core says when its turn
+// ended, as Claude Code reports it, and what it said is read from the session
+// Claude Code writes down.
+//
+// 「So, it makes sense to use more of hc right? Wouldn't it replace a lot of our current harness specific code」
+
+// sessionType is the first line of a turn's stream when the turn is said in a
+// session in herdr-core: what it was said in, and from where it is read on.
+const (
+	sessionType    = "qntx"
+	sessionSubtype = "hc_session"
+)
+
+// sessionStarts is how long a session started in herdr-core is given to say it
+// is ready, as Claude Code reports it to herdr-core.
+var sessionStarts = 90 * time.Second
+
+// sessionSilent is how long a session that is said to is given to start
+// working or write something down.
+var sessionSilent = 3 * time.Minute
+
+// inSession is where a turn said in a session in herdr-core is read from.
+type inSession struct {
+	// Socket is herdr-core's, and Terminal the session's, by name.
+	Socket   string `json:"socket"`
+	Terminal string `json:"terminal"`
+	Session  string `json:"session"`
+	// Log is the session as Claude Code writes it down, and From where the
+	// turn begins in it.
+	Log  string `json:"log"`
+	From int64  `json:"from"`
+	// Sent is when it was said, in milliseconds: herdr-core's word on the
+	// session from then on is the turn's.
+	Sent int64 `json:"sent"`
+	// Cost is what the session had cost before the turn.
+	Cost float64 `json:"cost"`
+	Pid  int     `json:"pid"`
+}
+
+// terminalName is the session's terminal in herdr-core: 1 to 32 of a-z 0-9 - _.
+func terminalName(session string) string {
+	name := "qntx-" + strings.ReplaceAll(strings.ToLower(session), "-", "")
+	if len(name) > 32 {
+		name = name[:32]
+	}
+	return name
+}
+
+var notAlphanumeric = regexp.MustCompile(`[^a-zA-Z0-9]`)
+
+// sessionLog is where Claude Code under config writes session down when it runs at.
+func sessionLog(config, at, session string) string {
+	return filepath.Join(config, "projects", notAlphanumeric.ReplaceAllString(at, "-"), session+".jsonl")
+}
+
+// hcCall asks herdr-core one thing over its socket, a JSON-RPC call on a line.
+func hcCall(ctx context.Context, socket, method string, params any, result any) error {
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(ctx, "unix", socket)
+	if err != nil {
+		return errors.Wrapf(err, "herdr-core at %s was not reached to %s", socket, method)
+	}
+	defer conn.Close()
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	}
+	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	if err != nil {
+		return errors.Wrapf(err, "what %s takes did not marshal", method)
+	}
+	if _, err := conn.Write(append(body, '\n')); err != nil {
+		return errors.Wrapf(err, "%s was not said to herdr-core", method)
+	}
+	line, err := bufio.NewReaderSize(conn, 1<<16).ReadBytes('\n')
+	if err != nil {
+		return errors.Wrapf(err, "herdr-core did not answer %s", method)
+	}
+	var answer struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(line, &answer); err != nil {
+		return errors.Wrapf(err, "herdr-core's answer to %s did not read", method)
+	}
+	if answer.Error != nil {
+		return errors.Newf("herdr-core refused %s: %s (%d)", method, answer.Error.Message, answer.Error.Code)
+	}
+	if result == nil {
+		return nil
+	}
+	return errors.Wrapf(json.Unmarshal(answer.Result, result), "herdr-core's answer to %s did not read", method)
+}
+
+// hcTerminal is what herdr-core says of a terminal.
+type hcTerminal struct {
+	State    string `json:"state"`
+	Pid      int    `json:"pid"`
+	ExitCode *int   `json:"exit_code"`
+	Status   *struct {
+		State string `json:"state"`
+		Kind  string `json:"kind"`
+		Msg   string `json:"msg"`
+	} `json:"status"`
+	StatusMS int64 `json:"status_ms"`
+}
+
+// hcGet is the terminal as herdr-core says it, and whether it is live.
+func hcGet(ctx context.Context, socket, terminal string) (hcTerminal, bool, error) {
+	var got hcTerminal
+	if err := hcCall(ctx, socket, "terminal.get", map[string]any{"terminal": terminal}, &got); err != nil {
+		if strings.Contains(err.Error(), "refused") {
+			return hcTerminal{}, false, nil
+		}
+		return hcTerminal{}, false, err
+	}
+	return got, got.State == "live", nil
+}
+
+// sayInSession says it in the session's terminal, starting the session there
+// when none is open, and writes the turn's first line to the stream. sent is
+// whether it was said: one that was not runs as before, and err says why.
+func (s Said) sayInSession(ctx context.Context, config, at string, env []string, stream string) (sent bool, err error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false, errors.Wrap(err, "whose herdr-core the session is in did not read")
+	}
+	socket := herdr.Socket(home)
+	name := terminalName(s.Session)
+	term, live, err := hcGet(ctx, socket, name)
+	if err != nil {
+		return false, err
+	}
+	if !live {
+		if err := onboarded(config, at); err != nil {
+			return false, err
+		}
+		args := []string{"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		if len(s.Allow) > 0 {
+			args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
+		}
+		if s.Resumes {
+			args = append(args, "--resume", s.Session)
+		} else {
+			args = append(args, "--session-id", s.Session)
+		}
+		if s.System != "" {
+			args = append(args, "--append-system-prompt", s.System)
+		}
+		if len(s.MCP) > 0 {
+			args = append(args, "--mcp-config", filepath.Join(s.Home, "mcp.json"), "--strict-mcp-config")
+		}
+		binary, argv, err := Invocation(s.Binary, args)
+		if err != nil {
+			return false, err
+		}
+		environment := map[string]string{}
+		for _, kv := range env {
+			if key, value, ok := strings.Cut(kv, "="); ok && key != "" {
+				environment[key] = value
+			}
+		}
+		run := map[string]any{"argv": append([]string{binary}, argv...), "cwd": at, "env": environment, "name": name,
+			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
+		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
+			return false, err
+		}
+		if term, err = ready(ctx, socket, name); err != nil {
+			return false, err
+		}
+	}
+	if term.Status != nil && term.Status.State == "blocked" {
+		return false, errors.Newf("the session %s in herdr-core waits on a person (%s): %s", name, term.Status.Kind, term.Status.Msg)
+	}
+
+	log := sessionLog(config, at, s.Session)
+	from := int64(0)
+	if info, err := os.Stat(log); err == nil {
+		from = info.Size()
+	}
+	cost, err := costIn(log)
+	if err != nil {
+		return false, err
+	}
+	turn := inSession{Socket: socket, Terminal: name, Session: s.Session, Log: log, From: from, Sent: time.Now().UnixMilli(), Cost: cost, Pid: term.Pid}
+	first, err := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err != nil {
+		return false, errors.Wrap(err, "the turn's first line did not marshal")
+	}
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		return false, errors.Wrapf(err, "the turn's first line was not written to %s", stream)
+	}
+	if err := os.WriteFile(stream+".pid", []byte(strconv.Itoa(term.Pid)), 0o600); err != nil {
+		return false, errors.Wrapf(err, "the session's pid was not kept beside %s", stream)
+	}
+	if err := hcCall(ctx, socket, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
+		return false, errors.WithSecondaryError(err, ended(stream))
+	}
+	return true, nil
+}
+
+// ready waits for the session to say, to herdr-core, that it can be said to.
+func ready(ctx context.Context, socket, name string) (hcTerminal, error) {
+	deadline := time.Now().Add(sessionStarts)
+	for {
+		term, live, err := hcGet(ctx, socket, name)
+		if err != nil {
+			return hcTerminal{}, err
+		}
+		if !live {
+			return hcTerminal{}, errors.Newf("the session %s ended in herdr-core as it started", name)
+		}
+		if term.Status != nil && term.Status.State != "working" {
+			return term, nil
+		}
+		if time.Now().After(deadline) {
+			return hcTerminal{}, errors.Newf("the session %s in herdr-core did not say it was ready within %s", name, sessionStarts)
+		}
+		select {
+		case <-ctx.Done():
+			return hcTerminal{}, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// onboarded marks config's Claude Code as set up and at as trusted, so a
+// session started there asks nobody anything before it is said to.
+func onboarded(config, at string) error {
+	path := filepath.Join(config, ".claude.json")
+	held := map[string]any{}
+	raw, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return errors.Wrapf(err, "%s did not read", path)
+	}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &held); err != nil {
+			return errors.Wrapf(err, "%s is not JSON", path)
+		}
+	}
+	projects, _ := held["projects"].(map[string]any)
+	if projects == nil {
+		projects = map[string]any{}
+	}
+	project, _ := projects[at].(map[string]any)
+	if project == nil {
+		project = map[string]any{}
+	}
+	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true {
+		return nil
+	}
+	held["hasCompletedOnboarding"] = true
+	if held["theme"] == nil {
+		held["theme"] = "dark"
+	}
+	project["hasTrustDialogAccepted"] = true
+	projects[at] = project
+	held["projects"] = projects
+	body, err := json.MarshalIndent(held, "", "  ")
+	if err != nil {
+		return errors.Wrapf(err, "%s did not marshal", path)
+	}
+	return errors.Wrapf(os.WriteFile(path, body, 0o600), "%s was not written", path)
+}
+
+// costIn is what the session written down at log had cost, as its last
+// cost-state says: none written down is nothing yet.
+func costIn(log string) (float64, error) {
+	file, err := os.Open(log)
+	if os.IsNotExist(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, errors.Wrapf(err, "%s did not open", log)
+	}
+	defer file.Close()
+	cost := 0.0
+	lines := bufio.NewReaderSize(file, 1<<20)
+	for {
+		line, err := lines.ReadBytes('\n')
+		if len(line) > 0 && strings.Contains(string(line), `"cost-state"`) {
+			var m Message
+			if json.Unmarshal(line, &m) == nil && m.Type == "cost-state" {
+				cost = m.TotalCostUSD
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return cost, nil
+		}
+		if err != nil {
+			return 0, errors.Wrapf(err, "%s did not read", log)
+		}
+	}
+}
+
+func mustJSON(v any) []byte {
+	body, _ := json.Marshal(v)
+	return body
+}
+
+// followSession reads a turn said in a session in herdr-core on, from where it
+// was last read in the session's log, handing each message to each and copying
+// it into the stream, until herdr-core says the turn ended. Its answer is the
+// last thing the agent said, and what the turn cost.
+func followSession(ctx context.Context, stream string, turn inSession, each func(Message)) (Answer, error) {
+	from := turn.From
+	if held, err := os.ReadFile(stream + ".hc"); err == nil {
+		if read, err := strconv.ParseInt(strings.TrimSpace(string(held)), 10, 64); err == nil {
+			from = read
+		}
+	}
+	out, err := os.OpenFile(stream, os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return Answer{}, errors.Wrapf(err, "the stream %s did not open to copy the session into", stream)
+	}
+	defer out.Close()
+
+	answer := Answer{Session: turn.Session}
+	cost := turn.Cost
+	drain := func() error {
+		file, err := os.Open(turn.Log)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return errors.Wrapf(err, "the session %s did not open", turn.Log)
+		}
+		defer file.Close()
+		if _, err := file.Seek(from, io.SeekStart); err != nil {
+			return errors.Wrapf(err, "the session %s did not seek to %d", turn.Log, from)
+		}
+		lines := bufio.NewReaderSize(file, 1<<20)
+		for {
+			line, err := lines.ReadBytes('\n')
+			if err != nil {
+				// A line not yet ended is read once it is.
+				if errors.Is(err, io.EOF) {
+					return nil
+				}
+				return errors.Wrapf(err, "the session %s did not read", turn.Log)
+			}
+			from += int64(len(line))
+			var m Message
+			if json.Unmarshal(line, &m) == nil {
+				switch m.Type {
+				case "cost-state":
+					cost = m.TotalCostUSD
+				case "user", "assistant":
+					if m.Type == "assistant" {
+						if text := saidText(m); text != "" {
+							answer.Text = text
+						}
+					}
+					each(m)
+					if _, err := out.Write(line); err != nil {
+						return errors.Wrapf(err, "the session was not copied into %s", stream)
+					}
+				}
+			}
+			if err := os.WriteFile(stream+".hc", []byte(strconv.FormatInt(from, 10)), 0o600); err != nil {
+				return errors.Wrapf(err, "how far %s was read was not kept", turn.Log)
+			}
+		}
+	}
+
+	// A session that neither works nor writes anything down is not answering:
+	// the turn ends unanswered rather than being waited on for ever.
+	progressed, at := time.Now(), from
+	for {
+		if err := drain(); err != nil {
+			return Answer{}, err
+		}
+		if from != at {
+			progressed, at = time.Now(), from
+		}
+		term, live, err := hcGet(ctx, turn.Socket, turn.Terminal)
+		if err == nil && term.Status != nil && term.Status.State == "working" {
+			progressed = time.Now()
+		}
+		if time.Since(progressed) > sessionSilent {
+			return Answer{}, errors.WithSecondaryError(errors.Newf("the session %s in herdr-core neither worked nor wrote anything down for %s", turn.Terminal, sessionSilent), ended(stream))
+		}
+		if err != nil && ctx.Err() == nil {
+			return Answer{}, err
+		}
+		if err == nil && !live {
+			return Answer{}, errors.WithSecondaryError(errors.Newf("the session %s ended in herdr-core before its turn did", turn.Terminal), ended(stream))
+		}
+		if err == nil && term.Status != nil && term.StatusMS > turn.Sent && term.Status.State != "working" {
+			if err := drain(); err != nil {
+				return Answer{}, err
+			}
+			result := Message{Type: "result", Subtype: "success", SessionID: turn.Session, Result: answer.Text, CostUSD: cost - turn.Cost}
+			switch term.Status.State {
+			case "blocked":
+				result.Subtype, result.IsError = "blocked", true
+				result.Result = "the session waits on a person (" + term.Status.Kind + "): " + term.Status.Msg
+			case "error":
+				result.Subtype, result.IsError = "error", true
+				result.Result = "the session reported an error: " + term.Status.Msg
+			}
+			if line, err := json.Marshal(result); err == nil {
+				_, _ = out.Write(append(line, '\n'))
+			}
+			each(result)
+			answerFrom(&answer, result)
+			return answer, ended(stream)
+		}
+		select {
+		case <-ctx.Done():
+			return Answer{}, errors.Wrapf(ctx.Err(), "the turn in %s was left to be read on", turn.Terminal)
+		case <-time.After(followEvery):
+		}
+	}
+}
+
+// saidText is the text an assistant message says, its text blocks joined.
+func saidText(m Message) string {
+	parts := []string{}
+	for _, block := range m.Blocks() {
+		if block.Type == "text" && block.Text != "" {
+			parts = append(parts, block.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
