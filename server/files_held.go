@@ -24,8 +24,8 @@ type heldPicture struct {
 	Size     int64     `json:"size"`
 	HeldAt   time.Time `json:"held_at"`
 	// "observable, obvious, immediate"
-	// 「[agent] EXIF is every EXIF tag the asset carries, as this node read it: none」
-	// 「[agent] where it carries none, and null where its EXIF was not read yet.」
+	// 「[Fable 5.2] EXIF is every EXIF tag the asset carries, as this node read it: none」
+	// 「[Fable 5.2] where it carries none, and null where its EXIF was not read yet.」
 	EXIF     map[string]any   `json:"exif"`
 	Readings []pictureReading `json:"readings"`
 	// LookedAtSince is when the reader began looking at it, while it looks.
