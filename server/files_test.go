@@ -19,6 +19,7 @@ import (
 	pb "github.com/teranos/QNTX/element/proto"
 	"github.com/teranos/QNTX/internal/exif/exiftest"
 	"github.com/teranos/QNTX/internal/nodedid"
+	"github.com/teranos/QNTX/internal/quicktime/quicktimetest"
 )
 
 // createFileTestServer creates a QNTXServer with a temp directory for file storage.
@@ -567,6 +568,35 @@ func TestTheNodeAttestsTheEXIFOfEachFileItKeeps(t *testing.T) {
 		if len(kept.tags) == 0 && len(tags) != 0 {
 			t.Errorf("%s: %d tags, and the file carries none", kept.filename, len(tags))
 		}
+	}
+}
+
+// "listen, if there's screenshot and photograph, there is also video, and other things,"
+func TestTheNodeKeepsAVideoAndAttestsWhatItSaysOfItself(t *testing.T) {
+	srv := createFileTestServer(t)
+	movie := quicktimetest.Saying("com.apple.quicktime.make", "Apple", "com.apple.quicktime.model", "iPhone 14 Pro")
+	kept := keptFile(t, bring(t, srv, "IMG_0001.MOV", movie))
+	if kept.ContentType != "video/quicktime" {
+		t.Errorf("kept as %q, want video/quicktime", kept.ContentType)
+	}
+	var line *types.As
+	for _, said := range saidOf(t, srv, nameOf(movie)) {
+		if len(said.Predicates) == 1 && said.Predicates[0] == "quicktime" {
+			line = said
+		}
+	}
+	if line == nil {
+		t.Fatal("no quicktime line on the video")
+	}
+	keys, _ := line.Attributes["keys"].(map[string]any)
+	for name, want := range map[string]any{"com.apple.quicktime.make": "Apple", "com.apple.quicktime.model": "iPhone 14 Pro", "ftyp": "qt", "duration": "2.000"} {
+		if keys[name] != want {
+			t.Errorf("%s = %v, want %v; all of it: %v", name, keys[name], want, keys)
+		}
+	}
+	// 「[Fable 5.2] A file named as a video that is none is refused, as a picture that is none is.」
+	if w := bring(t, srv, "IMG_0002.MOV", []byte("not a video at all")); w.Code == http.StatusOK {
+		t.Error("a .mov that is no QuickTime was kept")
 	}
 }
 
