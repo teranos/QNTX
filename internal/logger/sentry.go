@@ -86,7 +86,9 @@ func AddSentryOutput(opt SentryOptions) error {
 	// 「[Opus 5.5] person met it, within this node's own budget a day. This logger ships log」
 	// 「[Opus 5.5] lines on it and raises no issue of its own.」
 	if err := errors.Report(errors.Reporting{
-		PerDay:      issuesPerDay,
+		// 「[Opus 5.5] What is sent is the node's to decide, against the month (server/errors_sentry.go);」
+		// 「[Opus 5.5] a day of the month's whole budget is the most sacred-error lets through.」
+		PerDay:      SentryPerMonth,
 		DSN:         opt.DSN,
 		Logs:        true,
 		Environment: opt.Environment,

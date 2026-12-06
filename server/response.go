@@ -52,12 +52,11 @@ func writeError(w http.ResponseWriter, status int, message string) {
 // "and what get's sent to sentry or anything else , is the user experience of an error,"
 // "something that makes it easy for us to see and fix, because the experience being bad is immediatly clear and why"
 // 「[Opus 5.5] sayAnswered says what a person was answered with. Failed on the node's」
-// 「[Opus 5.5] side, a 5xx other than 503, the Error they saw is reported as they saw it」
-// 「[Opus 5.5] (sacred-error's Shown). Refused, a 4xx, is an answer; a 503 is a state.」
+// 「[Opus 5.5] side, a 5xx other than 503, it is said as a failure. Every Error is counted in」
+// 「[Opus 5.5] errors_kept, and what Sentry is sent is decided there (errors_sentry.go).」
 func sayAnswered(log *zap.SugaredLogger, envelope ErrorEnvelope, surface string, err error, status int) {
 	if status >= http.StatusInternalServerError && status != http.StatusServiceUnavailable {
-		seen := envelope.seen()
-		errors.Shown(seen, err)
+		// 「[Opus 5.5] Counted in errors_kept, and Sentry is offered it from there (errors_sentry.go).」
 		log.Infow("A request failed on the node's side", "error_id", envelope.ID, "surface", surface, "status", status, "error", err)
 		return
 	}
