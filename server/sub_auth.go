@@ -337,12 +337,6 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// auth.rp_origins — a deployment can serve the page and the API on
 	// different hosts, and a real one does.
 	authHandler.SetPublicOrigin(s.deps.cfg.Auth.PublicOrigin)
-	// "The Node should state their own name right?"
-	if s.nodeDID != nil {
-		if err := s.nodeDID.Says(s.deps.cfg.Node.Name, authHandler.Audience()); err != nil {
-			return errors.Wrap(err, "the node's DID document does not say its name")
-		}
-	}
 	// The primary node: people log in there, and its tokens are accepted here.
 	if err := authHandler.SetDirect(s.deps.cfg.Nodes.Direct); err != nil {
 		return err
@@ -374,6 +368,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		if err := authHandler.DeclarePeer(peer.Name, peer.DID, peer.Namespaces, peer.Origin, peer.ReturnAddress); err != nil {
 			return err
 		}
+	}
+	// "i say no two Nodes may hold the same name"
+	if s.nodeDID != nil {
+		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames()
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {

@@ -1,6 +1,7 @@
 package grpc
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -18,6 +19,16 @@ const (
 type NodeTelemetry struct {
 	DSN         string
 	Environment string
+	// "so what if that dsn is our own node, and it forwards?"
+	// 「[Opus 5.5] Keeps is where the node itself takes errors, its own origin (server/ix_sentry.go).」
+	// 「[Opus 5.5] Set, a plugin is handed the node as its DSN, under its own name, in place of DSN.」
+	Keeps string
+}
+
+// 「[Opus 5.5] keptAs is the node's own DSN for one plugin: its name is the sender errors_kept keeps them under.」
+func (node NodeTelemetry) keptAs(plugin string) string {
+	scheme, host, _ := strings.Cut(node.Keeps, "://")
+	return scheme + "://" + plugin + "@" + host + "/ix/sentry/1"
 }
 
 var (
@@ -42,15 +53,20 @@ func nodeTelemetry() NodeTelemetry {
 // handNodeTelemetry adds the node's DSN, and its environment when it has one,
 // to a plugin's config when the plugin's schema names sentry_dsn. A key the
 // plugin's record already holds is the plugin's, and is kept.
-func handNodeTelemetry(config map[string]string, schema map[string]*protocol.ConfigFieldSchema, node NodeTelemetry) {
-	if node.DSN == "" {
+// 「[Opus 5.5] A node that keeps errors hands itself, under the plugin's name, in place of its Sentry DSN.」
+func handNodeTelemetry(config map[string]string, schema map[string]*protocol.ConfigFieldSchema, node NodeTelemetry, plugin string) {
+	dsn := node.DSN
+	if node.Keeps != "" {
+		dsn = node.keptAs(plugin)
+	}
+	if dsn == "" {
 		return
 	}
 	if _, names := schema[SentryDSNKey]; !names {
 		return
 	}
 	if _, set := config[SentryDSNKey]; !set {
-		config[SentryDSNKey] = node.DSN
+		config[SentryDSNKey] = dsn
 	}
 	if _, set := config[SentryEnvironmentKey]; !set && node.Environment != "" {
 		config[SentryEnvironmentKey] = node.Environment
