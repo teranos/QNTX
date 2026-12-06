@@ -90,12 +90,6 @@ func layeReachable(origin string) error {
 // am.toml names and nowhere it is sent on to.
 var toLaye = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// handToLaye hands what a connector said to the agent called to laye, which
-// collects it. It answers what laye said of it.
-func (s *QNTXServer) handToLaye(ctx context.Context, to, fromDID, from, says, contextID string) (string, error) {
-	return s.handToLayeAs(ctx, layeSaid{To: to, FromDID: fromDID, From: from, Says: says, Context: contextID})
-}
-
 // layeSaid is what laye is handed of one thing said to an agent (laye-front
 // ConnectorSaid): who to, by name and, for this node's own agent, by key;
 // whose it is; and whether it wakes the agent.
