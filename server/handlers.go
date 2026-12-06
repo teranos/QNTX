@@ -215,9 +215,7 @@ func (s *QNTXServer) loadJobHistoryForClient(client *Client) ([]*async.Job, erro
 // happened so the UI can place it rather than dumping it in a console.
 func (s *QNTXServer) sendErrorToClient(client *Client, surface string, err error) {
 	envelope := newErrorEnvelope(surface, err)
-	// 「[Opus 5.5] What the client is shown is reported as it was shown.」
-	seen := envelope.seen()
-	errors.Shown(seen, err)
+	// 「[Opus 5.5] What the client is shown is counted in errors_kept, and Sentry is offered it from there (errors_sentry.go).」
 	s.logger.Infow("Sending failure to client",
 		"error_id", envelope.ID, "surface", surface, "client_id", client.id, "error", err)
 
@@ -390,7 +388,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 			s.logger.Infow("Restart: restarting plugin", "plugin", name)
 			restartCtx := context.Background()
 			if err := pm.RestartPlugin(restartCtx, name, searchPaths, s.pluginRegistry, s.services); err != nil {
-				s.logger.Warnw("Failed to restart plugin", "plugin", name, "error", err)
+				s.logger.Warnw("Restarting plugin", "plugin", name, "error", err)
 				return
 			}
 			s.refreshPluginHealth()
@@ -463,7 +461,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		}
 		err = pm.DisablePlugin(ctx, name, s.pluginRegistry)
 		if err != nil {
-			s.logger.Warnw("Failed to disable plugin", "plugin", name, "error", err)
+			s.logger.Warnw("Disabling plugin", "plugin", name, "error", err)
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
 		// Clear cached HTTP mux

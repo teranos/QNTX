@@ -12,6 +12,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "right, so it should be visibly red."
@@ -23,14 +24,15 @@ func TestSentryRefusingIsWornWholeOnTheIsland(t *testing.T) {
 		Since: since, Last: since.Add(time.Hour), Times: 3,
 		Said: "usage_exceeded for the organization",
 	}
-	shown, failure := sentryShown(refused)
+	at := since.Add(2 * time.Hour)
+	shown, failure := sentryShown(someErrors, refusedStanding(refused), at)
 	assert.Empty(t, shown.Presses)
 	assert.Equal(t, float64(refused.Until().Truncate(time.Hour).Unix()), shown.Due)
 
 	again := refused
 	again.Times++
-	moved, _ := sentryShown(again)
-	assert.Equal(t, shownAs(shown), shownAs(moved), "one more refused answer pushes nothing")
+	moved, _ := sentryShown(someErrors, refusedStanding(again), at.Add(time.Minute))
+	assert.Equal(t, shownAs(shown), shownAs(moved), "one more refused answer within a turn pushes nothing")
 
 	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
 	require.NoError(t, err)
@@ -80,20 +82,40 @@ func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 	refused := logger.SentryRefusal{Since: at, Last: at, Times: 1, Said: "usage_exceeded for the organization"}
 	ctx := context.Background()
 
-	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at))
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at))
 	require.Len(t, apple.sent, 1)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
 
 	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
-	require.NoError(t, srv.showSentryRefused(ctx, live, refused, at.Add(time.Hour)))
+	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(time.Hour)))
 	assert.Len(t, apple.sent, 1, "it stands: nothing more is started")
 
-	require.NoError(t, srv.showSentryRefused(ctx, live, refused, at.Add(sentryRenews)))
+	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(sentryRenews)))
 	require.Len(t, apple.sent, 3)
 	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
 	assert.Equal(t, anActivity, apple.sent[1].Token)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
 
-	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refused, at.Add(sentryRenews+time.Minute)))
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at.Add(sentryRenews+time.Minute)))
 	assert.Len(t, apple.sent, 3, "its next seven hours count from the restart")
+}
+
+// "it means the island gains about 5 different shades of seriousness of the situation."
+// "its like, We arent sending plugin errors anymore, and worse is we arent sending anything anymore, and there are gradations between."
+// 「[Opus 5.5] The first shade stands nothing; each one above it stands more seriously than the one below.」
+func TestEachShadeStandsMoreSeriouslyThanTheOneBelow(t *testing.T) {
+	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	_, stands := shadeStanding(sentryLadder{Shade: priorityPlugin, PerMonth: 2000}, at, at)
+	assert.False(t, stands, "on pace, nothing stands")
+
+	order := []errors.Severity{errors.Info, errors.Warn, errors.Err, errors.Panic}
+	for i, shade := range []int{priorityAgents, priorityPeers, priorityNode, shadeNothing} {
+		standing, stands := shadeStanding(sentryLadder{Shade: shade, Sent: 1200, PerMonth: 2000, Projected: [4]int{3100}}, at, at)
+		require.True(t, stands, "shade %d", shade)
+		assert.Equal(t, order[i], standing.failure.Severity, "shade %d", shade)
+		assert.Equal(t, "sentry", standing.failure.Context.Surface)
+		assert.Contains(t, standing.says, "1200 of 2000")
+		assert.Contains(t, standing.says, "3100")
+		assert.True(t, standing.since.Equal(at))
+	}
 }

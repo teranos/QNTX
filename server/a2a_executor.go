@@ -176,6 +176,14 @@ func (e turnExecutor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) i
 				stop()
 				return
 			case answer := <-answered:
+				// "Agents cant wake Agents willy nilly"
+				// 「[Fable 5.2] What no person said to the Node Agent was collected for it, not」
+				// 「[Fable 5.2] said (sayTo, collectsFor): its Task waits on a person, as one said」
+				// 「[Fable 5.2] to a name does. Ended as any refusal, it told the sender it failed.」
+				if answer.Refusal != nil && answer.Refusal.GetWhy() == sigil.NotAllowed && e.s.collectsFor(ta.agent, call.request) {
+					yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateInputRequired, failedWhy(id, ec.ContextID, refusalSays(answer.Refusal))), nil)
+					return
+				}
 				e.ended(ec, ta, submitted, answer, said, e.s.filesOut(out, call.accepts), takesText(call.accepts), yield)
 				return
 			}

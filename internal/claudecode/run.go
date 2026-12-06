@@ -56,6 +56,9 @@ type Said struct {
 	// scope of its own where systemd keeps the node, and in a process group of
 	// its own elsewhere, so the node stopping is not the turn stopping.
 	Apart bool
+	// Herdr is the herdr-core a turn apart runs in, when the node holds one.
+	// One it cannot be handed to runs as before, and the answer says why.
+	Herdr string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
@@ -93,6 +96,8 @@ type Message struct {
 	Denials []struct {
 		Tool string `json:"tool_name"`
 	} `json:"permission_denials"`
+	// On a session's cost-state, as Claude Code writes the session down.
+	TotalCostUSD float64 `json:"totalCostUSD"`
 }
 
 // Block is one part of what a message carries: text, a tool reached for, or
@@ -149,7 +154,10 @@ type Answer struct {
 	// was handed, its pid. Kept with the answer, never in place of it, and
 	// said by whoever reads it.
 	NotLetGo error
-	Text     string
+	// NotInHerdr is why a turn apart that was to run in herdr-core ran as
+	// before. Kept with the answer, never in place of it.
+	NotInHerdr error `json:"-"`
+	Text       string
 	// IsError is Claude Code reporting that the turn failed, in Text's words,
 	// and Subtype which way.
 	IsError bool
@@ -224,6 +232,17 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 		return Answer{}, errors.Wrapf(err, "could not create %s", turns)
 	}
 	stream := newStream(s.Home, s.Session)
+	// A turn apart is said in the session herdr-core keeps open, and runs as
+	// below only when it could not be said there.
+	var notInHerdr error
+	if s.Apart && s.Herdr != "" {
+		sent, err := s.sayInSession(ctx, config, at, env, stream)
+		if sent {
+			s.Started(stream)
+			return follow(ctx, stream, func() bool { return pidRuns(stream) }, each)
+		}
+		notInHerdr = errors.Wrap(err, "the turn was not said in a session in herdr-core")
+	}
 	out, err := os.OpenFile(stream, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return Answer{}, errors.Wrapf(err, "could not create the stream %s", stream)
@@ -245,7 +264,8 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if err != nil {
 		return Answer{}, errors.WithSecondaryError(err, handedOver())
 	}
-	if s.Apart {
+	claude, claudeArgv := binary, argv
+	if s.Apart && s.Herdr == "" {
 		scope, bus, systemd, err := systemdScope("qntx-turn-" + strings.TrimSuffix(filepath.Base(stream), streamExt))
 		if err != nil {
 			return Answer{}, err
@@ -273,6 +293,32 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if _, err := told.Seek(0, io.SeekStart); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "%s was not read from its start", told.Name()), letGo()), handedOver())
 	}
+	if s.Apart && s.Herdr != "" {
+		// What is said is the script's to remove once the turn holds it.
+		closed := errors.WithSecondaryError(handedOver(), told.Close())
+		answer, ran, err := s.runInHerdr(ctx, at, env, claude, claudeArgv, stream, told.Name(), each)
+		if ran {
+			answer.NotLetGo, answer.NotInHerdr = closed, notInHerdr
+			return answer, err
+		}
+		notInHerdr = errors.WithSecondaryError(errors.WithSecondaryError(err, closed), notInHerdr)
+		// Run as before: what herdr-core was not handed is handed over again.
+		if out, err = os.OpenFile(stream, os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
+			return Answer{NotInHerdr: notInHerdr}, errors.Wrapf(err, "the stream %s did not open again", stream)
+		}
+		if said, err = os.OpenFile(stream+".err", os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
+			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(errors.Wrapf(err, "%s.err did not open again", stream), out.Close())
+		}
+		if told, err = os.Open(told.Name()); err != nil {
+			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(errors.Wrap(err, "what is said did not open again"), handedOver())
+		}
+		if scope, bus, systemd, err := systemdScope("qntx-turn-" + strings.TrimSuffix(filepath.Base(stream), streamExt)); err != nil {
+			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(err, errors.WithSecondaryError(handedOver(), letGo()))
+		} else if systemd {
+			binary, argv = "systemd-run", append(append(scope, binary), argv...)
+			env = append(env, bus...)
+		}
+	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: s.Apart}
@@ -299,7 +345,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// already printed its result has answered, and its answer is returned.
 	// What was not let go of is kept with the answer, never in its place: a
 	// turn that answered has answered, whatever else failed around it.
-	answer.NotLetGo = notLetGo
+	answer.NotLetGo, answer.NotInHerdr = notLetGo, notInHerdr
 	if ctxErr := ctx.Err(); ctxErr != nil && err != nil && !s.Apart {
 		signalled := cmd.Process.Signal(os.Interrupt)
 		stopped := errors.WithSecondaryError(errors.WithSecondaryError(err, signalled), <-waited)
@@ -308,7 +354,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 			answer.NotLetGo = errors.WithSecondaryError(stopped, notLetGo)
 			return answer, nil
 		}
-		return Answer{NotLetGo: notLetGo}, stopped
+		return Answer{NotLetGo: notLetGo, NotInHerdr: notInHerdr}, stopped
 	}
 	return answer, err
 }

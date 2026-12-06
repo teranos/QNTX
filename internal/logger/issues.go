@@ -22,6 +22,10 @@ import (
 // issuesPerDay is the most issues the node raises to Sentry in one UTC day.
 const issuesPerDay = 100
 
+// "Sentry takes at most 2K errors per month"
+// 「[Opus 5.5] SentryPerMonth is the most errors Sentry is sent in one UTC month (server/errors_sentry.go).」
+const SentryPerMonth = 2000
+
 // Issue is one issue's day: what the node counted, and what of it went to Sentry.
 // Occurrences minus Raised is what Sentry did not get.
 type Issue struct {
