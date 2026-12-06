@@ -59,8 +59,6 @@ func TestWhatAConnectorSaysToTheNodeAgentIsCollected(t *testing.T) {
 	assert.False(t, s.collectsFor(&rootAgent{}, httptest.NewRequest("POST", "/api/agent/say", nil)), "an agent that is not the Node Agent")
 }
 
-// "NOTHING SHOULD BE ABLE TO BYPASS IT"
-//
 // 「[Fable 5.2] What waits is released, held, put off, canceled and edited by a person in」
 // 「[Fable 5.2] their own session. Through a connector each press is refused, whoever」
 // 「[Fable 5.2] signed the connector in.」

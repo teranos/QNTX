@@ -833,8 +833,6 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 	return one
 }
 
-// "NOTHING SHOULD BE ABLE TO BYPASS IT"
-//
 // aPersonsToSay is nil when a person asks, and why not otherwise: what waits
 // is held and released by a person, and by no agent.
 // 「[Fable 5.2] A connector is admitted as the person who signed it in, and read as that」
