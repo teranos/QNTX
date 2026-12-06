@@ -61,6 +61,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 
 	// 「[Opus 5.5] ix/otel: OpenTelemetry taken in as OTLP/HTTP, each span kept as an attestation where its sender's token acts.」
 	s.answer(ixOtelPrefix, s.HandleIxOtel)
+	// 「[Opus 5.5] ix/sentry: the node as a DSN, each event counted in errors_kept as an Error of its sender.」
+	s.answer(ixSentryPrefix, s.HandleIxSentry)
 
 	// What git's credential helper asks when an agent pushes (ADR-048).
 	s.answer(githubCredentialPath, s.HandleGitHubCredential)

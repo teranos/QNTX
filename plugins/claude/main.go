@@ -35,7 +35,7 @@ var _ plugingrpc.HarnessProvider = (*claudePlugin)(nil)
 func (p *claudePlugin) Metadata() plugin.Metadata {
 	return plugin.Metadata{
 		Name:        pluginName,
-		Version:     "0.1.0",
+		Version:     "0.1.1",
 		QNTXVersion: ">= 0.1.0",
 		Description: "Claude Code as a harness the node speaks to over A2A",
 		Author:      "teranos",

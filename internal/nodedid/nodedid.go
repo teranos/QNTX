@@ -60,7 +60,7 @@ func NewWithStore(s IdentityStore, logger *zap.SugaredLogger) (*Handler, error) 
 		logger.Debugw("Loaded node DID", "did", id.DID)
 	}
 
-	doc, err := buildDIDDocument(id.DID, id.PublicKey, "", "")
+	doc, err := buildDIDDocument(id.DID, id.PublicKey)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to build DID document")
 	}
@@ -93,10 +93,6 @@ type didDocument struct {
 	ID                 string               `json:"id"`
 	VerificationMethod []verificationMethod `json:"verificationMethod"`
 	Authentication     []string             `json:"authentication"`
-	// "The Node should state their own name right?"
-	// 「[Fable 5.2] Name is `[node] name`. Origin is what a request signed for this node must name.」
-	Name   string `json:"name,omitempty"`
-	Origin string `json:"origin,omitempty"`
 }
 
 type verificationMethod struct {
@@ -119,18 +115,7 @@ func (h *Handler) KeyID() string {
 	return KeyIDOf(h.DID)
 }
 
-// 「[Fable 5.2] Says puts the node's name and the origin it accepts a signature for in its」
-// 「[Fable 5.2] DID document, beside its key.」
-func (h *Handler) Says(name, origin string) error {
-	doc, err := buildDIDDocument(h.DID, h.PublicKey, name, origin)
-	if err != nil {
-		return err
-	}
-	h.didDocument = doc
-	return nil
-}
-
-func buildDIDDocument(did string, pub ed25519.PublicKey, name, origin string) ([]byte, error) {
+func buildDIDDocument(did string, pub ed25519.PublicKey) ([]byte, error) {
 	fragment := did[len("did:key:"):]
 	vmID := KeyIDOf(did)
 
@@ -144,8 +129,6 @@ func buildDIDDocument(did string, pub ed25519.PublicKey, name, origin string) ([
 			PublicKeyMultibase: fragment,
 		}},
 		Authentication: []string{vmID},
-		Name:           name,
-		Origin:         origin,
 	}
 
 	data, err := json.MarshalIndent(doc, "", "  ")
