@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -46,6 +47,15 @@ func layeCollecting(t *testing.T, s *QNTXServer) func() []layeSaid {
 	}
 }
 
+// 「[Opus 5.5] handedOnce waits for laye to be handed one thing: a Task is answered submitted」
+// 「[Opus 5.5] before what it said reaches laye.」
+func handedOnce(t *testing.T, handed func() []layeSaid, what string) layeSaid {
+	t.Helper()
+	require.Eventually(t, func() bool { return len(handed()) > 0 }, 5*time.Second, 10*time.Millisecond, "laye was not handed "+what)
+	require.Len(t, handed(), 1, "laye was handed "+what+" more than once")
+	return handed()[0]
+}
+
 // 「[Opus 5.5] On a node that names a laye, every way something is said to an agent by no person」
 // 「[Opus 5.5] reaches laye, and none is kept in the node's own collection: the collection a person」
 // 「[Opus 5.5] is shown is one, and a way in that kept its own would be one nobody is shown.」
@@ -57,9 +67,9 @@ func TestEveryWayInCollectsWhereTheNodeSaysItIsCollected(t *testing.T) {
 
 		sayTo(t, srv, alder, "Birch", "pull request one is open")
 
-		require.Len(t, handed(), 1, "laye was not handed what an agent said to Birch")
-		assert.Equal(t, "Birch", handed()[0].To)
-		assert.Equal(t, "did:key:z6Mkalder", handed()[0].FromDID)
+		said := handedOnce(t, handed, "what an agent said to Birch")
+		assert.Equal(t, "Birch", said.To)
+		assert.Equal(t, "did:key:z6Mkalder", said.FromDID)
 		assert.Nil(t, whatWaitsFor(t, srv, "did:key:z6Mkbirch"), "the node kept for Birch what laye collects")
 	})
 
@@ -80,8 +90,8 @@ func TestEveryWayInCollectsWhereTheNodeSaysItIsCollected(t *testing.T) {
 		srv.served.ServeHTTP(w, r)
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
-		require.Len(t, handed(), 1, "laye was not handed what a connector said to Lamplighter: "+w.Body.String())
-		assert.Equal(t, "Lamplighter", handed()[0].To)
+		said := handedOnce(t, handed, "what a connector said to Lamplighter: "+w.Body.String())
+		assert.Equal(t, "Lamplighter", said.To)
 		assert.Nil(t, whatWaitsFor(t, srv, srv.nodeAgent.did), "the node kept for Lamplighter what laye collects")
 	})
 
@@ -95,9 +105,9 @@ func TestEveryWayInCollectsWhereTheNodeSaysItIsCollected(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, took)
 
-		require.Len(t, handed(), 1, "laye was not handed the room's wake")
-		assert.True(t, handed()[0].Node, "the Node Agent's wake was handed to laye as another agent's")
-		assert.Equal(t, srv.nodeAgent.did, handed()[0].ToDID)
+		said := handedOnce(t, handed, "the room's wake")
+		assert.True(t, said.Node, "the Node Agent's wake was handed to laye as another agent's")
+		assert.Equal(t, srv.nodeAgent.did, said.ToDID)
 		assert.Nil(t, whatWaitsFor(t, srv, srv.nodeAgent.did), "the node kept the wake laye collects")
 	})
 
@@ -107,9 +117,9 @@ func TestEveryWayInCollectsWhereTheNodeSaysItIsCollected(t *testing.T) {
 
 		require.NoError(t, srv.collectGitHubs(collectedFor{DID: "did:key:z6Mkbirch", Called: "Birch"}, "the checks passed"))
 
-		require.Len(t, handed(), 1, "laye was not handed what GitHub said")
-		assert.Equal(t, "GitHub", handed()[0].From)
-		assert.True(t, handed()[0].Quiet)
+		said := handedOnce(t, handed, "what GitHub said")
+		assert.Equal(t, "GitHub", said.From)
+		assert.True(t, said.Quiet)
 		assert.Nil(t, whatWaitsFor(t, srv, "did:key:z6Mkbirch"), "the node kept what GitHub said, which laye collects")
 	})
 }
