@@ -11,6 +11,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/server/statusline"
 )
 
 // "so, the island should scream at you"
@@ -39,18 +40,21 @@ func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= 
 // 「[Opus 5.5] sentryStartedOn is each phone it was started on.」
 var sentryStartedOn sync.Map
 
-// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears.」
-func sentryShown(refused logger.SentryRefusal) (waitsShown, *errors.Error) {
+// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears: the refusal」
+// 「[Opus 5.5] once, as the Error, and under it the insight whose turn it is (phones_insights.go).」
+func sentryShown(n statusline.StatusLineNode, refused logger.SentryRefusal, now time.Time) (waitsShown, *errors.Error) {
 	failure := node.Make(errors.What{
 		Severity: errors.Panic,
 		Context:  errors.Context{Surface: "sentry", Region: "errors"},
 		Title:    "Sentry refuses this node's errors",
 		Why:      refused.String(),
 	})
+	turn := insightNow(n, refused, now)
 	return waitsShown{
-		Says:    "Sentry refuses errors",
-		Preview: refused.String(),
-		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, about two pushes an hour.」
+		Says:    turn.says,
+		Preview: turn.preview,
+		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the insight's turn,」
+		// 「[Opus 5.5] every fifteen minutes, about five pushes an hour.」
 		Due:      float64(refused.Until().Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
@@ -96,7 +100,7 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 	if err != nil {
 		return err
 	}
-	shown, failure := sentryShown(refused)
+	shown, failure := sentryShown(s, refused, now)
 	begun, failed := 0, []string{}
 	for _, token := range without {
 		if renewing[token] {
@@ -108,8 +112,9 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 		within, done := context.WithTimeout(ctx, shownWithin)
 		_, err := shows.Show(within, apns.Activity{
 			Token: token, Event: apns.ActivityStarts,
-			Type:       waitsType,
-			Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: "Sentry"},
+			Type: waitsType,
+			// 「[Opus 5.5] No title: the island says what stands after its line, and "Sentry" is the Error's already.」
+			Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: ""},
 			State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
 			Title:      failure.Title(), Body: refused.String(),
 			Stale: refused.Until(), Expires: refused.Until(),
