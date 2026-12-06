@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"net/http"
@@ -10,8 +11,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getsentry/sentry-go"
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -19,24 +22,31 @@ import (
 
 // "and what get's sent to sentry or anything else , is the user experience of an error,"
 // "something that makes it easy for us to see and fix, because the experience being bad is immediatly clear and why"
-// 「[Opus 5.5] A request that failed on the node's side is reported as the Error the person」
-// 「[Opus 5.5] was answered with; a refusal is an answer, and a 503 a state.」
+// "so everything goes to QNTX, we make nice errors to send to Sentry"
+// 「[Opus 5.5] Nothing goes to Sentry where it is answered. Every answer is counted in errors_kept,」
+// 「[Opus 5.5] and what Sentry is offered from there is the Error the person was answered with; a」
+// 「[Opus 5.5] refusal is an answer, a warn, and is not offered.」
 func TestWhatAPersonWasAnsweredWithIsReportedAsTheySawIt(t *testing.T) {
 	transport := &sentry.MockTransport{}
 	if err := errors.Report(errors.Reporting{DSN: (&url.URL{Scheme: "https", User: url.User("key"), Host: "sentry.invalid", Path: "/1"}).String(), Transport: transport, PerDay: 100}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sentry.CurrentHub().BindClient(nil) })
+	s := keptServer(t, time.Now)
+	answering.KeepWith(s.errorsSeen.count)
+	t.Cleanup(func() { answering.KeepWith(nil) })
 
-	for _, status := range []int{http.StatusNotFound, http.StatusConflict, http.StatusServiceUnavailable} {
+	for _, status := range []int{http.StatusNotFound, http.StatusConflict} {
 		writeErrorEnvelope(httptest.NewRecorder(), zap.NewNop().Sugar(), "pulse", errors.New("the store is gone"), status)
 	}
-	if got := len(transport.Events()); got != 0 {
-		t.Fatalf("answers and states raised %d reports, want 0", got)
-	}
-
 	w := httptest.NewRecorder()
 	writeErrorEnvelope(w, zap.NewNop().Sugar(), "pulse", errors.New("the store is gone"), http.StatusInternalServerError)
+	if got := len(transport.Events()); got != 0 {
+		t.Fatalf("answering sent %d reports to Sentry, want 0: the node decides from errors_kept", got)
+	}
+
+	taken, _ := s.errorsSeen.take()
+	s.offerToSentry(context.Background(), taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
 	events := transport.Events()
 	if len(events) != 1 {
 		t.Fatalf("a failure a person was answered with raised %d reports, want 1", len(events))
