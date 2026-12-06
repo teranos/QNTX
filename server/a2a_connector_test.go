@@ -35,6 +35,29 @@ func TestAConnectorSpeaksByItsOwnToken(t *testing.T) {
 	}
 }
 
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+//
+// 「[Fable 5.2] What a connector says to the Node Agent is collected for it, as what it says」
+// 「[Fable 5.2] to a session is; what a person says in their own session is said at once.」
+func TestWhatAConnectorSaysToTheNodeAgentIsCollected(t *testing.T) {
+	agent := &rootAgent{}
+	s := &QNTXServer{nodeAgent: agent}
+	cases := []struct {
+		name      string
+		admitted  auth.Admission
+		collected bool
+	}{
+		{"claude.ai's connector", auth.Admission{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"}, true},
+		{"a person's own session", auth.Admission{Identity: "apple:x"}, false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("POST", "/api/agent/say", nil)
+		r = r.WithContext(auth.WithAdmission(r.Context(), c.admitted))
+		assert.Equal(t, c.collected, s.collectsFor(agent, r), c.name)
+	}
+	assert.False(t, s.collectsFor(&rootAgent{}, httptest.NewRequest("POST", "/api/agent/say", nil)), "an agent that is not the Node Agent")
+}
+
 // What a person said and the node's signature go to laye over HTTPS, or to
 // this machine alone (CodeRabbit on #1822).
 func TestLayeIsReachedOverHTTPSOrOnThisMachine(t *testing.T) {
