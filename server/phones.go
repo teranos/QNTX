@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -491,6 +492,10 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 	if err := s.showSentryRefusing(ctx, live, now); err != nil {
 		failed = append(failed, err.Error())
 	}
+	// A session of an agent's that waits on a person stands on ROOT's phone (phones_sessions.go).
+	if err := s.showSessionsBlocked(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
 	if len(live) > 0 {
 		open, err := s.openApprovals()
 		if err != nil {
@@ -616,6 +621,10 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
+	var blocked []herdr.Terminal
+	var sessionsErr error
+	sessionsRead := false
 	for token, stands := range live {
 		var waits *waitsShown
 		var wears *errors.Error
@@ -680,6 +689,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			default:
 				became = "canceled"
 			}
+		} else if terminal, aSession := strings.CutPrefix(stands.Waits, sessionWaitsPrefix); aSession {
+			if !sessionsRead {
+				blocked, sessionsErr = s.sessionsBlocked(ctx)
+				sessionsRead = true
+			}
+			if sessionsErr != nil {
+				continue
+			}
+			waits, became = sessionStandsAs(blocked, terminal)
 		} else if subject, anApproval := strings.CutPrefix(stands.Waits, "approval/"); anApproval {
 			i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == subject })
 			switch {

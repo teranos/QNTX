@@ -70,6 +70,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The human's answer to an approval (ADR-052): a route, no sigil and no
 	// tool; the reach table names it of ROOT.
 	s.answer(approvalsAnswerPath, s.HandleApprovalAnswer)
+	s.answer(sessionsAnswerPath, s.HandleSessionAnswer)
 
 	// The phone that is told what waits (phones.go): the app hands the node its
 	// token in ROOT's own session. A route and no sigil, as an approval's answer is.

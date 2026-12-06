@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,6 +37,10 @@ var sessionStarts = 90 * time.Second
 // sessionSilent is how long a session that is said to is given to start
 // working or write something down.
 var sessionSilent = 3 * time.Minute
+
+// sessionWaitsOnAPerson is how long a session that waits on a person is
+// waited on before the turn answers that it waits.
+var sessionWaitsOnAPerson = time.Hour
 
 // inSession is where a turn said in a session in herdr-core is read from.
 type inSession struct {
@@ -73,61 +76,13 @@ func sessionLog(config, at, session string) string {
 	return filepath.Join(config, "projects", notAlphanumeric.ReplaceAllString(at, "-"), session+".jsonl")
 }
 
-// hcCall asks herdr-core one thing over its socket, a JSON-RPC call on a line.
+// hcCall asks herdr-core one thing over its socket.
 func hcCall(ctx context.Context, socket, method string, params any, result any) error {
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "unix", socket)
-	if err != nil {
-		return errors.Wrapf(err, "herdr-core at %s was not reached to %s", socket, method)
-	}
-	defer conn.Close()
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline)
-	} else {
-		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-	}
-	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-	if err != nil {
-		return errors.Wrapf(err, "what %s takes did not marshal", method)
-	}
-	if _, err := conn.Write(append(body, '\n')); err != nil {
-		return errors.Wrapf(err, "%s was not said to herdr-core", method)
-	}
-	line, err := bufio.NewReaderSize(conn, 1<<16).ReadBytes('\n')
-	if err != nil {
-		return errors.Wrapf(err, "herdr-core did not answer %s", method)
-	}
-	var answer struct {
-		Result json.RawMessage `json:"result"`
-		Error  *struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-	if err := json.Unmarshal(line, &answer); err != nil {
-		return errors.Wrapf(err, "herdr-core's answer to %s did not read", method)
-	}
-	if answer.Error != nil {
-		return errors.Newf("herdr-core refused %s: %s (%d)", method, answer.Error.Message, answer.Error.Code)
-	}
-	if result == nil {
-		return nil
-	}
-	return errors.Wrapf(json.Unmarshal(answer.Result, result), "herdr-core's answer to %s did not read", method)
+	return herdr.Call(ctx, socket, method, params, result)
 }
 
 // hcTerminal is what herdr-core says of a terminal.
-type hcTerminal struct {
-	State    string `json:"state"`
-	Pid      int    `json:"pid"`
-	ExitCode *int   `json:"exit_code"`
-	Status   *struct {
-		State string `json:"state"`
-		Kind  string `json:"kind"`
-		Msg   string `json:"msg"`
-	} `json:"status"`
-	StatusMS int64 `json:"status_ms"`
-}
+type hcTerminal = herdr.Terminal
 
 // hcGet is the terminal as herdr-core says it, and whether it is live.
 func hcGet(ctx context.Context, socket, terminal string) (hcTerminal, bool, error) {
@@ -401,6 +356,13 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 		if err == nil && term.Status != nil && term.Status.State == "working" {
 			progressed = time.Now()
 		}
+		// A session that waits on a person is not silent: the person is shown
+		// it (hcB), and it goes on once they answer. Unanswered for as long as
+		// a person is waited on, the turn answers that it waits.
+		blocked := err == nil && term.Blocked() && term.StatusMS > turn.Sent
+		if blocked && time.Since(time.UnixMilli(term.StatusMS)) < sessionWaitsOnAPerson {
+			progressed = time.Now()
+		}
 		if time.Since(progressed) > sessionSilent {
 			return Answer{}, errors.WithSecondaryError(errors.Newf("the session %s in herdr-core neither worked nor wrote anything down for %s", turn.Terminal, sessionSilent), ended(stream))
 		}
@@ -410,7 +372,7 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 		if err == nil && !live {
 			return Answer{}, errors.WithSecondaryError(errors.Newf("the session %s ended in herdr-core before its turn did", turn.Terminal), ended(stream))
 		}
-		if err == nil && term.Status != nil && term.StatusMS > turn.Sent && term.Status.State != "working" {
+		if err == nil && term.Status != nil && term.StatusMS > turn.Sent && term.Status.State != "working" && (!blocked || time.Since(time.UnixMilli(term.StatusMS)) >= sessionWaitsOnAPerson) {
 			if err := drain(); err != nil {
 				return Answer{}, err
 			}
