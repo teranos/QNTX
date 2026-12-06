@@ -17,12 +17,16 @@ import (
 
 // heldPicture is one asset this node holds, as GET /api/files/ answers it.
 type heldPicture struct {
-	Asset    string           `json:"asset"`
-	FileID   string           `json:"file_id"`
-	Filename string           `json:"filename"`
-	FileType string           `json:"file_type"`
-	Size     int64            `json:"size"`
-	HeldAt   time.Time        `json:"held_at"`
+	Asset    string    `json:"asset"`
+	FileID   string    `json:"file_id"`
+	Filename string    `json:"filename"`
+	FileType string    `json:"file_type"`
+	Size     int64     `json:"size"`
+	HeldAt   time.Time `json:"held_at"`
+	// "observable, obvious, immediate"
+	// 「[Fable 5.2] EXIF is every EXIF tag the asset carries, as this node read it: none」
+	// 「[Fable 5.2] where it carries none, and null where its EXIF was not read yet.」
+	EXIF     map[string]any   `json:"exif"`
 	Readings []pictureReading `json:"readings"`
 	// LookedAtSince is when the reader began looking at it, while it looks.
 	LookedAtSince *time.Time `json:"looked_at_since,omitempty"`
@@ -118,6 +122,23 @@ func (s *QNTXServer) picturesHeld(most int) ([]heldPicture, error) {
 		lookedFor, _ := line.Attributes["looked_for_seconds"].(float64)
 		readOf[line.Subjects[0]] = append(readOf[line.Subjects[0]], pictureReading{By: line.Contexts[0], Said: said, ReadAt: line.Timestamp, LookedFor: lookedFor})
 	}
+	carries := everything
+	carries.Predicates, carries.Contexts = []string{assetEXIF}, []string{s.nodeDID.DID}
+	exifLines, err := store.GetAttestations(carries)
+	if err != nil {
+		return nil, err
+	}
+	exifOf := map[string]map[string]any{}
+	for _, line := range exifLines {
+		if len(line.Subjects) != 1 {
+			continue
+		}
+		tags, _ := line.Attributes["tags"].(map[string]any)
+		if tags == nil {
+			tags = map[string]any{}
+		}
+		exifOf[line.Subjects[0]] = tags
+	}
 	first := map[string]heldPicture{}
 	for _, line := range held {
 		if len(line.Subjects) != 1 {
@@ -127,7 +148,7 @@ func (s *QNTXServer) picturesHeld(most int) ([]heldPicture, error) {
 		if earlier, seen := first[asset]; seen && !line.Timestamp.Before(earlier.HeldAt) {
 			continue
 		}
-		picture := heldPicture{Asset: asset, HeldAt: line.Timestamp, Readings: readOf[asset]}
+		picture := heldPicture{Asset: asset, HeldAt: line.Timestamp, Readings: readOf[asset], EXIF: exifOf[asset]}
 		picture.FileID, _ = line.Attributes["file_id"].(string)
 		picture.Filename, _ = line.Attributes["filename"].(string)
 		picture.FileType, _ = line.Attributes["file_type"].(string)
