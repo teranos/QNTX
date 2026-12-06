@@ -137,7 +137,10 @@ func TestNoWayInOverA2ARunsTheNodeAgentsTurnForAConnector(t *testing.T) {
 	for _, one := range waits.Waiting {
 		held = append(held, one.Says)
 	}
-	assert.ElementsMatch(t, []string{"said at the node", "said at the Node Agent's own name"}, held)
+	require.Len(t, held, 2, "each way in is in the collection once")
+	for _, said := range []string{"said at the node", "said at the Node Agent's own name"} {
+		assert.True(t, slices.ContainsFunc(held, func(kept string) bool { return strings.HasPrefix(kept, said+"\n") }), said+" is not in the collection: %v", held)
+	}
 }
 
 // a2aAsked is an A2A request as the bearer of token, its answer and its body.
