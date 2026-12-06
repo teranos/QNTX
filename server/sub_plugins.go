@@ -110,6 +110,8 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 
 	// "and slowly": what this node kept for a peer before it last stopped is brought now.
 	s.carryWhatWaits()
+	// "know everythign that is possible to know about it": of what was kept before, too.
+	s.exifWhatIsHeld()
 	// "so its a way to utlize unused compute if you will."
 	s.wg.Go("plugins.yield", s.yieldLoop)
 	servicesManager.SetOpenRun(s.openRun)
