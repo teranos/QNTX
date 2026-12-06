@@ -205,6 +205,29 @@ func TestAGateSaysHowLongASessionLasts(t *testing.T) {
 	}
 }
 
+// "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
+// A QNTX started with no [node] name does not start (NODE_007).
+func TestANodeWithNoNameDoesNotStart(t *testing.T) {
+	example, err := os.ReadFile(filepath.Join("..", "am.example.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := string(example)
+	nameless := strings.Replace(named, `name = "the-node"`, "", 1)
+	if nameless == named {
+		t.Fatal("am.example.toml no longer names its node as this test expects")
+	}
+	err = RefuseUnsaid(loadedFrom(t, nameless))
+	if err == nil || !strings.Contains(err.Error(), "node.name") {
+		t.Fatalf("a node with no name was not refused for it: %v", err)
+	}
+	empty := strings.Replace(named, `name = "the-node"`, `name = "  "`, 1)
+	err = RefuseUnsaid(loadedFrom(t, empty))
+	if err == nil || !strings.Contains(err.Error(), "node.name") {
+		t.Fatalf("a node named nothing was not refused for it: %v", err)
+	}
+}
+
 // The example am.toml is a node that starts: it says everything a node runs
 // with, and what it says holds.
 func TestTheExampleConfigStartsANode(t *testing.T) {
