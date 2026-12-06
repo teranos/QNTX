@@ -60,14 +60,12 @@ func (s *QNTXServer) nodesPerson() string {
 // to: at laye where am.toml names one, quiet, beside what else waits on its
 // person; else here.
 func (s *QNTXServer) collectGitHubs(to collectedFor, says string) error {
-	if s.layeOrigin() == "" {
-		_, err := s.collect(to, collectedSaid{From: "GitHub", Says: says, At: time.Now(), Quiet: true})
-		return err
-	}
 	own := ""
 	if s.authHandler != nil {
 		own, _ = s.authHandler.OwnDID()
 	}
-	_, err := s.handToLayeAs(s.ctx, layeSaid{To: to.Called, ToDID: to.DID, FromDID: own, From: "GitHub", Says: says, Quiet: true})
+	_, err := s.collectSaid(s.ctx, to,
+		collectedSaid{From: "GitHub", Says: says, At: time.Now(), Quiet: true},
+		layeSaid{To: to.Called, ToDID: to.DID, FromDID: own, From: "GitHub", Says: says, Quiet: true})
 	return err
 }

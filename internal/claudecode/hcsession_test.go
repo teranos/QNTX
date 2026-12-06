@@ -1,0 +1,198 @@
+package claudecode
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// standInCore answers terminal.get for one terminal, as herdr-core does, with
+// what status says at the moment it is asked.
+func standInCore(t *testing.T, status func() map[string]any) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "hc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "default.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(conn).ReadBytes('\n')
+			var call struct {
+				Method string `json:"method"`
+			}
+			_ = json.Unmarshal(line, &call)
+			result := map[string]any{"state": "live", "pid": os.Getpid()}
+			for k, v := range status() {
+				result[k] = v
+			}
+			answer, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": result})
+			_, _ = conn.Write(append(answer, '\n'))
+			_ = conn.Close()
+		}
+	}()
+	return socket
+}
+
+const sessionSaid = `{"type":"user","sessionId":"s-1","message":{"role":"user","content":"what does uname -s print?"}}
+{"type":"assistant","sessionId":"s-1","message":{"content":[{"type":"text","text":"It printed Linux."}]}}
+{"type":"cost-state","sessionId":"s-1","totalCostUSD":1.75}
+`
+
+func TestATurnInASessionIsReadFromTheSessionToWhereHerdrCoreSaysItEnded(t *testing.T) {
+	home := t.TempDir()
+	log := filepath.Join(home, "s-1.jsonl")
+	if err := os.WriteFile(log, []byte(`{"type":"cost-state","sessionId":"s-1","totalCostUSD":1.5}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	from, err := os.Stat(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := time.Now().UnixMilli()
+	socket := standInCore(t, func() map[string]any {
+		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent + 1}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: log, From: from.Size(), Sent: sent, Cost: 1.5}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logFile, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := logFile.WriteString(sessionSaid); err != nil {
+		t.Fatal(err)
+	}
+	_ = logFile.Close()
+
+	var seen []string
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(context.Background(), func(m Message) { seen = append(seen, m.Type) })
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if answer.Text != "It printed Linux." || answer.IsError {
+		t.Errorf("the answer is %+v", answer)
+	}
+	if answer.CostUSD < 0.2499 || answer.CostUSD > 0.2501 {
+		t.Errorf("the turn cost %v, not what the session cost more after it", answer.CostUSD)
+	}
+	if strings.Join(seen, ",") != "user,assistant,result" {
+		t.Errorf("the session was read as %v", seen)
+	}
+	if _, err := os.Stat(stream); !os.IsNotExist(err) {
+		t.Errorf("the stream of a turn read to its end was left: %v", err)
+	}
+}
+
+func TestASessionThatWaitsOnAPersonAnswersSo(t *testing.T) {
+	// Waited on no longer: the turn answers that it waits.
+	held := sessionWaitsOnAPerson
+	sessionWaitsOnAPerson = 0
+	t.Cleanup(func() { sessionWaitsOnAPerson = held })
+	home := t.TempDir()
+	sent := time.Now().UnixMilli()
+	socket := standInCore(t, func() map[string]any {
+		return map[string]any{"status": map[string]any{"state": "blocked", "kind": "permission", "msg": "Bash wants to run"}, "status_ms": sent + 1}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: filepath.Join(home, "none.jsonl"), Sent: sent}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(context.Background(), func(Message) {})
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if !answer.IsError || answer.Subtype != "blocked" || !strings.Contains(answer.Text, "Bash wants to run") {
+		t.Errorf("the answer is %+v", answer)
+	}
+}
+
+func TestASessionsTerminalIsNamedAsHerdrCoreAllows(t *testing.T) {
+	name := terminalName("4553bc09-0B36-4b8c-b407-0e62b52bb46f")
+	if len(name) > 32 || strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
+		t.Errorf("%q is no name herdr-core allows", name)
+	}
+}
+
+func TestTheSessionIsWhereClaudeCodeWritesItDown(t *testing.T) {
+	got := sessionLog("/root/.qntx/agents/root/claude", "/root/.qntx/agents/root/work", "s-1")
+	if got != "/root/.qntx/agents/root/claude/projects/-root--qntx-agents-root-work/s-1.jsonl" {
+		t.Errorf("the session is said to be at %s", got)
+	}
+}
+
+func TestASessionIsSetUpToAskNobodyBeforeItIsSaidTo(t *testing.T) {
+	config := t.TempDir()
+	if err := os.WriteFile(filepath.Join(config, ".claude.json"), []byte(`{"userID":"kept","projects":{"/w":{"allowedTools":["Bash"]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := onboarded(config, "/w"); err != nil {
+		t.Fatal(err)
+	}
+	var held map[string]any
+	raw, _ := os.ReadFile(filepath.Join(config, ".claude.json"))
+	if err := json.Unmarshal(raw, &held); err != nil {
+		t.Fatal(err)
+	}
+	project := held["projects"].(map[string]any)["/w"].(map[string]any)
+	if held["hasCompletedOnboarding"] != true || project["hasTrustDialogAccepted"] != true || held["userID"] != "kept" || project["allowedTools"] == nil {
+		t.Errorf("the config is %s", raw)
+	}
+}
+
+func TestASessionThatWaitsOnAPersonGoesOnOnceAnswered(t *testing.T) {
+	home := t.TempDir()
+	sent := time.Now().UnixMilli()
+	answered := time.Now().Add(700 * time.Millisecond)
+	socket := standInCore(t, func() map[string]any {
+		if time.Now().Before(answered) {
+			return map[string]any{"status": map[string]any{"state": "blocked", "kind": "permission", "msg": "Bash wants to run"}, "status_ms": sent + 1}
+		}
+		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent + 2}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: filepath.Join(home, "none.jsonl"), Sent: sent}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(context.Background(), func(Message) {})
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if answer.IsError || time.Now().Before(answered) {
+		t.Errorf("the turn did not wait for the person, and answered %+v", answer)
+	}
+}

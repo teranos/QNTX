@@ -57,6 +57,46 @@ func (r NodeRecords) newest(subject string) (map[string]*types.As, error) {
 // node keeps its own lines. kept names what the node keeps there, for the error
 // when it holds no store.
 func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, error) {
+	found, err := linesOf(s, subject, kept)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]*types.As{}
+	for _, as := range found {
+		if len(as.Predicates) == 0 {
+			continue
+		}
+		name := as.Predicates[0]
+		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
+			continue
+		}
+		newest[name] = as
+	}
+	return newest, nil
+}
+
+// 「[Opus 5.5] firstTimes is when each predicate's first line under subject was written.」
+func firstTimes(s *QNTXServer, subject, kept string) (map[string]time.Time, error) {
+	found, err := linesOf(s, subject, kept)
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]time.Time{}
+	for _, as := range found {
+		if len(as.Predicates) == 0 {
+			continue
+		}
+		name := as.Predicates[0]
+		if held, ok := first[name]; ok && !as.Timestamp.Before(held) {
+			continue
+		}
+		first[name] = as.Timestamp
+	}
+	return first, nil
+}
+
+// 「[Opus 5.5] linesOf is every line the node wrote under subject.」
+func linesOf(s *QNTXServer, subject, kept string) ([]*types.As, error) {
 	if s.held == nil {
 		return nil, errors.Newf("this node holds no store to keep its %s in", kept)
 	}
@@ -76,18 +116,7 @@ func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to read the %s lines in %s", subject, where)
 	}
-	newest := map[string]*types.As{}
-	for _, as := range found {
-		if len(as.Predicates) == 0 {
-			continue
-		}
-		name := as.Predicates[0]
-		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
-			continue
-		}
-		newest[name] = as
-	}
-	return newest, nil
+	return found, nil
 }
 
 // nodeRecord writes one line about the node.

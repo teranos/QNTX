@@ -340,10 +340,29 @@ func (s *QNTXServer) harnessSay(ctx context.Context, h *harness, sent sigil.Sent
 	return s.sayTo(ctx, h, agent, h.spec(), sent)
 }
 
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+// "which is also wrong because i keep expecting it to land in a waking collection, not like a direct link"
+//
 // collectsFor is whether what caller says to agent is collected for it rather
-// than said: the Node Agent, spoken to by no person.
+// than said: the Node Agent, spoken to by no person, or by a connector.
+// 「[Fable 5.2] A connector is admitted as the person who signed it in, so it read as that」
+// 「[Fable 5.2] person speaking, and ChatGPT's words, or an agent's holding claude.ai's」
+// 「[Fable 5.2] connector, ran the Node Agent's turn at once. What it says to a session was」
+// 「[Fable 5.2] collected already (a2a_named.go); what it says to the Node Agent is too.」
 func (s *QNTXServer) collectsFor(agent *rootAgent, caller *http.Request) bool {
-	return agent != nil && agent == s.nodeAgent && agent.element == "" && !aPersonSpeaks(caller)
+	if agent == nil || agent != s.nodeAgent || agent.element != "" {
+		return false
+	}
+	// 「[Fable 5.2] What the person released, and what an agent says in a turn the person」
+	// 「[Fable 5.2] started, is the person's word whoever carries it: it is said, and never」
+	// 「[Fable 5.2] collected a second time.」
+	if caller != nil && (caller.Context().Value(deliversCollected{}) != nil || caller.Context().Value(onAPersonsWord{}) != nil) {
+		return false
+	}
+	if _, connector := aConnectorSpeaks(caller); connector {
+		return true
+	}
+	return !aPersonSpeaks(caller)
 }
 
 // sayTo says something to one agent in h, running as spec says.
@@ -359,24 +378,15 @@ func (s *QNTXServer) sayTo(ctx context.Context, h *harness, agent *rootAgent, sp
 		// "yeah, because right now, i dont even see the outgoing towards node agent in ag right? yeah thats fucked up as well"
 		// Where am.toml names a laye, laye collects it, and hands it back to be
 		// the Node Agent's turn once released (laye_delivered.go).
-		if s.layeOrigin() != "" {
-			said, err := s.handToLayeAs(ctx, layeSaid{
-				To: s.calledInMemory(agent.home), ToDID: agent.did,
-				FromDID: spokenBy(caller), From: s.calledBy(spokenBy(caller)), Says: sent["says"],
-				Person: s.nodesPerson(), Node: true,
-			})
-			if err != nil {
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what was said to " + agent.called + " by no person was not collected by laye, and was not said: " + err.Error()}
-			}
-			return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: said}
-		}
-		due, err := s.collect(
-			collectedFor{DID: agent.did, Called: s.calledInMemory(agent.home), Model: spec.Model},
-			collectedSaid{From: s.calledBy(spokenBy(caller)), FromDID: spokenBy(caller), Says: sent["says"], At: time.Now(), Room: roomOf(caller)})
+		called, from := s.calledInMemory(agent.home), spokenBy(caller)
+		said, err := s.collectSaid(ctx,
+			collectedFor{DID: agent.did, Called: called, Model: spec.Model},
+			collectedSaid{From: s.calledBy(from), FromDID: from, Says: sent["says"], At: time.Now(), Room: roomOf(caller)},
+			layeSaid{To: called, ToDID: agent.did, FromDID: from, From: s.calledBy(from), Says: sent["says"], Person: s.nodesPerson(), Node: true})
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what was said to " + agent.called + " by no person was not collected, and was not said: " + err.Error()}
 		}
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: collectedSays(s.calledInMemory(agent.home), due)}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: said}
 	}
 	screenshot, refused := s.screenshotFor(agent, sent)
 	if refused != nil {

@@ -287,6 +287,7 @@ func (s *QNTXServer) setupCheckpointSchedule() {
 	}
 	s.keepCleaningJobs()
 	s.keepIssues()
+	s.keepSentryRefusal()
 	s.keepErrors()
 }
 

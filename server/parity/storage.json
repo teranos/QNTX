@@ -313,6 +313,16 @@
     ]
   },
   {
+    "name": "errors_to_sentry",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry.go"
+    ]
+  },
+  {
     "name": "github_room_comments",
     "sqlite": true,
     "duckdb": false,

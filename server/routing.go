@@ -61,6 +61,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 
 	// 「[Opus 5.5] ix/otel: OpenTelemetry taken in as OTLP/HTTP, each span kept as an attestation where its sender's token acts.」
 	s.answer(ixOtelPrefix, s.HandleIxOtel)
+	// 「[Opus 5.5] ix/sentry: the node as a DSN, each event counted in errors_kept as an Error of its sender.」
+	s.answer(ixSentryPrefix, s.HandleIxSentry)
 
 	// What git's credential helper asks when an agent pushes (ADR-048).
 	s.answer(githubCredentialPath, s.HandleGitHubCredential)
@@ -68,6 +70,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The human's answer to an approval (ADR-052): a route, no sigil and no
 	// tool; the reach table names it of ROOT.
 	s.answer(approvalsAnswerPath, s.HandleApprovalAnswer)
+	s.answer(sessionsAnswerPath, s.HandleSessionAnswer)
 
 	// The phone that is told what waits (phones.go): the app hands the node its
 	// token in ROOT's own session. A route and no sigil, as an approval's answer is.
