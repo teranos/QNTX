@@ -139,3 +139,20 @@ var gpsNames = map[uint16]string{
 	0x001E: "GPSDifferential",
 	0x001F: "GPSHPositioningError",
 }
+
+// 「[Fable 5.2] The names ExifTool's reference gives the tags of Apple's maker note that say what」
+// 「[Fable 5.2] kind of capture a picture is (exiftool.org/TagNames/Apple.html).」
+var appleNames = map[uint16]string{
+	0x000A: "HDRImageType",
+	0x000B: "BurstUUID",
+	0x0011: "ContentIdentifier",
+	0x0014: "ImageCaptureType",
+	0x0017: "LivePhotoVideoIndex",
+	0x001F: "PhotosAppFeatureFlags",
+	0x0021: "HDRHeadroom",
+	0x002B: "PhotoIdentifier",
+	0x0030: "HDRGain",
+	0x0040: "SemanticStyle",
+	0x0041: "SemanticStyleRenderingVer",
+	0x0042: "SemanticStylePreset",
+}

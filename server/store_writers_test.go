@@ -75,6 +75,11 @@ var storeWriters = map[string]string{
 		"Written when a file is kept, from /api/files and the plugins' file service, and by the node's own pass " +
 		"over what it already holds; reached by no other route",
 
+	// "listen, if there's screenshot and photograph, there is also video, and other things,"
+	"attestQuickTime": "the QuickTime metadata keys a video this node holds carries (ADR-058), what the node knows of itself: " +
+		"the asset, by the name its bytes have, with every key read from the file, of and by the node's own DID. " +
+		"Written when a video is kept, from /api/files and the plugins' file service; reached by no other route",
+
 	// 「[Fable 5.2] A file this node brought to the peer that is to hold it.」
 	"attestBrought": "that a peer holds the bytes this node brought it, what the node knows of itself: " +
 		"the asset, brought to the peer by the name the primary calls it, by this node. " +

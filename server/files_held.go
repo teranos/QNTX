@@ -26,8 +26,10 @@ type heldPicture struct {
 	// "observable, obvious, immediate"
 	// 「[agent] EXIF is every EXIF tag the asset carries, as this node read it: none」
 	// 「[agent] where it carries none, and null where its EXIF was not read yet.」
-	EXIF     map[string]any   `json:"exif"`
-	Readings []pictureReading `json:"readings"`
+	EXIF map[string]any `json:"exif"`
+	// 「[Fable 5.2] QuickTime is every QuickTime metadata key a video carries, as this node read it.」
+	QuickTime map[string]any   `json:"quicktime,omitempty"`
+	Readings  []pictureReading `json:"readings"`
 	// LookedAtSince is when the reader began looking at it, while it looks.
 	LookedAtSince *time.Time `json:"looked_at_since,omitempty"`
 }
@@ -139,6 +141,20 @@ func (s *QNTXServer) picturesHeld(most int) ([]heldPicture, error) {
 		}
 		exifOf[line.Subjects[0]] = tags
 	}
+	says := everything
+	says.Predicates, says.Contexts = []string{assetQuickTime}, []string{s.nodeDID.DID}
+	quickTimeLines, err := store.GetAttestations(says)
+	if err != nil {
+		return nil, err
+	}
+	quickTimeOf := map[string]map[string]any{}
+	for _, line := range quickTimeLines {
+		if len(line.Subjects) != 1 {
+			continue
+		}
+		keys, _ := line.Attributes["keys"].(map[string]any)
+		quickTimeOf[line.Subjects[0]] = keys
+	}
 	first := map[string]heldPicture{}
 	for _, line := range held {
 		if len(line.Subjects) != 1 {
@@ -148,7 +164,7 @@ func (s *QNTXServer) picturesHeld(most int) ([]heldPicture, error) {
 		if earlier, seen := first[asset]; seen && !line.Timestamp.Before(earlier.HeldAt) {
 			continue
 		}
-		picture := heldPicture{Asset: asset, HeldAt: line.Timestamp, Readings: readOf[asset], EXIF: exifOf[asset]}
+		picture := heldPicture{Asset: asset, HeldAt: line.Timestamp, Readings: readOf[asset], EXIF: exifOf[asset], QuickTime: quickTimeOf[asset]}
 		picture.FileID, _ = line.Attributes["file_id"].(string)
 		picture.Filename, _ = line.Attributes["filename"].(string)
 		picture.FileType, _ = line.Attributes["file_type"].(string)

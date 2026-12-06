@@ -139,6 +139,13 @@ func (r reading) directory(path string, offset uint32, depth int) error {
 			}
 			continue
 		}
+		if path == "IFD/Exif" && tag == makerNote && bytes.HasPrefix(value, appleMakerNote) {
+			// 「[Fable 5.2] What does not read of Apple's note leaves the EXIF around it standing.」
+			apple := reading{tiff: value, order: binary.BigEndian, tags: r.tags}
+			if err := apple.directory(applePath, uint32(len(appleMakerNote)), depth+1); err == nil {
+				continue
+			}
+		}
 		said := r.said(tag, kind, value)
 		if said == "" {
 			continue
@@ -148,12 +155,25 @@ func (r reading) directory(path string, offset uint32, depth int) error {
 	return nil
 }
 
+// 「[Fable 5.2] makerNote is the EXIF tag a camera's maker keeps its own tags in. Apple's begins with」
+// 「[Fable 5.2] its name, a version and the byte order, and is a directory of tags after that, each」
+// 「[Fable 5.2] value placed from where the note begins.」
+const (
+	makerNote = 0x927C
+	applePath = "IFD/Exif/MakerNote/Apple"
+)
+
+var appleMakerNote = []byte("Apple iOS\x00\x00\x01MM")
+
 // 「[Fable 5.2] nameOf is the name the EXIF standard gives a tag, or its number where this」
 // 「[Fable 5.2] package knows no name for it.」
 func nameOf(path string, tag uint16) string {
 	names := tagNames
-	if path == "IFD/GPSInfo" {
+	switch path {
+	case "IFD/GPSInfo":
 		names = gpsNames
+	case applePath:
+		names = appleNames
 	}
 	if name, known := names[tag]; known {
 		return name
