@@ -470,7 +470,9 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 		failed = append(failed, err.Error())
 		live = nil
 	}
-	if kept, err := s.theCollection(); err == nil {
+	// 「[Opus 5.5] Where laye holds what is collected, the node knows none of its batches, and leaves」
+	// 「[Opus 5.5] what stands as it is.」
+	if kept, err := s.theCollection(); err == nil && !s.collectedAtLaye() {
 		kept.mu.Lock()
 		read, err := kept.read()
 		kept.mu.Unlock()
