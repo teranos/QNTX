@@ -160,3 +160,24 @@ func TestARefusalKeptReadsBack(t *testing.T) {
 	_, stands = sentryRefusalKept(map[string]any{"gone": true})
 	assert.False(t, stands)
 }
+
+// "right, I should be seeing we are still on fire, and i am not seeing it yet"
+// 「[Opus 5.5] A node that knows no refusal asks Sentry with the latest error it kept, at error or panic, and」
+// 「[Opus 5.5] counts it against the month.」
+func TestANodeThatKnowsNoRefusalAsksSentryWithItsLatestError(t *testing.T) {
+	now := time.Now()
+	s := keptServer(t, func() time.Time { return now })
+	warned := errors.From("qntx").Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "a warn"})
+	failed := errors.From("qntx").Make(errors.What{Severity: errors.Err, Context: errors.Context{Surface: "here"}, Title: "a failure"})
+	s.errorsSeen.count(failed, "one.go:1")
+	now = now.Add(time.Second)
+	s.errorsSeen.count(warned, "two.go:2")
+	s.writeErrorsOnce(context.Background())
+
+	var asked []string
+	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
+	assert.Equal(t, []string{"a failure"}, asked, "the latest error at error or panic, not the latest warn")
+	ladder, err := s.ladder(context.Background(), time.Now())
+	require.NoError(t, err)
+	assert.Equal(t, 1, ladder.Sent)
+}

@@ -8,9 +8,12 @@ package server
 // 「[Opus 5.5] again for hours, while the island showed nothing of it.」
 
 import (
+	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/teranos/QNTX/internal/logger"
+	errors "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] sentryRefusalSubject is the node's record of Sentry refusing its errors; its one predicate is sentryRefusalOf.」
@@ -46,6 +49,48 @@ func (s *QNTXServer) keepSentryRefusal() {
 			s.logger.Named("errors").Warnw("Sentry refusing the node's errors was not kept", "error", err)
 		}
 	})
+	if _, known := logger.SentryRefuses(time.Now()); !known && logger.SentryRunning() {
+		s.wg.Go("errors.sentry.asked", func() { s.askSentry(s.ctx, func(made errors.Error) bool { return errors.Shown(made, nil) }) })
+	}
+}
+
+// "right, I should be seeing we are still on fire, and i am not seeing it yet"
+// 「[Opus 5.5] askSentry sends Sentry the latest error the node kept, at error or panic, when the node knows no」
+// 「[Opus 5.5] refusal: Sentry's answer to it says at once whether it refuses (internal/logger/sentry_refused.go),」
+// 「[Opus 5.5] and that is kept. A real error, counted against the month as the ladder counts what it sends.」
+func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error) bool) {
+	if s.nodeDB == nil {
+		return
+	}
+	rows, err := s.nodeDB.QueryContext(ctx, `SELECT key, error FROM errors_kept ORDER BY last_seen DESC LIMIT 200`)
+	if err != nil {
+		s.logger.Named("errors").Warnw("Sentry was not asked whether it refuses: errors_kept was not read", "error", err)
+		return
+	}
+	var key string
+	var latest errors.Error
+	for rows.Next() {
+		var said string
+		if rows.Scan(&key, &said) != nil {
+			continue
+		}
+		var made errors.Error
+		if json.Unmarshal([]byte(said), &made) == nil && (made.Severity() == errors.Err || made.Severity() == errors.Panic) {
+			latest = made
+			break
+		}
+	}
+	rows.Close()
+	if latest.ID() == "" || !send(latest) {
+		return
+	}
+	now := time.Now().UTC()
+	if _, err := s.nodeDB.ExecContext(ctx,
+		`INSERT INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, ?, 1)
+		 ON CONFLICT (key, day) DO UPDATE SET sent = 1`,
+		key, now.Format(time.DateOnly), now.Format(keptTime), s.priorityOf(latest.Source())); err != nil {
+		s.logger.Named("errors").Warnw("What Sentry was asked with was not counted against the month", "error", err)
+	}
 }
 
 // 「[Opus 5.5] sentryRefusalKept reads a kept refusal back; one kept as gone, or not read whole, is none.」
