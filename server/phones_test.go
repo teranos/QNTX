@@ -190,6 +190,9 @@ func TestItIsStartedOnEachPhoneOnceWhenItIsReached(t *testing.T) {
 	}
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
 	sayTo(t, srv, alder, "Birch", "pull request one is open")
+	// 「[Opus 5.5] A send to a name is answered before it is collected (a2a_client.go,」
+	// 「[Opus 5.5] ReturnImmediately): what waits is looked at once it waits.」
+	require.Eventually(t, func() bool { return whatWaitsFor(t, srv, "did:key:z6Mkbirch") != nil }, 5*time.Second, 10*time.Millisecond)
 	due := time.Now().Add(6 * time.Hour)
 
 	// One is reached and one is not: said, and it stands on the one reached.
