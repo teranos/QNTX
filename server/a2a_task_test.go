@@ -60,6 +60,42 @@ func nodeAgentOverA2A(t *testing.T, held string) (*QNTXServer, map[auth.Level]st
 	return srv, tokens, ran
 }
 
+// "BIG FUCK: Connector-originated says can wake the Node Agent directly, bypassing the release check that named sessions have"
+//
+// 「[Fable 5.2] onThePersonsWord serves the node to what the person released, or said in a」
+// 「[Fable 5.2] turn they started: the turns these tests run. The caller they speak as is」
+// 「[Fable 5.2] ROOT's connector, and what a connector says by itself is collected」
+// 「[Fable 5.2] (TestWhatAConnectorSaysToTheNodeOverA2AIsCollected).」
+func onThePersonsWord(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), onAPersonsWord{}, true)))
+	})
+}
+
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+// "which is also wrong because i keep expecting it to land in a waking collection, not like a direct link"
+//
+// 「[Fable 5.2] ROOT's connector says something to the node over A2A, with no release: the」
+// 「[Fable 5.2] Task waits on a person, and the Node Agent's turn did not run.」
+func TestWhatAConnectorSaysToTheNodeOverA2AIsCollected(t *testing.T) {
+	srv, tokens, ran := nodeAgentOverA2A(t, "")
+
+	r := asBearer(http.MethodPost, "/a2a/message:send", tokens[auth.LevelRoot])
+	body := saidToTheNode("how long has the box been up?", "")
+	r.Body = io.NopCloser(strings.NewReader(body))
+	r.ContentLength = int64(len(body))
+	r.Header.Set("A2A-Version", "1.0")
+	w := httptest.NewRecorder()
+	srv.served.ServeHTTP(w, r)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var sent map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &sent), w.Body.String())
+	assert.Equal(t, "TASK_STATE_INPUT_REQUIRED", at(sent, "task.status.state"), w.Body.String())
+	assert.Nil(t, at(sent, "task.artifacts"), "no turn ran, so nothing was answered")
+	_, err := os.Stat(filepath.Join(ran, "0"))
+	assert.True(t, os.IsNotExist(err), "the Node Agent's turn ran for what a connector said by itself")
+}
+
 // a2aAsked is an A2A request as the bearer of token, its answer and its body.
 func a2aAsked(t *testing.T, srv *QNTXServer, method, path, body, token string) (int, map[string]any) {
 	t.Helper()
@@ -70,7 +106,7 @@ func a2aAsked(t *testing.T, srv *QNTXServer, method, path, body, token string) (
 	}
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	var answered map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
 	return w.Code, answered
@@ -230,7 +266,7 @@ func TestTwoFirstMessagesAtOnceAreOneContext(t *testing.T) {
 			r.ContentLength = int64(len(body))
 			r.Header.Set("A2A-Version", "1.0")
 			w := httptest.NewRecorder()
-			srv.served.ServeHTTP(w, r)
+			onThePersonsWord(srv.served).ServeHTTP(w, r)
 			answers <- w
 		}()
 	}
@@ -537,7 +573,7 @@ func TestWhatATurnSaysIsStreamedAsItSaysIt(t *testing.T) {
 	r.Header.Set("A2A-Version", "1.0")
 	r.Header.Set("Accept", "text/event-stream")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	var chunks []string
@@ -696,7 +732,7 @@ func TestATurnIsStreamedAsItMoves(t *testing.T) {
 	r.Header.Set("A2A-Version", "1.0")
 	r.Header.Set("Accept", "text/event-stream")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, "text/event-stream", w.Header().Get("Content-Type"))
 
@@ -731,7 +767,7 @@ func TestJSONRPCIsAnsweredWhereTheCardNamesIt(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var answered map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
@@ -881,7 +917,7 @@ func TestAPersonStopsTheNodeAgentsTurn(t *testing.T) {
 	r.Body = io.NopCloser(strings.NewReader(`{"harness":"claude"}`))
 	r.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 
 	// A turn that would run until its stand-in is let go.
@@ -896,7 +932,7 @@ func TestAPersonStopsTheNodeAgentsTurn(t *testing.T) {
 	r.Body = io.NopCloser(strings.NewReader(`{"harness":"claude"}`))
 	r.Header.Set("Content-Type", "application/json")
 	w = httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	// The turn stopped while the stand-in was still held.
