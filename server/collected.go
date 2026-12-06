@@ -835,7 +835,14 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 
 // aPersonsToSay is nil when a person asks, and why not otherwise: what waits
 // is held and released by a person, and by no agent.
+// 「[Fable 5.2] A connector is admitted as the person who signed it in, and read as that」
+// 「[Fable 5.2] person it released, held, canceled and edited what waits: whatever held the」
+// 「[Fable 5.2] connector, ChatGPT or an agent with claude.ai's, released its own words. A」
+// 「[Fable 5.2] press is the person's, in their own session.」
 func aPersonsToSay(ctx context.Context, does string) *protocol.Refusal {
+	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector {
+		return &protocol.Refusal{Why: sigil.NotAllowed, Says: "collected " + does + " is a person's to say in their own session, and this asks through a connector"}
+	}
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}
