@@ -97,9 +97,6 @@ func TestWhatAConnectorSaysToTheNodeOverA2AIsCollected(t *testing.T) {
 	assert.True(t, os.IsNotExist(err), "the Node Agent's turn ran for what a connector said by itself")
 }
 
-// "NOTHING SHOULD BE ABLE TO BYPASS IT"
-// "IF THE TESTS ARE SUPPOSED TO BE TESTING ANYTHING, THAT IS IT"
-//
 // 「[Fable 5.2] ROOT's connector says something to the Node Agent by each way in over A2A:」
 // 「[Fable 5.2] at the node, and at the name the Node Agent holds. Each is a Task that」
 // 「[Fable 5.2] waits on a person, each is in the collection to be looked at, and no turn ran.」
@@ -129,8 +126,6 @@ func TestNoWayInOverA2ARunsTheNodeAgentsTurnForAConnector(t *testing.T) {
 	_, err := os.Stat(filepath.Join(ran, "0"))
 	assert.True(t, os.IsNotExist(err), "a turn of the Node Agent ran for what a connector said by itself")
 
-	// "EVERYTHING NEEDS TO BE IN THE COLLECT"
-	// "AND BE ABLE TO BE REVIEWED"
 	waits := whatWaitsFor(t, srv, srv.nodeAgent.did)
 	require.NotNil(t, waits, "what the connector said was not collected")
 	var held []string
