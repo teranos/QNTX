@@ -159,5 +159,6 @@ func (s *QNTXServer) handToLayeAs(ctx context.Context, said layeSaid) (string, e
 		text += p.Text
 	}
 	s.logger.Infow("what was said to an agent is collected by laye", "to", to, "from", fromDID, "node", said.Node, "laye_task", got.Task.ID)
-	return text + " (laye task " + got.Task.ID + ")", nil
+	// 「[Fable 5.2] Whoever said it is told how to ask after it (laye_task.go).」
+	return text + " (laye task " + got.Task.ID + ": GetTask at " + to + " with this id answers how it went)", nil
 }
