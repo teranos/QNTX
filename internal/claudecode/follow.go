@@ -155,6 +155,15 @@ func follow(ctx context.Context, stream string, runs func() bool, each func(Mess
 			var m Message
 			// A line that is not a message is nothing the stream promised.
 			if unmarshalErr := json.Unmarshal(partial, &m); unmarshalErr == nil {
+				// A turn said in a session in herdr-core is read on from the
+				// session, from wherever a node last read it.
+				if m.Type == sessionType && m.Subtype == sessionSubtype {
+					var turn inSession
+					if err := json.Unmarshal([]byte(m.Result), &turn); err != nil {
+						return Answer{}, errors.Wrapf(err, "the stream %s names no session in herdr-core it was said in", stream)
+					}
+					return followSession(ctx, stream, turn, each)
+				}
 				// Every result is taken in: the last one is the answer.
 				if answerFrom(&answer, m) {
 					resulted = true
@@ -295,7 +304,7 @@ func endedUnanswered(stream string) error {
 
 // ended removes a stream read to its end, and what was kept beside it.
 func ended(stream string) error {
-	for _, path := range []string{stream, stream + ".read", stream + ".pid", stream + ".err"} {
+	for _, path := range []string{stream, stream + ".read", stream + ".pid", stream + ".err", stream + ".hc"} {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return errors.Wrapf(err, "%s was read to its end and was not removed", path)
 		}

@@ -96,6 +96,8 @@ type Message struct {
 	Denials []struct {
 		Tool string `json:"tool_name"`
 	} `json:"permission_denials"`
+	// On a session's cost-state, as Claude Code writes the session down.
+	TotalCostUSD float64 `json:"totalCostUSD"`
 }
 
 // Block is one part of what a message carries: text, a tool reached for, or
@@ -230,6 +232,17 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 		return Answer{}, errors.Wrapf(err, "could not create %s", turns)
 	}
 	stream := newStream(s.Home, s.Session)
+	// A turn apart is said in the session herdr-core keeps open, and runs as
+	// below only when it could not be said there.
+	var notInHerdr error
+	if s.Apart && s.Herdr != "" {
+		sent, err := s.sayInSession(ctx, config, at, env, stream)
+		if sent {
+			s.Started(stream)
+			return follow(ctx, stream, func() bool { return pidRuns(stream) }, each)
+		}
+		notInHerdr = errors.Wrap(err, "the turn was not said in a session in herdr-core")
+	}
 	out, err := os.OpenFile(stream, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return Answer{}, errors.Wrapf(err, "could not create the stream %s", stream)
@@ -280,16 +293,15 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if _, err := told.Seek(0, io.SeekStart); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "%s was not read from its start", told.Name()), letGo()), handedOver())
 	}
-	var notInHerdr error
 	if s.Apart && s.Herdr != "" {
 		// What is said is the script's to remove once the turn holds it.
 		closed := errors.WithSecondaryError(handedOver(), told.Close())
 		answer, ran, err := s.runInHerdr(ctx, at, env, claude, claudeArgv, stream, told.Name(), each)
 		if ran {
-			answer.NotLetGo = closed
+			answer.NotLetGo, answer.NotInHerdr = closed, notInHerdr
 			return answer, err
 		}
-		notInHerdr = errors.WithSecondaryError(err, closed)
+		notInHerdr = errors.WithSecondaryError(errors.WithSecondaryError(err, closed), notInHerdr)
 		// Run as before: what herdr-core was not handed is handed over again.
 		if out, err = os.OpenFile(stream, os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
 			return Answer{NotInHerdr: notInHerdr}, errors.Wrapf(err, "the stream %s did not open again", stream)
