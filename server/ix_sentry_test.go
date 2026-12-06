@@ -103,3 +103,17 @@ func TestAnEnvelopeWithNoSenderIsRefused(t *testing.T) {
 	taken, _ := s.errorsSeen.take()
 	assert.Empty(t, taken)
 }
+
+// 「[Opus 5.5] An event that names no line of code is not said to come from the node's own.」
+func TestAnEventWithNoLineIsNotSaidToComeFromTheNode(t *testing.T) {
+	s := keptServer(t, time.Now)
+	r := httptest.NewRequest(http.MethodPost, ixSentryPrefix+"api/1/envelope/",
+		strings.NewReader("{}\n{\"type\":\"event\"}\n{\"message\":\"no peer answered\"}\n"))
+	r.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key=laye")
+	w := httptest.NewRecorder()
+	s.HandleIxSentry(w, r)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	seen := onlyErrorKept(t, s)
+	assert.Equal(t, "the sender named no line of code", seen.made.Location())
+}

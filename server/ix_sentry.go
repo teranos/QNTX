@@ -284,13 +284,15 @@ func (e sentEvent) made(from *errors.Origin, sender string) (errors.Error, strin
 	if where == "" && last != nil {
 		where = last.where()
 	}
+	// 「[Opus 5.5] An event that names no line keeps none: Make would otherwise write this file's own line.」
+	location := firstOf(where, "the sender named no line of code")
 	return from.Make(errors.What{
 		Severity: severityOfLevel(e.Level),
 		Context:  errors.Context{Surface: surface, Region: firstOf(shown.Region, tags["region"])},
 		Title:    title,
 		Why:      why,
 		Raw:      shown.Raw,
-		Location: where,
+		Location: location,
 	}), where
 }
 
