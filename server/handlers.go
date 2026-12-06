@@ -390,7 +390,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 			s.logger.Infow("Restart: restarting plugin", "plugin", name)
 			restartCtx := context.Background()
 			if err := pm.RestartPlugin(restartCtx, name, searchPaths, s.pluginRegistry, s.services); err != nil {
-				s.logger.Warnw("Failed to restart plugin", "plugin", name, "error", err)
+				s.logger.Warnw("Restarting plugin", "plugin", name, "error", err)
 				return
 			}
 			s.refreshPluginHealth()
@@ -463,7 +463,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		}
 		err = pm.DisablePlugin(ctx, name, s.pluginRegistry)
 		if err != nil {
-			s.logger.Warnw("Failed to disable plugin", "plugin", name, "error", err)
+			s.logger.Warnw("Disabling plugin", "plugin", name, "error", err)
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
 		// Clear cached HTTP mux
