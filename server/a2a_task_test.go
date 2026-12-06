@@ -22,6 +22,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/sigil"
 )
 
 // "NODE is ROOT": a message sent to the node at no tenant is said to the Node
@@ -94,6 +95,49 @@ func TestWhatAConnectorSaysToTheNodeOverA2AIsCollected(t *testing.T) {
 	assert.Nil(t, at(sent, "task.artifacts"), "no turn ran, so nothing was answered")
 	_, err := os.Stat(filepath.Join(ran, "0"))
 	assert.True(t, os.IsNotExist(err), "the Node Agent's turn ran for what a connector said by itself")
+}
+
+// "NOTHING SHOULD BE ABLE TO BYPASS IT"
+// "IF THE TESTS ARE SUPPOSED TO BE TESTING ANYTHING, THAT IS IT"
+//
+// 「[Fable 5.2] ROOT's connector says something to the Node Agent by each way in over A2A:」
+// 「[Fable 5.2] at the node, and at the name the Node Agent holds. Each is a Task that」
+// 「[Fable 5.2] waits on a person, each is in the collection to be looked at, and no turn ran.」
+func TestNoWayInOverA2ARunsTheNodeAgentsTurnForAConnector(t *testing.T) {
+	srv, tokens, ran := nodeAgentOverA2A(t, "")
+	lamp := auth.Admitted(auth.LevelRoot, "system")
+	lamp.Identity, lamp.ClientDID, lamp.TokenDID = rootAccount, srv.nodeAgent.did, srv.nodeAgent.did
+	_, refusal := srv.iName(auth.WithAdmission(context.Background(), lamp), sigil.Sent{"name": "Lamplighter"})
+	require.Nil(t, refusal, refusal.GetSays())
+
+	for said, path := range map[string]string{
+		"said at the node":                  "/a2a/message:send",
+		"said at the Node Agent's own name": "/a2a/Lamplighter/message:send",
+	} {
+		r := asBearer(http.MethodPost, path, tokens[auth.LevelRoot])
+		body := saidToTheNode(said, "")
+		r.Body = io.NopCloser(strings.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("A2A-Version", "1.0")
+		w := httptest.NewRecorder()
+		srv.served.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code, path+": "+w.Body.String())
+		var sent map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &sent), w.Body.String())
+		assert.Equal(t, "TASK_STATE_INPUT_REQUIRED", at(sent, "task.status.state"), path+": "+w.Body.String())
+	}
+	_, err := os.Stat(filepath.Join(ran, "0"))
+	assert.True(t, os.IsNotExist(err), "a turn of the Node Agent ran for what a connector said by itself")
+
+	// "EVERYTHING NEEDS TO BE IN THE COLLECT"
+	// "AND BE ABLE TO BE REVIEWED"
+	waits := whatWaitsFor(t, srv, srv.nodeAgent.did)
+	require.NotNil(t, waits, "what the connector said was not collected")
+	var held []string
+	for _, one := range waits.Waiting {
+		held = append(held, one.Says)
+	}
+	assert.ElementsMatch(t, []string{"said at the node", "said at the Node Agent's own name"}, held)
 }
 
 // a2aAsked is an A2A request as the bearer of token, its answer and its body.
