@@ -1,0 +1,11 @@
+herdr-core (hc)
+
+Release: https://releases.herdr.dev/core/0.1.23/manifest.json
+Git tag: v0.1.23 of https://github.com/herdrdev/herdr-core
+Commit: d21484342a1431b018f41e753b328ad049983649
+
+manifest.json records the release archives and their SHA-256 digests as
+herdr's own release manifest gives them; each was checked against the archive
+downloaded from releases.herdr.dev. These are checksums of compressed
+archives, not of extracted binaries. Each archive holds herdr-core, LICENSE
+and THIRD-PARTY-NOTICES.

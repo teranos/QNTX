@@ -209,7 +209,7 @@ func TestAStreamToANameArrivesAsItIsWritten(t *testing.T) {
 	toldWithin = 3 * time.Second
 	t.Cleanup(func() { toldWithin = within })
 
-	node := httptest.NewServer(srv.served)
+	node := httptest.NewServer(onThePersonsWord(srv.served))
 	t.Cleanup(node.Close)
 	body := `{"tenant": "Birch", "message": "{\"messageId\": \"m1\", \"role\": \"ROLE_USER\", \"parts\": [{\"text\": \"are you there\"}]}"}`
 	r, err := http.NewRequest(http.MethodPost, node.URL+"/api/a2a/SendStreamingMessage", strings.NewReader(body))

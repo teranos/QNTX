@@ -142,6 +142,9 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	if s.deps.cfg.Agent.Root.Agy.Named() {
 		s.holdHarness(agentLineAgy, holdAgy(s.ctx, filepath.Join(filepath.Dir(dir), "agy"), s.wg.Go, s.logger))
 	}
+	// Every node with a Node Agent holds herdr-core, the terminal runtime its
+	// agents are to live in, at the release Parity pins.
+	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger)
 	// No node holds Pi itself: "disable Pi tmp as a Namespace Agent and as a
 	// Node Agent". Pi is the pi plugin's to run (ADR-059), and an agent runs
 	// in it where that plugin does.
