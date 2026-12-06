@@ -47,8 +47,10 @@ func TestTheSameCodeIsTheSameError(t *testing.T) {
 
 func TestPastWhatAWriteHoldsIsMissedAndSaid(t *testing.T) {
 	ledger := newErrorLedger(time.Now)
+	// 「[Opus 5.5] Each sender holds its share, so it takes errorsHeld / errorsHeldBySender of them to fill a write.」
 	for i := range errorsHeld + 3 {
-		ledger.count(madeHere("x", errors.Code{}), "line:"+time.Duration(i).String())
+		sender := errors.From("sender" + time.Duration(i/errorsHeldBySender).String())
+		ledger.count(sender.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "x"}), "line:"+time.Duration(i).String())
 	}
 	seen, missed := ledger.take()
 	assert.Len(t, seen, errorsHeld)
