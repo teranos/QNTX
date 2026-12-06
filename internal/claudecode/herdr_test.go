@@ -29,6 +29,8 @@ func standInHerdr(t *testing.T) (hc, ran string) {
 }
 
 func TestATurnApartRunsInHerdrCore(t *testing.T) {
+	// No core of the machine running the test is asked.
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	binary, ran := standIn(t, answered, 0, "")
 	hc, runs := standInHerdr(t)
 	home := t.TempDir()
@@ -42,8 +44,10 @@ func TestATurnApartRunsInHerdrCore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if answer.NotInHerdr != nil {
-		t.Fatalf("the turn ran outside herdr-core: %v", answer.NotInHerdr)
+	// The stand-in serves no session: the turn is said as one run of its own in
+	// herdr-core, and the answer says why it was not said in a session there.
+	if answer.NotInHerdr == nil || !strings.Contains(answer.NotInHerdr.Error(), "not said in a session") {
+		t.Fatalf("why the turn was not said in a session is %v", answer.NotInHerdr)
 	}
 	if answer.Text != "It printed Darwin." {
 		t.Errorf("the answer is %+v", answer)
