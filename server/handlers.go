@@ -215,9 +215,7 @@ func (s *QNTXServer) loadJobHistoryForClient(client *Client) ([]*async.Job, erro
 // happened so the UI can place it rather than dumping it in a console.
 func (s *QNTXServer) sendErrorToClient(client *Client, surface string, err error) {
 	envelope := newErrorEnvelope(surface, err)
-	// 「[Opus 5.5] What the client is shown is reported as it was shown.」
-	seen := envelope.seen()
-	errors.Shown(seen, err)
+	// 「[Opus 5.5] What the client is shown is counted in errors_kept, and Sentry is offered it from there (errors_sentry.go).」
 	s.logger.Infow("Sending failure to client",
 		"error_id", envelope.ID, "surface", surface, "client_id", client.id, "error", err)
 
