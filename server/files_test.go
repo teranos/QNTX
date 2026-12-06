@@ -83,7 +83,7 @@ func saidOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 	return said
 }
 
-// 「[agent] heldOf is the held lines about an asset: one for each time it was brought.」
+// 「[Fable 5.2] heldOf is the held lines about an asset: one for each time it was brought.」
 func heldOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 	t.Helper()
 	var held []*types.As
