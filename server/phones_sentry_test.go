@@ -119,3 +119,44 @@ func TestEachShadeStandsMoreSeriouslyThanTheOneBelow(t *testing.T) {
 		assert.True(t, standing.since.Equal(at))
 	}
 }
+
+// "but i also dont even see the QNTX live activity anymore"
+// 「[Opus 5.5] A node that restarts counts the seven hours from when the one standing was started, as its records」
+// 「[Opus 5.5] say: one started seven hours ago is canceled and started again at once, before Apple ends it.」
+func TestARestartDoesNotCarryItPastApplesEightHours(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	apple := &told{}
+	srv.shows = apple
+	code, said := handsOver(t, srv, inROOTsSession(), naming(aPhone))
+	require.Equal(t, http.StatusOK, code, said)
+	sentryStartedOn.Clear()
+	t.Cleanup(sentryStartedOn.Clear)
+
+	at := time.Date(2026, 12, 6, 18, 44, 0, 0, time.UTC)
+	refused := logger.SentryRefusal{Since: at.Add(-9 * time.Hour), Last: at, Times: 1, Said: "usage_exceeded for the organization"}
+	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone, Since: at.Add(-sentryRenews - time.Minute)}}
+	require.NoError(t, srv.showSentryRefused(context.Background(), live, refusedStanding(refused), at))
+	require.Len(t, apple.sent, 2, "the one started seven hours ago was not started again")
+	assert.Equal(t, apns.ActivityEnds, apple.sent[0].Event)
+	assert.Equal(t, apns.ActivityStarts, apple.sent[1].Event)
+
+	fresh := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone, Since: at.Add(-time.Hour)}}
+	sentryStartedOn.Clear()
+	apple.sent = nil
+	require.NoError(t, srv.showSentryRefused(context.Background(), fresh, refusedStanding(refused), at))
+	assert.Empty(t, apple.sent, "one started an hour ago stands as it is")
+}
+
+// 「[Opus 5.5] A refusal the node kept reads back as it was kept; one kept as gone is none.」
+func TestARefusalKeptReadsBack(t *testing.T) {
+	refused, stands := sentryRefusalKept(map[string]any{
+		"since": "2026-12-06T10:12:09Z", "last": "2026-12-06T18:00:00Z", "ends": "2026-12-06T18:01:00Z",
+		"said": "usage_exceeded for the organization", "times": float64(4),
+	})
+	require.True(t, stands)
+	assert.Equal(t, time.Date(2026, 12, 6, 10, 12, 9, 0, time.UTC), refused.Since)
+	assert.Equal(t, 4, refused.Times)
+	assert.Equal(t, "usage_exceeded for the organization", refused.Said)
+	_, stands = sentryRefusalKept(map[string]any{"gone": true})
+	assert.False(t, stands)
+}

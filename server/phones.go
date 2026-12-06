@@ -168,6 +168,8 @@ type started struct {
 	// Phone is the token the phone it stands on starts Live Activities by, as
 	// the app said it with the activity's own. Empty, the app did not say.
 	Phone string
+	// 「[Opus 5.5] Since is when the node first wrote of it: about when it was started on the phone.」
+	Since time.Time
 }
 
 // shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
@@ -187,6 +189,10 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 	if err != nil {
 		return nil, err
 	}
+	first, err := firstTimes(s, activitiesSubject, "Live Activities")
+	if err != nil {
+		return nil, err
+	}
 	live := map[string]started{}
 	for token, line := range newest {
 		if gone, _ := line.Attributes["gone"].(bool); gone {
@@ -195,7 +201,7 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 		waits, _ := line.Attributes["waits"].(string)
 		shows, _ := line.Attributes["shows"].(string)
 		phone, _ := line.Attributes["phone"].(string)
-		live[token] = started{Waits: waits, Shows: shows, Phone: phone}
+		live[token] = started{Waits: waits, Shows: shows, Phone: phone, Since: first[token]}
 	}
 	return live, nil
 }

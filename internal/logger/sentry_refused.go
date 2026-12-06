@@ -1,6 +1,8 @@
 package logger
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -39,6 +41,9 @@ const refusedFor = 2 * time.Hour
 var (
 	refusalMu sync.Mutex
 	refusal   *SentryRefusal
+	// 「[Opus 5.5] keepRefusal is told each change of the refusal, nil when Sentry took an error again,」
+	// 「[Opus 5.5] so the node keeps it past a restart (server/sentry_refusal_kept.go).」
+	keepRefusal func(*SentryRefusal)
 	// 「[Opus 5.5] watchedSince is when this process began reading Sentry's answers.」
 	watchedSince = time.Now()
 )
@@ -50,12 +55,16 @@ type refusalSeen struct {
 }
 
 func (r refusalSeen) RoundTrip(req *http.Request) (*http.Response, error) {
+	errorSent := carriesAnError(req)
 	res, err := r.next.RoundTrip(req)
 	if err != nil {
 		return res, err
 	}
-	if said, wait := refusedErrors(res); len(said) > 0 {
+	switch said, wait := refusedErrors(res); {
+	case len(said) > 0:
 		noteRefused(said, wait, r.now())
+	case errorSent && res.StatusCode >= 200 && res.StatusCode < 300:
+		noteTaken()
 	}
 	return res, nil
 }
@@ -101,10 +110,53 @@ func seconds(said string) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-func noteRefused(said string, wait time.Duration, now time.Time) {
+// "so it's not just Sentry wont accept errors anymore"
+// 「[Opus 5.5] carriesAnError is whether what goes to Sentry is an envelope with an event in it: only Sentry taking」
+// 「[Opus 5.5] one of those says it takes errors again. The body is read and put back as it was.」
+func carriesAnError(req *http.Request) bool {
+	if req.Body == nil {
+		return false
+	}
+	body, err := io.ReadAll(req.Body)
+	_ = req.Body.Close()
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	return err == nil && bytes.Contains(body, []byte(`"type":"event"`))
+}
+
+// 「[Opus 5.5] noteTaken is Sentry taking an error: what it refused stands no more.」
+func noteTaken() {
+	refusalMu.Lock()
+	if refusal == nil {
+		refusalMu.Unlock()
+		return
+	}
+	refusal = nil
+	keep := keepRefusal
+	refusalMu.Unlock()
+	if keep != nil {
+		keep(nil)
+	}
+}
+
+// 「[Opus 5.5] KeepRefusalWith hands each change of the refusal to keep, as it is made.」
+func KeepRefusalWith(keep func(*SentryRefusal)) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
-	if refusal == nil || now.After(refusal.Until()) {
+	keepRefusal = keep
+}
+
+// 「[Opus 5.5] SeedRefusal is what the node kept of a refusal before it restarted. One noted since stands over it.」
+func SeedRefusal(kept SentryRefusal) {
+	refusalMu.Lock()
+	defer refusalMu.Unlock()
+	if refusal == nil {
+		refusal = &kept
+	}
+}
+
+func noteRefused(said string, wait time.Duration, now time.Time) {
+	refusalMu.Lock()
+	if refusal == nil {
 		refusal = &SentryRefusal{Since: now}
 	}
 	refusal.Last = now
@@ -115,13 +167,21 @@ func noteRefused(said string, wait time.Duration, now time.Time) {
 	if len(refusal.Said) == 0 || now.Sub(refusal.saidAt) >= time.Hour {
 		refusal.Said, refusal.saidAt = said, now
 	}
+	kept, keep := *refusal, keepRefusal
+	refusalMu.Unlock()
+	if keep != nil {
+		keep(&kept)
+	}
 }
 
-// 「[Opus 5.5] SentryRefuses is Sentry refusing this node's errors as of now.」
+// "so the island needs another way to represent the degraded but not totally fucked up error budget exhaustion"
+// 「[Opus 5.5] SentryRefuses is Sentry refusing this node's errors as of now: from the first answer that said it,」
+// 「[Opus 5.5] until Sentry takes an error again. The node sends Sentry few errors (server/errors_sentry.go), so a」
+// 「[Opus 5.5] quiet Sentry says nothing of whether it takes them.」
 func SentryRefuses(now time.Time) (SentryRefusal, bool) {
 	refusalMu.Lock()
 	defer refusalMu.Unlock()
-	if refusal == nil || now.After(refusal.Until()) {
+	if refusal == nil {
 		return SentryRefusal{}, false
 	}
 	return *refusal, true
