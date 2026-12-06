@@ -218,7 +218,12 @@ type sentEvent struct {
 	Exception   json.RawMessage            `json:"exception"`
 	Tags        json.RawMessage            `json:"tags"`
 	Contexts    map[string]json.RawMessage `json:"contexts"`
+	Extra       map[string]json.RawMessage `json:"extra"`
 }
+
+// 「[Opus 5.5] sentWhole is where sacred-error's TypeScript and Rust put the Error itself: in」
+// 「[Opus 5.5] contexts and in extra under this name.」
+const sentWhole = "sacred_error"
 
 type sentMessage struct {
 	Message   string `json:"message"`
@@ -254,6 +259,13 @@ type sentShown struct {
 
 // 「[Opus 5.5] made is the event as an Error of its sender, and the line of code that made it.」
 func (e sentEvent) made(from *errors.Origin, sender string) (errors.Error, string) {
+	// 「[Opus 5.5] An Error sent whole is kept as its maker made it: the node never makes it again.」
+	for _, whole := range []json.RawMessage{e.Contexts[sentWhole], e.Extra[sentWhole]} {
+		var sent errors.Error
+		if len(whole) > 0 && json.Unmarshal(whole, &sent) == nil && sent.ID() != "" {
+			return sent, sent.Location()
+		}
+	}
 	var shown sentShown
 	if raw, has := e.Contexts["shown"]; has {
 		_ = json.Unmarshal(raw, &shown)
@@ -284,13 +296,15 @@ func (e sentEvent) made(from *errors.Origin, sender string) (errors.Error, strin
 	if where == "" && last != nil {
 		where = last.where()
 	}
+	// 「[Opus 5.5] An event that names no line keeps none: Make would otherwise write this file's own line.」
+	location := firstOf(where, "the sender named no line of code")
 	return from.Make(errors.What{
 		Severity: severityOfLevel(e.Level),
 		Context:  errors.Context{Surface: surface, Region: firstOf(shown.Region, tags["region"])},
 		Title:    title,
 		Why:      why,
 		Raw:      shown.Raw,
-		Location: where,
+		Location: location,
 	}), where
 }
 

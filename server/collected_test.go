@@ -485,8 +485,6 @@ func TestAWakeThatIsCollectedIsTakenAndTheRoomIsToldNothing(t *testing.T) {
 	assert.Contains(t, waits.Waiting[0].Says, "What was said in the room since you were last told")
 }
 
-// "SO SAME FOR ROOM WAKES"
-//
 // 「[Fable 5.2] A room's wake that a connector caused is collected as one no person said is:」
 // 「[Fable 5.2] the wake is taken, the room is told nothing, and it waits to be looked at.」
 func TestAWakeAConnectorCausedIsCollected(t *testing.T) {

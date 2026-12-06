@@ -128,14 +128,6 @@ func refusalEnvelope(sigilName string, refusal *protocol.Refusal, status int) Er
 	}
 }
 
-// "and what get's sent to sentry or anything else , is the user experience of an error,"
-// "something that makes it easy for us to see and fix, because the experience being bad is immediatly clear and why"
-// 「[Opus 5.5] seen is the envelope as sacred-error's Error: what the person was answered」
-// 「[Opus 5.5] with, under the same id, is what is reported.」
-func (e ErrorEnvelope) seen() errors.Error {
-	return e.made
-}
-
 // 「[Opus 5.5] MarshalJSON writes the Error, and beside it what QNTX-Web reads today.」
 func (e ErrorEnvelope) MarshalJSON() ([]byte, error) { return e.marshalWith(nil) }
 
