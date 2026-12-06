@@ -21,6 +21,7 @@ import (
 	"time"
 
 	answering "github.com/teranos/QNTX/internal/answered"
+	"github.com/teranos/QNTX/internal/logger"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -194,6 +195,10 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 		s.logger.Named("errors").Warnw("The errors the node answered with were not written to errors_kept", "errors", len(taken), "error", err)
 		return
 	}
+	// "so everything goes to QNTX, we make nice errors to send to Sentry"
+	if logger.SentryRunning() {
+		s.offerToSentry(ctx, taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
+	}
 	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC().Format(keptTime)
 	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone); err != nil {
 		s.logger.Named("errors").Warnw("Errors last seen before "+gone+" were not taken away", "error", err)
@@ -285,7 +290,12 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 		writeWrappedError(w, s.logger, err, "failed to read every row of errors_kept", http.StatusInternalServerError)
 		return
 	}
-	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept)})
+	ladder, err := s.ladder(r.Context(), time.Now())
+	if err != nil {
+		writeWrappedError(w, s.logger, err, "failed to read where the month stands with Sentry", http.StatusInternalServerError)
+		return
+	}
+	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept), "sentry": ladder})
 }
 
 func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key string) {
