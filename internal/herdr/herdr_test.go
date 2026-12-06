@@ -81,6 +81,29 @@ func TestEnsureExtractsTheExecutableAndPassesTheLicences(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "9.9.9", "LICENSE")); !os.IsNotExist(err) {
 		t.Fatalf("LICENSE was written: %v", err)
 	}
+	if held, err := os.Readlink(filepath.Join(dir, "current")); err != nil || held != "9.9.9" {
+		t.Fatalf("current is %q, %v", held, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "current", "herdr-core")); string(got) != "#!/bin/sh\n" {
+		t.Fatalf("current/herdr-core is %q", got)
+	}
+}
+
+func TestANewPinMovesCurrent(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "0.0.1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("0.0.1", filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "new"}))
+	if _, err := p.Ensure(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "9.9.9" {
+		t.Fatalf("current stayed %q", held)
+	}
 }
 
 func TestEnsureRefusesAnArchiveWithAnythingElse(t *testing.T) {
