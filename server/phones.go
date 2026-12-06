@@ -76,6 +76,9 @@ type waitsShown struct {
 	Due      float64        `json:"due"`
 	Segments []waitsSegment `json:"segments"`
 	Presses  []waitsPress   `json:"presses"`
+	// 「[Opus 5.5] opens is the whole Error a tap opens in the app, where it is not the one worn: the error」
+	// 「[Opus 5.5] shown under Sentry's refusal. Not hashed: what is shown changes with it.」
+	opens json.RawMessage
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -166,13 +169,14 @@ type started struct {
 	Phone string
 }
 
-// shownAs marks all one shows, so that what stands is said again only when it changed.
+// shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
+// tap opens too, which is not written with the rest.
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -620,7 +624,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		if stands.Waits == sentryWaits {
 			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
 			if refused, refusing := logger.SentryRefuses(now); refusing {
-				shown, failure := sentryShown(refused)
+				shown, failure := sentryShown(s.latestErrors, refused, now)
 				waits, wears, stale = &shown, failure, refused.Until()
 			} else if logger.SentryQuiet(now) {
 				became = "no refusal from Sentry for two hours"
