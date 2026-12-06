@@ -252,6 +252,7 @@ var nodeReaders = map[string]string{
 	"sub_config_watcher.go:Init":                  "am.toml is the node's configuration, and watching it is the node's",
 	"sub_nodedid.go:Init":                         "the node's own identity, the row keyed self",
 	"sub_plugins.go:Init":                         "the plugin service registry, and plugins are the node's",
+	"sub_plugins.go:keepsErrorsAt":                "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":               "a second connection to the same file, so a read does not wait on a write",
 	"wake_github.go:dueWakes":                     "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":                "the sweep that tells each agent whose room has gone quiet, from the node's own file",
