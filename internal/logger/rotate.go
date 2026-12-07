@@ -108,11 +108,11 @@ func (r *rotatingFile) Close() error {
 	return errors.Wrapf(err, "failed to close log file %s", r.path)
 }
 
-// BoundedFile is a log file that, with its .1, holds at most what it was opened with.
+// 「[Opus 5.5] BoundedFile is a log file that, with its .1, holds at most what it was opened with.」
 type BoundedFile = rotatingFile
 
-// OpenBounded opens path for appending, so that it and its .1 together hold at
-// most bytes: past half of it, the file becomes its .1, replacing the one there.
+// 「[Opus 5.5] OpenBounded opens path for appending, so that it and its .1 together hold at」
+// 「[Opus 5.5] most bytes: past half of it, the file becomes its .1, replacing the one there.」
 func OpenBounded(path string, most int64) (*BoundedFile, error) {
 	if most < 2 {
 		return nil, errors.Newf("log file %s cannot be held to %d bytes", path, most)
