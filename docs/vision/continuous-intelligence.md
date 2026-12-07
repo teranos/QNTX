@@ -2,42 +2,27 @@
 
 **Continuous Intelligence** is a computational paradigm where systems continuously evolve their understanding rather than just storing data or answering queries.
 
-QNTX implements Continuous Intelligence through verifiable attestations and always-on processing.
+「[Opus 5.5] QNTX implements Continuous Intelligence」
+through verifiable attestations and always-on processing.
 
 ## What Makes It Continuous?
 
 ### Always Ingesting (⨳)
 Data flows in constantly from plugins, APIs, user actions. Everything becomes an attestation.
-
 ### Always Processing (꩜)
 Pulse orchestrates background jobs that enrich and connect knowledge while you work or sleep.
 
-Scheduled tasks appear as colored dots in the window tray - their state visible at a glance without opening panels or interrupting your work.
-
+Scheduled tasks appear as coloured dots in the window tray - their state visible at a glance without opening panels or interrupting your work.
 ### Always Available (⋈)
 Query across all time. Yesterday's data, last month's insights, this second's updates - all equally accessible.
 
 Each background task or system component can open its own dedicated window for inspection - spatial isolation means observing one process doesn't interfere with others.
 
-## Scale Without Configuration
-
-The same QNTX that runs on your laptop runs on a cluster:
-- **Raspberry Pi**: Personal knowledge system
-- **Desktop**: Team intelligence platform
-- **Cluster**: Enterprise continuous intelligence
-
-No configuration changes. It scales to available resources automatically.
-
-## AI-Native Architecture
+## AI-Native
 
 QNTX provides:
-- Local inference with llama.cpp
-- Cloud inference via OpenRouter
-- Persistent memory for LLMs via attestations
-- Tool-callable interface for AI agents
-
-Your choice: privacy with local models or velocity with cloud providers.
-
+- Local and Cloud inference: [[ADR-014-llm-as-plugin-provided-service]]
+- Persistent memory for Agents: [[ADR-055-Agent-Memory]]
 ## The Core Mechanism
 
 Traditional systems query static data stores.
@@ -47,6 +32,6 @@ The difference: attestations capture relationships and context. Pulse schedules 
 
 ## Related Vision
 
-- [Elements](https://github.com/teranos/elements/blob/main/VISION.md) - Universal UI primitive for manifesting intelligence
-- [Fractal Workspace](./fractal-workspace.md) - Visualize continuous intelligence through always-visible element surfaces
-- [Time-Travel](./time-travel.md) - Navigate the evolution of intelligence across time
+- [Elements](https://github.com/teranos/elements/blob/main/VISION.md) 
+- [Fractal Workspace](./fractal-workspace.md) 
+- [Time-Travel](./time-travel.md) 

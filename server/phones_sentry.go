@@ -87,7 +87,12 @@ var shadeHeld struct {
 // 「[Opus 5.5] sentryStandingNow is what stands of Sentry now: its refusal first, else the month's shade.」
 func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sentryStanding, bool) {
 	if refused, refusing := logger.SentryRefuses(now); refusing {
-		return refusedStanding(refused), true
+		standing := refusedStanding(refused)
+		// 「[Opus 5.5] A refusal stands until Sentry takes an error again: what Apple is told it stands until moves with it.」
+		if hour := now.Add(time.Hour); standing.until.Before(hour) {
+			standing.until = hour
+		}
+		return standing, true
 	}
 	if s.nodeDB == nil || !logger.SentryRunning() {
 		return sentryStanding{}, false
@@ -184,8 +189,17 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 		case begun && last.(sentryStarted).since.Equal(standing.since):
 			return true
 		case stands:
-			// 「[Opus 5.5] Started before this node was: its seven hours are counted from here.」
-			sentryStartedOn.Store(token, sentryStarted{since: standing.since, at: now})
+			// 「[Opus 5.5] Started before this node was: its seven hours are counted from when it was started,」
+			// 「[Opus 5.5] as the node's records say, so a restart does not carry it past Apple's eight.」
+			at := startedOn(live, sentryWaits, token)
+			if at.IsZero() || at.After(now) {
+				at = now
+			}
+			sentryStartedOn.Store(token, sentryStarted{since: standing.since, at: at})
+			if (sentryStarted{at: at}).renews(now) {
+				renewing[token] = true
+				return false
+			}
 			return true
 		}
 		return false
@@ -234,6 +248,17 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 		return errors.New(strings.Join(slices.Compact(failed), "; "))
 	}
 	return nil
+}
+
+// 「[Opus 5.5] startedOn is when the earliest one of waits standing on phone was started, or zero for none.」
+func startedOn(live map[string]started, waits, phone string) time.Time {
+	var earliest time.Time
+	for _, one := range live {
+		if one.Waits == waits && one.Phone == phone && !one.Since.IsZero() && (earliest.IsZero() || one.Since.Before(earliest)) {
+			earliest = one.Since
+		}
+	}
+	return earliest
 }
 
 // 「[Opus 5.5] cancelSentryOn ends every one that stands on a phone, at once, so the next is started in its place.」

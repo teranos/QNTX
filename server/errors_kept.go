@@ -195,6 +195,8 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 		s.logger.Named("errors").Warnw("The errors the node answered with were not written to errors_kept", "errors", len(taken), "error", err)
 		return
 	}
+	// 「[Opus 5.5] What the node knows of Sentry refusing, kept where a write of it failed before.」
+	logger.KeepRefusal()
 	// "so everything goes to QNTX, we make nice errors to send to Sentry"
 	if logger.SentryRunning() {
 		s.offerToSentry(ctx, taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
