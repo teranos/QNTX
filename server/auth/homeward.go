@@ -55,14 +55,14 @@ func (h *Handler) handleHomeward(w http.ResponseWriter, r *http.Request) {
 	if door == "" {
 		came, _ := arrivedAt(r)
 		h.logger.Infow("The way home refused", "origin", came, "reason", "no door answers there")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return
 	}
 
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "door", door, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made")
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", err)
 		return
 	}
 	h.homewards.Store(ticket, homeward{door: door, startedAt: time.Now()})
@@ -148,18 +148,18 @@ func (h *Handler) sentHome(w http.ResponseWriter, r *http.Request, token, identi
 func (h *Handler) handleHomewardResult(w http.ResponseWriter, r *http.Request) {
 	ticket := r.URL.Query().Get("home")
 	if ticket == "" {
-		h.writeError(w, http.StatusUnauthorized, "no ticket")
+		h.writeError(w, http.StatusUnauthorized, "no ticket", nil)
 		return
 	}
 	val, ok := h.heldSessions.Load(ticket)
 	if !ok {
-		h.writeError(w, http.StatusNotFound, "no session for this ticket")
+		h.writeError(w, http.StatusNotFound, "no session for this ticket", nil)
 		return
 	}
 	held, ok := val.(heldSession)
 	if !ok || time.Since(held.heldAt) > homewardTTL {
 		h.heldSessions.Delete(ticket)
-		h.writeError(w, http.StatusNotFound, "no session for this ticket")
+		h.writeError(w, http.StatusNotFound, "no session for this ticket", nil)
 		return
 	}
 
@@ -169,7 +169,7 @@ func (h *Handler) handleHomewardResult(w http.ResponseWriter, r *http.Request) {
 	came, _ := arrivedAt(r)
 	if came != held.door && originOf(r.URL.Query().Get("door")) != held.door {
 		h.logger.Infow("A held session was asked for from the wrong place", "origin", came, "door", held.door)
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return
 	}
 	h.heldSessions.Delete(ticket)

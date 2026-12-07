@@ -36,29 +36,29 @@ func (h *Handler) SetLayeDelivered(run func(ctx context.Context, delivered LayeD
 
 func (h *Handler) handleLayeDelivered(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, layeDeliveredPath+" answers POST")
+		h.writeError(w, http.StatusMethodNotAllowed, layeDeliveredPath+" answers POST", nil)
 		return
 	}
 	if err := h.layeAsking(r, time.Now()); err != nil {
-		h.writeError(w, http.StatusUnauthorized, err.Error())
+		h.writeError(w, http.StatusUnauthorized, err.Error(), nil)
 		return
 	}
 	if h.layeDelivered == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "this node runs no agent laye delivers to")
+		h.writeError(w, http.StatusServiceUnavailable, "this node runs no agent laye delivers to", nil)
 		return
 	}
 	var delivered LayeDelivered
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&delivered); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye hands {did, to, from, says, tasks}: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "laye hands {did, to, from, says, tasks}: "+err.Error(), nil)
 		return
 	}
 	if delivered.DID == "" || strings.TrimSpace(delivered.Says) == "" {
-		h.writeError(w, http.StatusBadRequest, "did and says are each named")
+		h.writeError(w, http.StatusBadRequest, "did and says are each named", nil)
 		return
 	}
 	task, err := h.layeDelivered(r.Context(), delivered)
 	if err != nil {
-		h.writeError(w, http.StatusBadGateway, err.Error())
+		h.writeError(w, http.StatusBadGateway, err.Error(), nil)
 		return
 	}
 	h.logger.Infow("What laye released for this node's agent is said to it, as a Task", "to", delivered.To, "by", delivered.From, "task", task)

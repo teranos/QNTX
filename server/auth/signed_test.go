@@ -12,6 +12,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/answered"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "A signature proves the key, and nothing reusable leaves the node."
@@ -147,4 +149,25 @@ func TestARequestTheGateAdmittedPassesItAgainAsTheSameCaller(t *testing.T) {
 	replay.Header = inside.Header.Clone()
 	_, ok := h.admissionOf(h.presented(replay))
 	assert.False(t, ok, "a signature presented again on a new request was admitted")
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] A refusal that came of an error says it as the Error's why, in the error's own words,」
+// 「[Sonnet 5.5] and the caller is still told the title alone; one that came of none has no why.」
+func TestARefusalSaysTheCauseItCameOfAsItsWhy(t *testing.T) {
+	var kept []errors.Error
+	answered.KeepWith(func(made errors.Error, _ string) { kept = append(kept, made) })
+	t.Cleanup(func() { answered.KeepWith(nil) })
+	h := &Handler{logger: testLogger()}
+
+	cause := errors.New("illegal base64 data at input byte 4")
+	w := httptest.NewRecorder()
+	h.writeError(w, http.StatusBadRequest, "the signature is not base64url", cause)
+	h.writeError(httptest.NewRecorder(), http.StatusBadRequest, "no body", nil)
+
+	require.Len(t, kept, 2)
+	assert.Equal(t, "the signature is not base64url", kept[0].Title())
+	assert.Equal(t, cause.Error(), kept[0].Why())
+	assert.Equal(t, "", kept[1].Why())
+	assert.JSONEq(t, `{"error":"the signature is not base64url"}`, w.Body.String())
 }

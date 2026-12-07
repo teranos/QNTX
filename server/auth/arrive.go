@@ -97,7 +97,7 @@ func holdsEmail(u User, address string) bool {
 // GET /auth/user/arrival
 func (h *Handler) HandleArrivalStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 
@@ -113,7 +113,7 @@ func (h *Handler) HandleArrivalStatus(w http.ResponseWriter, r *http.Request) {
 // POST /auth/user/arrive
 func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 
@@ -124,36 +124,36 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 
 	var body arrival
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON")
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", err)
 		return
 	}
 
 	displayName := strings.TrimSpace(body.DisplayName)
 	if refusal, bad := refuseName(u, displayName); bad {
-		h.writeError(w, http.StatusBadRequest, refusal)
+		h.writeError(w, http.StatusBadRequest, refusal, nil)
 		return
 	}
 
 	email := strings.TrimSpace(body.Email)
 	if email != "" && len(email) > maxEmail {
-		h.writeError(w, http.StatusBadRequest, "the email is longer than 320 characters")
+		h.writeError(w, http.StatusBadRequest, "the email is longer than 320 characters", nil)
 		return
 	}
 	if email != "" && !looksLikeEmail(email) {
-		h.writeError(w, http.StatusBadRequest, "the email did not parse")
+		h.writeError(w, http.StatusBadRequest, "the email did not parse", nil)
 		return
 	}
 
 	typedPhone := strings.TrimSpace(body.Phone)
 	if len(typedPhone) > maxPhone {
-		h.writeError(w, http.StatusBadRequest, "the phone number is longer than 64 characters")
+		h.writeError(w, http.StatusBadRequest, "the phone number is longer than 64 characters", nil)
 		return
 	}
 	phone := ""
 	if typedPhone != "" {
 		number, ok := looksLikePhone(typedPhone)
 		if !ok {
-			h.writeError(w, http.StatusBadRequest, "the phone number did not parse: "+typedPhone)
+			h.writeError(w, http.StatusBadRequest, "the phone number did not parse: "+typedPhone, nil)
 			return
 		}
 		phone = number
@@ -179,8 +179,7 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 				"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 			})
 			// Past the session gate, so nothing is withheld.
-			h.writeError(w, http.StatusInternalServerError,
-				"User "+u.ID+" was not written: "+err.Error())
+			h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
 			return
 		}
 		h.logger.Infow("User said who they are",
@@ -238,7 +237,7 @@ func (h *Handler) arrivingUser(w http.ResponseWriter, r *http.Request) (User, st
 	// finished must not leave a permanent mark.
 	route, ok := h.presented(r).Admitted()
 	if !ok {
-		h.writeError(w, http.StatusForbidden, "no session")
+		h.writeError(w, http.StatusForbidden, "no session", nil)
 		return User{}, "", false
 	}
 
@@ -247,12 +246,11 @@ func (h *Handler) arrivingUser(w http.ResponseWriter, r *http.Request) (User, st
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "read", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError,
-			"the User store did not answer for "+route+": "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the User store did not answer for "+route+": "+err.Error(), nil)
 		return User{}, "", false
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "no User holds "+route)
+		h.writeError(w, http.StatusNotFound, "no User holds "+route, nil)
 		return User{}, "", false
 	}
 	return u, route, true

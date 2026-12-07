@@ -32,43 +32,43 @@ type layeAdmit struct {
 
 func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, layeAdmitPath+" answers POST")
+		h.writeError(w, http.StatusMethodNotAllowed, layeAdmitPath+" answers POST", nil)
 		return
 	}
 	now := time.Now()
 	if err := h.layeAsking(r, now); err != nil {
-		h.writeError(w, http.StatusUnauthorized, err.Error())
+		h.writeError(w, http.StatusUnauthorized, err.Error(), nil)
 		return
 	}
 	var asked layeAdmit
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, did, label}: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, did, label}: "+err.Error(), nil)
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.DID) == "" || strings.TrimSpace(asked.Label) == "" {
-		h.writeError(w, http.StatusBadRequest, "person, peer, did and label are each named")
+		h.writeError(w, http.StatusBadRequest, "person, peer, did and label are each named", nil)
 		return
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error())
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error(), nil)
 		return
 	} else {
 		asked.Person = route
 	}
 	if h.levelOf(asked.Person) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and admitting a key is ROOT's")
+		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and admitting a key is ROOT's", nil)
 		return
 	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+asked.Peer)
+		h.writeError(w, http.StatusNotFound, "no peer is called "+asked.Peer, nil)
 		return
 	}
 	// 「[Opus 5.5] The person is carried at their own level, ROOT; the peer holds the key as them.」
 	signed, err := h.carriedSignature(asked.Person, "", LevelRoot, peer, peer.Namespaces, now)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
+		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	status, said, err := admitOnPeer(r, peer, signed, asked)
@@ -76,7 +76,7 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "admit a key laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error())
+		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error(), nil)
 		return
 	}
 	h.logger.Infow("A key approved at laye was admitted on a peer",

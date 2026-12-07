@@ -94,29 +94,29 @@ func (h *Handler) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
 		return
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if label == "" {
-		h.writeError(w, http.StatusBadRequest, "label names the agent asking, which the person reads before saying yes, and this named nothing")
+		h.writeError(w, http.StatusBadRequest, "label names the agent asking, which the person reads before saying yes, and this named nothing", nil)
 		return
 	}
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, http.StatusBadRequest, "did names the agent's own ed25519 did:key, which it signs with: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "did names the agent's own ed25519 did:key, which it signs with: "+err.Error(), nil)
 		return
 	}
 	deviceCode, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not draw a device code", "label", label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the device code was not drawn")
+		h.writeError(w, http.StatusInternalServerError, "the device code was not drawn", err)
 		return
 	}
 	userCode, err := drawUserCode()
 	if err != nil {
 		h.logger.Errorw("could not draw a user code", "label", label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the user code was not drawn")
+		h.writeError(w, http.StatusInternalServerError, "the user code was not drawn", err)
 		return
 	}
 	h.devices.Store(deviceCode, &deviceSignIn{label: label, did: did, userCode: userCode, startedAt: time.Now()})
@@ -163,13 +163,13 @@ func (h *Handler) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
 	typed := r.URL.Query().Get("user_code")
 	deviceCode, d, ok := h.deviceByUserCode(typed)
 	if !ok {
-		h.writeError(w, http.StatusNotFound, "no sign-in waits under "+strconv.Quote(typed)+": ask the agent for a new link")
+		h.writeError(w, http.StatusNotFound, "no sign-in waits under "+strconv.Quote(typed)+": ask the agent for a new link", nil)
 		return
 	}
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "label", d.label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made")
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", err)
 		return
 	}
 	now := time.Now()
@@ -189,31 +189,31 @@ func (h *Handler) handleDeviceDone(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket := r.URL.Query().Get("home")
 	if ticket == "" {
-		h.writeError(w, http.StatusUnauthorized, "no ticket")
+		h.writeError(w, http.StatusUnauthorized, "no ticket", nil)
 		return
 	}
 	heldVal, heldOK := h.heldSessions.LoadAndDelete(ticket)
 	codeVal, codeOK := h.deviceJourneys.LoadAndDelete(ticket)
 	if !heldOK || !codeOK {
-		h.writeError(w, http.StatusNotFound, "no journey for this ticket")
+		h.writeError(w, http.StatusNotFound, "no journey for this ticket", nil)
 		return
 	}
 	held, ok := heldVal.(heldSession)
 	deviceCode, okToo := codeVal.(string)
 	if !ok || !okToo || time.Since(held.heldAt) > homewardTTL {
-		h.writeError(w, http.StatusNotFound, "no journey for this ticket")
+		h.writeError(w, http.StatusNotFound, "no journey for this ticket", nil)
 		return
 	}
 	val, ok := h.devices.Load(deviceCode)
 	d, okToo := val.(*deviceSignIn)
 	if !ok || !okToo {
-		h.writeError(w, http.StatusNotFound, "the sign-in this journey was for is gone: ask the agent for a new link")
+		h.writeError(w, http.StatusNotFound, "the sign-in this journey was for is gone: ask the agent for a new link", nil)
 		return
 	}
 	d.mu.Lock()
 	if d.approved || d.spent || time.Since(d.startedAt) > homewardTTL {
 		d.mu.Unlock()
-		h.writeError(w, http.StatusNotFound, "the sign-in this journey was for is over: ask the agent for a new link")
+		h.writeError(w, http.StatusNotFound, "the sign-in this journey was for is over: ask the agent for a new link", nil)
 		return
 	}
 	d.approved, d.identity, d.userID, d.name = true, held.identity, held.userID, held.name
@@ -256,7 +256,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, form url.Values) {
 		return
 	}
 	if h.tokens == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "token store not configured")
+		h.writeError(w, http.StatusServiceUnavailable, "token store not configured", nil)
 		return
 	}
 	level := h.levelOf(d.identity)
@@ -281,7 +281,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, form url.Values) {
 		h.attest(PredicateUnanswered, d.identity, map[string]any{
 			"asked": "token store", "doing": "issue", "label": d.title(), "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the yes was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the yes was not written: "+err.Error(), nil)
 		return
 	}
 	d.spent = true
