@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// A record that says log.most holds the plugin's log and its .1 to it.
+// 「[Opus 5.5] A record that says log.most holds the plugin's log and its .1 to it.」
 func TestARecordsLogMostHoldsThePluginsLog(t *testing.T) {
 	SetPluginRecords(heldRecords{"switchai-py": {Name: "switchai-py", Config: map[string]string{PluginLogMostKey: "399MB"}}})
 	t.Cleanup(func() { SetPluginRecords(recordsNotHanded{}) })
@@ -44,7 +44,7 @@ func TestARecordsLogMostHoldsThePluginsLog(t *testing.T) {
 	}
 }
 
-// Without the key the log appends as before, and a value that is not a size says why.
+// 「[Opus 5.5] Without the key the log appends as before, and a value that is not a size says why.」
 func TestALogWithoutAMostIsSaid(t *testing.T) {
 	SetPluginRecords(heldRecords{
 		"plain": {Name: "plain", Config: map[string]string{}},
