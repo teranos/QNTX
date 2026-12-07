@@ -59,6 +59,7 @@ type gitHubHost interface {
 
 	buildLanded(name string)
 	buildsOfRun(gitHubWorkflowRun) ([]string, error)
+	islandOfRun(gitHubWorkflowRun)
 	approvalsFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	fixturesFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	pluginsFollowMerge(event string, body []byte) ([]string, error)
