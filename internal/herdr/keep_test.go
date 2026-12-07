@@ -47,3 +47,32 @@ func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
 		t.Errorf("the socket is %s", got)
 	}
 }
+
+func TestHerdrCoreTypesNothingIntoAnAgentOnItsOwn(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	path := filepath.Join(config, "herdr-core", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("wait_timeout = 600\nnotes = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Quiet("/nowhere"); err != nil {
+		t.Fatal(err)
+	}
+	held, _ := os.ReadFile(path)
+	if string(held) != "wait_timeout = 600\nnotes = false\n" {
+		t.Errorf("the config is %q", held)
+	}
+
+	fresh := filepath.Join(t.TempDir(), "x")
+	t.Setenv("XDG_CONFIG_HOME", fresh)
+	if err := Quiet("/nowhere"); err != nil {
+		t.Fatal(err)
+	}
+	held, _ = os.ReadFile(filepath.Join(fresh, "herdr-core", "config.toml"))
+	if string(held) != "notes = false\n" {
+		t.Errorf("a new config is %q", held)
+	}
+}
