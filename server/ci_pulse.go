@@ -19,6 +19,7 @@ import (
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/internal/sqlclose"
+	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -256,6 +257,8 @@ type ciWatchHandler struct {
 	// booted is when this process began. A push re-armed at boot whose runs
 	// all concluded before it was answered by the process before this one.
 	booted time.Time
+	// mail is the node's own mail to ROOT (ci_island.go). Nil mails nothing.
+	mail func(ctx context.Context, m services.NodeMail) error
 }
 
 // rearmSource is the Source of a job setupCIWatch re-arms at boot.
@@ -382,7 +385,14 @@ func (h *ciWatchHandler) Execute(ctx context.Context, job *async.Job) error {
 				return nil
 			}
 			h.leave(as, addressee, caller, repo, branch, sha, runs, pushedAt)
-			return h.takeBenches(ctx, token, repo, fullSha, namespaces.NamespaceOf(ctx), runs)
+			benched := h.takeBenches(ctx, token, repo, fullSha, namespaces.NamespaceOf(ctx), runs)
+			if mailed := h.mailIslands(ctx, token, repo, branch, fullSha, runs); mailed != nil {
+				if benched == nil {
+					return mailed
+				}
+				return errors.WithSecondaryError(benched, mailed)
+			}
+			return benched
 		}
 		// A push no workflow runs on lists no run, and waiting on it was two
 		// hours and then a failure. Not there a minute on is not coming.
@@ -989,6 +999,7 @@ func (s *QNTXServer) setupCIWatch() {
 		mintedBy: s.authHandler.MintedBy,
 		logger:   s.logger.Named("ci.watch"),
 		booted:   time.Now(),
+		mail:     s.mailROOT,
 	}
 	s.daemon.Registry().Register(h)
 	s.logger.Debugw("Registered ci.watch built-in")
