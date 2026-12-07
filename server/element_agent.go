@@ -377,6 +377,9 @@ func (s *QNTXServer) elementAgentIn(h *harness, sent sigil.Sent) (*rootAgent, *p
 }
 
 func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "saying something to an element's agent"); refused != nil {
+		return nil, refused
+	}
 	h, agent, refused := s.elementAgentNamed(sent)
 	if refused != nil {
 		return nil, refused
