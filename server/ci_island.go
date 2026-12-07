@@ -4,75 +4,95 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
 	htmltemplate "html/template"
 	"io"
 	"strconv"
+	"strings"
 
+	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/internal/sqlclose"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/server/statusline"
 	errors "github.com/teranos/sacred-error"
 )
 
+// "only i get to merge any pr"
 // "i get to see a live simulated pic of it sent via mail"
 //
-// 「[Opus 5.5] The island's own workflow (ios-common island-draw) locks an iPhone Simulator with the island's」
-// 「[Opus 5.5] Live Activity standing and keeps what the lock screen draws as an artifact. A push ci.watch」
-// 「[Opus 5.5] waits on whose runs kept one is mailed to ROOT with that picture in it, whatever the run」
-// 「[Opus 5.5] concluded: a picture of a failing island is the one most worth seeing.」
+// 「[Opus 5.5] Every island PR draws the island in an iPhone Simulator in CI, from that PR's code, the lock」
+// 「[Opus 5.5] screen too (ios-common island-draw), and keeps the lock screen as an artifact. GitHub tells」
+// 「[Opus 5.5] this node the run finished (workflow_run); the node takes the picture and mails it to ROOT,」
+// 「[Opus 5.5] whoever pushed and however the run concluded, so the island is seen before it is merged.」
 
 const (
+	// islandWorkflow is the workflow that draws the island, in the repository it runs in.
+	islandWorkflow = ".github/workflows/island-draw.yml"
 	islandArtifact = "island-locked"
 	islandFile     = "lock.png"
 	islandImageID  = "island-locked"
-	islandMailName = "ci.island"
+	islandMailName = "github.island"
+	// islandZipMost is the most of an island artifact read: one screenshot, zipped.
+	islandZipMost = 16 << 20
 )
 
-// mailIslands mails the lock-screen picture of every run of the push that kept one.
-func (h *ciWatchHandler) mailIslands(ctx context.Context, token, repo, branch, sha string, runs []ciRun) error {
-	if h.mail == nil {
-		return nil
+// islandOfRun mails ROOT the lock screen of a finished run of the island's workflow, on its own: GitHub is
+// answered without waiting on the mail. What it could not do is said in the node's log.
+func (s *QNTXServer) islandOfRun(run gitHubWorkflowRun) {
+	if run.Action != "completed" || run.WorkflowRun.Path != islandWorkflow {
+		return
 	}
-	for _, r := range runs {
-		// TODO(forge): Forge: the artifacts of a pipeline run.
-		url := githubAPI + "/repos/" + repo + "/actions/runs/" + strconv.FormatInt(r.ID, 10) + "/artifacts?per_page=100"
-		out, err := h.get(ctx, token, url)
-		if err != nil {
-			return errors.Wrapf(err, "ci.watch: asking github for the artifacts of %s", r.URL)
+	sacred.Go("github.island."+strconv.FormatInt(run.WorkflowRun.ID, 10), func() {
+		if err := s.mailIsland(s.lifetime(), run, s.mailROOT); err != nil {
+			s.logger.Errorw("The island a run drew was not mailed", "run", run.WorkflowRun.HTMLURL, "error", err)
 		}
-		var listed struct {
-			Artifacts []ciArtifact `json:"artifacts"`
-		}
-		if err := json.Unmarshal(out, &listed); err != nil {
-			return errors.Wrapf(err, "ci.watch: github answered for the artifacts of %s with something other than artifacts: %q", r.URL, statusline.FirstN(string(out), 200))
-		}
-		for _, a := range listed.Artifacts {
-			if a.Name != islandArtifact {
-				continue
-			}
-			location, err := h.locate(ctx, token, a.ArchiveURL)
-			if err != nil {
-				return errors.Wrapf(err, "ci.watch: where github keeps artifact %s of %s", a.Name, r.URL)
-			}
-			zipped, err := fetchSigned(ctx, location)
-			if err != nil {
-				return errors.Wrapf(err, "ci.watch: artifact %s of %s", a.Name, r.URL)
-			}
-			png, err := fileOf(zipped, islandFile)
-			if err != nil {
-				return errors.Wrapf(err, "ci.watch: artifact %s of %s", a.Name, r.URL)
-			}
-			if err := h.mail(ctx, islandMail(repo, branch, sha, r, png)); err != nil {
-				return errors.Wrapf(err, "ci.watch: the island of %s was not mailed", r.URL)
-			}
-			h.logger.Infow("ci.watch mailed the island as the lock screen draws it", "run", r.URL, "repo", repo, "branch", branch)
-		}
-	}
-	return nil
+	})
 }
 
-// fileOf is what one file in a zip holds.
+// mailIsland takes the lock screen a run kept and mails it with send.
+func (s *QNTXServer) mailIsland(ctx context.Context, run gitHubWorkflowRun, send func(context.Context, services.NodeMail) error) error {
+	owner, repo, ok := strings.Cut(run.Repository.FullName, "/")
+	if !ok {
+		return errors.Newf("%s names no owner/repo: %q", run.WorkflowRun.HTMLURL, run.Repository.FullName)
+	}
+	// TODO(forge): A pipeline run's artifacts are a Forge method (Reader), not GitHubService's ListWorkflowRunArtifacts.
+	listed, err := s.gitHubService().ListWorkflowRunArtifacts(services.AsInstallation(ctx), &protocol.GitHubListWorkflowRunArtifactsRequest{
+		Owner: owner, Repo: repo, RunId: run.WorkflowRun.ID, PerPage: 100})
+	if err != nil {
+		return errors.Wrapf(err, "the artifacts of %s were not listed", run.WorkflowRun.HTMLURL)
+	}
+	if !listed.Success {
+		return errors.Newf("the artifacts of %s were not listed: %s", run.WorkflowRun.HTMLURL, listed.Error)
+	}
+	for _, artifact := range listed.Artifacts {
+		if artifact.Name != islandArtifact || artifact.Expired {
+			continue
+		}
+		// TODO(forge): Downloading a pipeline run's artifact is a Forge method (Reader), not GitHubService's Artifact.
+		body, err := s.gitHubService().Artifact(ctx, owner, repo, artifact.Id)
+		if err != nil {
+			return errors.Wrapf(err, "artifact %s of %s was not downloaded", artifact.Name, run.WorkflowRun.HTMLURL)
+		}
+		zipped, err := io.ReadAll(io.LimitReader(body, islandZipMost))
+		if err != nil {
+			err = errors.Wrapf(err, "artifact %s of %s stopped downloading after %d bytes", artifact.Name, run.WorkflowRun.HTMLURL, len(zipped))
+		}
+		if err := sqlclose.With(err, body.Close(), "the download of artifact "+artifact.Name); err != nil {
+			return err
+		}
+		png, err := fileOf(zipped, islandFile)
+		if err != nil {
+			return errors.Wrapf(err, "artifact %s of %s", artifact.Name, run.WorkflowRun.HTMLURL)
+		}
+		if err := send(ctx, islandMail(run, png)); err != nil {
+			return errors.Wrapf(err, "the island %s drew was not mailed", run.WorkflowRun.HTMLURL)
+		}
+		s.logger.Infow("Mailed ROOT the island a run drew", "run", run.WorkflowRun.HTMLURL, "branch", run.WorkflowRun.HeadBranch)
+		return nil
+	}
+	return errors.Newf("%s kept no %s to mail", run.WorkflowRun.HTMLURL, islandArtifact)
+}
+
+// 「[Opus 5.5] fileOf is what one file in a zip holds.」
 func fileOf(zipped []byte, name string) ([]byte, error) {
 	read, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
 	if err != nil {
@@ -98,19 +118,30 @@ func fileOf(zipped []byte, name string) ([]byte, error) {
 	return nil, errors.Newf("the artifact holds no %s", name)
 }
 
-// islandMail is the lock screen of one run, said as what it was drawn from, with the run to open.
-func islandMail(repo, branch, sha string, r ciRun, png []byte) services.NodeMail {
-	short := sha
+// islandMail is the lock screen a run drew, said as what it was drawn from, with the pull request and the run.
+func islandMail(run gitHubWorkflowRun, png []byte) services.NodeMail {
+	r := run.WorkflowRun
+	short := r.HeadSha
 	if len(short) > 7 {
 		short = short[:7]
 	}
-	subject := "The island at " + branch + " " + short
-	said := "The lock screen of an iPhone Simulator with the island standing, as " + repo + " draws it at " + sha +
-		" of " + branch + ". " + r.Name + " concluded " + r.Conclusion + "."
-	text := said + "\n\n" + r.URL + "\n"
+	subject := "The island at " + r.HeadBranch + " " + short
+	said := "The lock screen of an iPhone Simulator with the island standing, as " + run.Repository.FullName +
+		" draws it at " + r.HeadSha + " of " + r.HeadBranch + ". The run concluded " + r.Conclusion + "."
+	links := []services.MailLink{}
+	for _, pr := range r.PullRequests {
+		links = append(links, services.MailLink{Label: "pull request " + strconv.Itoa(pr.Number),
+			URL: "https://github.com/" + run.Repository.FullName + "/pull/" + strconv.Itoa(pr.Number)})
+	}
+	links = append(links, services.MailLink{Label: "the run", URL: r.HTMLURL})
+
+	text := said + "\n"
 	page := `<div style="padding:0 8px">` + htmltemplate.HTMLEscapeString(said) + `</div>` +
-		`<img src="cid:` + islandImageID + `" alt="the island on the lock screen" style="display:block;width:100%;max-width:402px;height:auto;margin:12px auto">` +
-		`<div style="padding:12px 8px 0"><a href="` + htmltemplate.HTMLEscapeString(r.URL) + `" style="color:inherit">the run</a></div>`
+		`<img src="cid:` + islandImageID + `" alt="the island on the lock screen" style="display:block;width:100%;max-width:402px;height:auto;margin:12px auto">`
+	for _, link := range links {
+		text += "\n" + link.Label + ":\n" + link.URL + "\n"
+		page += `<div style="padding:12px 8px 0"><a href="` + htmltemplate.HTMLEscapeString(link.URL) + `" style="color:inherit">` + htmltemplate.HTMLEscapeString(link.Label) + `</a></div>`
+	}
 	drawn, err := services.DrawMail(services.MailWindow{Title: subject, TitleAlone: true, Sections: []services.MailSection{{HTML: page, Headless: true}}})
 	if err != nil {
 		text += "\nThis mail is plain: " + errors.Wrap(err, "the QNTX window did not draw").Error() + "\n"
@@ -124,7 +155,7 @@ func islandMail(repo, branch, sha string, r ciRun, png []byte) services.NodeMail
 	}
 }
 
-// mailROOT is the node's own mail to the ROOT User, for what it sends without being asked.
+// 「[Opus 5.5] mailROOT is the node's own mail to the ROOT User, for what it sends without being asked.」
 func (s *QNTXServer) mailROOT(ctx context.Context, m services.NodeMail) error {
 	root, found, err := s.authHandler.RootUser()
 	if err != nil {
