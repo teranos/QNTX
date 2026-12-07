@@ -94,7 +94,7 @@ func (h *Handler) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
@@ -104,7 +104,7 @@ func (h *Handler) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reque
 	}
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, http.StatusBadRequest, "did names the agent's own ed25519 did:key, which it signs with: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "did names the agent's own ed25519 did:key, which it signs with", shown{err})
 		return
 	}
 	deviceCode, err := randomTicket()
@@ -281,7 +281,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, form url.Values) {
 		h.attest(PredicateUnanswered, d.identity, map[string]any{
 			"asked": "token store", "doing": "issue", "label": d.title(), "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the yes was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the yes was not written", shown{err})
 		return
 	}
 	d.spent = true

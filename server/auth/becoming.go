@@ -246,7 +246,7 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 	if h.tokens != nil {
 		held, err := h.tokens.List()
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+			h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 			return
 		}
 		for _, t := range held {

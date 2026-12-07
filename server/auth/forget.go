@@ -40,7 +40,7 @@ func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", shown{err})
 		return
 	}
 	if len(creds) == 0 {
@@ -51,7 +51,7 @@ func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	options, session, err := arrived.rp.BeginLogin(&passkeyUser{credentials: creds})
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginLogin failed for a forget", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started", shown{err})
 		return
 	}
 
@@ -95,7 +95,7 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "route", route, "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", shown{err})
 		return
 	}
 	if len(creds) == 0 {
@@ -127,13 +127,13 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	owners, err := h.creds.ownersOf(credential.ID)
 	if err != nil {
 		h.logger.Errorw("could not read the devices a credential being forgotten stood on", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", shown{err})
 		return
 	}
 
 	if err := h.creds.forget(credential.ID); err != nil {
 		h.logger.Errorw("could not delete a credential", "route", route, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential was not deleted: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential was not deleted", shown{err})
 		return
 	}
 

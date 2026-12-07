@@ -629,8 +629,13 @@ func (h *Handler) writeJSON(w http.ResponseWriter, status int, data any) {
 // 「[Sonnet 5.5] the Error's why, as they came. Nil is no cause held, and the why stays empty.」
 func (h *Handler) writeError(w http.ResponseWriter, status int, message string, cause error) {
 	said := errors.New(message)
+	told := message
 	if cause != nil {
 		said = errors.WithDetail(said, cause.Error())
+		var shownCause shown
+		if errors.As(cause, &shownCause) {
+			told = message + ": " + cause.Error()
+		}
 	}
 	made := answered.With("login", said, status, "writeError", "refuse", "refusePasskey")
 	// 「[Opus 5.5] What is said of an answer never stands in the way of it.」
@@ -640,11 +645,18 @@ func (h *Handler) writeError(w http.ResponseWriter, status int, message string, 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
+	if err := json.NewEncoder(w).Encode(map[string]string{"error": told}); err != nil {
 		h.logger.Errorw("Auth error response failed to send after its status was written",
-			"status", status, "intended_error", message, "error", err)
+			"status", status, "intended_error", told, "error", err)
 	}
 }
+
+// 「[Sonnet 5.5] shown is a cause the caller is told as well as the Error: the refusal says the title,」
+// 「[Sonnet 5.5] a colon and the cause, as it did when the two were one sentence. A cause not marked」
+// 「[Sonnet 5.5] shown stays on the node, as it has since #1950.」
+type shown struct{ error }
+
+func (s shown) Unwrap() error { return s.error }
 
 // setSessionCookie writes the passkey session cookie. Handler.secureCookies is
 // true when auth.rp_origins says a browser reaches this deployment over https;

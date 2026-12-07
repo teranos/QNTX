@@ -95,7 +95,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
 			return
 		}
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", shown{err})
 		return
 	}
 	if strings.TrimSpace(req.Label) == "" {
@@ -106,7 +106,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 	// count: revocation is a switch, and a switched-off token comes back.
 	held, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	for _, other := range held {
@@ -201,7 +201,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 			"asked": "token store", "doing": "mint", "error": err.Error(),
 		})
 		// Only a session reaches here, so nothing is withheld.
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	// A token outlives the session that minted it, so both ends of its life are
@@ -263,7 +263,7 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 	infos, err := h.tokens.List()
 	if err != nil {
 		h.logger.Errorw("failed to list access tokens", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	if infos == nil {
@@ -394,7 +394,7 @@ func (h *Handler) handleGetToken(w http.ResponseWriter, id string) {
 	infos, err := h.tokens.List()
 	if err != nil {
 		h.logger.Errorw("failed to list access tokens", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	for _, info := range infos {
@@ -458,7 +458,7 @@ func (h *Handler) handleRevokeToken(w http.ResponseWriter, r *http.Request, p Pr
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "revoke", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateRevoked, by, map[string]any{"token": id})
@@ -550,7 +550,7 @@ func (h *Handler) handleClientNamespaces(w http.ResponseWriter, r *http.Request,
 	}
 	infos, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	var from []string
@@ -578,7 +578,7 @@ func (h *Handler) handleClientNamespaces(w http.ResponseWriter, r *http.Request,
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": did, "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateMoved, by, map[string]any{"token": id, "did": did, "namespace": namespace, "from": from, "to": to})
@@ -610,7 +610,7 @@ func (h *Handler) handleClientInstructions(w http.ResponseWriter, r *http.Reques
 		Instructions string `json:"instructions"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", shown{err})
 		return
 	}
 	// Empty clears them: a connector is told nothing from its next initialize.
@@ -622,7 +622,7 @@ func (h *Handler) handleClientInstructions(w http.ResponseWriter, r *http.Reques
 	by, _ := p.Admitted()
 	infos, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	found := false
@@ -644,7 +644,7 @@ func (h *Handler) handleClientInstructions(w http.ResponseWriter, r *http.Reques
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "guide", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateGuided, by, map[string]any{"token": id, "instructions": instructions})
@@ -669,7 +669,7 @@ func (h *Handler) handleEnableToken(w http.ResponseWriter, r *http.Request, p Pr
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "enable", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateEnabled, by, map[string]any{"token": id})

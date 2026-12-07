@@ -164,7 +164,7 @@ func (h *Handler) handleLayeVerify(w http.ResponseWriter, r *http.Request) {
 		admitted, matched, ok, err = h.acceptInvitation(req.Invitation, vouched)
 		if err != nil {
 			h.logger.Errorw("laye login: the invitation was not answered", "did", req.DID, "error", err)
-			h.writeError(w, http.StatusServiceUnavailable, "the invitation was not answered: "+err.Error(), nil)
+			h.writeError(w, http.StatusServiceUnavailable, "the invitation was not answered", shown{err})
 			return
 		}
 		if !ok {

@@ -90,7 +90,7 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 		return "", false
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return "", false
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {

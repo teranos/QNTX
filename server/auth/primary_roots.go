@@ -75,7 +75,7 @@ func (h *Handler) handlePrimaryRoots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {

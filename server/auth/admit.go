@@ -29,7 +29,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	if _, signed := signedAssertion(r); !signed {
@@ -55,7 +55,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	carried := h.carriedByPrimary(admitting)
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, http.StatusBadRequest, "did is no did:key: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "did is no did:key", shown{err})
 		return
 	}
 	if did == held.DID {
@@ -70,7 +70,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := h.tokens.Revoke(was.ID); err != nil {
-			h.writeError(w, http.StatusInternalServerError, "what "+did+" was held as was not let go: "+err.Error(), nil)
+			h.writeError(w, http.StatusInternalServerError, "what "+did+" was held as was not let go", shown{err})
 			return
 		}
 	}
@@ -84,7 +84,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	if held.ExpiresAt != nil && *held.ExpiresAt != "" {
 		ends, err := time.Parse(time.RFC3339Nano, *held.ExpiresAt)
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the admitting key's expiry does not read: "+err.Error(), nil)
+			h.writeError(w, http.StatusInternalServerError, "the admitting key's expiry does not read", shown{err})
 			return
 		}
 		until = &ends
@@ -111,7 +111,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, held.MintedBy, map[string]any{
 			"asked": "token store", "doing": "issue", "label": label, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the session's key was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the session's key was not written", shown{err})
 		return
 	}
 	h.attest(PredicateMinted, held.MintedBy, map[string]any{
