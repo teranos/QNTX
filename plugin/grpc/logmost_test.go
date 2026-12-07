@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/teranos/QNTX/internal/logger"
 )
 
 // 「[Opus 5.5] A record that says log.most holds the plugin's log and its .1 to it.」
@@ -44,8 +46,9 @@ func TestARecordsLogMostHoldsThePluginsLog(t *testing.T) {
 	}
 }
 
-// 「[Opus 5.5] Without the key the log appends as before, and a value that is not a size says why.」
-func TestALogWithoutAMostIsSaid(t *testing.T) {
+// "you could even say, set 399 on all plugins by default, as a standard setting"
+// 「[Opus 5.5] Without the key the log is held to the standard, and a value that is not a size says why.」
+func TestALogWithoutAMostIsHeldToTheStandard(t *testing.T) {
 	SetPluginRecords(heldRecords{
 		"plain": {Name: "plain", Config: map[string]string{}},
 		"wrong": {Name: "wrong", Config: map[string]string{PluginLogMostKey: "lots"}},
@@ -54,6 +57,14 @@ func TestALogWithoutAMostIsSaid(t *testing.T) {
 
 	if _, set, err := pluginLogMost("plain"); set || err != nil {
 		t.Errorf("a record without log.most read as set %t, error %v", set, err)
+	}
+	plain, err, why := openPluginLog("plain", filepath.Join(t.TempDir(), "plain.log"))
+	if err != nil || why != nil {
+		t.Fatalf("opening the log failed: %v, %v", err, why)
+	}
+	defer plain.Close()
+	if _, bounded := plain.(*logger.BoundedFile); !bounded {
+		t.Errorf("a log without log.most is %T, want one held to the standard", plain)
 	}
 	file, err, why := openPluginLog("wrong", filepath.Join(t.TempDir(), "wrong.log"))
 	if err != nil {
