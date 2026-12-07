@@ -539,7 +539,18 @@ func (wp *WorkerPool) takeNext() (ran bool, err error) {
 	defer finishOTelJobSpan(execCtx, span, job)
 	wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Starting %s", job.HandlerName))
 
-	if err := wp.executor.Execute(execCtx, job); err != nil {
+	// 「[Opus 5.5] A job cancelled while it runs has this context ended (Queue.CancelJob).」
+	execCtx, stop := context.WithCancel(execCtx)
+	defer stop()
+	defer wp.queue.Running(job.ID, stop)()
+	executed := wp.executor.Execute(execCtx, job)
+	if wp.queue.Cancelled(job.ID) {
+		execDur := time.Since(execStart)
+		wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Cancelled after %dms", execDur.Milliseconds()))
+		markSpan(span, sentry.SpanStatusCanceled, "cancelled")
+		return true, nil
+	}
+	if err := executed; err != nil {
 		execDur := time.Since(execStart)
 		wp.writeTaskLog(job.ID, job.HandlerName, "error", fmt.Sprintf("Failed after %dms: %s", execDur.Milliseconds(), err))
 		// Closing: Check if error is due to context cancellation
