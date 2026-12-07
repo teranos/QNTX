@@ -280,11 +280,14 @@ func TestAnArtifactGitHubRefusesNamesTheCall(t *testing.T) {
 }
 
 // "ERRORS ARE SACRED, WE NEVER DROP, SUPRESS, TRUNCATE, OR ADD LIES TO THEM"
-// 「[Opus 5.5] What GitHub sent with a refusal is in the error whole: every field of it, at any length.」
 func TestGitHubsRefusalIsKeptWhole(t *testing.T) {
-	body := `{"message": "Not Found", "documentation_url": "https://docs.github.com/rest/apps/apps#get-a-repository-installation-for-the-authenticated-app", "status": "404", "padding": "` + strings.Repeat("x", 600) + `"}`
-	absent, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, answerJSON(404, body))
-	_, err := absent.InstallationToken(context.Background(), "teranos", "QNTX")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), body)
+	for _, body := range []string{
+		`{"message": "Not Found", "documentation_url": "https://docs.github.com/rest/apps/apps#get-a-repository-installation-for-the-authenticated-app", "status": "404"}`,
+		strings.Repeat("not json ", 100),
+	} {
+		absent, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, answerJSON(404, body))
+		_, err := absent.InstallationToken(context.Background(), "teranos", "QNTX")
+		require.Error(t, err)
+		assert.True(t, strings.HasSuffix(err.Error(), "GitHub GET /repos/teranos/QNTX/installation answered 404: "+body), err.Error())
+	}
 }
