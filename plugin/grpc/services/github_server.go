@@ -684,7 +684,7 @@ func githubDecode(raw []byte, resp proto.Message) (bool, error) {
 	return listed, protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(trimmed, resp)
 }
 
-// githubMessage is what GitHub said in a refusal: the body as it came, whole.
+// 「[Opus 5.5] githubMessage is what GitHub said in a refusal: the body as it came, whole.」
 // "ERRORS ARE SACRED, WE NEVER DROP, SUPRESS, TRUNCATE, OR ADD LIES TO THEM"
 func githubMessage(raw []byte) string {
 	return string(raw)
