@@ -52,7 +52,7 @@ func (g *gitHub) HandleGitHubCredential(w http.ResponseWriter, r *http.Request) 
 	case errors.As(err, &notInstalled):
 		// GitHub answers 404 both where the App is not installed and where
 		// there is no such repository: its words are given as they came.
-		writeRichError(w, g.host.log(), err, http.StatusNotFound)
+		writeError(w, http.StatusNotFound, err.Error())
 		return
 	default:
 		writeError(w, http.StatusInternalServerError, err.Error())

@@ -265,7 +265,7 @@ func (s *GitHubServer) call(ctx context.Context, rpc string, req, resp proto.Mes
 	msg := req.ProtoReflect()
 	token, key, namespace, err := s.credential(ctx, route, msg)
 	if err != nil {
-		githubFail(resp, withDetails(err))
+		githubFail(resp, err.Error())
 		return key, false
 	}
 
@@ -706,16 +706,6 @@ func bodyAsItCame(raw []byte) string {
 		text = text[:500]
 	}
 	return strconv.Quote(text)
-}
-
-// 「[Sonnet 5.5] withDetails is err for a string field, which has no why beside it: what the error」
-// 「[Sonnet 5.5] says, then each detail it carries, so the words GitHub gave are not left out.」
-func withDetails(err error) string {
-	said := err.Error()
-	for _, detail := range errors.GetAllDetails(err) {
-		said += ": " + detail
-	}
-	return said
 }
 
 func githubFail(resp proto.Message, reason string) {

@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
-	errors "github.com/teranos/sacred-error"
 )
 
 // installedOn is a GitHub where the App is installed on teranos/QNTX and mints
@@ -140,9 +139,8 @@ func TestOnlyGitHubsNotFoundIsTheAppNotInstalled(t *testing.T) {
 	_, err = absent.InstallationToken(context.Background(), "teranos", "QNTX")
 	require.Error(t, err)
 	assert.ErrorAs(t, err, &NoInstallation{})
-	// 「[Sonnet 5.5] GitHub's words are the detail, and the Error says only what did not happen.」
-	assert.Equal(t, "no installation of the App was found for teranos/QNTX", err.Error())
-	assert.Contains(t, errors.GetAllDetails(err), "GitHub GET /repos/teranos/QNTX/installation answered 404: Not Found")
+	// "The error should never claim more than it can know"
+	assert.Equal(t, "GitHub GET /repos/teranos/QNTX/installation answered 404: Not Found", err.Error())
 }
 
 // GitHubService is asked by the name of an operation and what it takes, as

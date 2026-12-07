@@ -47,21 +47,21 @@ type InstallationToken struct {
 	until time.Time
 }
 
-// NoInstallation is the App not being installed where a repository is, in
-// GitHub's words. GitHub says the same of a repository that does not exist.
+// NoInstallation is GitHub answering 404 when asked which installation of the
+// App a repository is under. GitHub says the same where the App is not
+// installed and where the repository does not exist, so which it is is not known.
 type NoInstallation struct {
 	Owner, Repo, Said string
 }
 
 // "The error should never claim more than it can know"
-// 「[Sonnet 5.5] Error is what did not happen. What GitHub said of it is the detail, and the Error's why:」
-// 「[Sonnet 5.5] the words are the ones GitHub answered, and are not made up here.」
+// 「[Opus 5.5] It says what GitHub answered, which is all that was checked.」
 func (e NoInstallation) Error() string {
-	return "no installation of the App was found for " + e.Owner + "/" + e.Repo
+	if e.Said == "" {
+		return "GitHub answered 404 to which installation " + e.Owner + "/" + e.Repo + " is under"
+	}
+	return e.Said
 }
-
-// ErrorDetail is GitHub's words, as they came.
-func (e NoInstallation) ErrorDetail() string { return e.Said }
 
 // InstallationToken is a token of the App's installation where owner/repo is,
 // narrowed to that repository. One minted before and still good is given again.
