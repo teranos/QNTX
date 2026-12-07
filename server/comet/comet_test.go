@@ -105,9 +105,9 @@ func TestAmGroundNamesEachCometTheNodeKeeps(t *testing.T) {
 // handler answers as a node does, in JSON, and builds nothing.
 func handler() Handler {
 	return Handler{
-		Refuse: func(w http.ResponseWriter, status int, message string) {
+		Refuse: func(w http.ResponseWriter, status int, message, why string) {
 			w.WriteHeader(status)
-			_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": message, "why": why})
 		},
 		Respond: func(w http.ResponseWriter, status int, data any) {
 			w.WriteHeader(status)
@@ -542,4 +542,45 @@ func TestAnEnginesGroundOfAnotherABIKeepsNothing(t *testing.T) {
 	held, err := os.ReadFile(kept)
 	require.NoError(t, err)
 	assert.Equal(t, "a comet", string(held))
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] A comet that is not kept is refused as just that, and the why is what the handler held:」
+// 「[Sonnet 5.5] only what to do when it held nothing, the ABIs kept when there are some, and what the last」
+// 「[Sonnet 5.5] build came to when one was kept.」
+func refusedAs(t *testing.T, h Handler, target string) (title, why string) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+	require.Equal(t, http.StatusNotFound, w.Code)
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	return body["error"], body["why"]
+}
+
+func TestAnUnkeptCometIsRefusedAsUnkeptAndSaysOnlyWhatToDo(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	title, why := refusedAs(t, handler(), "/comet/abcd-nl/lonely/x86_64-linux/7")
+	assert.Equal(t, "no comet of abcd-nl/lonely/x86_64-linux/7 is kept", title)
+	assert.Equal(t, "hint: POST /comet/abcd-nl/lonely/x86_64-linux builds it", why)
+}
+
+func TestAnUnkeptCometSaysTheABIsKeptAsItsWhy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	kept := filepath.Join(home, ".qntx", "comets", "abcd-nl", "grove", "x86_64-linux", "7", "libground_sand.so")
+	require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o755))
+	require.NoError(t, os.WriteFile(kept, []byte("a comet"), 0o644))
+	title, why := refusedAs(t, handler(), "/comet/abcd-nl/grove/x86_64-linux/8")
+	assert.Equal(t, "no comet of abcd-nl/grove/x86_64-linux/8 is kept", title)
+	assert.Equal(t, "abcd-nl/grove/x86_64-linux is kept for engine ABI 7, built from ground's "+Ground.Branch, why)
+}
+
+func TestAnUnkeptCometSaysWhatItsLastBuildCameToAsItsWhy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	builds.Store("abcd-nl/failed/x86_64-linux", "its last build failed: nix exited 1")
+	t.Cleanup(func() { builds.Delete("abcd-nl/failed/x86_64-linux") })
+	title, why := refusedAs(t, handler(), "/comet/abcd-nl/failed/x86_64-linux/7")
+	assert.Equal(t, "no comet of abcd-nl/failed/x86_64-linux/7 is kept", title)
+	assert.Equal(t, "its last build failed: nix exited 1", why)
 }

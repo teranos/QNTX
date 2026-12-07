@@ -159,3 +159,20 @@ func TestTheSocketSendsTheSameError(t *testing.T) {
 		t.Errorf("the socket sent %s, not the Error %s", body, envelope.ID)
 	}
 }
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] The reason a refusal was said with is the Error's why on the wire, apart from its title.」
+func TestAReasonGivenWithARefusalIsTheErrorsWhy(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeErrorBecause(w, http.StatusNotFound, "no comet of abcd is kept", "its last build failed: nix exited 1")
+	received := errors.From("web").Receive("qntx", w.Body.String())
+	if received.Title() != "no comet of abcd is kept" || received.Why() != "its last build failed: nix exited 1" {
+		t.Errorf("the refusal was answered as %s", w.Body.String())
+	}
+
+	bare := httptest.NewRecorder()
+	writeError(bare, http.StatusNotFound, "no comet of abcd is kept")
+	if said := errors.From("web").Receive("qntx", bare.Body.String()); said.Why() != "" {
+		t.Errorf("a refusal that knew no reason wrote one: %s", bare.Body.String())
+	}
+}

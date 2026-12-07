@@ -42,10 +42,21 @@ func deliver(w http.ResponseWriter, logger *zap.SugaredLogger, body []byte, what
 // first so it travels the same path as every other failure — a free-form
 // string crossing a boundary is what the axiom forbids.
 func writeError(w http.ResponseWriter, status int, message string) {
+	writeErrorBecause(w, status, message, "")
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] writeErrorBecause is writeError with the reason the code held when it said no, kept」
+// 「[Sonnet 5.5] as the Error's why. An empty because is no reason known, and no why is written.」
+func writeErrorBecause(w http.ResponseWriter, status int, message, because string) {
+	said := errors.New(message)
+	if because != "" {
+		said = errors.WithDetail(said, because)
+	}
 	// A refusal the caller is told is answered, not logged as the node failing;
 	// a body that never reaches them is the node's.
-	envelope := newErrorEnvelopeAs("", errors.New(message), severityOf(status))
-	sayAnswered(logger.Logger, envelope, "", errors.New(message), status)
+	envelope := newErrorEnvelopeAs("", said, severityOf(status))
+	sayAnswered(logger.Logger, envelope, "", said, status)
 	sendEnvelope(w, logger.Logger, envelope, status)
 }
 

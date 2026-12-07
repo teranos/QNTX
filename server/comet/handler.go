@@ -15,10 +15,11 @@ import (
 
 // Handler serves a project's comet (GET), its digest (GET ?digest, or HEAD), or builds it (POST).
 // Refuse and Respond answer in the node's own JSON shape; Ctx is the node's lifetime, which a build runs in.
+// Refuse is given what did not happen and, apart from it, the reason the handler held: empty when it held none.
 type Handler struct {
 	Builder Builder
 	Ctx     context.Context
-	Refuse  func(w http.ResponseWriter, status int, message string)
+	Refuse  func(w http.ResponseWriter, status int, message, why string)
 	Respond func(w http.ResponseWriter, status int, data any)
 	Log     func(message string, keysAndValues ...any)
 }
@@ -30,7 +31,7 @@ var builds sync.Map
 func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n, err := Of(r.URL.Path)
 	if err != nil {
-		h.Refuse(w, http.StatusNotFound, err.Error())
+		h.Refuse(w, http.StatusNotFound, err.Error(), "")
 		return
 	}
 	key := n.Key()
@@ -38,32 +39,36 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		// "A comet held for the harness is checked there."
 		if n.ABI == "" {
-			h.Refuse(w, http.StatusNotFound, "/comet/"+key+" names no engine ABI: a sand is read as /comet/"+key+"/{abi}, the ABI of the ground that loads it")
+			h.Refuse(w, http.StatusNotFound, "/comet/"+key+" names no engine ABI: a sand is read as /comet/"+key+"/{abi}, the ABI of the ground that loads it", "")
 			return
 		}
 		path, err := Path(n)
 		if err != nil {
-			h.Refuse(w, http.StatusInternalServerError, err.Error())
+			h.Refuse(w, http.StatusInternalServerError, err.Error(), "")
 			return
 		}
 		digest, err := Digest(path)
 		if errors.Is(err, os.ErrNotExist) {
-			said := "no comet of " + key + " is kept: POST /comet/" + n.Base() + " builds it"
+			// "The error should never claim more than it can know"
+			// 「[Sonnet 5.5] The title is that nothing is kept. The why is what this handler holds of it:」
+			// 「[Sonnet 5.5] the ABIs kept, or what the last build came to; with neither, only what to do.」
+			title := "no comet of " + key + " is kept"
+			why := "hint: POST /comet/" + n.Base() + " builds it"
 			if abis := keptABIs(n); len(abis) > 0 {
-				said = "no comet of " + key + " is kept: " + n.Base() + " is kept for engine ABI " + strings.Join(abis, ", ") + ", built from ground's " + Ground.Branch
+				why = n.Base() + " is kept for engine ABI " + strings.Join(abis, ", ") + ", built from ground's " + Ground.Branch
 			}
 			if last, building := builds.Load(n.Base()); building {
-				said = "no comet of " + key + " is kept: " + last.(string)
+				why = last.(string)
 			}
 			// "1. the 2nd"
 			if rev := r.URL.Query().Get("ground"); rev != "" {
-				said = h.forEngine(n, rev, said)
+				title, why = h.forEngine(n, rev, title, why)
 			}
-			h.Refuse(w, http.StatusNotFound, said)
+			h.Refuse(w, http.StatusNotFound, title, why)
 			return
 		}
 		if err != nil {
-			h.Refuse(w, http.StatusInternalServerError, err.Error())
+			h.Refuse(w, http.StatusInternalServerError, err.Error(), "")
 			return
 		}
 		if r.URL.Query().Has("digest") {
@@ -76,24 +81,24 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		if n.ABI != "" {
-			h.Refuse(w, http.StatusUnprocessableEntity, "POST /comet/"+key+" names an ABI: a build makes the sand of ground's "+Ground.Branch+", whatever ABI it is, at POST /comet/"+n.Base())
+			h.Refuse(w, http.StatusUnprocessableEntity, "POST /comet/"+key+" names an ABI: a build makes the sand of ground's "+Ground.Branch+", whatever ABI it is, at POST /comet/"+n.Base(), "")
 			return
 		}
 		// "A person configures controls; the model is on the enforced side of them"
 		machine, err := MachineOf(r.URL.Query().Get("machine"))
 		if err != nil {
-			h.Refuse(w, http.StatusUnprocessableEntity, err.Error())
+			h.Refuse(w, http.StatusUnprocessableEntity, err.Error(), "")
 			return
 		}
 		n.Machine = machine
 		if err := h.Start(n); err != nil {
-			h.Refuse(w, http.StatusUnprocessableEntity, err.Error())
+			h.Refuse(w, http.StatusUnprocessableEntity, err.Error(), "")
 			return
 		}
 		h.Respond(w, http.StatusAccepted, map[string]string{"building": key})
 		return
 	}
-	h.Refuse(w, http.StatusMethodNotAllowed, r.Method+" /comet/"+key+": a comet is read with GET, its digest with HEAD or ?digest, and built with POST")
+	h.Refuse(w, http.StatusMethodNotAllowed, r.Method+" /comet/"+key+": a comet is read with GET, its digest with HEAD or ?digest, and built with POST", "")
 }
 
 // keptABIs is each engine ABI a sand of n's repository and platform is kept for.
@@ -137,31 +142,31 @@ func (h Handler) Start(n Name) error {
 var engineBuilds sync.Map
 
 // forEngine is what an engine that names the ground it was built from is told when no comet of
-// its ABI is kept, and the build of that comet from that ground, started once. A comet is built
-// only for a repository and platform a person named a machine for: a comet kept beside it says
-// which. Without one, said stands.
-func (h Handler) forEngine(n Name, rev, said string) string {
+// its ABI is kept, and the build of that comet from that ground, started once: the title that nothing
+// is kept, and the why. A comet is built only for a repository and platform a person named a machine
+// for: a comet kept beside it says which. Without one, title and why stand as they were given.
+func (h Handler) forEngine(n Name, rev, title, why string) (string, string) {
 	if !revision(rev) {
-		return "no comet of " + n.Key() + " is kept, and ground " + rev + " is not built: it names " + rev + ", which is no revision"
+		return "no comet of " + n.Key() + " is kept, and ground " + rev + " is not built", "it names " + rev + ", which is no revision"
 	}
 	key := n.Key() + "@" + rev
 	if last, asked := engineBuilds.Load(key); asked {
-		return "no comet of " + n.Key() + " is kept: ground " + rev + " " + last.(string)
+		return title, "ground " + rev + " " + last.(string)
 	}
 	machine, found, err := keptMachine(n)
 	if err != nil {
-		return "no comet of " + n.Key() + " is kept, and none is built from ground " + rev + ": " + err.Error()
+		return "no comet of " + n.Key() + " is kept, and none is built from ground " + rev, err.Error()
 	}
 	if !found {
-		return said
+		return title, why
 	}
 	if _, err := Native(); err != nil {
-		return "no comet of " + n.Key() + " is kept, and none is built from ground " + rev + ": " + err.Error()
+		return "no comet of " + n.Key() + " is kept, and none is built from ground " + rev, err.Error()
 	}
 	n.Machine, n.GroundRev = machine, rev
 	if _, raced := engineBuilds.LoadOrStore(key, "is building since "+time.Now().UTC().Format(time.RFC3339)); raced {
 		last, _ := engineBuilds.Load(key)
-		return "no comet of " + n.Key() + " is kept: ground " + rev + " " + last.(string)
+		return title, "ground " + rev + " " + last.(string)
 	}
 	h.Log("A comet is built from the ground an engine names", "comet", n.Key(), "ground", rev, "machine", machine)
 	sacred.Go("comet.build."+key, func() {
@@ -176,7 +181,7 @@ func (h Handler) forEngine(n Name, rev, said string) string {
 		}
 		engineBuilds.Delete(key)
 	})
-	return "no comet of " + n.Key() + " is kept: building it from ground " + rev
+	return title, "building it from ground " + rev
 }
 
 // revision is whether rev is a branch, tag or commit as git describe names one, and nothing that

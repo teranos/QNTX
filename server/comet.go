@@ -30,7 +30,7 @@ func (s *QNTXServer) cometHandler() comet.Handler {
 	return comet.Handler{
 		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin},
 		Ctx:     s.ctx,
-		Refuse:  writeError,
+		Refuse:  writeErrorBecause,
 		Respond: func(w http.ResponseWriter, status int, data any) { respond(w, s.logger, status, data) },
 		Log:     s.logger.Named("comet").Infow,
 	}
