@@ -257,7 +257,7 @@ type ciWatchHandler struct {
 	// booted is when this process began. A push re-armed at boot whose runs
 	// all concluded before it was answered by the process before this one.
 	booted time.Time
-	// mail is the node's own mail to ROOT (ci_island.go). Nil mails nothing.
+	// 「[Opus 5.5] mail is the node's own mail to ROOT (ci_island.go). Nil mails nothing.」
 	mail func(ctx context.Context, m services.NodeMail) error
 }
 
