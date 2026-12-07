@@ -8,8 +8,8 @@ The atomic unit of QNTX. A signed, immutable claim.
 
 | Field | Symbol | What it answers |
 |-------|--------|-----------------|
-| [Subject](subjects.md) | — | What is being described? |
-| [Predicate](predicates.md) | `=` | What is being asserted? |
+| [Subject](subject.md) | — | What is being described? |
+| [Predicate](teranos/QNTX/ats/predicates.md) | `=` | What is being asserted? |
 | Context | `∈` | In what scope? |
 | Actor | `⌬` | Who claims this? |
 | Time | `✦` | When? |
@@ -23,7 +23,7 @@ The atomic unit of QNTX. A signed, immutable claim.
 
 ## The Triplet (⫶)
 
-Subject + predicate + context. The *content* of the claim, stripped of provenance. This is what users see and interact with. The [triplet element](elements/triplet.md) groups all attestations sharing a triplet.
+Subject + predicate + context. The *content* of the claim, stripped of provenance. This is what users see and interact with. The [triplet element](triplet.md) groups all attestations sharing a triplet.
 
 ## Attested Types (⊢)
 

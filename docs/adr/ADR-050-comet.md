@@ -183,15 +183,3 @@ TODO: UI CONCERN
   home, digest 77ef85de.
 
 ## Not done
-
-- A comet lands from l's and k's own nodes: they refuse a request without a
-  token with 401, whatever their machine repository's qntx.pbt says, and a
-  token is minted from a passkey session. k's node runs no comet.
-- Rituals on the box: everything a ritual needs stands in the Node Agent's
-  grove checkout, and grove's rituals are off there until a person's session
-  standing in it says rituals on.
-- Managed Agents SDK, Environments, ground and comets there
-- Comet is a core feature, README isn’t reflecting the relationship to ground yet 
-- Further UI integration through the ground element 
-- Comet Chapter in Book of ground 
-- Make Quotation Enforcement Understandable and more ready for future development 
