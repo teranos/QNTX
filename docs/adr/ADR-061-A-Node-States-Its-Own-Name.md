@@ -1,15 +1,15 @@
-# ADR-061: A node states its own name
+# 「[Opus 5.5] ADR-061: A node states its own name」
 
-Date: 2026-12-07
-Status: Decided
+「[Opus 5.5] Date: 2026-12-07」
+「[Opus 5[1m]] Status: Decided」
 
 "where do we get valid identifiers for node from?"
 
-## Where a node says it
+## 「[Opus 5.5] Where a node says it」
 
 "The Node should state their own name right?"
 
-「[Opus 5.5] I recommend the agent card over did.json.」
+「[Fable 5.2] I recommend the agent card over did.json.」
 
 "yes"
 
@@ -19,7 +19,7 @@ Status: Decided
 
 - 「[Opus 5.5] laye's card says `laye`, the origin it was reached at, and `in_front_of`: the node's key, with the name and origin the node's own card says.」
 
-## A node has a name
+## 「[Opus 5.5] A node has a name」
 
 "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
 
@@ -29,16 +29,16 @@ Status: Decided
 
 - 「[Opus 5.5] A name is read only from a card whose signature is the key the card names. One name said by two keys is held by neither: a primary refuses `/n/<label>` for each peer saying it, and a peer saying the primary's own name.」
 
-## What a caller signs for
+## 「[Opus 5.5] What a caller signs for」
 
 "i mean like, what the node names itself right?"
 
 - 「[Opus 5.5] A request is signed for the origin the receiver's card says, never one a caller was told. Where a caller reaches a node (`nodes.direct`, a peer's `origin` and `return_address`) stays the caller's.」
 
-## What a caller calls it
+## 「[Opus 5.5] What a caller calls it」
 
 "A node's name is carried with it"
 
 "A node's name is tied to it's identity"
 
-- 「[Opus 5.5] A caller calls a node what the node's card says, and names no node by hand: a primary calls a peer by its card, and says so when `nodes.peers` calls it otherwise.」
+- 「[Fable 5.2] A caller calls a node what the node's card says, and names no node by hand: a primary calls a peer by its card, and says so when `nodes.peers` calls it otherwise.」
