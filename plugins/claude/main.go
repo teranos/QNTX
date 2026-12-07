@@ -25,9 +25,15 @@ import (
 const pluginName = "claude"
 
 type claudePlugin struct {
+	// 「[Fable 5.2] mu guards binary and err, and is never held while Claude Code is」
+	// 「[Fable 5.2] verified or fetched: Health reads them, and is asked every ten seconds.」
 	mu     sync.Mutex
 	binary string
 	err    error
+	// 「[Fable 5.2] ensuring is held by the one turn that verifies or fetches Claude Code.」
+	ensuring sync.Mutex
+	// 「[Fable 5.2] ensure verifies or fetches the pinned Claude Code; the pin's own, when nil.」
+	ensure func(context.Context) (string, error)
 }
 
 var _ plugingrpc.HarnessProvider = (*claudePlugin)(nil)
@@ -35,7 +41,7 @@ var _ plugingrpc.HarnessProvider = (*claudePlugin)(nil)
 func (p *claudePlugin) Metadata() plugin.Metadata {
 	return plugin.Metadata{
 		Name:        pluginName,
-		Version:     "0.1.0",
+		Version:     "0.1.1",
 		QNTXVersion: ">= 0.1.0",
 		Description: "Claude Code as a harness the node speaks to over A2A",
 		Author:      "teranos",
@@ -44,8 +50,8 @@ func (p *claudePlugin) Metadata() plugin.Metadata {
 }
 
 func (p *claudePlugin) Initialize(context.Context, plugin.ServiceRegistry) error { return nil }
-func (p *claudePlugin) Shutdown(context.Context) error                            { return nil }
-func (p *claudePlugin) RegisterHTTP(*http.ServeMux) error                         { return nil }
+func (p *claudePlugin) Shutdown(context.Context) error                           { return nil }
+func (p *claudePlugin) RegisterHTTP(*http.ServeMux) error                        { return nil }
 func (p *claudePlugin) RegisterWebSocket() (map[string]plugin.WebSocketHandler, error) {
 	return nil, nil
 }
@@ -66,29 +72,55 @@ func (p *claudePlugin) Harness() a2asrv.RequestHandler {
 
 // held is the pinned Claude Code under the plugin's own directory,
 // ~/.qntx/plugins/claude, fetched the first time it is asked for.
+//
+// 「[Fable 5.2] The first turn after the plugin starts verifies the binary it holds by its」
+// 「[Fable 5.2] sha256, 280 MB of it, or fetches it. That ran under the lock Health takes, so」
+// 「[Fable 5.2] on q Health missed its five seconds twice, the node restarted the plugin,」
+// 「[Fable 5.2] and the turn died with it: every first turn, at each start. Health is」
+// 「[Fable 5.2] answered while it runs, and one turn at a time runs it.」
 func (p *claudePlugin) held(ctx context.Context) (string, error) {
+	if binary := p.known(); binary != "" {
+		return binary, nil
+	}
+	p.ensuring.Lock()
+	defer p.ensuring.Unlock()
+	if binary := p.known(); binary != "" {
+		return binary, nil
+	}
+	ensure := p.ensure
+	if ensure == nil {
+		ensure = pinned
+	}
+	binary, err := ensure(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.binary != "" {
-		return p.binary, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		p.err = errors.Wrap(err, "the plugin has no home to keep Claude Code under")
-		return "", p.err
-	}
-	pin, err := claudecode.Pinned()
-	if err != nil {
-		p.err = err
-		return "", err
-	}
-	binary, err := pin.Ensure(ctx, filepath.Join(home, ".qntx", "plugins", pluginName))
 	if err != nil {
 		p.err = err
 		return "", err
 	}
 	p.binary, p.err = binary, nil
 	return binary, nil
+}
+
+// 「[Fable 5.2] known is the Claude Code already verified, or none yet.」
+func (p *claudePlugin) known() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.binary
+}
+
+// 「[Fable 5.2] pinned verifies the pinned Claude Code under the plugin's own directory, or」
+// 「[Fable 5.2] fetches it there.」
+func pinned(ctx context.Context) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", errors.Wrap(err, "the plugin has no home to keep Claude Code under")
+	}
+	pin, err := claudecode.Pinned()
+	if err != nil {
+		return "", err
+	}
+	return pin.Ensure(ctx, filepath.Join(home, ".qntx", "plugins", pluginName))
 }
 
 func main() {

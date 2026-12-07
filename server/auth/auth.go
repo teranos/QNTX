@@ -141,6 +141,8 @@ type Handler struct {
 	githubLocationForPeers GitHubLocate
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
+	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
+	peerNames peerNames
 	// 「[Opus 5.5] auth.grants: a live grant for each key it lists, by did:key, re-read」
 	// 「[Opus 5.5] when am.toml changes.」
 	declared atomic.Pointer[map[string]TokenInfo]

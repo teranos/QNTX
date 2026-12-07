@@ -28,7 +28,7 @@ func (s *QNTXServer) runClaude(ctx context.Context, said claudecode.Said, each f
 	run := claudeharness.Run{
 		Home: said.Home, Session: said.Session, Resumes: said.Resumes,
 		Model: said.Model, Effort: said.Effort, Token: said.Token, System: said.System,
-		MCP: said.MCP, Mode: said.Mode, Allow: said.Allow, Env: said.Env, Apart: said.Apart,
+		MCP: said.MCP, Mode: said.Mode, Allow: said.Allow, Env: said.Env, Apart: said.Apart, Herdr: said.Herdr,
 	}
 	var answer claudeharness.Answer
 	ended, err := saidInBackend(ctx, backend, said.Says, run, func(event a2asdk.Event) error {
