@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -76,6 +77,9 @@ type waitsShown struct {
 	Due      float64        `json:"due"`
 	Segments []waitsSegment `json:"segments"`
 	Presses  []waitsPress   `json:"presses"`
+	// 「[Opus 5.5] opens is the whole Error a tap opens in the app, where it is not the one worn: the error」
+	// 「[Opus 5.5] shown under Sentry's refusal. Not hashed: what is shown changes with it.」
+	opens json.RawMessage
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -164,21 +168,28 @@ type started struct {
 	// Phone is the token the phone it stands on starts Live Activities by, as
 	// the app said it with the activity's own. Empty, the app did not say.
 	Phone string
+	// 「[Opus 5.5] Since is when the node first wrote of it: about when it was started on the phone.」
+	Since time.Time
 }
 
-// shownAs marks all one shows, so that what stands is said again only when it changed.
+// shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
+// tap opens too, which is not written with the rest.
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
 
 // activities is every started Live Activity that is not over, by its own token.
 func (s *QNTXServer) activities() (map[string]started, error) {
 	newest, err := newestLines(s, activitiesSubject, "Live Activities")
+	if err != nil {
+		return nil, err
+	}
+	first, err := firstTimes(s, activitiesSubject, "Live Activities")
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +201,7 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 		waits, _ := line.Attributes["waits"].(string)
 		shows, _ := line.Attributes["shows"].(string)
 		phone, _ := line.Attributes["phone"].(string)
-		live[token] = started{Waits: waits, Shows: shows, Phone: phone}
+		live[token] = started{Waits: waits, Shows: shows, Phone: phone, Since: first[token]}
 	}
 	return live, nil
 }
@@ -466,7 +477,9 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 		failed = append(failed, err.Error())
 		live = nil
 	}
-	if kept, err := s.theCollection(); err == nil {
+	// 「[Opus 5.5] Where laye holds what is collected, the node knows none of its batches, and leaves」
+	// 「[Opus 5.5] what stands as it is.」
+	if kept, err := s.theCollection(); err == nil && !s.collectedAtLaye() {
 		kept.mu.Lock()
 		read, err := kept.read()
 		kept.mu.Unlock()
@@ -485,6 +498,10 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 	}
 	// 「[Opus 5.5] Sentry refusing this node's errors stands red on ROOT's phone (phones_sentry.go).」
 	if err := s.showSentryRefusing(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
+	// A session of an agent's that waits on a person stands on ROOT's phone (phones_sessions.go).
+	if err := s.showSessionsBlocked(ctx, live, now); err != nil {
 		failed = append(failed, err.Error())
 	}
 	if len(live) > 0 {
@@ -612,6 +629,10 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
+	var blocked []herdr.Terminal
+	var sessionsErr error
+	sessionsRead := false
 	for token, stands := range live {
 		var waits *waitsShown
 		var wears *errors.Error
@@ -619,11 +640,11 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		became := ""
 		if stands.Waits == sentryWaits {
 			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
-			if refused, refusing := logger.SentryRefuses(now); refusing {
-				shown, failure := sentryShown(refused)
-				waits, wears, stale = &shown, failure, refused.Until()
-			} else if logger.SentryQuiet(now) {
-				became = "no refusal from Sentry for two hours"
+			if standing, stands := s.sentryStandingNow(ctx, now); stands {
+				shown, failure := sentryShown(s.latestErrors, standing, now)
+				waits, wears, stale = &shown, failure, standing.until
+			} else if logger.SentryTookAnError() || logger.SentryQuiet(now) {
+				became = "every error goes to Sentry again"
 			} else {
 				// 「[Opus 5.5] Just started: whether Sentry still refuses is not known, and what stands is left.」
 				continue
@@ -676,6 +697,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			default:
 				became = "canceled"
 			}
+		} else if terminal, aSession := strings.CutPrefix(stands.Waits, sessionWaitsPrefix); aSession {
+			if !sessionsRead {
+				blocked, sessionsErr = s.sessionsBlocked(ctx)
+				sessionsRead = true
+			}
+			if sessionsErr != nil {
+				continue
+			}
+			waits, became = sessionStandsAs(blocked, terminal)
 		} else if subject, anApproval := strings.CutPrefix(stands.Waits, "approval/"); anApproval {
 			i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == subject })
 			switch {
