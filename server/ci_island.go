@@ -29,13 +29,13 @@ const (
 	islandMailName = "ci.island"
 )
 
-// mailIslands mails the lock-screen picture of every run of the push that kept one.
+// 「[Opus 5.5] mailIslands mails the lock-screen picture of every run of the push that kept one.」
 func (h *ciWatchHandler) mailIslands(ctx context.Context, token, repo, branch, sha string, runs []ciRun) error {
 	if h.mail == nil {
 		return nil
 	}
 	for _, r := range runs {
-		// TODO(forge): Forge: the artifacts of a pipeline run.
+		// 「[Opus 5.5] TODO(forge): Forge: the artifacts of a pipeline run.」
 		url := githubAPI + "/repos/" + repo + "/actions/runs/" + strconv.FormatInt(r.ID, 10) + "/artifacts?per_page=100"
 		out, err := h.get(ctx, token, url)
 		if err != nil {
@@ -72,7 +72,7 @@ func (h *ciWatchHandler) mailIslands(ctx context.Context, token, repo, branch, s
 	return nil
 }
 
-// fileOf is what one file in a zip holds.
+// 「[Opus 5.5] fileOf is what one file in a zip holds.」
 func fileOf(zipped []byte, name string) ([]byte, error) {
 	read, err := zip.NewReader(bytes.NewReader(zipped), int64(len(zipped)))
 	if err != nil {
@@ -98,7 +98,7 @@ func fileOf(zipped []byte, name string) ([]byte, error) {
 	return nil, errors.Newf("the artifact holds no %s", name)
 }
 
-// islandMail is the lock screen of one run, said as what it was drawn from, with the run to open.
+// 「[Opus 5.5] islandMail is the lock screen of one run, said as what it was drawn from, with the run to open.」
 func islandMail(repo, branch, sha string, r ciRun, png []byte) services.NodeMail {
 	short := sha
 	if len(short) > 7 {
@@ -124,7 +124,7 @@ func islandMail(repo, branch, sha string, r ciRun, png []byte) services.NodeMail
 	}
 }
 
-// mailROOT is the node's own mail to the ROOT User, for what it sends without being asked.
+// 「[Opus 5.5] mailROOT is the node's own mail to the ROOT User, for what it sends without being asked.」
 func (s *QNTXServer) mailROOT(ctx context.Context, m services.NodeMail) error {
 	root, found, err := s.authHandler.RootUser()
 	if err != nil {
