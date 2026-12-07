@@ -370,41 +370,24 @@ func TestIDsThatNameNothingReleaseNothing(t *testing.T) {
 	assert.Empty(t, srv.news.Since("did:key:z6Mkbirch", time.Now().UnixMilli()))
 }
 
-// "I said it here. Release it."
-// An agent in a turn a person started acts on that person's word; in a turn
-// nobody started, or beside one, it does not.
-func TestAnAgentInAPersonsTurnSpeaksForThem(t *testing.T) {
+// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+// An agent speaks as itself, in a turn a person started too: it releases
+// nothing collected, and what it says to another is collected.
+func TestAnAgentInAPersonsTurnSpeaksOnlyForItself(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
 	sayTo(t, srv, alder, "Birch", "pull request one is open")
 
 	// What the door marks while a person's turn of Alder runs.
-	throughTheDoor := func() context.Context {
-		ctx := alder
-		if srv.speaksForAPerson("did:key:z6Mkalder") {
-			ctx = context.WithValue(ctx, onAPersonsWord{}, true)
-		}
-		return sigil.WithCaller(ctx, httptest.NewRequest(http.MethodPost, collectedPath, nil).WithContext(ctx))
-	}
-
-	_, refused := askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "an agent no person is talking to released what was collected")
-
 	ends := srv.aPersonsTurn("did:key:z6Mkalder", true)
-	wake := srv.aPersonsTurn("did:key:z6Mkalder", false)
-	_, refused = askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "a turn nobody started, running beside a person's, spoke for the person")
-	wake()
-
-	all, refused := askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.Nil(t, refused, refused.GetSays())
-	assert.Empty(t, all.GetCollected(), "what the agent released on the person's word still waits")
+	onTheirWord := context.WithValue(alder, onAPersonsWord{}, true)
+	_, refused := askCollected(t, srv, sigil.WithCaller(onTheirWord, httptest.NewRequest(http.MethodPost, collectedPath, nil).WithContext(onTheirWord)), "release", sigil.Sent{"to": "Birch"})
+	require.NotNil(t, refused, "an agent released what was collected on the person's word")
 	ends()
 
-	sayTo(t, srv, alder, "Birch", "pull request two is open")
-	_, refused = askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "the agent still spoke for the person once their turn ended")
-
+	all, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
+	require.Nil(t, refused, refused.GetSays())
+	require.Len(t, all.GetCollected()[0].GetWaiting(), 1, "what the agent said did not wait for the person")
 	// A turn the node's delivery started speaks for no one, though a delivery counts as said by a person.
 	delivery := httptest.NewRequest(http.MethodPost, collectedPath, nil)
 	delivery = delivery.WithContext(context.WithValue(delivery.Context(), deliversCollected{}, true))
@@ -588,4 +571,20 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 	require.NotNil(t, waits)
 	require.Len(t, waits.Waiting, 1)
 	assert.Equal(t, "github/room-1", waits.Waiting[0].Room)
+}
+
+// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+// An agent says nothing to another agent or a room directly: only through
+// a2a SendMessage, where it is collected.
+func TestAnAgentSaysNothingToAnotherButThroughLaye(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
+	ctx := sigil.WithCaller(alder, httptest.NewRequest(http.MethodPost, "/", nil).WithContext(alder))
+	for name, say := range map[string]func(context.Context, sigil.Sent) (any, *protocol.Refusal){
+		"agents say": srv.agentsSay, "elements say": srv.elementSay, "rooms post": srv.roomsPost, "rooms wake": srv.roomsWake,
+	} {
+		_, refused := say(ctx, sigil.Sent{})
+		require.NotNil(t, refused, name)
+		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), name)
+	}
 }
