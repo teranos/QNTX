@@ -53,9 +53,15 @@ type NoInstallation struct {
 	Owner, Repo, Said string
 }
 
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] Error is what did not happen. What GitHub said of it is the detail, and the Error's why:」
+// 「[Sonnet 5.5] the words are the ones GitHub answered, and are not made up here.」
 func (e NoInstallation) Error() string {
-	return "no installation of the App was found for " + e.Owner + "/" + e.Repo + ": " + e.Said
+	return "no installation of the App was found for " + e.Owner + "/" + e.Repo
 }
+
+// ErrorDetail is GitHub's words, as they came.
+func (e NoInstallation) ErrorDetail() string { return e.Said }
 
 // InstallationToken is a token of the App's installation where owner/repo is,
 // narrowed to that repository. One minted before and still good is given again.

@@ -124,8 +124,12 @@ func TestNoGitCredentialWhereTheAppIsNotInstalled(t *testing.T) {
 	s, asked := appHoldingServer(t, "write")
 	status, said := gitAsks(t, s, `{"owner": "elsewhere", "repo": "thing"}`)
 	assert.Equal(t, http.StatusNotFound, status)
-	assert.Contains(t, said["error"], "elsewhere/thing")
-	assert.Contains(t, said["error"], "Not Found")
+	// "The error should never claim more than it can know"
+	// 「[Sonnet 5.5] The title is what did not happen; GitHub's words are the why, as they came.」
+	assert.Equal(t, "no installation of the App was found for elsewhere/thing", said["title"])
+	assert.Equal(t, "no installation of the App was found for elsewhere/thing", said["error"])
+	assert.Contains(t, said["why"], "Not Found")
+	assert.NotContains(t, said["title"], "Not Found")
 	assert.Len(t, *asked, 1, "a token was asked for where no installation was found")
 }
 
