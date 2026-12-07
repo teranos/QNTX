@@ -549,10 +549,9 @@ func asOneThing(waiting []collectedSaid) string {
 	var said strings.Builder
 	said.WriteString("Collected for you: what agents said to you since " + waiting[0].At.UTC().Format(time.RFC3339) + ", delivered together.")
 	if slices.ContainsFunc(waiting, func(one collectedSaid) bool { return one.Edited }) {
-		said.WriteString(" A person changed what is marked so.\n")
-	} else {
-		said.WriteString(" No person said any of it.\n")
+		said.WriteString(" A person changed what is marked so.")
 	}
+	said.WriteString("\n")
 	for _, one := range waiting {
 		changed := ""
 		if one.Edited {
