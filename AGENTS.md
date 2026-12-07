@@ -9,7 +9,7 @@ Each sigil is an MCP tool. Go: `DeclaredRoutes()`.
 REACH can be Attested.
 #### Tablet of REACH
 The reach table governs sigils with attestation-shaped DSL policy lines:
-`REACH is '/am/syscap' of ROOT`
+「[Opus 5.5] `REACH is '/am/syscap' of ROOT`」
 ## ERROR IS SACRED
 
 - **CRITICAL**: Use `errors "github.com/teranos/sacred-error"` for go, rust and ts, the one error package.
@@ -17,7 +17,7 @@ The reach table governs sigils with attestation-shaped DSL policy lines:
 See [github.com/teranos/sacred-error](https://github.com/teranos/sacred-error) and its `ERROR.md`.
 ## Plugins
 
-TODO (brandon) : Plugin Development Skill 
+「[Opus 5.5] TODO (brandon) : Plugin Development Skill」
 
 **ANY edit to a plugin MUST bump its version in `Metadata().Version`.**
 
@@ -45,7 +45,7 @@ A session on a person's machine is ground's ([teranos/ground](https://github.com
 
 ## What waits on a person `i`
 
-Identity is owned by: https://github.com/Ground-Institute/laye
+「[Opus 5.5] Identity is owned by: https://github.com/Ground-Institute/laye」
 
 A person is told what waits on them by a Live Activity the node starts, on their phone and their Mac, with its answers on it. A batch of what agents said, an approval, and what waits next are one shape.
 
