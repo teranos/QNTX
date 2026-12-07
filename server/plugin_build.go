@@ -676,7 +676,7 @@ func (s *QNTXServer) fetchInput(ctx context.Context, in buildSource, rev, work s
 }
 
 // runBuild runs one step of a build in dir. A step that fails says what it
-// printed last.
+// printed, whole.
 func runBuild(ctx context.Context, dir string, env []string, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
@@ -684,11 +684,7 @@ func runBuild(ctx context.Context, dir string, env []string, name string, args .
 	var errOut bytes.Buffer
 	cmd.Stderr = &errOut
 	if err := cmd.Run(); err != nil {
-		said := errOut.String()
-		if len(said) > 2000 {
-			said = said[len(said)-2000:]
-		}
-		return errors.Wrapf(err, "%s %s: %s", name, strings.Join(args, " "), said)
+		return errors.Wrapf(err, "%s %s: %s", name, strings.Join(args, " "), errOut.String())
 	}
 	return nil
 }
