@@ -2,7 +2,6 @@ package grpc
 
 import (
 	"io"
-	"os"
 	"strings"
 
 	"github.com/dustin/go-humanize"
@@ -13,12 +12,16 @@ import (
 // "it seems like this isnt managed well"
 // "We could say switchai-py get's at most 399MB on Q"
 // "So we keep some amount, but we are ok with only having 399MB"
+// "you could even say, set 399 on all plugins by default, as a standard setting"
 
-// PluginLogMostKey is the key of a plugin's record that says how much its own
-// log may hold, as "399MB". QNTX's, like yield: the plugin does not validate it.
+// 「[Opus 5.5] PluginLogMostKey is the key of a plugin's record that says how much its own」
+// 「[Opus 5.5] log may hold, as "399MB". QNTX's, like yield: the plugin does not validate it.」
 const PluginLogMostKey = "log.most"
 
-// pluginLogFile is a plugin's own log file.
+// 「[Opus 5.5] PluginLogMostStandard is what a plugin's log holds when its record does not say.」
+const PluginLogMostStandard = 399_000_000
+
+// 「[Opus 5.5] pluginLogFile is a plugin's own log file.」
 type pluginLogFile interface {
 	io.Writer
 	io.StringWriter
@@ -26,28 +29,27 @@ type pluginLogFile interface {
 	Name() string
 }
 
-// openPluginLog opens the log of the plugin called name at path. A record that
-// says log.most holds it and its .1 to that; one that does not, or that could
-// not be read, appends without end, and why is returned beside the file.
+// 「[Opus 5.5] openPluginLog opens the log of the plugin called name at path, held with its」
+// 「[Opus 5.5] .1 to what the record's log.most says, or to the standard. A log.most that」
+// 「[Opus 5.5] could not be read holds it to the standard, and why is returned beside the file.」
 func openPluginLog(name, path string) (pluginLogFile, error, error) {
 	most, set, why := pluginLogMost(name)
-	if set {
-		bounded, err := logger.OpenBounded(path, most)
-		return bounded, err, nil
+	if !set {
+		most = PluginLogMostStandard
 	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	bounded, err := logger.OpenBounded(path, most)
 	if err != nil {
-		return nil, errors.Wrapf(err, "%s did not open", path), why
+		return nil, err, why
 	}
-	return file, nil, why
+	return bounded, nil, why
 }
 
-// pluginLogMost is the bytes the record of the plugin called name lets its log
-// hold. Not set is a record without the key, or why it is not read.
+// 「[Opus 5.5] pluginLogMost is the bytes the record of the plugin called name lets its log」
+// 「[Opus 5.5] hold. Not set is a record without the key, or why it is not read.」
 func pluginLogMost(name string) (int64, bool, error) {
 	record, found, err := pluginRecord(name)
 	if err != nil {
-		return 0, false, errors.Wrapf(err, "plugin %s's log is not held to a size", name)
+		return 0, false, errors.Wrapf(err, "plugin %s's log is held to the standard: its record was not read", name)
 	}
 	if !found {
 		return 0, false, nil
@@ -58,12 +60,12 @@ func pluginLogMost(name string) (int64, bool, error) {
 	}
 	most, err := humanize.ParseBytes(strings.TrimSpace(raw))
 	if err != nil {
-		return 0, false, errors.Wrapf(err, "plugin %s's log is not held to a size: its record's %s is %q", name, PluginLogMostKey, raw)
+		return 0, false, errors.Wrapf(err, "plugin %s's log is held to the standard: its record's %s is %q", name, PluginLogMostKey, raw)
 	}
 	return int64(most), true, nil
 }
 
-// IsLogMost is whether raw reads as a size log.most can hold a log to.
+// 「[Opus 5.5] IsLogMost is whether raw reads as a size log.most can hold a log to.」
 func IsLogMost(raw string) bool {
 	most, err := humanize.ParseBytes(strings.TrimSpace(raw))
 	return err == nil && most >= 2

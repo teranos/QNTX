@@ -303,7 +303,7 @@ func validateConfigAgainstSchema(settings map[string]string, schema map[string]*
 		if strings.HasPrefix(fieldName, buildConfigPrefix) || fieldName == grpcplugin.PluginNamespaceKey || fieldName == grpcplugin.PluginYieldKey {
 			continue
 		}
-		// How much its log holds is QNTX's too, and a size, or nothing to remove it.
+		// 「[Opus 5.5] How much its log holds is QNTX's too, and a size, or nothing to remove it.」
 		if fieldName == grpcplugin.PluginLogMostKey {
 			if strings.TrimSpace(value) != "" && !grpcplugin.IsLogMost(value) {
 				refuse(fieldName, `A size, as "399MB"`)

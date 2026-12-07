@@ -84,7 +84,7 @@ func TestTheLogFileStaysBounded(t *testing.T) {
 	}
 }
 
-// A bounded file and its .1 together hold at most what it was opened with.
+// 「[Opus 5.5] A bounded file and its .1 together hold at most what it was opened with.」
 func TestABoundedFileWithItsOneHoldsAtMostItsMost(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "switchai-py.log")
 	f, err := OpenBounded(path, 399)
