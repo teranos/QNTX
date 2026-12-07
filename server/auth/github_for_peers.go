@@ -99,7 +99,7 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", nil)
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		h.logger.Infow("GitHub ask refused", "client", r.PostFormValue("client_id"), "path", r.URL.Path, "error", err)
 		return "", false
 	}

@@ -171,7 +171,7 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 	}
 	var asked layeInvitation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not an invitation laye holds", nil)
+		h.writeError(w, http.StatusBadRequest, "the body is not an invitation laye holds", err)
 		return
 	}
 	email := strings.TrimSpace(asked.Email)

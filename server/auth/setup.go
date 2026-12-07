@@ -169,7 +169,7 @@ func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 
 	var req claimRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", nil)
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", err)
 		return
 	}
 
@@ -212,7 +212,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a claim",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -221,7 +221,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 	if err != nil {
 		h.logger.Infow("claim could not start", "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusBadGateway, host+" did not answer", nil)
+		h.writeError(w, http.StatusBadGateway, host+" did not answer", err)
 		return
 	}
 
@@ -235,7 +235,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not record a claim ceremony, so its callback would find nothing",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", err)
 		return
 	}
 

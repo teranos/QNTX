@@ -57,7 +57,7 @@ func (h *Handler) handleLines(w http.ResponseWriter, r *http.Request) {
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", nil)
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		h.logger.Infow("Lines refused", "client", r.PostFormValue("client_id"), "error", err)
 		h.countLines(r.PostFormValue("client_id"), "refused")
 		return

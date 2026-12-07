@@ -81,7 +81,7 @@ func (h *Handler) nameUser(w http.ResponseWriter, r *http.Request, p Presented, 
 		DisplayName string `json:"display_name"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of display_name", nil)
+		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of display_name", err)
 		return
 	}
 	name := strings.TrimSpace(body.DisplayName)
@@ -186,7 +186,7 @@ func (h *Handler) levelUser(w http.ResponseWriter, r *http.Request, p Presented,
 		Level Level `json:"level"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of level", nil)
+		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of level", err)
 		return
 	}
 	if !slices.Contains(userLevels, body.Level) {

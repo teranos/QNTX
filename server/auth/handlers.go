@@ -61,7 +61,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	registered, err := h.creds.exists()
 	if err != nil {
 		h.logger.Errorw("Failed to check credential status", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		return
 	}
 
@@ -70,7 +70,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	ownerDID, err := h.creds.owner()
 	if err != nil {
 		h.logger.Errorw("Failed to read the registered owner", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		return
 	}
 
@@ -112,7 +112,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		hasDevice, err := h.hasDevice(pending)
 		if err != nil {
 			h.logger.Errorw("could not check for a device behind a half-admission", "identity", pending, "error", err)
-			h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+			h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 			return
 		}
 		halfAdmitted, next = pending, "enrol"
@@ -162,7 +162,7 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	person, found, err := h.users.ByRoute(route)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the User store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the User store did not answer", err)
 		h.logger.Errorw("could not read the User a passkey is enrolled for", "route", route, "error", err)
 		return
 	}
@@ -175,7 +175,7 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	// holding one makes no second (§5.4 excludeCredentials).
 	held, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		h.logger.Errorw("could not read the passkeys a User already holds", "route", route, "error", err)
 		return
 	}
@@ -191,7 +191,7 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginRegistration failed", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started", err)
 		return
 	}
 
@@ -217,14 +217,14 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	// the library consumes the request, so read it once and parse it twice.
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body was not read", nil)
+		h.writeError(w, http.StatusBadRequest, "the body was not read", err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialCreationResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("WebAuthn registration response did not parse", "error", err)
-		h.writeError(w, http.StatusBadRequest, "the attestation did not parse", nil)
+		h.writeError(w, http.StatusBadRequest, "the attestation did not parse", err)
 		return
 	}
 
@@ -238,7 +238,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	credential, err := arrived.rp.CreateCredential(user, *session, parsed)
 	if err != nil {
 		h.logger.Errorw("WebAuthn FinishRegistration failed", "error", err)
-		h.writeError(w, http.StatusBadRequest, "the attestation did not validate", nil)
+		h.writeError(w, http.StatusBadRequest, "the attestation did not validate", err)
 		return
 	}
 	if err := createdAsExpected(parsed, credential); err != nil {
@@ -261,7 +261,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	ownerDID, err := verifiedOwnerDID(body, session.Challenge)
 	if err != nil {
 		h.logger.Errorw("User DID proof rejected", "error", err)
-		h.writeError(w, http.StatusBadRequest, "user identity proof rejected", nil)
+		h.writeError(w, http.StatusBadRequest, "user identity proof rejected", err)
 		return
 	}
 	// An authenticator that will not say which key it is has no provenance.
@@ -320,7 +320,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.creds.saveAt(*credential, ownerDID, admittedAs, arrived.namespace, person.ID); err != nil {
 		h.logger.Errorw("Failed to save credential", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential was not written", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential was not written", err)
 		return
 	}
 
@@ -337,7 +337,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("a passkey enrolled but no session could be made for it",
 			"admitted_as", admittedAs, "owner", ownerDID, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the session was not created", nil)
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", err)
 		return
 	}
 	h.setSessionCookie(w, token)
@@ -383,7 +383,7 @@ func (h *Handler) handleLoginBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, pending)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials to begin a login", "door", arrived.namespace, "identity", pending, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		return
 	}
 	if len(creds) == 0 {
@@ -394,7 +394,7 @@ func (h *Handler) handleLoginBegin(w http.ResponseWriter, r *http.Request) {
 	options, session, err := arrived.rp.BeginLogin(&passkeyUser{credentials: creds})
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginLogin failed", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started", err)
 		return
 	}
 
@@ -429,7 +429,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, pending)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials to finish a login", "door", arrived.namespace, "identity", pending, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		return
 	}
 	if len(creds) == 0 {
@@ -439,21 +439,21 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body was not read", nil)
+		h.writeError(w, http.StatusBadRequest, "the body was not read", err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("WebAuthn login response did not parse", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse", nil)
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse", err)
 		return
 	}
 
 	credential, err := h.validateAssertion(arrived.rp, *session, parsed, creds)
 	if err != nil {
 		h.logger.Errorw("WebAuthn FinishLogin failed", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate", nil)
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate", err)
 		return
 	}
 
@@ -463,7 +463,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	proven, stands, err := h.ownerStands(credential.ID, body, session.Challenge)
 	if err != nil {
 		h.logger.Errorw("The owner key was not proven", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "no owner key was proven", nil)
+		h.writeError(w, http.StatusUnauthorized, "no owner key was proven", err)
 		return
 	}
 
@@ -473,7 +473,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	admittedAs, err := h.creds.admittedAs(credential.ID)
 	if err != nil {
 		h.logger.Errorw("Failed to read the credential's admitting identity", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		return
 	}
 
@@ -518,14 +518,14 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		if err := h.standOn(credential.ID, proven, admittedAs); err != nil {
 			h.logger.Errorw("a passkey answered from a new device and the device was not recorded",
 				"admitted_as", admittedAs, "owner_did", proven, "error", err)
-			h.writeError(w, http.StatusInternalServerError, "the device was not recorded", nil)
+			h.writeError(w, http.StatusInternalServerError, "the device was not recorded", err)
 			return
 		}
 	}
 
 	// §7.2 step 24, after every check above held.
 	if err := h.creds.answered(*credential); err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", nil)
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer", err)
 		h.logger.Errorw("what a passkey answered with was not recorded, so its next counter is read against a stale one", "error", err)
 		return
 	}
@@ -538,7 +538,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("a passkey answered but no session could be made for it",
 			"admitted_as", admittedAs, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the session was not created", nil)
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", err)
 		return
 	}
 	h.setSessionCookie(w, token)

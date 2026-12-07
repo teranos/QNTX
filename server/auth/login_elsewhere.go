@@ -95,12 +95,12 @@ func (h *Handler) handleElsewhere(w http.ResponseWriter, r *http.Request) {
 	}
 	verifier, err := randomTicket()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no code verifier was drawn", nil)
+		h.writeError(w, http.StatusInternalServerError, "no code verifier was drawn", err)
 		return
 	}
 	state, err := randomTicket()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no state was drawn", nil)
+		h.writeError(w, http.StatusInternalServerError, "no state was drawn", err)
 		return
 	}
 	now := time.Now()

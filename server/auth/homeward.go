@@ -62,7 +62,7 @@ func (h *Handler) handleHomeward(w http.ResponseWriter, r *http.Request) {
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "door", door, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", err)
 		return
 	}
 	h.homewards.Store(ticket, homeward{door: door, startedAt: time.Now()})

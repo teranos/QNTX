@@ -105,21 +105,21 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body was not read", nil)
+		h.writeError(w, http.StatusBadRequest, "the body was not read", err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("the forget response did not parse", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse", nil)
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse", err)
 		return
 	}
 
 	credential, err := h.validateAssertion(arrived.rp, *session, parsed, creds)
 	if err != nil {
 		h.logger.Errorw("the forget assertion did not validate", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate", nil)
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate", err)
 		return
 	}
 

@@ -48,7 +48,7 @@ func (h *Handler) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
 		h.logger.Infow("Introspection refused", "client", r.PostFormValue("client_id"), "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", nil)
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		return
 	}
 	// The assertion verified against a client, so the token store answered.

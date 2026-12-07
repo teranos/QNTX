@@ -110,13 +110,13 @@ func (h *Handler) handleDeviceAuthorization(w http.ResponseWriter, r *http.Reque
 	deviceCode, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not draw a device code", "label", label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the device code was not drawn", nil)
+		h.writeError(w, http.StatusInternalServerError, "the device code was not drawn", err)
 		return
 	}
 	userCode, err := drawUserCode()
 	if err != nil {
 		h.logger.Errorw("could not draw a user code", "label", label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the user code was not drawn", nil)
+		h.writeError(w, http.StatusInternalServerError, "the user code was not drawn", err)
 		return
 	}
 	h.devices.Store(deviceCode, &deviceSignIn{label: label, did: did, userCode: userCode, startedAt: time.Now()})
@@ -169,7 +169,7 @@ func (h *Handler) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "label", d.label, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", err)
 		return
 	}
 	now := time.Now()

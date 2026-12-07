@@ -207,7 +207,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", nil)
+			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
 			return
 		}
 		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", nil)
@@ -243,7 +243,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a binding",
 			"provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -254,7 +254,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			h.logger.Infow("binding refused: provider did not confirm the account",
 				"provider", p.ID, "host", host, "error", err)
-			h.writeError(w, http.StatusUnauthorized, host+" did not confirm the account", nil)
+			h.writeError(w, http.StatusUnauthorized, host+" did not confirm the account", err)
 			return
 		}
 		h.finishBinding(w, ceremony, p.ID, req.PeerPubkeyHex, acct, arrivedAtDoor)
@@ -264,7 +264,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 		if err != nil {
 			h.logger.Infow("ceremony could not start", "provider", p.ID, "host", host, "error", err)
-			h.writeError(w, http.StatusBadGateway, host+" did not answer", nil)
+			h.writeError(w, http.StatusBadGateway, host+" did not answer", err)
 			return
 		}
 		state, err := h.bindingFlows.open(flow{
@@ -276,7 +276,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 			door:          arrivedAtDoor,
 		})
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", nil)
+			h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", err)
 			return
 		}
 		h.writeJSON(w, http.StatusOK, map[string]string{
@@ -521,7 +521,7 @@ func (h *Handler) finishBinding(w http.ResponseWriter, ceremony, providerID, pee
 	binding, err := h.signBinding(ceremony, peerPubkeyHex, providerID, acct)
 	if err != nil {
 		h.logger.Errorw("binding could not be signed", "provider", providerID, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the binding was not signed", nil)
+		h.writeError(w, http.StatusInternalServerError, "the binding was not signed", err)
 		return
 	}
 	// The handle is the address the provider gave. What was bound is the

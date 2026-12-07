@@ -706,7 +706,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "client", request.GetClient().GetID(), "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", err)
 		return
 	}
 	now := time.Now()

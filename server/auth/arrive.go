@@ -124,7 +124,7 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 
 	var body arrival
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", nil)
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", err)
 		return
 	}
 

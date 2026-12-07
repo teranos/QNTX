@@ -348,7 +348,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		Page string `json:"page"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of display_name, email and accounts", nil)
+		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of display_name, email and accounts", err)
 		return
 	}
 	name := strings.TrimSpace(body.DisplayName)

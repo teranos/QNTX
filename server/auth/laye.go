@@ -81,7 +81,7 @@ func (h *Handler) handleLayeChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 	challenge, err := h.layeChallenges.issue()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the challenge was not made", nil)
+		h.writeError(w, http.StatusInternalServerError, "the challenge was not made", err)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]string{"challenge": challenge})
@@ -104,7 +104,7 @@ func (h *Handler) handleLayeVerify(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", nil)
+			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
 			return
 		}
 		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", nil)
@@ -137,19 +137,19 @@ func (h *Handler) handleLayeVerify(w http.ResponseWriter, r *http.Request) {
 
 	signature, err := base64.RawURLEncoding.DecodeString(req.Signature)
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the signature is not base64url", nil)
+		h.writeError(w, http.StatusBadRequest, "the signature is not base64url", err)
 		return
 	}
 
 	peerPubkey, err := DecodeUserDID(req.DID)
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the did is not a did:key", nil)
+		h.writeError(w, http.StatusBadRequest, "the did is not a did:key", err)
 		return
 	}
 
 	if err := VerifyUserDID(req.DID, []byte(req.Challenge), signature); err != nil {
 		h.logger.Debugw("laye login rejected", "did", req.DID, "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the signature did not verify", nil)
+		h.writeError(w, http.StatusUnauthorized, "the signature did not verify", err)
 		return
 	}
 
@@ -234,7 +234,7 @@ func (h *Handler) handleLayeVerify(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("could not open a half-admission, so a proven route cannot reach a device",
 			"admitted_as", admitted, "did", req.DID, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the half-admission was not opened", nil)
+		h.writeError(w, http.StatusInternalServerError, "the half-admission was not opened", err)
 		return
 	}
 	h.setPendingCookie(w, pending)

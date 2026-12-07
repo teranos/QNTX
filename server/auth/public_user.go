@@ -153,7 +153,7 @@ func (h *Handler) admitPublic(w http.ResponseWriter, r *http.Request, vouched []
 	if err != nil {
 		h.logger.Errorw("a public registration was written but no session could be made for it",
 			"user", u.ID, "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the session was not created", nil)
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", err)
 		return true
 	}
 	h.setSessionCookie(w, token)
