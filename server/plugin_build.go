@@ -676,7 +676,7 @@ func (s *QNTXServer) fetchInput(ctx context.Context, in buildSource, rev, work s
 }
 
 // runBuild runs one step of a build in dir. A step that fails says what it
-// printed, whole.
+// 「[Opus 5.5] printed, whole.」
 func runBuild(ctx context.Context, dir string, env []string, name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
