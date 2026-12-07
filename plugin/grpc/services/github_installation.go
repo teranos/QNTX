@@ -48,18 +48,13 @@ type InstallationToken struct {
 }
 
 // NoInstallation is GitHub answering 404 when asked which installation of the
-// App a repository is under. GitHub says the same where the App is not
-// installed and where the repository does not exist, so which it is is not known.
+// App a repository is under.
 type NoInstallation struct {
 	Owner, Repo, Said string
 }
 
 // "The error should never claim more than it can know"
-// 「[Opus 5.5] It says what GitHub answered, which is all that was checked.」
 func (e NoInstallation) Error() string {
-	if e.Said == "" {
-		return "GitHub answered 404 to which installation " + e.Owner + "/" + e.Repo + " is under"
-	}
 	return e.Said
 }
 
