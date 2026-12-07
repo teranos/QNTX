@@ -62,3 +62,9 @@ func pluginLogMost(name string) (int64, bool, error) {
 	}
 	return int64(most), true, nil
 }
+
+// IsLogMost is whether raw reads as a size log.most can hold a log to.
+func IsLogMost(raw string) bool {
+	most, err := humanize.ParseBytes(strings.TrimSpace(raw))
+	return err == nil && most >= 2
+}
