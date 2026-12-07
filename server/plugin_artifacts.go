@@ -35,7 +35,7 @@ type gitHubWorkflowRun struct {
 		Conclusion string    `json:"conclusion"`
 		HTMLURL    string    `json:"html_url"`
 		CreatedAt  time.Time `json:"created_at"`
-		// Path is the workflow's file, as the repository holds it (ci_island.go).
+		// 「[Opus 5.5] Path is the workflow's file, as the repository holds it (ci_island.go).」
 		Path         string `json:"path"`
 		PullRequests []struct {
 			Number int `json:"number"`
