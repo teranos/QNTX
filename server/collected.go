@@ -420,8 +420,8 @@ func aPersonSpeaks(r *http.Request) bool {
 		return true
 	}
 	// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
-	// An agent speaks as itself, whoever started its turn: what it says is
-	// collected for the person, and goes when they release it.
+	// 「[Opus 5.5] An agent speaks as itself, whoever started its turn: what it says is」
+	// 「[Opus 5.5] collected for the person, and goes when they release it.」
 	admitted, gated := auth.AdmissionFrom(r.Context())
 	if !gated {
 		// A node with no gate admits nobody, and whoever speaks there is its
@@ -433,9 +433,9 @@ func aPersonSpeaks(r *http.Request) bool {
 	return noAgent != nil
 }
 
-// throughLaye refuses an agent what only a person says directly: what an
-// agent says to another goes through a2a SendMessage, where it is collected
-// for the person to release.
+// 「[Opus 5.5] throughLaye refuses an agent what only a person says directly: what an」
+// 「[Opus 5.5] agent says to another goes through a2a SendMessage, where it is collected」
+// 「[Opus 5.5] for the person to release.」
 func throughLaye(ctx context.Context, does string) *protocol.Refusal {
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
