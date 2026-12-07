@@ -47,7 +47,7 @@ func TestPeersNamesAreHeardBeforeTheServerHoldsItsHandler(t *testing.T) {
 	heard := srv.authHandler
 	require.NoError(t, heard.DeclarePeer("QNTX", srv.nodeDID.DID, []string{"default"}, peer.URL, peer.URL))
 	require.Len(t, heard.Peers(), 1)
-	// As in authSubsystem.Init, where the handler is not the server's yet.
+	// 「[Fable 5.2] As in authSubsystem.Init, where the handler is not the server's yet.」
 	srv.authHandler = nil
 	t.Cleanup(func() { srv.authHandler = heard })
 	assert.NotPanics(t, func() { srv.heardPeerNames(context.Background(), heard) })
