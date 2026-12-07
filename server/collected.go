@@ -554,8 +554,8 @@ func (s *QNTXServer) theNodeAgentsModel() string {
 }
 
 // "in truth there is always the Agent name,  and yes indeed that me a person, and in this case ROOT <-- so listen to it"
-// letGo is who let what waits go: a person, by the route they act as or as
-// ROOT, or the node, as it was due.
+// 「[Opus 5.5, Fable 5.2] letGo is who let what waits go: a person, by the route they act as or as」
+// 「[Opus 5.5, Fable 5.2] ROOT, or the node, as it was due.」
 type letGo struct {
 	By   string
 	Root bool
@@ -565,8 +565,8 @@ type letGo struct {
 	From string
 }
 
-// letGoBy is the person who decided ctx's release, as the node admitted them
-// (decidedBy): ROOT acts as no route.
+// 「[Opus 5.5] letGoBy is the person who decided ctx's release, as the node admitted them」
+// 「[Opus 5.5] (decidedBy): ROOT acts as no route.」
 func letGoBy(ctx context.Context) letGo {
 	r := sigil.Caller(ctx)
 	if r == nil {
@@ -605,8 +605,8 @@ func pressedFrom(ctx context.Context) string {
 }
 
 // "and if it was said the previous day or its a very old collect, it may be stated in it as well."
-// saidAt is when one thing was said, as the first line says it: the time, and
-// the day too when it is not the day it goes on.
+// 「[Opus 5.5, Fable 5.2] saidAt is when one thing was said, as the first line says it: the time, and」
+// 「[Opus 5.5, Fable 5.2] the day too when it is not the day it goes on.」
 func saidAt(at, now time.Time) string {
 	at, now = at.UTC(), now.UTC()
 	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
@@ -617,8 +617,8 @@ func saidAt(at, now time.Time) string {
 
 // "ROOT released this to you from the island: Weft said it at 11:25."
 // "and i still beliee that all of this can be said in one short sentence"
-// letGoSays is who let it go, who said it and when: the one sentence what
-// goes begins with (laye-said let_go), and where the person pressed when that is known.
+// 「[Opus 5.5] letGoSays is who let it go, who said it and when: the one sentence what」
+// 「[Opus 5.5] goes begins with (laye-said let_go), and where the person pressed when that is known.」
 func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
 	line := "A person released this to you"
 	switch {
@@ -649,7 +649,7 @@ func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
 	return line + ": " + who + " said it, the first " + when + "."
 }
 
-// asOneThing is everything that goes to an agent, as the one thing said to it.
+// 「[Opus 5.5, Fable 5.2] asOneThing is everything that goes to an agent, as the one thing said to it.」
 func asOneThing(waiting []collectedSaid, by letGo, now time.Time) string {
 	var said strings.Builder
 	said.WriteString(letGoSays(waiting, by, now))
@@ -704,7 +704,7 @@ func (s *QNTXServer) deliverCollected(ctx context.Context, did, authored string,
 			return 0, errors.Newf("nothing that waits for %s is among %s", waits.Called, strings.Join(only, ", "))
 		}
 	}
-	// What goes for being due is let go by nobody; else by whoever released it.
+	// 「[Opus 5.5, Fable 5.2] What goes for being due is let go by nobody; else by whoever released it.」
 	by := letGo{Due: true}
 	if dueAt.IsZero() {
 		by = letGoBy(ctx)
