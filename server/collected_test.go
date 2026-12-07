@@ -594,7 +594,28 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 // "its wrong, because i explicitly released it."
 // "it needs to come out"
 func TestWhatIsCollectedDoesNotSayNoPersonSaidIt(t *testing.T) {
-	said := asOneThing([]collectedSaid{{From: "Thole", At: time.Unix(0, 0), Says: "v0.22.0 is on K"}})
+	at := time.Date(2026, 12, 7, 11, 25, 26, 0, time.UTC)
+	said := asOneThing([]collectedSaid{{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}}, letGo{Due: true}, at.Add(time.Hour))
 	assert.NotContains(t, said, "No person said any of it")
-	assert.Contains(t, said, "v0.22.0 is on K")
+	assert.Contains(t, said, "k runs mycelia v0.22.0")
+}
+
+// "ROOT released this to you from the island: Weft said it at 11:25."
+// "only if i did not release it, then it can say it was released byitself"
+// "and if it was said the previous day or its a very old collect, it may be stated in it as well."
+func TestWhatGoesBeginsWithWhoLetItGoAndWhoSaidItWhen(t *testing.T) {
+	at := time.Date(2026, 12, 7, 11, 25, 26, 0, time.UTC)
+	noon := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	weft := collectedSaid{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}
+	first := func(said string) string { return strings.SplitN(said, "\n", 2)[0] }
+
+	assert.Equal(t, "ROOT released this to you: Weft said it at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon)))
+	assert.Equal(t, "Released by itself, as it was due: Weft said it at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Due: true}, noon)))
+	assert.Equal(t, "ROOT released this to you: Weft said it on 2026-12-07 at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon.Add(24*time.Hour))))
+	thole := collectedSaid{From: "Thole", At: at.Add(20 * time.Minute)}
+	assert.Equal(t, "github:1 released this to you: Weft and Thole said it, the first at 11:25.",
+		first(asOneThing([]collectedSaid{weft, thole, weft}, letGo{By: "github:1"}, noon)))
 }

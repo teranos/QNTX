@@ -501,7 +501,7 @@ func (s *QNTXServer) collect(to collectedFor, said collectedSaid) (time.Time, er
 		// What could never be delivered is not collected: the delivery is one
 		// Task, and its first line holds the whole of it (collectedMostBytes),
 		// measured as it is stored.
-		if whole := storedSize(asOneThing(append(slices.Clone(waits.Waiting), said))); whole > collectedMostBytes {
+		if whole := storedSize(asOneThing(append(slices.Clone(waits.Waiting), said), letGo{Due: true}, time.Now())); whole > collectedMostBytes {
 			return errors.Newf("what is collected for %s would be %d bytes with this, and one delivery holds %d: it was not collected, and %s is told nothing of it",
 				to.Called, whole, collectedMostBytes, to.Called)
 		}
@@ -544,10 +544,79 @@ func (s *QNTXServer) theNodeAgentsModel() string {
 	return s.deps.cfg.Agent.Root.Claude.Model
 }
 
-// asOneThing is everything that waits for an agent, as the one thing said to it.
-func asOneThing(waiting []collectedSaid) string {
+// "in truth there is always the Agent name,  and yes indeed that me a person, and in this case ROOT <-- so listen to it"
+// letGo is who let what waits go: a person, by the route they act as or as
+// ROOT, or the node, as it was due.
+type letGo struct {
+	By   string
+	Root bool
+	Due  bool
+}
+
+// letGoBy is the person who decided ctx's release, as the node admitted them
+// (decidedBy): ROOT acts as no route.
+func letGoBy(ctx context.Context) letGo {
+	r := sigil.Caller(ctx)
+	if r == nil {
+		return letGo{}
+	}
+	admitted, ok := auth.AdmissionFrom(r.Context())
+	if !ok {
+		return letGo{}
+	}
+	if by := admitted.ActsAs(); by != "" {
+		return letGo{By: by}
+	}
+	return letGo{Root: true}
+}
+
+// "and if it was said the previous day or its a very old collect, it may be stated in it as well."
+// saidAt is when one thing was said, as the first line says it: the time, and
+// the day too when it is not the day it goes on.
+func saidAt(at, now time.Time) string {
+	at, now = at.UTC(), now.UTC()
+	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
+		return "at " + at.Format("15:04")
+	}
+	return "on " + at.Format(time.DateOnly) + " at " + at.Format("15:04")
+}
+
+// "ROOT released this to you from the island: Weft said it at 11:25."
+// "and i still beliee that all of this can be said in one short sentence"
+// letGoSays is who let it go, who said it and when: the one sentence what
+// goes begins with (laye-said let_go). A node is not told where a person
+// pressed, and says nothing of it.
+func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
+	line := "A person released this to you"
+	switch {
+	case by.Due:
+		line = "Released by itself, as it was due"
+	case by.Root:
+		line = "ROOT released this to you"
+	case by.By != "":
+		line = by.By + " released this to you"
+	}
+	names := []string{}
+	for _, one := range waiting {
+		if !slices.Contains(names, one.From) {
+			names = append(names, one.From)
+		}
+	}
+	who := names[0]
+	if len(names) > 1 {
+		who = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	when := saidAt(waiting[0].At, now)
+	if len(waiting) == 1 {
+		return line + ": " + who + " said it " + when + "."
+	}
+	return line + ": " + who + " said it, the first " + when + "."
+}
+
+// asOneThing is everything that goes to an agent, as the one thing said to it.
+func asOneThing(waiting []collectedSaid, by letGo, now time.Time) string {
 	var said strings.Builder
-	said.WriteString("Collected for you: what agents said to you since " + waiting[0].At.UTC().Format(time.RFC3339) + ", delivered together.")
+	said.WriteString(letGoSays(waiting, by, now))
 	if slices.ContainsFunc(waiting, func(one collectedSaid) bool { return one.Edited }) {
 		said.WriteString(" A person changed what is marked so.")
 	}
@@ -599,7 +668,12 @@ func (s *QNTXServer) deliverCollected(ctx context.Context, did, authored string,
 			return 0, errors.Newf("nothing that waits for %s is among %s", waits.Called, strings.Join(only, ", "))
 		}
 	}
-	receives := asOneThing(delivering)
+	// What goes for being due is let go by nobody; else by whoever released it.
+	by := letGo{Due: true}
+	if dueAt.IsZero() {
+		by = letGoBy(ctx)
+	}
+	receives := asOneThing(delivering, by, time.Now())
 	if strings.TrimSpace(authored) != "" {
 		receives = authored
 	}
