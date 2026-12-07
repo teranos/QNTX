@@ -36,6 +36,10 @@ const sessionsAnswerPath = "/api/agents/session/answer"
 // What each press is typed into the session as.
 var sessionKeys = map[string][]string{"allow": {"enter"}, "deny": {"esc"}}
 
+// 「[Opus 5.5] sessionWaitedOn is how long a turn waits on its person, as the session's」
+// 「[Opus 5.5] turn does (claudecode, sessionWaitsOnAPerson).」
+const sessionWaitedOn = time.Hour
+
 // sessionStartedOn is each phone a waiting session was started on, for the
 // moment it began to wait: a new wait is a new one.
 var sessionStartedOn sync.Map
@@ -85,7 +89,10 @@ func sessionShown(t herdr.Terminal) waitsShown {
 		return map[string]string{"terminal": t.Name, "since": strconv.FormatInt(t.StatusMS, 10), "option": option}
 	}
 	return waitsShown{
-		Says: "waits on you", Preview: sessionSays(t), Segments: []waitsSegment{},
+		// 「[Opus 5.5] The island says it, then the title: the title is empty, so it reads whole.」
+		Says: "The Node Agent waits on you", Preview: sessionSays(t), Segments: []waitsSegment{},
+		// 「[Opus 5.5] Counted down to when the turn stops waiting on the person (claudecode, sessionWaitsOnAPerson).」
+		Due: float64(time.UnixMilli(t.StatusMS).Add(sessionWaitedOn).Unix()),
 		Presses: []waitsPress{
 			{Says: "Allow", Does: "approve", Then: "allowed", Path: sessionsAnswerPath, Sent: press("allow")},
 			{Says: "Deny", Does: "cancel", Then: "denied", Path: sessionsAnswerPath, Sent: press("deny")},
@@ -123,7 +130,7 @@ func (s *QNTXServer) showSessionsBlocked(ctx context.Context, live map[string]st
 			within, done := context.WithTimeout(ctx, shownWithin)
 			_, err := shows.Show(within, apns.Activity{
 				Token: token, Event: apns.ActivityStarts, Type: waitsType,
-				Attributes: waitsOf{Waits: waits, Kind: "session", Title: "The Node Agent"},
+				Attributes: waitsOf{Waits: waits, Kind: "session", Title: ""},
 				State:      islandShown{Waits: waits, Shown: sessionShown(t)},
 				Title:      "The Node Agent waits on you", Body: sessionSays(t),
 				Stale: now.Add(time.Hour), Expires: now.Add(time.Hour),

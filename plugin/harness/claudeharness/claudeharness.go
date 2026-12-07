@@ -10,9 +10,7 @@ package claudeharness
 
 import (
 	"context"
-	"fmt"
 	"iter"
-	"os"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
@@ -142,9 +140,6 @@ func (e *Executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 			}
 		}
 		answer, err := run.said(binary, says, func(stream string) { print(Started(stream)) }).Run(running, print)
-		if answer.NotInHerdr != nil {
-			fmt.Fprintln(os.Stderr, "a turn apart ran outside herdr-core:", answer.NotInHerdr.Error())
-		}
 		if !listening {
 			return
 		}

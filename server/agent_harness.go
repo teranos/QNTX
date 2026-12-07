@@ -356,7 +356,7 @@ func (s *QNTXServer) collectsFor(agent *rootAgent, caller *http.Request) bool {
 	// 「[Fable 5.2] What the person released, and what an agent says in a turn the person」
 	// 「[Fable 5.2] started, is the person's word whoever carries it: it is said, and never」
 	// 「[Fable 5.2] collected a second time.」
-	if caller != nil && (caller.Context().Value(deliversCollected{}) != nil || caller.Context().Value(onAPersonsWord{}) != nil) {
+	if caller != nil && caller.Context().Value(deliversCollected{}) != nil {
 		return false
 	}
 	if _, connector := aConnectorSpeaks(caller); connector {

@@ -37,44 +37,44 @@ type layeReach struct {
 
 func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, layeReachPath+" answers POST")
+		h.writeError(w, http.StatusMethodNotAllowed, layeReachPath+" answers POST", nil)
 		return
 	}
 	now := time.Now()
 	if err := h.layeAsking(r, now); err != nil {
-		h.writeError(w, http.StatusUnauthorized, err.Error())
+		h.writeError(w, http.StatusUnauthorized, err.Error(), nil)
 		return
 	}
 	var asked layeReach
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, path, to}: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, path, to}", shown{err})
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.Path) == "" || strings.TrimSpace(asked.To) == "" {
-		h.writeError(w, http.StatusBadRequest, "person, peer, path and to are each named")
+		h.writeError(w, http.StatusBadRequest, "person, peer, path and to are each named", nil)
 		return
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error())
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read", shown{err})
 		return
 	} else {
 		asked.Person = route
 	}
 	// A reach line is ROOT's to write, here and on the peer.
 	if h.levelOf(asked.Person) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and a reach line is ROOT's to write")
+		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and a reach line is ROOT's to write", nil)
 		return
 	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+asked.Peer)
+		h.writeError(w, http.StatusNotFound, "no peer is called "+asked.Peer, nil)
 		return
 	}
 	// SUPER, minted by ROOT: what a peer lets write a reach line (roles.go, MayGrantRoles).
 	signed, err := h.carriedSignature(asked.Person, "", LevelSuper, peer, peer.Namespaces, now)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
+		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	status, said, err := h.writeOnPeer(r, peer, signed, asked)
@@ -82,7 +82,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "write a reach line laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error())
+		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		return
 	}
 	h.logger.Infow("A reach line approved at laye was written on a peer",
@@ -101,8 +101,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 			// 「[agent] log, and the person is answered with its id.」
 			h.logger.Errorw("A peer's refusal was not passed on to laye",
 				"peer", peer.Label, "passed", passed.Error(), "error", err)
-			h.writeError(w, http.StatusInternalServerError,
-				"what "+peer.Label+" refused ("+passed.ID()+") was not passed on: "+err.Error())
+			h.writeError(w, http.StatusInternalServerError, "what "+peer.Label+" refused ("+passed.ID()+") was not passed on", shown{err})
 			return
 		}
 	}

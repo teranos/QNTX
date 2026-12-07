@@ -196,3 +196,10 @@ func TestASessionThatWaitsOnAPersonGoesOnOnceAnswered(t *testing.T) {
 		t.Errorf("the turn did not wait for the person, and answered %+v", answer)
 	}
 }
+
+func TestATurnApartIsSaidNowhereButInHerdrCore(t *testing.T) {
+	said := Said{Started: noted, Binary: "/bin/false", Home: t.TempDir(), Session: "s-1", Says: "hi", Mode: "dontAsk", Apart: true}
+	if _, err := said.Run(context.Background(), func(Message) {}); err == nil || !strings.Contains(err.Error(), "keeps no herdr-core") {
+		t.Errorf("a turn apart on a node with no herdr-core was not refused: %v", err)
+	}
+}
