@@ -371,8 +371,8 @@ func TestIDsThatNameNothingReleaseNothing(t *testing.T) {
 }
 
 // "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
-// An agent speaks as itself, in a turn a person started too: it releases
-// nothing collected, and what it says to another is collected.
+// 「[Opus 5.5] An agent speaks as itself, in a turn a person started too: it releases」
+// 「[Opus 5.5] nothing collected, and what it says to another is collected.」
 func TestAnAgentInAPersonsTurnSpeaksOnlyForItself(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
@@ -574,8 +574,8 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 }
 
 // "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
-// An agent says nothing to another agent or a room directly: only through
-// a2a SendMessage, where it is collected.
+// 「[Opus 5.5] An agent says nothing to another agent or a room directly: only through」
+// 「[Opus 5.5] a2a SendMessage, where it is collected.」
 func TestAnAgentSaysNothingToAnotherButThroughLaye(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
