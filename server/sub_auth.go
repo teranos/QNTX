@@ -374,7 +374,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
 	}
 	if len(s.deps.cfg.Nodes.Peers) > 0 {
-		go s.hearPeerNames()
+		go s.hearPeerNames(authHandler)
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {

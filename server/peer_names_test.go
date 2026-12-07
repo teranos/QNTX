@@ -32,3 +32,23 @@ func TestAPeersNameIsHeardFromTheCardItsKeySigned(t *testing.T) {
 		auth.Client{DID: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", Label: "q", Origin: at})
 	assert.Error(t, err, "a card signed by another key was read as this peer's")
 }
+
+// "QNTX on q is restarting over and over"
+//
+// 「[Fable 5.2] Peers' names are heard while the node starts, before the server holds its」
+// 「[Fable 5.2] handler: on q that was a nil read that ended the node every 35 seconds.」
+func TestPeersNamesAreHeardBeforeTheServerHoldsItsHandler(t *testing.T) {
+	namedNode(t)
+	srv, _ := pluginServingServer(t, "fake")
+	keyedNode(srv)
+	peer := httptest.NewServer(srv.served)
+	t.Cleanup(peer.Close)
+
+	heard := srv.authHandler
+	require.NoError(t, heard.DeclarePeer("QNTX", srv.nodeDID.DID, []string{"default"}, peer.URL, peer.URL))
+	require.Len(t, heard.Peers(), 1)
+	// As in authSubsystem.Init, where the handler is not the server's yet.
+	srv.authHandler = nil
+	t.Cleanup(func() { srv.authHandler = heard })
+	assert.NotPanics(t, func() { srv.heardPeerNames(context.Background(), heard) })
+}
