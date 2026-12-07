@@ -42,8 +42,3 @@ The server classifies through the cgo query path, not these.
 | SO prompt execution | `ats/so/actions/prompt/` | holds a `database/sql` handle, calls `internal/ai/provider`, runs as a `so.Handler` that `pulse/async` adapts via `ForSo` |
 | Pulse scheduling | `pulse/` | job orchestration, goroutines, database-bound |
 
-## Elsewhere
-
-- **Embeddings** are a plugin's (ADR-017): the node asks an `EmbeddingService` over gRPC.
-- **Sync:** there is no sync protocol and no Merkle tree. The browser pushes its queued attestations with `POST /api/attestations` (`web/ts/api/attestation-sync.ts`).
-- **The browser's queries skip** alias expansion and classification: it holds no aliases, and `query_attestations` does not resolve.

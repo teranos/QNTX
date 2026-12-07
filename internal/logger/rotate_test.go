@@ -83,3 +83,27 @@ func TestTheLogFileStaysBounded(t *testing.T) {
 		t.Errorf("rotation left %d files, want the file and its .1", len(entries))
 	}
 }
+
+// A bounded file and its .1 together hold at most what it was opened with.
+func TestABoundedFileWithItsOneHoldsAtMostItsMost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "switchai-py.log")
+	f, err := OpenBounded(path, 399)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := bytes.Repeat([]byte("x"), 40)
+	for range 50 {
+		if _, err := f.Write(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if total := sizeOf(t, path) + sizeOf(t, path+".1"); total > 399 {
+		t.Errorf("the log and its .1 hold %d bytes, want at most 399", total)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if f.Name() != path {
+		t.Errorf("the file is named %s, want %s", f.Name(), path)
+	}
+}
