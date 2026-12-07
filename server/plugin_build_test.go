@@ -285,7 +285,7 @@ func TestASourceOnGitLabIsReadAndNotAskedOfGitHub(t *testing.T) {
 // "ERRORS ARE SACRED, WE NEVER DROP, SUPRESS, TRUNCATE, OR ADD LIES TO THEM"
 func TestAFailedBuildStepSaysAllItPrinted(t *testing.T) {
 	printed := strings.Repeat("x", 5000)
-	// The command line is part of the error, so what is printed is made by the step, not named in it.
+	// 「[Opus 5.5] The command line is part of the error, so what is printed is made by the step, not named in it.」
 	err := runBuild(context.Background(), t.TempDir(), nil, "sh", "-c", "head -c 5000 /dev/zero | tr '\\0' x >&2; exit 1")
 	if err == nil || !strings.Contains(err.Error(), printed) {
 		t.Errorf("the failed step said %v, not all it printed", err)
