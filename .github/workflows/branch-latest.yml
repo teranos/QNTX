@@ -92,6 +92,35 @@
         },
         "max-parallel": 1
       }
+    },
+    "darwin-cache": {
+      "if": "github.ref == 'refs/heads/l-stack'",
+      "runs-on": "macos-latest",
+      "steps": [
+        {
+          "name": "Checkout repository",
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "name": "Install Nix",
+          "uses": "cachix/install-nix-action@v30",
+          "with": {
+            "extra_nix_config": "experimental-features = nix-command flakes\n"
+          }
+        },
+        {
+          "name": "Setup Cachix",
+          "uses": "cachix/cachix-action@v14",
+          "with": {
+            "authToken": "${{ secrets.CACHIX_AUTH_TOKEN }}",
+            "name": "qntx"
+          }
+        },
+        {
+          "name": "Cache the Rust libraries and ats.wasm for aarch64-darwin",
+          "run": "nix build .#ats-ffi-deps .#ats-ffi .#ats-wasm-deps .#ats-wasm --print-out-paths --no-link | cachix push qntx"
+        }
+      ]
     }
   },
   "name": "Branch Latest",

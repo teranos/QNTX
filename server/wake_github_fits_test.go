@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/roomcomments"
+	qntxtest "github.com/teranos/QNTX/internal/testing"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"google.golang.org/grpc"
 )
@@ -25,13 +27,13 @@ func TestAWakeTellsWhatFitsAndLeavesTheRestForTheNext(t *testing.T) {
 		{SenderName: "qodo", Body: review, At: "2026-11-14T20:03:00Z"},
 	}
 
-	said, last, more := whatFits(read, "claude", false)
+	said, last, more := whatFits(read, "claude", false, tellsAll)
 	assert.True(t, more, "everything was told in one wake")
 	assert.Len(t, said, 2)
 	assert.Equal(t, "2026-11-14T20:01:00Z", last, "the mark is not where the last told message is")
 
 	// The next wake reads from that mark, and tells the rest.
-	said, last, more = whatFits(read[2:], "claude", false)
+	said, last, more = whatFits(read[2:], "claude", false, tellsAll)
 	assert.False(t, more)
 	assert.Len(t, said, 2)
 	assert.Equal(t, "2026-11-14T20:03:00Z", last)
@@ -44,7 +46,7 @@ func TestAMessageLargerThanAWakeIsToldAlone(t *testing.T) {
 		{SenderName: "qodo", Body: strings.Repeat("x", roomDigestMostBytes+1), At: "2026-11-14T20:00:00Z"},
 		{SenderName: "qodo", Body: "after it", At: "2026-11-14T20:01:00Z"},
 	}
-	said, last, more := whatFits(read, "claude", false)
+	said, last, more := whatFits(read, "claude", false, tellsAll)
 	assert.True(t, more)
 	assert.Len(t, said, 1)
 	assert.Equal(t, "2026-11-14T20:00:00Z", last)
@@ -60,7 +62,7 @@ func TestMessagesSaidAtOneTimeAreNotSplit(t *testing.T) {
 		{SenderName: "qodo", Body: review, At: "2026-11-14T20:01:00Z"},
 		{SenderName: "qodo", Body: review, At: "2026-11-14T20:02:00Z"},
 	}
-	said, last, more := whatFits(read, "claude", false)
+	said, last, more := whatFits(read, "claude", false, tellsAll)
 	assert.True(t, more)
 	assert.Len(t, said, 3, "a message said at the mark's own time was left behind it")
 	assert.Equal(t, "2026-11-14T20:01:00Z", last)
@@ -126,3 +128,37 @@ func TestARoomIsReadPastATimeMoreWasSaidAtThanAPageHolds(t *testing.T) {
 	assert.Equal(t, "before", read[0].GetId())
 	assert.Equal(t, "after", read[151].GetId())
 }
+
+// 「[Opus 5.5] tellsAll skips nothing.」
+func tellsAll(roomcomments.Said) bool { return false }
+
+// "Have the digest skip comments on PRs an agent did not run"
+// 「[Opus 5.5] A comment on a pull request no agent ran is not told, nor one the node kept」
+// 「[Opus 5.5] nothing of; one an agent ran is, and so is whatever a person said. The mark」
+// 「[Opus 5.5] moves past what was skipped.」
+func TestTheDigestSkipsCommentsOnPullRequestsNoAgentRan(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	kept := roomcomments.Outbox{DB: db}
+	ctx := context.Background()
+	for _, c := range []*roomcomments.Comment{
+		{Key: "a", Repo: "teranos/QNTX", Number: 1, PRBody: "Why.\n\n🤖 " + roomcomments.ClaudeFooter},
+		{Key: "b", Repo: "teranos/QNTX", Number: 2, PRBody: "A person wrote this."},
+	} {
+		require.NoError(t, kept.Keep(ctx, c))
+	}
+	s := &QNTXServer{nodeDB: db}
+	read := []*protocol.RoomMessage{
+		{SenderName: "coderabbitai", Body: "### [teranos/QNTX #1](https://github.com/teranos/QNTX/pull/1)\n\na finding", At: "2026-12-03T10:00:00.000000Z"},
+		{SenderName: "coderabbitai", Body: "### [teranos/QNTX #2](https://github.com/teranos/QNTX/pull/2)\n\na finding", At: "2026-12-03T10:01:00.000000Z"},
+		{SenderName: "coderabbitai", Body: "### [teranos/QNTX #3](https://github.com/teranos/QNTX/pull/3)\n\na finding", At: "2026-12-03T10:02:00.000000Z"},
+		{SenderName: "teranos", Body: "land it", At: "2026-12-03T10:03:00.000000Z"},
+	}
+	skip, err := s.notRunByAnAgent(ctx, read)
+	require.NoError(t, err)
+	said, last, _ := whatFits(read, "claude", false, skip)
+	require.Len(t, said, 2)
+	assert.Contains(t, said[0].Body, "#1]")
+	assert.Equal(t, "land it", said[1].Body)
+	assert.Equal(t, "2026-12-03T10:03:00.000000Z", last)
+}
+

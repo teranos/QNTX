@@ -31,6 +31,11 @@ type carriedClaims struct {
 	Namespaces []string `json:"namespaces"`
 	Label      string   `json:"label"`
 	Client     string   `json:"client_id"`
+	// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+	//
+	// 「[Opus 5.5] User is the id laye keeps for them, as this node was told it. Empty until」
+	// 「[Opus 5.5] it was: this node's own id for them is not where a human's id is made.」
+	User string `json:"user,omitempty"`
 }
 
 // handlePeer carries a request to the peer it names. The session cookie stays
@@ -48,6 +53,10 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 	peer, known := h.peerNamed(name)
 	if !known {
 		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
+		return
+	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
@@ -136,6 +145,10 @@ func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name str
 		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
 		return
 	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held)
+		return
+	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
 		h.writeError(w, refused, why)
@@ -163,6 +176,15 @@ func (h *Handler) carriedSignature(identity, name string, level Level, peer Clie
 	if drawn, err := rand.Read(jti); err != nil || drawn != assertionIDBytes {
 		return "", errors.New("no id could be drawn for the signature")
 	}
+	// 「[Opus 5.5] Who they are is said whether or not laye's id for them can be read.」
+	here, found, err := h.users.ByRoute(identity)
+	if err != nil {
+		h.logger.Errorw("The User store did not answer for somebody carried to a peer, so laye's id for them is not said",
+			"identity", quoteIdentity(identity), "peer", peer.Label, "error", err)
+	}
+	if !found || err != nil {
+		here = User{}
+	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, carriedClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    did,
@@ -177,6 +199,7 @@ func (h *Handler) carriedSignature(identity, name string, level Level, peer Clie
 		Namespaces: namespaces,
 		Label:      peer.Label,
 		Client:     peer.DID,
+		User:       here.AtIssuer,
 	}).SignedString(h.nodeKey)
 	if err != nil {
 		return "", errors.Wrapf(err, "the signature carrying %s to %s was not made", identity, peer.Label)

@@ -61,6 +61,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 
 	// 「[Opus 5.5] ix/otel: OpenTelemetry taken in as OTLP/HTTP, each span kept as an attestation where its sender's token acts.」
 	s.answer(ixOtelPrefix, s.HandleIxOtel)
+	// 「[Opus 5.5] ix/sentry: the node as a DSN, each event counted in errors_kept as an Error of its sender.」
+	s.answer(ixSentryPrefix, s.HandleIxSentry)
 
 	// What git's credential helper asks when an agent pushes (ADR-048).
 	s.answer(githubCredentialPath, s.HandleGitHubCredential)
@@ -68,10 +70,13 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The human's answer to an approval (ADR-052): a route, no sigil and no
 	// tool; the reach table names it of ROOT.
 	s.answer(approvalsAnswerPath, s.HandleApprovalAnswer)
+	s.answer(sessionsAnswerPath, s.HandleSessionAnswer)
 
 	// The phone that is told what waits (phones.go): the app hands the node its
 	// token in ROOT's own session. A route and no sigil, as an approval's answer is.
 	s.answer(phonesPath, s.HandlePhone)
+	// 「[Opus 5.5] A press on the island, as A2UI's action, carried to what it names (phones_island.go).」
+	s.answer(phonesActionPath, s.HandlePhoneAction)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.
@@ -98,6 +103,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 			ownPaths[held.GetHttp().GetPath()] = true
 		}
 	}
+	// 「[Opus 5.5] The node's own errors are a path it answers itself, as a sigil's is.」
+	ownPaths[errorsPath] = true
 	for _, name := range s.pluginRegistry.ListEnabled() {
 		// A plugin named as a path the node answers itself (rooms) does not take it over.
 		if ownPaths["/api/"+name] {
@@ -137,6 +144,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/dev", s.HandleDevMode)                                              // Dev mode status
 	s.answer("/api/debug", s.HandleDebug)                                              // Browser console debugging (dev mode only)
 	s.answer("/api/crash-test", s.HandleCrashTest)                                     // Flight recorder crash test (dev mode only)
+	s.answer(errorsPath, s.HandleErrors)                                               // The errors the node answered with (GET), all deleted (DELETE)
+	s.answer(errorsPath+"/", s.HandleErrors)                                           // One deleted (DELETE /api/errors/{key})
 	s.answer("/api/pulse/executions/", s.HandlePulseExecution)                         // Individual execution (GET) and logs (GET /logs)
 	s.answer("/api/pulse/schedules/", s.HandlePulseSchedule)                           // Individual schedule (GET/PATCH/DELETE)
 	s.answer("/api/pulse/schedules", s.HandlePulseSchedules)                           // List/create schedules (GET/POST)

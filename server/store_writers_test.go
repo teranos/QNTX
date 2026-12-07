@@ -222,6 +222,17 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
+	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
+	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
+	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
+	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
+	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
+	"errors_sentry.go:ladder":                     "where the month stands with Sentry: what was sent and offered",
+	"errors_sentry.go:offerToSentry":              "what of the node's errors is offered to Sentry, and what was sent",
+	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
+	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
+	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
 	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
@@ -235,9 +246,11 @@ var nodeReaders = map[string]string{
 	"sub_config_watcher.go:Init":                  "am.toml is the node's configuration, and watching it is the node's",
 	"sub_nodedid.go:Init":                         "the node's own identity, the row keyed self",
 	"sub_plugins.go:Init":                         "the plugin service registry, and plugins are the node's",
+	"sub_plugins.go:keepsErrorsAt":                "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":               "a second connection to the same file, so a read does not wait on a write",
 	"wake_github.go:dueWakes":                     "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":                "the sweep that tells each agent whose room has gone quiet, from the node's own file",
+	"wake_github.go:notRunByAnAgent":              "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
 	"wake_github.go:tellAgentTheRoom":             "what an agent was last told in a room, kept in the node's own file beside the comments waiting to be said into it",
 }
 

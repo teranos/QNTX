@@ -351,6 +351,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// What laye's etcd says a key is, for a key laye carries that this node holds no grant for.
 	if s.deps.cfg.Laye.DID != "" {
 		authHandler.SetLayeSays(layeSays())
+		authHandler.SetLayeUserOf(layeUserOf())
 	}
 	// A request refused for reach puts the reach it lacked before its person at laye.
 	if s.deps.cfg.Laye.Origin != "" {
@@ -367,6 +368,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		if err := authHandler.DeclarePeer(peer.Name, peer.DID, peer.Namespaces, peer.Origin, peer.ReturnAddress); err != nil {
 			return err
 		}
+	}
+	// "i say no two Nodes may hold the same name"
+	if s.nodeDID != nil {
+		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames(authHandler)
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {

@@ -1,0 +1,288 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/logger"
+)
+
+// "so, the island should scream at you"
+// "vividly"
+// "right, so it should be visibly red."
+// "as in, right now."
+// "but right now it looks black, as if everything is totally fine"
+//
+// 「[Opus 5.5] While Sentry refuses this node's errors (internal/logger/sentry_refused.go), a Live Activity」
+// 「[Opus 5.5] stands on ROOT's phone wearing that refusal as an Error, which the island draws red. It moves as」
+// 「[Opus 5.5] Sentry keeps refusing and ends when Sentry says it no more.」
+
+// 「[Opus 5.5] sentryWaits names the Live Activity of Sentry refusing errors.」
+const sentryWaits = "sentry/errors"
+
+// "so the island needs another way to represent the degraded but not totally fucked up error budget exhaustion"
+// "it means the island gains about 5 different shades of seriousness of the situation."
+// "so it's not just Sentry wont accept errors anymore"
+// "its like, We arent sending plugin errors anymore, and worse is we arent sending anything anymore, and there are gradations between."
+//
+// 「[Opus 5.5] sentryStanding is what stands on the island of Sentry: Sentry refusing, or a shade of the」
+// 「[Opus 5.5] month (errors_sentry.go) above the first. since is when it began; a new since is a new one.」
+type sentryStanding struct {
+	since, until time.Time
+	says         string
+	failure      errors.What
+}
+
+// 「[Opus 5.5] refusedStanding is Sentry refusing this node's errors, red, a panic.」
+func refusedStanding(refused logger.SentryRefusal) sentryStanding {
+	return sentryStanding{since: refused.Since, until: refused.Until(), says: refused.String(), failure: errors.What{
+		Severity: errors.Panic,
+		Context:  errors.Context{Surface: "sentry", Region: "errors"},
+		Title:    "Sentry refuses this node's errors",
+		Why:      refused.String(),
+	}}
+}
+
+// 「[Opus 5.5] What each shade says, and how serious it is: the island draws each in its severity's colour.」
+var shadesSaid = map[int]struct {
+	severity errors.Severity
+	title    string
+}{
+	priorityAgents: {errors.Info, "Sentry is not sent plugin errors"},
+	priorityPeers:  {errors.Warn, "Sentry is not sent plugin, ramen, mycelia or ag errors"},
+	priorityNode:   {errors.Err, "Sentry is sent only this node's own errors"},
+	shadeNothing:   {errors.Panic, "Sentry is sent nothing more this month"},
+}
+
+// 「[Opus 5.5] shadeStanding is the month's shade as it stands from since, or nothing at the first shade.」
+func shadeStanding(ladder sentryLadder, since, now time.Time) (sentryStanding, bool) {
+	said, held := shadesSaid[ladder.Shade]
+	if !held {
+		return sentryStanding{}, false
+	}
+	says := fmt.Sprintf("%d of %d errors sent to Sentry this month; at this pace, sending everything, %d by its end",
+		ladder.Sent, ladder.PerMonth, ladder.Projected[0])
+	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, failure: errors.What{
+		Severity: said.severity,
+		Context:  errors.Context{Surface: "sentry", Region: "month"},
+		Title:    said.title,
+		Why:      says,
+	}}, true
+}
+
+// 「[Opus 5.5] shadeHeld is the shade the month was last read at, and since when.」
+var shadeHeld struct {
+	sync.Mutex
+	shade int
+	since time.Time
+}
+
+// 「[Opus 5.5] sentryStandingNow is what stands of Sentry now: its refusal first, else the month's shade.」
+func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sentryStanding, bool) {
+	if refused, refusing := logger.SentryRefuses(now); refusing {
+		standing := refusedStanding(refused)
+		// 「[Opus 5.5] A refusal stands until Sentry takes an error again: what Apple is told it stands until moves with it.」
+		if hour := now.Add(time.Hour); standing.until.Before(hour) {
+			standing.until = hour
+		}
+		return standing, true
+	}
+	if s.nodeDB == nil || !logger.SentryRunning() {
+		return sentryStanding{}, false
+	}
+	ladder, err := s.ladder(ctx, now)
+	if err != nil {
+		s.logger.Named("phones").Warnw("The island shows no shade: the month with Sentry was not read", "error", err)
+		return sentryStanding{}, false
+	}
+	shadeHeld.Lock()
+	if ladder.Shade != shadeHeld.shade || shadeHeld.since.IsZero() {
+		shadeHeld.shade, shadeHeld.since = ladder.Shade, now
+	}
+	since := shadeHeld.since
+	shadeHeld.Unlock()
+	return shadeStanding(ladder, since, now)
+}
+
+// "Apple is saying max 8 hours per activity, we dont care, we keep it going by cancelling beofre it ends and starting again."
+// 「[Opus 5.5] As laye does it (crates/laye-front/src/island.rs, RENEW): canceled at seven hours, and started again.」
+const sentryRenews = 7 * time.Hour
+
+// 「[Opus 5.5] sentryStarted is when one was started on a phone, and for the refusal that began when.」
+type sentryStarted struct{ since, at time.Time }
+
+// 「[Opus 5.5] renews is whether one started then is canceled and started again now.」
+func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= sentryRenews }
+
+// 「[Opus 5.5] sentryStartedOn is each phone it was started on.」
+var sentryStartedOn sync.Map
+
+// 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears: the refusal」
+// 「[Opus 5.5] once, as the Error, and under it the latest error whose turn it is (phones_insights.go). What」
+// 「[Opus 5.5] Apple does not take goes first: the Error a tap opens, then the error under the refusal. The」
+// 「[Opus 5.5] refusal stands either way.」
+func sentryShown(latest func() []insight, standing sentryStanding, now time.Time) (waitsShown, *errors.Error) {
+	failure := node.Make(standing.failure)
+	turn := insightNow(latest, now)
+	alone := waitsShown{
+		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest error's」
+		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
+		Due:      float64(standing.until.Truncate(time.Hour).Unix()),
+		Segments: []waitsSegment{},
+		Presses:  []waitsPress{},
+	}
+	said := alone
+	said.Says, said.Preview = turn.says, turn.preview
+	opened := said
+	opened.opens = turn.whole
+	for _, shown := range []waitsShown{opened, said} {
+		if apns.Fits(sentryStarts("", shown, &failure, standing)) {
+			return shown, &failure
+		}
+	}
+	return alone, &failure
+}
+
+// 「[Opus 5.5] sentryStarts is the start of the Live Activity of a refusal on one phone, showing shown.」
+func sentryStarts(token string, shown waitsShown, failure *errors.Error, standing sentryStanding) apns.Activity {
+	return apns.Activity{
+		Token: token, Event: apns.ActivityStarts,
+		Type: waitsType,
+		// 「[Opus 5.5] No title: the island says what stands after its line, and "Sentry" is the Error's already.」
+		Attributes: waitsOf{Waits: sentryWaits, Kind: "sentry", Title: ""},
+		State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
+		Title:      failure.Title(), Body: standing.says,
+		Stale: standing.until, Expires: standing.until,
+	}
+}
+
+// 「[Opus 5.5] showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.」
+func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]started, now time.Time) error {
+	standing, stands := s.sentryStandingNow(ctx, now)
+	if !stands {
+		return nil
+	}
+	return s.showSentryRefused(ctx, live, standing, now)
+}
+
+// 「[Opus 5.5] showSentryRefused starts it where it does not stand, and where it stood seven hours cancels it and starts it again.」
+func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]started, standing sentryStanding, now time.Time) error {
+	tokens, err := s.phones()
+	if err != nil {
+		return err
+	}
+	renewing := map[string]bool{}
+	without := slices.DeleteFunc(slices.Clone(tokens), func(token string) bool {
+		last, begun := sentryStartedOn.Load(token)
+		stands := standsOn(live, sentryWaits, token, false)
+		switch {
+		case begun && last.(sentryStarted).renews(now):
+			renewing[token] = true
+			return false
+		case begun && last.(sentryStarted).since.Equal(standing.since):
+			return true
+		case stands:
+			// 「[Opus 5.5] Started before this node was: its seven hours are counted from when it was started,」
+			// 「[Opus 5.5] as the node's records say, so a restart does not carry it past Apple's eight.」
+			at := startedOn(live, sentryWaits, token)
+			if at.IsZero() || at.After(now) {
+				at = now
+			}
+			sentryStartedOn.Store(token, sentryStarted{since: standing.since, at: at})
+			if (sentryStarted{at: at}).renews(now) {
+				renewing[token] = true
+				return false
+			}
+			return true
+		}
+		return false
+	})
+	if len(without) == 0 {
+		return nil
+	}
+	shows, err := s.theShower()
+	if err != nil {
+		return err
+	}
+	shown, failure := sentryShown(s.latestErrors, standing, now)
+	// 「[Opus 5.5] Known before one stands is canceled: a start Apple would not take ends none.」
+	if !apns.Fits(sentryStarts("", shown, failure, standing)) {
+		return errors.Newf("what stands of Sentry is not started: what it says, %d bytes, is more than Apple takes", len(standing.says))
+	}
+	begun, failed := 0, []string{}
+	for _, token := range without {
+		if renewing[token] {
+			if err := s.cancelSentryOn(ctx, shows, live, token, now); err != nil {
+				failed = append(failed, err.Error())
+				continue
+			}
+		}
+		within, done := context.WithTimeout(ctx, shownWithin)
+		_, err := shows.Show(within, sentryStarts(token, shown, failure, standing))
+		done()
+		var gone *apns.Refused
+		switch {
+		case err == nil:
+			sentryStartedOn.Store(token, sentryStarted{since: standing.since, at: now})
+			begun++
+		case errors.As(err, &gone) && gone.Gone:
+			if err := s.nodeRecords().nodeRecord(s.nodeActor(), phonesSubject, token, "_", map[string]any{"platform": "ios", "gone": true}); err != nil {
+				failed = append(failed, err.Error())
+			}
+		default:
+			failed = append(failed, err.Error())
+		}
+	}
+	if begun > 0 {
+		s.logger.Infow("What stands of Sentry is on ROOT's phone", "title", failure.Title(), "says", standing.says, "phones", begun)
+	}
+	if len(failed) > 0 {
+		slices.Sort(failed)
+		return errors.New(strings.Join(slices.Compact(failed), "; "))
+	}
+	return nil
+}
+
+// 「[Opus 5.5] startedOn is when the earliest one of waits standing on phone was started, or zero for none.」
+func startedOn(live map[string]started, waits, phone string) time.Time {
+	var earliest time.Time
+	for _, one := range live {
+		if one.Waits == waits && one.Phone == phone && !one.Since.IsZero() && (earliest.IsZero() || one.Since.Before(earliest)) {
+			earliest = one.Since
+		}
+	}
+	return earliest
+}
+
+// 「[Opus 5.5] cancelSentryOn ends every one that stands on a phone, at once, so the next is started in its place.」
+func (s *QNTXServer) cancelSentryOn(ctx context.Context, shows shower, live map[string]started, phone string, now time.Time) error {
+	for token, one := range live {
+		if one.Waits != sentryWaits || one.Phone != phone {
+			continue
+		}
+		within, done := context.WithTimeout(ctx, shownWithin)
+		_, err := shows.Show(within, apns.Activity{
+			Token: token, Event: apns.ActivityEnds, Gone: now,
+			State: islandShown{Waits: sentryWaits, Shown: ended("started again")},
+		})
+		done()
+		var gone *apns.Refused
+		if err != nil && !(errors.As(err, &gone) && gone.Gone) {
+			return err
+		}
+		if err := s.nodeRecords().nodeRecord(s.nodeActor(), activitiesSubject, token, "_", map[string]any{
+			"platform": "ios", "waits": sentryWaits, "phone": phone, "gone": true,
+		}); err != nil {
+			return err
+		}
+		delete(live, token)
+	}
+	return nil
+}

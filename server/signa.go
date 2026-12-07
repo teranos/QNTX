@@ -155,7 +155,7 @@ func overHTTP(path string, bound []heldBy, gate sigil.Gate, reaching func(string
 					logger.Errorw("could not write what the gate said", "route", path, "error", err)
 				}
 			case asked.Refusal != nil:
-				writeError(w, sigil.Status(asked.Refusal), asked.Refusal.GetSays())
+				writeRefusal(w, held.sigil.GetName(), asked.Refusal, sigil.Status(asked.Refusal))
 			default:
 				body, err := answerJSON(asked.Answer)
 				if err != nil {

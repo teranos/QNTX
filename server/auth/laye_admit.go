@@ -49,6 +49,13 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "person, peer, did and label are each named")
 		return
 	}
+	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
+	if route, err := h.routeSaid(asked.Person); err != nil {
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error())
+		return
+	} else {
+		asked.Person = route
+	}
 	if h.levelOf(asked.Person) != LevelRoot {
 		h.writeError(w, http.StatusForbidden, asked.Person+" is not ROOT here, and admitting a key is ROOT's")
 		return
@@ -58,8 +65,8 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusNotFound, "no peer is called "+asked.Peer)
 		return
 	}
-	// The key is held on the peer at the level the person is carried at.
-	signed, err := h.carriedSignature(asked.Person, "", LevelSuper, peer, peer.Namespaces, now)
+	// 「[Opus 5.5] The person is carried at their own level, ROOT; the peer holds the key as them.」
+	signed, err := h.carriedSignature(asked.Person, "", LevelRoot, peer, peer.Namespaces, now)
 	if err != nil {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
 		return

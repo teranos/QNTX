@@ -34,7 +34,7 @@ import (
 // card and is answered over HTTP+JSON and JSON-RPC alike.
 func TestAClientSpeaking03IsAnswered(t *testing.T) {
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
-	served := httptest.NewServer(srv.served)
+	served := httptest.NewServer(onThePersonsWord(srv.served))
 	t.Cleanup(served.Close)
 	ctx := context.Background()
 	bearer := &http.Client{Transport: bearing{token: tokens[auth.LevelRoot]}}
@@ -65,7 +65,7 @@ func TestAClientSpeaking03IsAnswered(t *testing.T) {
 func TestThePublicCardSendsA03ClientTo03(t *testing.T) {
 	srv, _, _ := nodeAgentOverA2A(t, "")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.well-known/agent-card.json", nil))
+	onThePersonsWord(srv.served).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/.well-known/agent-card.json", nil))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var card struct {
 		URL                string `json:"url"`
@@ -81,7 +81,7 @@ func TestThePublicCardSendsA03ClientTo03(t *testing.T) {
 func TestTheExtendedCardIn03IsSignedAsServed(t *testing.T) {
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, asBearer(http.MethodGet, "/a2a/0.3/v1/card", tokens[auth.LevelRoot]))
+	onThePersonsWord(srv.served).ServeHTTP(w, asBearer(http.MethodGet, "/a2a/0.3/v1/card", tokens[auth.LevelRoot]))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.NoError(t, verifiedBy(context.Background(), w.Body.Bytes(), srv.nodeDID.PublicKey, srv.nodeDID.KeyID()), w.Body.String())
 	var card struct {
@@ -105,7 +105,7 @@ func TestThePathDecidesTheVersionItsCallerNamesOrNot(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("A2A-Version", named)
 		w := httptest.NewRecorder()
-		srv.served.ServeHTTP(w, r)
+		onThePersonsWord(srv.served).ServeHTTP(w, r)
 		var answered struct {
 			Error struct {
 				Code int `json:"code"`
@@ -122,7 +122,7 @@ func TestThePathDecidesTheVersionItsCallerNamesOrNot(t *testing.T) {
 // 「[Fable 5.2] 0.3's service path, naming no version.」
 func TestAClientSpeaking03IsAnsweredOverGRPC(t *testing.T) {
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
-	node := httptest.NewUnstartedServer(srv.served)
+	node := httptest.NewUnstartedServer(onThePersonsWord(srv.served))
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
@@ -191,7 +191,7 @@ func TestA10RequestNamingNoVersionIsAnswered(t *testing.T) {
 	r.Body = io.NopCloser(strings.NewReader(body))
 	r.ContentLength = int64(len(body))
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "TASK_STATE_COMPLETED")
 }

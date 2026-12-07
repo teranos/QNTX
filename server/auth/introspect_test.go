@@ -65,6 +65,64 @@ func TestANodeLearnsWhoATokenInItsNamespaceIs(t *testing.T) {
 	assert.Equal(t, "Bearer", answer.TokenType)
 }
 
+// tokenOf is a client's token that speaks for the User this node keeps for
+// mastodonAccount, as that User stands in this node's record.
+func tokenOf(t *testing.T, h *Handler, store *memTokenStore, here User) string {
+	t.Helper()
+	require.NoError(t, h.users.Put(here))
+	raw, _, err := store.issueThroughClient(NewToken{
+		Label: "ground-writer", MintedBy: mastodonAccount, MintedByUser: here.ID, Level: LevelToken,
+		Namespaces: []string{NamespaceDefault}, ExpiresAt: NeverEnds(),
+	})
+	require.NoError(t, err)
+	return raw
+}
+
+// "all other nodes are peers of the primary"
+//
+// 「[Fable 5.2] A node that keeps the id its own issuer said for somebody says that id on,」
+// 「[Fable 5.2] so a peer behind it keeps the same human by the id laye keeps, not by this」
+// 「[Fable 5.2] node's own.」
+func TestANodeSaysOnTheUserItsOwnIssuerKeeps(t *testing.T) {
+	h, store, key, did := registered(t)
+	token := tokenOf(t, h, store, User{
+		ID: "this-nodes-own-id", Level: LevelRoot, AtIssuer: "the-user-laye-keeps",
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	})
+
+	answer := introspected(t, h, key, did, "one", token)
+	require.True(t, answer.Active)
+	assert.Equal(t, "the-user-laye-keeps", answer.User)
+}
+
+// 「[Fable 5.2] A node that was told no User by an issuer says its own, as it did.」
+func TestANodeThatWasToldNoUserSaysItsOwn(t *testing.T) {
+	h, store, key, did := registered(t)
+	token := tokenOf(t, h, store, User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	})
+
+	answer := introspected(t, h, key, did, "one", token)
+	require.True(t, answer.Active)
+	assert.Equal(t, "this-nodes-own-id", answer.User)
+}
+
+// 「[Fable 5.2] A node whose own people log in elsewhere says no User until its issuer has」
+// 「[Fable 5.2] said one: its own id is not the human's, and a peer told it would keep it.」
+func TestANodeThatLogsInElsewhereSaysNoUserUntilItsIssuerSaidOne(t *testing.T) {
+	h, store, key, did := registered(t)
+	require.NoError(t, h.SetPrimary("https://the-issuer.node.test"))
+	token := tokenOf(t, h, store, User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	})
+
+	answer := introspected(t, h, key, did, "one", token)
+	require.True(t, answer.Active)
+	assert.Empty(t, answer.User)
+}
+
 // A token acting elsewhere is none of the asking node's business.
 func TestANodeLearnsNothingOfATokenElsewhere(t *testing.T) {
 	h, store, key, did := registered(t)

@@ -118,6 +118,8 @@ type Handler struct {
 	// What laye's etcd says a key is: the person whose passkey said yes to it
 	// (laye_says.go). Nil asks nobody.
 	layeSays LayeSays
+	// 「[Fable 5.2] laye's record of whose User a route is (laye_says.go).」
+	layeUserOf LayeUserOf
 	// outOfReach is told of each request refused for reach, the route and who
 	// was refused, so the reach it lacked waits on a person (out_of_reach.go). Nil tells nobody.
 	outOfReach func(admitted Admission, route string)
@@ -139,6 +141,8 @@ type Handler struct {
 	githubLocationForPeers GitHubLocate
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
+	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
+	peerNames peerNames
 	// 「[Opus 5.5] auth.grants: a live grant for each key it lists, by did:key, re-read」
 	// 「[Opus 5.5] when am.toml changes.」
 	declared atomic.Pointer[map[string]TokenInfo]
@@ -680,6 +684,8 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	mux.answer(admitPath, h.handleAdmit)
 	// A node asks whether a token this node issued is live, signing as itself.
 	mux.answer(introspectPath, h.handleIntrospect)
+	// 「[Opus 5.5] A node whose primary this is asks who the roots are, signing as itself.」
+	mux.answer(rootsPath, h.handlePrimaryRoots)
 	// A peer asks for the lines about the namespaces it serves, signing as itself.
 	mux.answer(linesPath, h.handleLines)
 	// A peer asks GitHub through this node, signing as itself.

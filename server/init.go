@@ -101,7 +101,7 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	}
 
 	bindAddr := deps.cfg.Server.BindAddress
-	if err := refusePublicDeploy(bindAddr, deps.cfg.Auth); err != nil {
+	if err := refusePublicDeploy(bindAddr, deps.cfg.Auth, deps.cfg.Nodes.Primary); err != nil {
 		cancel()
 		return nil, err
 	}

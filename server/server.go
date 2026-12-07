@@ -39,6 +39,8 @@ type QNTXServer struct {
 	nodeDB                *sql.DB
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
+	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
+	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	startedAt             time.Time           // When this process began answering; zero until New runs
 	dbPath                string              // Database file path (for display in banner)
@@ -60,6 +62,7 @@ type QNTXServer struct {
 	a2aGRPC               http.HandlerFunc    // The node's A2A binding over gRPC (a2a_grpc.go)
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
+	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)

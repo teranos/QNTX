@@ -1147,6 +1147,17 @@
       ],
       "x-qntx-prefix": true
     },
+    "/ix/sentry/": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ],
+      "x-qntx-prefix": true
+    },
+    "/laye/roots": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
     "/lf.a2a.v1.A2AService/": {
       "x-qntx-reach": [
         "ROOT"

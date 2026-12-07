@@ -170,6 +170,45 @@ func TestThePeerAdmitsThePersonCarriedAsItsOwnUser(t *testing.T) {
 	assert.Equal(t, "US-HERE", carried(holding).UserID)
 }
 
+// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+//
+// 「[Opus 5.5] The primary says the id laye keeps for the person it carries, and the peer」
+// 「[Opus 5.5] keeps it on its own User for them. A primary told none says none, and not its」
+// 「[Opus 5.5] own. An id the peer already keeps is not written over.」
+func TestThePeerKeepsLayesUserOfThePersonCarried(t *testing.T) {
+	for _, c := range []struct{ atPrimary, atPeer, kept string }{
+		{"the-user-laye-keeps", "", "the-user-laye-keeps"},
+		{"", "", ""},
+		{"the-user-laye-keeps", "kept-before", "kept-before"},
+	} {
+		key, did := otherNode(t)
+		primary, served, got := primaryAndPeer(t, did)
+		account := []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}}
+		primary.users = &memUsers{held: []User{{ID: "US-AT-THE-PRIMARY", Level: LevelRoot, AtIssuer: c.atPrimary, Accounts: account}}}
+		session, err := primary.sessions.create(mastodonAccount, User{ID: "US-AT-THE-PRIMARY"})
+		require.NoError(t, err)
+		r := toPeer("/api/attestations")
+		r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: session})
+		primary.handlePeer(httptest.NewRecorder(), r)
+
+		node := handlerWithDoors(t)
+		node.tokens = newMemTokenStore()
+		node.nodeKey = key
+		node.users = &memUsers{held: []User{{ID: "US-HERE", Level: LevelRoot, AtIssuer: c.atPeer, Accounts: account}}}
+		require.NoError(t, node.SetPrimary(served))
+		req := httptest.NewRequest(http.MethodGet, "/api/attestations", nil)
+		req.Header.Set("Authorization", got.authorization)
+		admission, admitted := node.admissionOf(node.presented(req))
+		require.True(t, admitted)
+		assert.Equal(t, "US-HERE", admission.UserID)
+
+		here, found, err := node.users.ByRoute(mastodonAccount)
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, c.kept, here.AtIssuer)
+	}
+}
+
 // A key signed in here reaches the peer as the person it speaks for, at its
 // grant's level and in the namespaces its grant reaches there: the signature
 // is spent here, and the peer is handed the primary's.

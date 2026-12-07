@@ -2,6 +2,7 @@ package server
 
 import (
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/teranos/QNTX/ats/storage"
@@ -13,6 +14,14 @@ import (
 
 type pluginServicesSubsystem struct{}
 
+// 「[Opus 5.5] keepsErrorsAt is the node's own origin for ix/sentry, or empty when it keeps no errors.」
+func keepsErrorsAt(s *QNTXServer) string {
+	if s.nodeDB == nil {
+		return ""
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(s.port)
+}
+
 func (pluginServicesSubsystem) Name() string { return "plugin-services" }
 
 func (pluginServicesSubsystem) Init(s *QNTXServer) error {
@@ -23,6 +32,9 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	grpcplugin.SetNodeTelemetry(grpcplugin.NodeTelemetry{
 		DSN:         s.deps.cfg.Sentry.DSN,
 		Environment: s.deps.cfg.Sentry.Environment,
+		// 「[Opus 5.5] A plugin runs beside its node, so it reaches errors_kept over loopback. A node」
+		// 「[Opus 5.5] with no database of its own keeps no errors, and hands Sentry's DSN as before.」
+		Keeps: keepsErrorsAt(s),
 	})
 	s.statusLineHandler = statusline.NewStatusLineHandler(pluginRegistry, s.logger,
 		func() map[string]plugin.HealthStatus { return healthOf(s.pluginHealth()) },
@@ -35,6 +47,7 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.statusLineHandler.Deploys = func() ([]statusline.DeployData, bool) { return deployData(s.deploys.held()) }
 	// The auth subsystem ran first and left how the peers are asked, or statusline.NoPeers.
 	s.statusLineHandler.Peers = s.askPeers
+	s.statusLineHandler.Ephemeral = s.deps.cfg.Node.Ephemeral
 
 	queue := s.daemon.GetQueue()
 

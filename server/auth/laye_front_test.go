@@ -63,6 +63,37 @@ func TestLayeCarriesASessionOnTheGrantTheNodeHoldsForIt(t *testing.T) {
 	assert.Equal(t, []string{"ground"}, admitted.Namespaces, "the namespaces are the node's grant's, not laye's word")
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] A key laye carries that the node holds a grant for is admitted on that grant,」
+// 「[Fable 5.2] and the node keeps the id laye holds for the grant's person all the same: on」
+// 「[Fable 5.2] q, 2026-11-30, a key with a grant of q's own was carried and nothing was kept.」
+func TestLayeCarryingASessionOnTheNodesGrantKeepsLayesUser(t *testing.T) {
+	h, session, laye, layeDID, nodeDID := behindLaye(t)
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	asked := 0
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		asked++
+		return "the-user-laye-keeps", []string{route}, route == mastodonAccount, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, session, nodeDID))
+	require.True(t, ok, "a session laye carried was not admitted")
+	assert.Equal(t, string(LevelAttestor), admitted.LevelName(), "the level is the node's grant's, not laye's word")
+
+	here, found, err := h.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
+
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, session, nodeDID))
+	require.True(t, ok)
+	assert.Equal(t, 1, asked, "laye's record was read again for a User that holds its id")
+}
+
 func TestLayeCarryingASessionTheNodeHoldsNoGrantForIsRefused(t *testing.T) {
 	h, _, laye, layeDID, nodeDID := behindLaye(t)
 	_, stranger, err := ed25519.GenerateKey(rand.Reader)
@@ -127,6 +158,147 @@ func TestLayeCarriesAKeyItsRecordSaysIsAPersons(t *testing.T) {
 	assert.Equal(t, keyDID, admitted.TokenDID)
 	assert.Equal(t, mastodonAccount, admitted.Identity)
 	assert.Equal(t, string(LevelRoot), admitted.LevelName(), "the level is the node's for the person, not laye's word")
+}
+
+// "say it wants to request a grant, like k does"
+// "why would i not be able to see q grant requests here on the ag on this machine from q?"
+//
+// 「[Fable 5.2] A key laye carried that laye's record names nobody for is refused, and is」
+// 「[Fable 5.2] told once as a key to admit. One laye's record names a person for is not told.」
+func TestAKeyLayeCarriedThatIsNobodysIsToldOnceAsAKeyToAdmit(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	_, known, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	knownDID := EncodeDIDKey(known.Public().(ed25519.PublicKey))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return mastodonAccount, did == knownDID, nil
+	})
+	var told []string
+	h.SetUnknownKey(func(did, label string) { told = append(told, did, label) })
+
+	_, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	assert.False(t, ok, "a key laye holds nobody for was admitted")
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	assert.False(t, ok)
+	_, ok = presentedSigned(h, carriedBy(t, laye, layeDID, knownDID, nodeDID))
+	require.True(t, ok)
+
+	require.Equal(t, []string{keyDID, ""}, told, "the key was told twice, not at all, or a person's key was told")
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] A key laye carries is a person's by laye's record, and laye's record also」
+// 「[Fable 5.2] says whose User that person is. The node keeps that id on its own User for」
+// 「[Fable 5.2] them, so it holds the same human by laye's id without anybody logging in.」
+func TestANodeKeepsTheUserLayesRecordNamesForAKeyItCarries(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return mastodonAccount, did == keyDID, nil
+	})
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		return "the-user-laye-keeps", []string{route}, route == mastodonAccount, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	require.True(t, ok, "a key laye's record names a person for was not admitted")
+	assert.Equal(t, "this-nodes-own-id", admitted.UserID, "what the node admits them as is its own User")
+
+	here, found, err := h.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
+}
+
+// "and in the future, when you try to login with a root_identity atproto, you get access to the user it belongs to, root in our case"
+//
+// 「[Fable 5.2] laye names a key's person by one route, and this node knows that human by」
+// 「[Fable 5.2] another. laye's User holds both, so the node's User reached by the other is」
+// 「[Fable 5.2] theirs: the key is admitted as that User, and the node keeps laye's id on it.」
+func TestANodeFindsItsUserByAnotherRouteOfTheHumanLayeKeeps(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	const another = "google:1"
+	h.SetIdentities([]string{mastodonAccount, another}, nil)
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return another, did == keyDID, nil
+	})
+	h.SetLayeUserOf(func(route string) (string, []string, bool, error) {
+		return "the-user-laye-keeps", []string{another, mastodonAccount}, route == another, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	require.True(t, ok, "a key laye's record names a person for was not admitted")
+	assert.Equal(t, another, admitted.Identity, "the route laye named stays what admitted them")
+	assert.Equal(t, "this-nodes-own-id", admitted.UserID, "the node's own User for the human")
+
+	here, found, err := h.users.ByRoute(mastodonAccount)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "the-user-laye-keeps", here.AtIssuer)
+}
+
+// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+//
+// 「[Opus 5.5] laye names a key's person by the id it keeps for them. The node admits them」
+// 「[Opus 5.5] as its own User that holds the id, at the level its own list gives.」
+func TestANodeAdmitsThePersonLayeNamesByItsOwnID(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	require.NoError(t, h.users.Put(User{
+		ID: "this-nodes-own-id", Level: LevelRoot, AtIssuer: "the-user-laye-keeps",
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}))
+	h.SetLayeSays(func(did string) (string, bool, error) {
+		return "the-user-laye-keeps", did == keyDID, nil
+	})
+
+	admitted, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	require.True(t, ok, "a person laye named by its own id was not admitted")
+	assert.Equal(t, mastodonAccount, admitted.Identity)
+	assert.Equal(t, "this-nodes-own-id", admitted.UserID)
+	assert.Equal(t, string(LevelRoot), admitted.LevelName())
+}
+
+// 「[Opus 5.5] An id no User here holds is nobody, and so is one two Users hold.」
+func TestAnIDLayeNamesThatIsNotOneUsersAdmitsNobody(t *testing.T) {
+	for _, holding := range []int{0, 2} {
+		h, _, laye, layeDID, nodeDID := behindLaye(t)
+		_, key, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+		for i, id := range []string{"one", "other"} {
+			user := User{ID: id, Level: LevelRoot}
+			if i == 0 {
+				user.Accounts = []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}}
+			}
+			if i < holding {
+				user.AtIssuer = "the-user-laye-keeps"
+			}
+			require.NoError(t, h.users.Put(user))
+		}
+		h.SetLayeSays(func(string) (string, bool, error) { return "the-user-laye-keeps", true, nil })
+		_, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+		assert.False(t, ok, "an id %d Users hold admitted somebody", holding)
+	}
 }
 
 // A person the node no longer lists is nobody, whatever laye's record says.

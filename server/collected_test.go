@@ -485,6 +485,26 @@ func TestAWakeThatIsCollectedIsTakenAndTheRoomIsToldNothing(t *testing.T) {
 	assert.Contains(t, waits.Waiting[0].Says, "What was said in the room since you were last told")
 }
 
+// 「[Fable 5.2] A room's wake that a connector caused is collected as one no person said is:」
+// 「[Fable 5.2] the wake is taken, the room is told nothing, and it waits to be looked at.」
+func TestAWakeAConnectorCausedIsCollected(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	room := &commentsRoom{t: t}
+	connector := auth.Admitted(auth.LevelRoot, "system")
+	connector.Identity, connector.ClientDID, connector.TokenDID = rootAccount, "did:key:zroots-client", "did:key:zroots-connector"
+	woken := httptest.NewRequest(http.MethodPost, "/github/comments", nil).WithContext(auth.WithAdmission(context.Background(), connector))
+
+	took, err := s.answerInRoom(woken, "github", room, "room-1", "", "claude", "GitHub", "What a connector said in the room")
+	require.NoError(t, err)
+	assert.True(t, took, "a wake that was collected was read as a turn not taken")
+	assert.Empty(t, room.said, "the room was told something of a wake that was collected")
+
+	waits := whatWaitsFor(t, s, s.nodeAgent.did)
+	require.NotNil(t, waits, "the wake a connector caused was not collected")
+	require.Len(t, waits.Waiting, 1)
+	assert.Contains(t, waits.Waiting[0].Says, "What a connector said in the room")
+}
+
 // What could never be delivered is not collected: one delivery is one Task,
 // and a line of it over the store's limit is refused at every try.
 func TestWhatCouldNeverBeDeliveredIsNotCollected(t *testing.T) {

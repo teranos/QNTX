@@ -303,6 +303,26 @@
     ]
   },
   {
+    "name": "errors_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go"
+    ]
+  },
+  {
+    "name": "errors_to_sentry",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry.go"
+    ]
+  },
+  {
     "name": "github_room_comments",
     "sqlite": true,
     "duckdb": false,
@@ -369,6 +389,16 @@
     "rebuilt": false,
     "sites": [
       "internal/nodedid/store.go"
+    ]
+  },
+  {
+    "name": "pulls_agents_ran",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/outbox.go"
     ]
   },
   {

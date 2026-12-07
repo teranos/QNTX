@@ -125,8 +125,9 @@ func TestWhatIsPendingStandsOnThePhone(t *testing.T) {
 	assert.Equal(t, waitsType, one.Type)
 	assert.Equal(t, waitsOf{Waits: "collected/did:key:z6Mkbirch", Kind: "collected", Title: "for Birch"}, one.Attributes)
 	assert.Equal(t, "2 wait for Birch", one.Title)
-	shown, isOne := one.State.(waitsShown)
+	toPhone, isOne := one.State.(islandShown)
 	require.True(t, isOne, "what it shows is not the one shape: %T", one.State)
+	shown := toPhone.Shown
 	assert.Equal(t, "2 wait", shown.Says)
 	assert.Contains(t, shown.Preview, "Alder: pull request one is open")
 	assert.Contains(t, shown.Preview, "Hazel: the pond is drained")
@@ -189,6 +190,9 @@ func TestItIsStartedOnEachPhoneOnceWhenItIsReached(t *testing.T) {
 	}
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
 	sayTo(t, srv, alder, "Birch", "pull request one is open")
+	// 「[Opus 5.5] A send to a name is answered before it is collected (a2a_client.go,」
+	// 「[Opus 5.5] ReturnImmediately): what waits is looked at once it waits.」
+	require.Eventually(t, func() bool { return whatWaitsFor(t, srv, "did:key:z6Mkbirch") != nil }, 5*time.Second, 10*time.Millisecond)
 	due := time.Now().Add(6 * time.Hour)
 
 	// One is reached and one is not: said, and it stands on the one reached.
@@ -259,8 +263,8 @@ func TestOneThatStandsIsMovedAndADelayDismissesIt(t *testing.T) {
 	assert.Equal(t, anActivity, moved.Token)
 	assert.Equal(t, apns.ActivityMoves, moved.Event)
 	assert.Empty(t, moved.Type, "what it is made of is said when it starts and only then")
-	assert.Equal(t, "2 wait", moved.State.(waitsShown).Says)
-	assert.Contains(t, moved.State.(waitsShown).Preview, "pull request two is open")
+	assert.Equal(t, "2 wait", moved.State.(islandShown).Shown.Says)
+	assert.Contains(t, moved.State.(islandShown).Shown.Preview, "pull request two is open")
 
 	// ROOT delays it: it is dismissed at once, saying so, and nothing is said to it after.
 	all, refused := askCollected(t, srv, asAPerson(), "later", map[string]string{"to": "Birch"})
@@ -273,7 +277,7 @@ func TestOneThatStandsIsMovedAndADelayDismissesIt(t *testing.T) {
 	dismissed := apple.sent[2]
 	assert.Equal(t, anActivity, dismissed.Token)
 	assert.Equal(t, apns.ActivityEnds, dismissed.Event)
-	assert.Equal(t, waitsShown{Says: "delayed", Segments: []waitsSegment{}, Presses: []waitsPress{}}, dismissed.State)
+	assert.Equal(t, waitsShown{Says: "delayed", Segments: []waitsSegment{}, Presses: []waitsPress{}}, dismissed.State.(islandShown).Shown)
 	assert.Equal(t, at.Unix(), dismissed.Gone.Unix(), "what was delayed was left standing")
 	require.NoError(t, srv.showWhatWaits(context.Background(), due.Add(-6*time.Minute)))
 	require.Len(t, apple.sent, 3, "something was said to one that was dismissed, or it was started before its time")
@@ -284,8 +288,8 @@ func TestOneThatStandsIsMovedAndADelayDismissesIt(t *testing.T) {
 	again := apple.sent[3]
 	assert.Equal(t, aPhone, again.Token)
 	assert.Equal(t, apns.ActivityStarts, again.Event)
-	assert.Equal(t, "2 wait", again.State.(waitsShown).Says)
-	assert.InDelta(t, float64(later.Unix()), again.State.(waitsShown).Due, 5)
+	assert.Equal(t, "2 wait", again.State.(islandShown).Shown.Says)
+	assert.InDelta(t, float64(later.Unix()), again.State.(islandShown).Shown.Due, 5)
 }
 
 // One ROOT canceled ends saying so.
@@ -307,7 +311,7 @@ func TestOneThatWasCanceledEndsSayingSo(t *testing.T) {
 	require.NoError(t, srv.showWhatWaits(context.Background(), due.Add(-9*time.Minute)))
 	last := apple.sent[len(apple.sent)-1]
 	assert.Equal(t, apns.ActivityEnds, last.Event)
-	assert.Equal(t, "canceled", last.State.(waitsShown).Says)
+	assert.Equal(t, "canceled", last.State.(islandShown).Shown.Says)
 }
 
 // A phone the app was removed from has nothing started on it again.
@@ -441,7 +445,7 @@ func TestOneThatIsHeldToAnotherTimeIsStartedAnewForIt(t *testing.T) {
 	again := apple.sent[len(apple.sent)-1]
 	assert.Equal(t, aPhone, again.Token)
 	assert.Equal(t, apns.ActivityStarts, again.Event)
-	assert.InDelta(t, float64(goes.Unix()), again.State.(waitsShown).Due, 5)
+	assert.InDelta(t, float64(goes.Unix()), again.State.(islandShown).Shown.Due, 5)
 }
 
 // A phone named while a collection is pending has it started there, also when

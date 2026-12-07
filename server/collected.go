@@ -376,6 +376,12 @@ func (s *QNTXServer) theCollection() (*collection, error) {
 		}
 		s.collected = &collection{path: filepath.Join(filepath.Dir(home), collectedFile), keys: keys,
 			failed: func(err error) {
+				// "but l's instability is normal"
+				// 「[Opus 5.5] An ephemeral node away from etcd is as its use expects: said, not a failure.」
+				if s.deps.cfg != nil && s.deps.cfg.Node.Ephemeral {
+					s.logger.Infow("etcd did not take what is collected, on a node that comes and goes", "error", err)
+					return
+				}
 				s.logger.Errorw("etcd did not take what is collected", "error", err)
 				s.noteHandlerFailure(statusline.HandlerFailure{Handler: "etcd-collected", Error: err.Error()})
 			}}
@@ -434,6 +440,42 @@ func aPersonSpeaks(r *http.Request) bool {
 // a turn it starts speaks for no one.
 func startedByAPerson(r *http.Request) bool {
 	return aPersonSpeaks(r) && r.Context().Value(deliversCollected{}) == nil
+}
+
+// 「[Opus 5.5] collectSaid collects one thing said by no person, and answers what to tell whoever」
+// 「[Opus 5.5] said it. Where am.toml names a laye, laye collects it (atLaye); else this node does」
+// 「[Opus 5.5] (here, said). Every way in asks here: where the collection is is chosen once, not by」
+// 「[Opus 5.5] each caller, so no way in can keep what the others hand to laye.」
+func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said collectedSaid, atLaye layeSaid) (string, error) {
+	if s.collectedAtLaye() {
+		return s.handToLayeAs(ctx, atLaye)
+	}
+	due, err := s.collect(here, said)
+	if err != nil {
+		return "", err
+	}
+	return collectedSays(here.Called, due), nil
+}
+
+// 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node: where am.toml」
+// 「[Opus 5.5] names a laye. What collects and what reads the collection both ask here.」
+func (s *QNTXServer) collectedAtLaye() bool {
+	return s.layeOrigin() != ""
+}
+
+// 「[Opus 5.5] collectedForPath is where laye answers what waits for a person the node admitted,」
+// 「[Opus 5.5] and takes their press at collectedForPath/<act> (laye-front COLLECTED_FOR).」
+const collectedForPath = "/laye/collected/for"
+
+// 「[Opus 5.5] atLaye answers act from laye where laye holds what is collected (collected_at_laye.go),」
+// 「[Opus 5.5] and from the node's own collection where it does not.」
+func (s *QNTXServer) atLaye(act string, answer sigil.Answer) sigil.Answer {
+	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+		if s.collectedAtLaye() {
+			return s.askedOfLaye(ctx, act, sent)
+		}
+		return answer(ctx, sent)
+	}
 }
 
 // collect keeps what an agent said to another, to be delivered with what else
@@ -775,8 +817,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.collectedList, "hold": s.collectedHold, "release": s.collectedRelease,
-			"edit": s.collectedEdit, "later": s.collectedLater, "cancel": s.collectedCancel,
+			"list": s.atLaye("list", s.collectedList), "hold": s.atLaye("hold", s.collectedHold), "release": s.atLaye("release", s.collectedRelease),
+			"edit": s.atLaye("edit", s.collectedEdit), "later": s.atLaye("later", s.collectedLater), "cancel": s.atLaye("cancel", s.collectedCancel),
 		},
 	}
 }
@@ -792,7 +834,7 @@ func (s *QNTXServer) collectedList(context.Context, sigil.Sent) (any, *protocol.
 	answer := &protocol.CollectedAll{Collected: []*protocol.Collected{}}
 	kept, err := s.theCollection()
 	if err != nil {
-		return answer, nil
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	kept.mu.Lock()
 	held, err := kept.read()
@@ -829,7 +871,14 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 
 // aPersonsToSay is nil when a person asks, and why not otherwise: what waits
 // is held and released by a person, and by no agent.
+// 「[Fable 5.2] A connector is admitted as the person who signed it in, and read as that」
+// 「[Fable 5.2] person it released, held, canceled and edited what waits: whatever held the」
+// 「[Fable 5.2] connector, ChatGPT or an agent with claude.ai's, released its own words. A」
+// 「[Fable 5.2] press is the person's, in their own session.」
 func aPersonsToSay(ctx context.Context, does string) *protocol.Refusal {
+	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector {
+		return &protocol.Refusal{Why: sigil.NotAllowed, Says: "collected " + does + " is a person's to say in their own session, and this asks through a connector"}
+	}
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}
