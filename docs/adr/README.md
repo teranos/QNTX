@@ -31,6 +31,6 @@ In this repository:
 - [[ADR-052-Approvals]]
 - [[ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity]]
 
-#### Nodes
+#### 「[Fable 5.2] Nodes」
 
-- [[ADR-061-A-Node-States-Its-Own-Name]]
+- 「[Fable 5.2] [[ADR-061-A-Node-States-Its-Own-Name]]」
