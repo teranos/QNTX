@@ -14,11 +14,11 @@ import (
 // "We could say switchai-py get's at most 399MB on Q"
 // "So we keep some amount, but we are ok with only having 399MB"
 
-// PluginLogMostKey is the key of a plugin's record that says how much its own
-// log may hold, as "399MB". QNTX's, like yield: the plugin does not validate it.
+// 「[Opus 5.5] PluginLogMostKey is the key of a plugin's record that says how much its own」
+// 「[Opus 5.5] log may hold, as "399MB". QNTX's, like yield: the plugin does not validate it.」
 const PluginLogMostKey = "log.most"
 
-// pluginLogFile is a plugin's own log file.
+// 「[Opus 5.5] pluginLogFile is a plugin's own log file.」
 type pluginLogFile interface {
 	io.Writer
 	io.StringWriter
@@ -26,9 +26,9 @@ type pluginLogFile interface {
 	Name() string
 }
 
-// openPluginLog opens the log of the plugin called name at path. A record that
-// says log.most holds it and its .1 to that; one that does not, or that could
-// not be read, appends without end, and why is returned beside the file.
+// 「[Opus 5.5] openPluginLog opens the log of the plugin called name at path. A record that」
+// 「[Opus 5.5] says log.most holds it and its .1 to that; one that does not, or that could」
+// 「[Opus 5.5] not be read, appends without end, and why is returned beside the file.」
 func openPluginLog(name, path string) (pluginLogFile, error, error) {
 	most, set, why := pluginLogMost(name)
 	if set {
@@ -42,8 +42,8 @@ func openPluginLog(name, path string) (pluginLogFile, error, error) {
 	return file, nil, why
 }
 
-// pluginLogMost is the bytes the record of the plugin called name lets its log
-// hold. Not set is a record without the key, or why it is not read.
+// 「[Opus 5.5] pluginLogMost is the bytes the record of the plugin called name lets its log」
+// 「[Opus 5.5] hold. Not set is a record without the key, or why it is not read.」
 func pluginLogMost(name string) (int64, bool, error) {
 	record, found, err := pluginRecord(name)
 	if err != nil {
@@ -63,7 +63,7 @@ func pluginLogMost(name string) (int64, bool, error) {
 	return int64(most), true, nil
 }
 
-// IsLogMost is whether raw reads as a size log.most can hold a log to.
+// 「[Opus 5.5] IsLogMost is whether raw reads as a size log.most can hold a log to.」
 func IsLogMost(raw string) bool {
 	most, err := humanize.ParseBytes(strings.TrimSpace(raw))
 	return err == nil && most >= 2
