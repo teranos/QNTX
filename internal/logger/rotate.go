@@ -94,3 +94,28 @@ func (r *rotatingFile) Sync() error {
 	}
 	return r.file.Sync()
 }
+
+func (r *rotatingFile) Name() string { return r.path }
+
+func (r *rotatingFile) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.file == nil {
+		return nil
+	}
+	err := r.file.Close()
+	r.file = nil
+	return errors.Wrapf(err, "failed to close log file %s", r.path)
+}
+
+// BoundedFile is a log file that, with its .1, holds at most what it was opened with.
+type BoundedFile = rotatingFile
+
+// OpenBounded opens path for appending, so that it and its .1 together hold at
+// most bytes: past half of it, the file becomes its .1, replacing the one there.
+func OpenBounded(path string, most int64) (*BoundedFile, error) {
+	if most < 2 {
+		return nil, errors.Newf("log file %s cannot be held to %d bytes", path, most)
+	}
+	return openRotating(path, most/2)
+}
