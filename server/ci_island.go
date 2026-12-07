@@ -38,7 +38,14 @@ const (
 // 「[Opus 5.5] islandOfRun mails ROOT the lock screen of a finished run of the island's workflow, on its own: GitHub is」
 // 「[Opus 5.5] answered without waiting on the mail. What it could not do is said in the node's log.」
 func (s *QNTXServer) islandOfRun(run gitHubWorkflowRun) {
-	if run.Action != "completed" || run.WorkflowRun.Path != islandWorkflow {
+	if run.Action != "completed" {
+		return
+	}
+	// 「[Opus 5.5] Every finished run GitHub tells of is said: without it, a run GitHub never told of and one」
+	// 「[Opus 5.5] that is not the island's read the same, as nothing in the log.」
+	s.logger.Infow("GitHub says a workflow run finished", "repo", run.Repository.FullName, "workflow", run.WorkflowRun.Path,
+		"conclusion", run.WorkflowRun.Conclusion, "run", run.WorkflowRun.HTMLURL)
+	if run.WorkflowRun.Path != islandWorkflow {
 		return
 	}
 	sacred.Go("github.island."+strconv.FormatInt(run.WorkflowRun.ID, 10), func() {
