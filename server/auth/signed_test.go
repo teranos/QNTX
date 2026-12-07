@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,6 +13,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/answered"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "A signature proves the key, and nothing reusable leaves the node."
@@ -147,4 +150,48 @@ func TestARequestTheGateAdmittedPassesItAgainAsTheSameCaller(t *testing.T) {
 	replay.Header = inside.Header.Clone()
 	_, ok := h.admissionOf(h.presented(replay))
 	assert.False(t, ok, "a signature presented again on a new request was admitted")
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] A signature turned away is told as what did not happen, and its why is the reason」
+// 「[Sonnet 5.5] the gate recorded, word for word: the title says no more than that, and the why no less.」
+func TestASignatureRefusedSaysItsReasonAsItsWhy(t *testing.T) {
+	h, _, key, did, _ := signingNode(t)
+	var kept []errors.Error
+	answered.KeepWith(func(made errors.Error, _ string) { kept = append(kept, made) })
+	t.Cleanup(func() { answered.KeepWith(nil) })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/anything", nil)
+	req.Header.Set("Authorization", signedScheme+signature(t, key, did, "https://another.example", time.Minute))
+	p := h.presented(req)
+	require.NotEmpty(t, p.signatureRefused)
+
+	w := httptest.NewRecorder()
+	h.rejectUnauthenticated(w, req, p)
+
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	assert.Equal(t, "the signature was not admitted", body["error"])
+	assert.Equal(t, p.signatureRefused, body["why"])
+	require.Len(t, kept, 1)
+	assert.Equal(t, "the signature was not admitted", kept[0].Title())
+	assert.Equal(t, p.signatureRefused, kept[0].Why())
+}
+
+func TestAnUnsignedRefusalSaysNoWhyItDoesNotKnow(t *testing.T) {
+	h, _, _, _, _ := signingNode(t)
+	var kept []errors.Error
+	answered.KeepWith(func(made errors.Error, _ string) { kept = append(kept, made) })
+	t.Cleanup(func() { answered.KeepWith(nil) })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/anything", nil)
+	w := httptest.NewRecorder()
+	h.rejectUnauthenticated(w, req, h.presented(req))
+
+	var body map[string]string
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	_, said := body["why"]
+	assert.False(t, said, "a refusal that knows no reason wrote one: %v", body)
+	require.Len(t, kept, 1)
+	assert.Equal(t, "", kept[0].Why())
 }

@@ -625,15 +625,31 @@ func (h *Handler) writeJSON(w http.ResponseWriter, status int, data any) {
 // 「[Opus 5.5] The Error of the answer stays on the node: it names the line that said no,」
 // 「[Opus 5.5] and a refused caller gets the outcome.」
 func (h *Handler) writeError(w http.ResponseWriter, status int, message string) {
-	made := answered.With("login", errors.New(message), status, "writeError", "refuse", "refusePasskey")
+	h.writeErrorBecause(w, status, message, "")
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] writeErrorBecause is writeError with the reason the code held when it said no,」
+// 「[Sonnet 5.5] kept as the Error's why and written beside the title. An empty because is no」
+// 「[Sonnet 5.5] reason known, and no why is written.」
+func (h *Handler) writeErrorBecause(w http.ResponseWriter, status int, message, because string) {
+	said := errors.New(message)
+	if because != "" {
+		said = errors.WithDetail(said, because)
+	}
+	made := answered.With("login", said, status, "writeError", "writeErrorBecause", "refuse", "refuseBecause", "refusePasskey")
 	// 「[Opus 5.5] What is said of an answer never stands in the way of it.」
 	if h.logger != nil {
 		h.logger.Infow("Login answered no",
-			"error_id", made.ID(), "status", status, "location", made.Location(), "error", message)
+			"error_id", made.ID(), "status", status, "location", made.Location(), "error", message, "because", because)
+	}
+	body := map[string]string{"error": message}
+	if because != "" {
+		body["why"] = because
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(map[string]string{"error": message}); err != nil {
+	if err := json.NewEncoder(w).Encode(body); err != nil {
 		h.logger.Errorw("Auth error response failed to send after its status was written",
 			"status", status, "intended_error", message, "error", err)
 	}

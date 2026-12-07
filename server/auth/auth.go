@@ -866,18 +866,18 @@ func (h *Handler) StartSessionSweep(done func(), cancel <-chan struct{}) {
 func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, p Presented) {
 	h.refused.note(p.bearerPresented)
 
-	said, why := "no session", "no-session"
+	said, why, because := "no session", "no-session", ""
 	if p.bearerPresented {
 		said, why = "the token is not held here", "token-not-held"
 	}
 	if p.signatureRefused != "" {
-		said, why = "the signature was not admitted: "+p.signatureRefused, "signature-refused"
+		said, why, because = "the signature was not admitted", "signature-refused", p.signatureRefused
 	}
 	if p.notThroughAClient {
-		said, why = "the bearer presented was issued through no client", "bearer-through-no-client"
+		said, why, because = "the bearer presented was issued through no client", "bearer-through-no-client", ""
 	}
 	if p.Bearer != nil {
-		said, why = "the identity is not listed", "identity-not-listed"
+		said, why, because = "the identity is not listed", "identity-not-listed", ""
 		if p.Bearer.Level == LevelOAuth {
 			said, why = "a client is not a bearer", "client-as-bearer"
 		}
@@ -891,7 +891,7 @@ func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, 
 		// A client that has never seen this node starts here.
 		w.Header().Set("WWW-Authenticate",
 			`Bearer resource_metadata="`+h.publicOrigin()+protectedResourcePath+`"`)
-		h.refuse(w, r, http.StatusUnauthorized, said)
+		h.refuseBecause(w, r, http.StatusUnauthorized, said, because)
 		return
 	}
 	http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.String()), http.StatusSeeOther)
@@ -934,18 +934,30 @@ var a2aStatus = map[int]string{http.StatusUnauthorized: "UNAUTHENTICATED", http.
 // "HTTP error responses use the google.rpc.Status JSON representation" (A2A
 // §11.6), and as every other refusal here elsewhere.
 func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, message string) {
+	h.refuseBecause(w, r, status, message, "")
+}
+
+// 「[Sonnet 5.5] refuseBecause is refuse with the reason the code held. A gRPC, OTLP or A2A」
+// 「[Sonnet 5.5] refusal has one message to say it in, so there the reason follows the title as it」
+// 「[Sonnet 5.5] always did; on the JSON path it is the Error's why, beside the title.」
+func (h *Handler) refuseBecause(w http.ResponseWriter, r *http.Request, status int, message, because string) {
+	said := message
+	if because != "" {
+		said = message + ": " + because
+	}
 	if asksOverGRPC(r) {
-		h.refuseGRPC(w, status, message)
+		h.refuseGRPC(w, status, said)
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, ixOtelPrefix) {
-		h.refuseOTLP(w, r, status, message)
+		h.refuseOTLP(w, r, status, said)
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, a2aPrefix) {
-		h.writeError(w, status, message)
+		h.writeErrorBecause(w, status, message, because)
 		return
 	}
+	message = said
 	w.Header().Set("Content-Type", "application/a2a+json")
 	w.WriteHeader(status)
 	refused := map[string]any{"error": map[string]any{
