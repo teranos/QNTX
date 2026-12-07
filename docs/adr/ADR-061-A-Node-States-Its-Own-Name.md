@@ -5,8 +5,6 @@ Status: Decided
 
 "where do we get valid identifiers for node from?"
 
-"can we honestly say that we can address q or l or k directly like it ?"
-
 ## Where a node says it
 
 "The Node should state their own name right?"
@@ -43,8 +41,4 @@ Status: Decided
 
 "A node's name is tied to it's identity"
 
-- 「[Opus 5.5] A primary calls a peer what its card says, and logs a peer `nodes.peers` calls otherwise. A pbt's `qntx` block names no node: `ground node` reads the name from the card at its `url`.」
-
-## Proven
-
-- 「[Opus 5.5] 2026-12-07, knowing only where k is: signed for the origin k's card says, k answered 200; signed for the address k was reached at, 401.」
+- 「[Opus 5.5] A caller calls a node what the node's card says, and names no node by hand: a primary calls a peer by its card, and says so when `nodes.peers` calls it otherwise.」
