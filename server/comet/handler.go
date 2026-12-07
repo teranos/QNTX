@@ -15,7 +15,7 @@ import (
 
 // Handler serves a project's comet (GET), its digest (GET ?digest, or HEAD), or builds it (POST).
 // Refuse and Respond answer in the node's own JSON shape; Ctx is the node's lifetime, which a build runs in.
-// Refuse is given what did not happen and, apart from it, the reason the handler held: empty when it held none.
+// 「[Sonnet 5.5] Refuse is given what did not happen and, apart from it, the reason the handler held: empty when it held none.」
 type Handler struct {
 	Builder Builder
 	Ctx     context.Context
@@ -142,9 +142,9 @@ func (h Handler) Start(n Name) error {
 var engineBuilds sync.Map
 
 // forEngine is what an engine that names the ground it was built from is told when no comet of
-// its ABI is kept, and the build of that comet from that ground, started once: the title that nothing
-// is kept, and the why. A comet is built only for a repository and platform a person named a machine
-// for: a comet kept beside it says which. Without one, title and why stand as they were given.
+// 「[Sonnet 5.5] its ABI is kept, and the build of that comet from that ground, started once: the title that nothing」
+// 「[Sonnet 5.5] is kept, and the why. A comet is built only for a repository and platform a person named a machine」
+// 「[Sonnet 5.5] for: a comet kept beside it says which. Without one, title and why stand as they were given.」
 func (h Handler) forEngine(n Name, rev, title, why string) (string, string) {
 	if !revision(rev) {
 		return "no comet of " + n.Key() + " is kept, and ground " + rev + " is not built", "it names " + rev + ", which is no revision"
