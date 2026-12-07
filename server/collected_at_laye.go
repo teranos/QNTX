@@ -65,6 +65,11 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 			asked[field] = v
 		}
 	}
+	// "whether it was the QNTX-App on the phone, the app's island, or a collected tool"
+	// 「[Opus 5.5] Where the person pressed goes to laye with the press, for the sentence laye begins what goes with.」
+	if from := pressedFrom(ctx); from != "" {
+		asked["from"] = from
+	}
 	if _, refused := s.askLaye(ctx, collectedForPath+"/"+act, asked); refused != nil {
 		return nil, refused
 	}

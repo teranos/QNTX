@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -551,6 +552,9 @@ type letGo struct {
 	By   string
 	Root bool
 	Due  bool
+	// "and if it was via a live-activity or via ag"
+	// 「[Opus 5.5] From is where the person pressed (pressedFrom). Empty says nothing of it.」
+	From string
 }
 
 // letGoBy is the person who decided ctx's release, as the node admitted them
@@ -565,9 +569,31 @@ func letGoBy(ctx context.Context) letGo {
 		return letGo{}
 	}
 	if by := admitted.ActsAs(); by != "" {
-		return letGo{By: by}
+		return letGo{By: by, From: pressedFrom(ctx)}
 	}
-	return letGo{Root: true}
+	return letGo{Root: true, From: pressedFrom(ctx)}
+}
+
+// 「[Opus 5.5] pressedFromMost is the most runes a client's word for where it pressed is said in.」
+const pressedFromMost = 40
+
+// 「[Opus 5.5] mcpPath is where an agent's tools ask the node (a2a_card).」
+const mcpPath = "/mcp"
+
+// "whether it was the QNTX-App on the phone, the app's island, or a collected tool"
+// 「[Opus 5.5] pressedFrom is where the person pressed for ctx's asking. A collected tool is known by the」
+// 「[Opus 5.5] node: it asked over MCP. The island's press says it as the node carries it (HandlePhoneAction).」
+// 「[Opus 5.5] Anywhere else it is the client's own word, sent as from: one short line, or nothing.」
+func pressedFrom(ctx context.Context) string {
+	if r := sigil.Caller(ctx); r != nil && r.URL.Path == mcpPath {
+		return "a collected tool"
+	}
+	said, _ := sigil.Arrived(ctx)["from"].(string)
+	said = strings.TrimSpace(said)
+	if said == "" || strings.ContainsAny(said, "\r\n") || utf8.RuneCountInString(said) > pressedFromMost {
+		return ""
+	}
+	return said
 }
 
 // "and if it was said the previous day or its a very old collect, it may be stated in it as well."
@@ -584,8 +610,7 @@ func saidAt(at, now time.Time) string {
 // "ROOT released this to you from the island: Weft said it at 11:25."
 // "and i still beliee that all of this can be said in one short sentence"
 // letGoSays is who let it go, who said it and when: the one sentence what
-// goes begins with (laye-said let_go). A node is not told where a person
-// pressed, and says nothing of it.
+// goes begins with (laye-said let_go), and where the person pressed when that is known.
 func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
 	line := "A person released this to you"
 	switch {
@@ -595,6 +620,9 @@ func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
 		line = "ROOT released this to you"
 	case by.By != "":
 		line = by.By + " released this to you"
+	}
+	if !by.Due && by.From != "" {
+		line += " from " + by.From
 	}
 	names := []string{}
 	for _, one := range waiting {
@@ -856,6 +884,7 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 						{Name: "says", Says: "The whole of what the agent receives, as the person wrote it. Empty delivers what waits as the node puts it together."},
 						{Name: "ids", Says: "The things said that go, by id, separated by commas: what the person saw. Empty is everything that waits. What is not among them waits on."},
 						{Name: "drawn", Says: "What the person saw, as a press was drawn with it: what waits now is said to have changed, and nothing is done, unless it is still that."},
+						{Name: "from", Says: "Where the person pressed, as their client says it: the QNTX-App, QNTX's page. The agent is told it in the sentence what goes begins with. The island and a collected tool are named by the node itself."},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/release"},
