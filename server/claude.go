@@ -389,9 +389,6 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			if answer.NotLetGo != nil {
 				s.logger.Errorw("A turn ran, and what the node handed it was not tidied after it", "session", t.session, "error", answer.NotLetGo)
 			}
-			if answer.NotInHerdr != nil {
-				s.logger.Errorw("A turn apart ran outside herdr-core", "session", t.session, "error", answer.NotInHerdr)
-			}
 			if err != nil {
 				// The node stopping leaves the turn to the node that comes
 				// next, which reads it on from its stream to how it ends.
