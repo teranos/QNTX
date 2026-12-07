@@ -26,7 +26,7 @@ func TestARoomReadPastInt32IsRefused(t *testing.T) {
 func TestNoPluginHoldingRoomsIsSaid(t *testing.T) {
 	s := servedForTest(t)
 	for name, answer := range s.roomsSignum().Answers {
-		// A person in their own session: an agent is refused before any plugin is asked.
+		// 「[Opus 5.5] A person in their own session: an agent is refused before any plugin is asked.」
 		_, refused := answer(asAPerson(), sigil.Sent{"room": "node", "body": "hi", "agents": "lamplighter"})
 		require.NotNil(t, refused, name)
 		assert.Contains(t, refused.GetSays(), "no plugin holds rooms on this node", name)
