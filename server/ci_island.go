@@ -25,20 +25,27 @@ import (
 // 「[Opus 5.5] whoever pushed and however the run concluded, so the island is seen before it is merged.」
 
 const (
-	// islandWorkflow is the workflow that draws the island, in the repository it runs in.
+	// 「[Opus 5.5] islandWorkflow is the workflow that draws the island, in the repository it runs in.」
 	islandWorkflow = ".github/workflows/island-draw.yml"
 	islandArtifact = "island-locked"
 	islandFile     = "lock.png"
 	islandImageID  = "island-locked"
 	islandMailName = "github.island"
-	// islandZipMost is the most of an island artifact read: one screenshot, zipped.
+	// 「[Opus 5.5] islandZipMost is the most of an island artifact read: one screenshot, zipped.」
 	islandZipMost = 16 << 20
 )
 
-// islandOfRun mails ROOT the lock screen of a finished run of the island's workflow, on its own: GitHub is
-// answered without waiting on the mail. What it could not do is said in the node's log.
+// 「[Opus 5.5] islandOfRun mails ROOT the lock screen of a finished run of the island's workflow, on its own: GitHub is」
+// 「[Opus 5.5] answered without waiting on the mail. What it could not do is said in the node's log.」
 func (s *QNTXServer) islandOfRun(run gitHubWorkflowRun) {
-	if run.Action != "completed" || run.WorkflowRun.Path != islandWorkflow {
+	if run.Action != "completed" {
+		return
+	}
+	// 「[Opus 5.5] Every finished run GitHub tells of is said: without it, a run GitHub never told of and one」
+	// 「[Opus 5.5] that is not the island's read the same, as nothing in the log.」
+	s.logger.Infow("GitHub says a workflow run finished", "repo", run.Repository.FullName, "workflow", run.WorkflowRun.Path,
+		"conclusion", run.WorkflowRun.Conclusion, "run", run.WorkflowRun.HTMLURL)
+	if run.WorkflowRun.Path != islandWorkflow {
 		return
 	}
 	sacred.Go("github.island."+strconv.FormatInt(run.WorkflowRun.ID, 10), func() {
@@ -48,13 +55,13 @@ func (s *QNTXServer) islandOfRun(run gitHubWorkflowRun) {
 	})
 }
 
-// mailIsland takes the lock screen a run kept and mails it with send.
+// 「[Opus 5.5] mailIsland takes the lock screen a run kept and mails it with send.」
 func (s *QNTXServer) mailIsland(ctx context.Context, run gitHubWorkflowRun, send func(context.Context, services.NodeMail) error) error {
 	owner, repo, ok := strings.Cut(run.Repository.FullName, "/")
 	if !ok {
 		return errors.Newf("%s names no owner/repo: %q", run.WorkflowRun.HTMLURL, run.Repository.FullName)
 	}
-	// TODO(forge): A pipeline run's artifacts are a Forge method (Reader), not GitHubService's ListWorkflowRunArtifacts.
+	// 「[Opus 5.5] TODO(forge): A pipeline run's artifacts are a Forge method (Reader), not GitHubService's ListWorkflowRunArtifacts.」
 	listed, err := s.gitHubService().ListWorkflowRunArtifacts(services.AsInstallation(ctx), &protocol.GitHubListWorkflowRunArtifactsRequest{
 		Owner: owner, Repo: repo, RunId: run.WorkflowRun.ID, PerPage: 100})
 	if err != nil {
@@ -67,7 +74,7 @@ func (s *QNTXServer) mailIsland(ctx context.Context, run gitHubWorkflowRun, send
 		if artifact.Name != islandArtifact || artifact.Expired {
 			continue
 		}
-		// TODO(forge): Downloading a pipeline run's artifact is a Forge method (Reader), not GitHubService's Artifact.
+		// 「[Opus 5.5] TODO(forge): Downloading a pipeline run's artifact is a Forge method (Reader), not GitHubService's Artifact.」
 		body, err := s.gitHubService().Artifact(ctx, owner, repo, artifact.Id)
 		if err != nil {
 			return errors.Wrapf(err, "artifact %s of %s was not downloaded", artifact.Name, run.WorkflowRun.HTMLURL)
@@ -118,7 +125,7 @@ func fileOf(zipped []byte, name string) ([]byte, error) {
 	return nil, errors.Newf("the artifact holds no %s", name)
 }
 
-// islandMail is the lock screen a run drew, said as what it was drawn from, with the pull request and the run.
+// 「[Opus 5.5] islandMail is the lock screen a run drew, said as what it was drawn from, with the pull request and the run.」
 func islandMail(run gitHubWorkflowRun, png []byte) services.NodeMail {
 	r := run.WorkflowRun
 	short := r.HeadSha

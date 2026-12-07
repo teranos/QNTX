@@ -15,7 +15,7 @@ import (
 
 // "i get to see a live simulated pic of it sent via mail"
 
-// islandRun is a workflow_run delivery of the island's workflow, finished, on a pull request.
+// 「[Opus 5.5] islandRun is a workflow_run delivery of the island's workflow, finished, on a pull request.」
 func islandRun(t *testing.T, path, action string) gitHubWorkflowRun {
 	t.Helper()
 	var run gitHubWorkflowRun
@@ -37,8 +37,8 @@ func lockScreenZip(t *testing.T, png []byte) []byte {
 	return buf.Bytes()
 }
 
-// The lock screen a run of the island's workflow kept is mailed whole, inline, with the pull request and the
-// run to open, a failed run's as well.
+// 「[Opus 5.5] The lock screen a run of the island's workflow kept is mailed whole, inline, with the pull request and the」
+// 「[Opus 5.5] run to open, a failed run's as well.」
 func TestTheIslandARunDrewIsMailed(t *testing.T) {
 	png := []byte("\x89PNG the lock screen")
 	s, _ := artifactServingServer(t, map[int64][]map[string]any{9: {
@@ -64,7 +64,7 @@ func TestTheIslandARunDrewIsMailed(t *testing.T) {
 	assert.Contains(t, text, "https://github.com/teranos/pyre/actions/runs/9")
 }
 
-// A run that kept no lock screen is said, and nothing is mailed.
+// 「[Opus 5.5] A run that kept no lock screen is said, and nothing is mailed.」
 func TestARunThatKeptNoIslandIsSaid(t *testing.T) {
 	s, _ := artifactServingServer(t, map[int64][]map[string]any{9: {{"id": 41, "name": "island-drawn"}}}, nil)
 	mailed := 0
@@ -75,7 +75,7 @@ func TestARunThatKeptNoIslandIsSaid(t *testing.T) {
 	assert.Zero(t, mailed)
 }
 
-// Only a finished run of the island's own workflow is looked at: every other run asks GitHub nothing.
+// 「[Opus 5.5] Only a finished run of the island's own workflow is looked at: every other run asks GitHub nothing.」
 func TestOnlyAFinishedRunOfTheIslandsWorkflowIsLookedAt(t *testing.T) {
 	s, asked := artifactServingServer(t, nil, nil)
 	s.islandOfRun(islandRun(t, ".github/workflows/ci.yml", "completed"))
