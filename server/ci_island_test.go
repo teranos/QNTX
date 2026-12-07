@@ -16,7 +16,7 @@ const islandRun = "https://github.com/teranos/ios-common/actions/runs/52"
 
 const islandArchive = "https://api.github.com/repos/teranos/ios-common/actions/artifacts/78/zip"
 
-// A GitHub whose push ran island-draw, concluding as said, with its artifact named artifact.
+// 「[Opus 5.5] A GitHub whose push ran island-draw, concluding as said, with its artifact named artifact.」
 func islandGitHub(t *testing.T, artifact, conclusion string, png string) *scriptedGitHub {
 	gh := &scriptedGitHub{
 		history:   noHistory(),
@@ -28,7 +28,7 @@ func islandGitHub(t *testing.T, artifact, conclusion string, png string) *script
 	return gh
 }
 
-// The lock screen a run kept is mailed whole, inline, with the run to open, and a failed run's above all.
+// 「[Opus 5.5] The lock screen a run kept is mailed whole, inline, with the run to open, and a failed run's above all.」
 func TestCIWatchMailsTheIslandAsTheLockScreenDrawsIt(t *testing.T) {
 	png := "\x89PNG the lock screen"
 	gh := islandGitHub(t, "island-locked", "failure", png)
@@ -65,7 +65,7 @@ func TestCIWatchMailsTheIslandAsTheLockScreenDrawsIt(t *testing.T) {
 	}
 }
 
-// A run that kept no lock screen mails nothing and downloads nothing.
+// 「[Opus 5.5] A run that kept no lock screen mails nothing and downloads nothing.」
 func TestCIWatchARunWithoutTheIslandMailsNothing(t *testing.T) {
 	gh := islandGitHub(t, "island-drawn", "success", "\x89PNG")
 	h := handlerOver(gh, statusline.NewNewsLog())
