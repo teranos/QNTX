@@ -108,8 +108,8 @@ func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID
 				turned.Says += part.Text()
 			}
 		}
-		// The Tasks whoever said it holds here end with the answer too: one
-		// asks after the id it was given, at the node it said it to.
+		// 「[Opus 5.5] The Tasks whoever said it holds here end with the answer too: one」
+		// 「[Opus 5.5] asks after the id it was given, at the node it said it to.」
 		s.endWhatWasSaid(turned, task, delivered.DID)
 		if err := s.handLaye(said, turnedPath, turned); err != nil {
 			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
@@ -122,9 +122,9 @@ func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID
 
 // "oh, do it"
 //
-// endWhatWasSaid ends each Task of the Node Agent's here that waits on a say
-// laye released, as the turn it became ended, and with what it answered. Such
-// a Task names its laye Task in why it waits (a2a_connector.go).
+// 「[Opus 5.5] endWhatWasSaid ends each Task of the Node Agent's here that waits on a say」
+// 「[Opus 5.5] laye released, as the turn it became ended, and with what it answered. Such」
+// 「[Opus 5.5] a Task names its laye Task in why it waits (a2a_connector.go).」
 func (s *QNTXServer) endWhatWasSaid(turned layeTurned, delivery a2asdk.TaskID, did string) {
 	lines := s.systemTasks(did)
 	held, err := s.tasks(lines)
