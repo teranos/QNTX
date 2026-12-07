@@ -23,6 +23,73 @@ type Queue struct {
 	mu          sync.RWMutex
 	subscribers []chan *Job // Channels to notify of job updates
 	counted     heldCounts  // The last count by status, held for CountsHeldFor
+	running     runningJobs // What ends each running job's context, by job id
+}
+
+// "[esc] cancelling it"
+//
+// 「[Opus 5.5] runningJobs is what ends the context of each job a worker is executing」
+// 「[Opus 5.5] now, so a job cancelled while it runs is told so through the context its」
+// 「[Opus 5.5] handler already checks.」
+type runningJobs struct {
+	mu     sync.Mutex
+	cancel map[string]context.CancelFunc
+}
+
+// 「[Opus 5.5] Running holds what ends a job's context while a worker executes it; the」
+// 「[Opus 5.5] answer lets it go once the handler returned.」
+func (q *Queue) Running(id string, cancel context.CancelFunc) (done func()) {
+	q.running.mu.Lock()
+	defer q.running.mu.Unlock()
+	if q.running.cancel == nil {
+		q.running.cancel = map[string]context.CancelFunc{}
+	}
+	q.running.cancel[id] = cancel
+	return func() {
+		q.running.mu.Lock()
+		defer q.running.mu.Unlock()
+		delete(q.running.cancel, id)
+	}
+}
+
+// 「[Opus 5.5] CancelJob ends a job that has not ended: queued, paused or running. It is」
+// 「[Opus 5.5] kept as cancelled with the reason, and a running one has its context ended.」
+// 「[Opus 5.5] A job that already ended is refused, with how it ended.」
+func (q *Queue) CancelJob(id string, reason string) error {
+	q.mu.Lock()
+	job, err := q.store.GetJob(id)
+	if err != nil {
+		q.mu.Unlock()
+		return errors.Wrapf(err, "failed to cancel job %s", id)
+	}
+	if job.Status == JobStatusCompleted || job.Status == JobStatusFailed || job.Status == JobStatusCancelled {
+		q.mu.Unlock()
+		err := errors.Newf("job %s already ended: %s", id, job.Status)
+		return errors.WithDetail(err, fmt.Sprintf("Handler: %s", job.HandlerName))
+	}
+	job.Cancel(reason)
+	if err := q.store.UpdateJob(job); err != nil {
+		q.mu.Unlock()
+		err = errors.Wrapf(err, "failed to cancel job %s", id)
+		return errors.WithDetail(err, fmt.Sprintf("Handler: %s", job.HandlerName))
+	}
+	q.forgetCounts()
+	q.notifySubscribers(job)
+	q.mu.Unlock()
+	q.running.mu.Lock()
+	cancel := q.running.cancel[id]
+	q.running.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	return nil
+}
+
+// 「[Opus 5.5] Cancelled is whether a job was cancelled: what its handler answers after」
+// 「[Opus 5.5] that changes nothing of how it ended.」
+func (q *Queue) Cancelled(id string) bool {
+	job, err := q.GetJob(id)
+	return err == nil && job.Status == JobStatusCancelled
 }
 
 // "it has to be a place where we do like a stupid query"
