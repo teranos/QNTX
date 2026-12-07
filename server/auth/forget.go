@@ -25,7 +25,7 @@ func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	route, ok := h.presented(r).Admitted()
 	if !ok {
-		h.writeError(w, http.StatusForbidden, "no session")
+		h.writeError(w, http.StatusForbidden, "no session", nil)
 		return
 	}
 
@@ -40,18 +40,18 @@ func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, http.StatusBadRequest, "no credentials")
+		h.writeError(w, http.StatusBadRequest, "no credentials", nil)
 		return
 	}
 
 	options, session, err := arrived.rp.BeginLogin(&passkeyUser{credentials: creds})
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginLogin failed for a forget", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the ceremony was not started: "+err.Error(), nil)
 		return
 	}
 
@@ -77,13 +77,13 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	p := h.presented(r)
 	route, ok := p.Admitted()
 	if !ok {
-		h.writeError(w, http.StatusForbidden, "no session")
+		h.writeError(w, http.StatusForbidden, "no session", nil)
 		return
 	}
 
 	session, held := h.ceremonies.finish(forgetting(p))
 	if !held {
-		h.writeError(w, http.StatusBadRequest, "no forget ceremony")
+		h.writeError(w, http.StatusBadRequest, "no forget ceremony", nil)
 		return
 	}
 
@@ -95,31 +95,31 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "route", route, "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, http.StatusBadRequest, "no credentials")
+		h.writeError(w, http.StatusBadRequest, "no credentials", nil)
 		return
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body was not read")
+		h.writeError(w, http.StatusBadRequest, "the body was not read", nil)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("the forget response did not parse", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse")
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not parse", nil)
 		return
 	}
 
 	credential, err := h.validateAssertion(arrived.rp, *session, parsed, creds)
 	if err != nil {
 		h.logger.Errorw("the forget assertion did not validate", "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate")
+		h.writeError(w, http.StatusUnauthorized, "the assertion did not validate", nil)
 		return
 	}
 
@@ -127,13 +127,13 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	owners, err := h.creds.ownersOf(credential.ID)
 	if err != nil {
 		h.logger.Errorw("could not read the devices a credential being forgotten stood on", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the credential store did not answer: "+err.Error(), nil)
 		return
 	}
 
 	if err := h.creds.forget(credential.ID); err != nil {
 		h.logger.Errorw("could not delete a credential", "route", route, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the credential was not deleted: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the credential was not deleted: "+err.Error(), nil)
 		return
 	}
 

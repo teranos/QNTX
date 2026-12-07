@@ -29,11 +29,11 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
 		return
 	}
 	if _, signed := signedAssertion(r); !signed {
-		h.writeError(w, http.StatusUnauthorized, "a key admits a session's key by signing as itself")
+		h.writeError(w, http.StatusUnauthorized, "a key admits a session's key by signing as itself", nil)
 		return
 	}
 	// A signature is presented once (signedGrant spends its id): the gate's
@@ -44,39 +44,39 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		admitting, ok = h.admissionOf(h.presented(r))
 	}
 	if !ok {
-		h.writeError(w, http.StatusUnauthorized, "the signing key is not admitted")
+		h.writeError(w, http.StatusUnauthorized, "the signing key is not admitted", nil)
 		return
 	}
 	held, asThePerson, status, why := h.admitter(admitting)
 	if why != "" {
-		h.writeError(w, status, why)
+		h.writeError(w, status, why, nil)
 		return
 	}
 	carried := h.carriedByPrimary(admitting)
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, http.StatusBadRequest, "did is no did:key: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "did is no did:key: "+err.Error(), nil)
 		return
 	}
 	if did == held.DID {
-		h.writeError(w, http.StatusBadRequest, "a key does not admit itself")
+		h.writeError(w, http.StatusBadRequest, "a key does not admit itself", nil)
 		return
 	}
 	if was, already := h.tokenOf(did); already {
 		// 「[Opus 5.5] The person, approving a key again, is its newest word: what it was held」
 		// 「[Opus 5.5] as goes, and it is held as they approve it now.」
 		if !carried {
-			h.writeError(w, http.StatusConflict, did+" is already held")
+			h.writeError(w, http.StatusConflict, did+" is already held", nil)
 			return
 		}
 		if err := h.tokens.Revoke(was.ID); err != nil {
-			h.writeError(w, http.StatusInternalServerError, "what "+did+" was held as was not let go: "+err.Error())
+			h.writeError(w, http.StatusInternalServerError, "what "+did+" was held as was not let go: "+err.Error(), nil)
 			return
 		}
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if label == "" {
-		h.writeError(w, http.StatusBadRequest, "label is what the session is called, and is required")
+		h.writeError(w, http.StatusBadRequest, "label is what the session is called, and is required", nil)
 		return
 	}
 	// The session's grant ends with the admitting key's.
@@ -84,7 +84,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	if held.ExpiresAt != nil && *held.ExpiresAt != "" {
 		ends, err := time.Parse(time.RFC3339Nano, *held.ExpiresAt)
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the admitting key's expiry does not read: "+err.Error())
+			h.writeError(w, http.StatusInternalServerError, "the admitting key's expiry does not read: "+err.Error(), nil)
 			return
 		}
 		until = &ends
@@ -111,7 +111,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, held.MintedBy, map[string]any{
 			"asked": "token store", "doing": "issue", "label": label, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the session's key was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the session's key was not written: "+err.Error(), nil)
 		return
 	}
 	h.attest(PredicateMinted, held.MintedBy, map[string]any{

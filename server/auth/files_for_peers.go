@@ -53,37 +53,37 @@ func (h *Handler) handleFilesForPeers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion")
+		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself")
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", nil)
 		h.logger.Infow("Vouching for a peer was refused", "client", r.PostFormValue("client_id"), "error", err)
 		return
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, http.StatusUnauthorized, "only a node is vouched for to a peer")
+		h.writeError(w, http.StatusUnauthorized, "only a node is vouched for to a peer", nil)
 		return
 	}
 	to, known := h.peerNamed(r.PostForm.Get("to"))
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+r.PostForm.Get("to"))
+		h.writeError(w, http.StatusNotFound, "no peer is called "+r.PostForm.Get("to"), nil)
 		return
 	}
 	if to.DID == asker.DID {
-		h.writeError(w, http.StatusBadRequest, to.Label+" brings a file to itself")
+		h.writeError(w, http.StatusBadRequest, to.Label+" brings a file to itself", nil)
 		return
 	}
 	// The peer is told which node brings the file, at the one level a node holds.
 	carriedAs, err := h.carriedSignature(asker.DID, asker.Label, LevelPeer, to, to.Namespaces, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "this node did not sign for "+asker.Label+" to "+to.Label+": "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "this node did not sign for "+asker.Label+" to "+to.Label+": "+err.Error(), nil)
 		return
 	}
 	h.logger.Infow("A peer is vouched for to a peer", "from", asker.Label, "to", to.Label)

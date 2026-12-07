@@ -808,7 +808,7 @@ func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 		identity, ok := p.Admitted()
 		if !ok || !h.stillAdmitted(identity) {
 			h.refused.note(p.bearerPresented)
-			h.writeError(w, http.StatusUnauthorized, "no session")
+			h.writeError(w, http.StatusUnauthorized, "no session", nil)
 			return
 		}
 		// A person who is off mints nothing, for the same reason.
@@ -943,7 +943,7 @@ func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, mes
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, a2aPrefix) {
-		h.writeError(w, status, message)
+		h.writeError(w, status, message, nil)
 		return
 	}
 	w.Header().Set("Content-Type", "application/a2a+json")

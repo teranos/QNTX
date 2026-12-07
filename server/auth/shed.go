@@ -122,7 +122,7 @@ func (s *Shed) retryAfterSeconds() string {
 // come back.
 func (h *Handler) rejectTurnedAway(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", h.shed.retryAfterSeconds())
-	h.writeError(w, http.StatusTooManyRequests, "the node is slow and this token sends the most; come back after Retry-After")
+	h.writeError(w, http.StatusTooManyRequests, "the node is slow and this token sends the most; come back after Retry-After", nil)
 }
 
 // SetShed hands the gate what turns callers away. Nil turns nobody away.

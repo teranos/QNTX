@@ -570,7 +570,7 @@ func (h *Handler) handleToken(w http.ResponseWriter, r *http.Request) {
 	}
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, http.StatusInternalServerError, "no authorization server")
+		h.writeError(w, http.StatusInternalServerError, "no authorization server", nil)
 		return
 	}
 	ctx := r.Context()
@@ -675,7 +675,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	}
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, http.StatusInternalServerError, "no authorization server")
+		h.writeError(w, http.StatusInternalServerError, "no authorization server", nil)
 		return
 	}
 	ctx := r.Context()
@@ -706,7 +706,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "client", request.GetClient().GetID(), "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ticket was not made")
+		h.writeError(w, http.StatusInternalServerError, "the ticket was not made", nil)
 		return
 	}
 	now := time.Now()
@@ -733,25 +733,25 @@ func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 	}
 	ticket := r.URL.Query().Get("home")
 	if ticket == "" {
-		h.writeError(w, http.StatusUnauthorized, "no ticket")
+		h.writeError(w, http.StatusUnauthorized, "no ticket", nil)
 		return
 	}
 	heldVal, heldOK := h.heldSessions.LoadAndDelete(ticket)
 	parkedVal, parkedOK := h.authorizings.LoadAndDelete(ticket)
 	if !heldOK || !parkedOK {
-		h.writeError(w, http.StatusNotFound, "no journey for this ticket")
+		h.writeError(w, http.StatusNotFound, "no journey for this ticket", nil)
 		return
 	}
 	held, ok := heldVal.(heldSession)
 	parked, okToo := parkedVal.(authorizing)
 	if !ok || !okToo || time.Since(held.heldAt) > homewardTTL || time.Since(parked.startedAt) > homewardTTL {
-		h.writeError(w, http.StatusNotFound, "no journey for this ticket")
+		h.writeError(w, http.StatusNotFound, "no journey for this ticket", nil)
 		return
 	}
 
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, http.StatusInternalServerError, "no authorization server")
+		h.writeError(w, http.StatusInternalServerError, "no authorization server", nil)
 		return
 	}
 	ctx := r.Context()
@@ -762,7 +762,7 @@ func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 		h.logger.Infow("A code was refused at the end of the journey",
 			"admitted_as", held.identity, "client", parked.request.GetClient().GetID(),
 			"reason", "the client no longer answers")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return
 	}
 	// ROOT's client is sent a code for ROOT and nobody else (ADR-038).
@@ -770,7 +770,7 @@ func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 		h.logger.Infow("A code was refused at the end of the journey",
 			"admitted_as", held.identity, "client", client.DID,
 			"reason", "ROOT's client and somebody who is not ROOT")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return
 	}
 
