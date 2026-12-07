@@ -79,4 +79,8 @@ func TestAPutKeepsTheKeysItDoesNotName(t *testing.T) {
 	// Whether it yields is the node's, held like namespace.
 	put(`{"config":{"yield":"true"}}`)
 	assert.Equal(t, "true", held()["yield"], "yield kept on the record")
+
+	// "We could say switchai-py get's at most 399MB on Q"
+	put(`{"config":{"log.most":"399MB"}}`)
+	assert.Equal(t, "399MB", held()["log.most"], "log.most kept on the record")
 }
