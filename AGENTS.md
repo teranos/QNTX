@@ -1,31 +1,23 @@
-**Read, Verify, Proof. Don't infer, don't assume, don't theorize.**
-
-- Stick to what's explicitly stated in code and documentation
-- When a task cannot be completed, stop and explain the blocker.
-
-**Prose encodes vision:** PR descriptions, commit messages, and code comments **MUST** capture intent and reasoning from the user's own words, literally, don't describe implementation details, User Vision outlives derived code. Preserve the user's mental model _verbatim_ rather than descriptive interpreted summaries.
-**Maximize signal-to-noise: essential context only, no filler.**
-
+**Read, Verify, Proof. Don't infer, don't assume, don't theorise.**
 # The QNTX Project overview.
 
-QNTX is used to ensure quote provenance controls for Agentic Engineering.
+QNTX is used to ensure quote provenance controls for Autonomous Agentic Engineering.
 
-Sigil's define server capabilities, they are grouped into Signa, and are accesible through explicit REACH.
-QNTX makes each a sigil and an MCP tool. Go: `DeclaredRoutes()`.
-REACH is Attested like most things in QNTX.
+Sigil's define server capabilities, they are grouped into Signa, and are accessible through explicit REACH.
 
+Each sigil is an MCP tool. Go: `DeclaredRoutes()`.
+REACH can be Attested.
+#### Tablet of REACH
+The reach table governs sigils with attestation-shaped DSL policy lines:
+`REACH is '/am/syscap' of ROOT`
 ## ERROR IS SACRED
 
 - **CRITICAL**: Use `errors "github.com/teranos/sacred-error"` for go, rust and ts, the one error package.
 
 See [github.com/teranos/sacred-error](https://github.com/teranos/sacred-error) and its `ERROR.md`.
-
-## Tablet of REACH
-
-A sigil handles a server capability, the reach table governs it with attestation DSL policy lines like this:
-`REACH is '/am/syscap' of ROOT`
-
 ## Plugins
+
+TODO (brandon) : Plugin Development Skill 
 
 **ANY edit to a plugin MUST bump its version in `Metadata().Version`.**
 
@@ -43,13 +35,6 @@ A plugin can declare routes;
 TODO: Check if this sentence has a place in this doc: A Go plugin imports `plugin/grpc`, which links `libats_sqlite`: build with `-tags rustsqlite`, after removing `target/release/libats_sqlite.so`, so the binary carries the static library.
 
 TODO: sweep every repository and file for the old am.toml way of managing QNTX plugins, and point each at [ADR-002](docs/adr/ADR-002-plugin-configuration.md).
-
-## Identity, `i`
-
-Who may log in, the provider ceremony, and what a passkey carries:
-
-- [ADR-030](docs/adr/ADR-030-identity-providers.md).
-
 ## Ground
 
 A session on a person's machine is ground's ([teranos/ground](https://github.com/teranos/ground), public). QNTX writes into ground's db: the node leaves news on the status row, ug writes it into ground's store, and sky hands it to the session.
@@ -58,7 +43,9 @@ A session on a person's machine is ground's ([teranos/ground](https://github.com
 - In ground: `ug/tmux.d` (`newsPass`), `source/immediate.d`, `source/sky.d`, `source/stream.d`.
 - [ADR-059](docs/adr/ADR-059-Harness-is-a-Plugin.md), "How a session on a machine is told".
 
-## What waits on a person
+## What waits on a person `i`
+
+Identity is owned by: https://github.com/Ground-Institute/laye
 
 A person is told what waits on them by a Live Activity the node starts, on their phone and their Mac, with its answers on it. A batch of what agents said, an approval, and what waits next are one shape.
 

@@ -198,9 +198,3 @@ puts a refusal there.
 To see an issue and not only a log line, stop the node's store while it runs.
 `WatchOperationalStore` ends the process with the reason as an error field, and
 that is the shape the issue path was built for.
-
-## What it costs to leave
-
-The SDK batches. A process that exits without draining the batch drops what is
-in it — including the error that ended it, which is the one worth having. Both
-exits call `FlushSentry`, and `flush_seconds` is how long they wait.
