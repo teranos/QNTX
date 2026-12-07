@@ -21,28 +21,24 @@ func madeHere(title string, code errors.Code) errors.Error {
 	return keptBy.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: title, Code: code})
 }
 
-// 「[Opus 5.5] Two Errors are one error when the same line said no, whatever their words.」
-func TestTheSameLineIsTheSameError(t *testing.T) {
+// "The right thing is making the error immediately obvious to solve and not require deep investigation and for the error's to not lie"
+// 「[Opus 5.5] An error said again is counted on its row; one that says anything else is a row of its own,」
+// 「[Opus 5.5] from the same line or under the same code.」
+func TestAnErrorIsARowByAllItSays(t *testing.T) {
 	ledger := newErrorLedger(time.Now)
-	ledger.count(madeHere("no session for 10.0.0.1", errors.Code{}), "auth.reject:892")
-	ledger.count(madeHere("no session for 10.0.0.2", errors.Code{}), "auth.reject:892")
-	ledger.count(madeHere("no session for 10.0.0.1", errors.Code{}), "auth.reject:900")
+	failed := errors.Code{Domain: "qntx", Reason: "failed"}
+	ledger.count(madeHere("GetABranch: GitHub GET /repos/o/r/branches/b answered 404: Branch not found", failed), "server.refusalEnvelope:120")
+	ledger.count(madeHere("GetABranch: GitHub GET /repos/o/r/branches/b answered 404: Branch not found", failed), "server.refusalEnvelope:120")
+	ledger.count(madeHere("CreateAReference: GitHub POST /repos/o/r/git/refs answered 403: Resource not accessible by integration", failed), "server.refusalEnvelope:120")
 	seen, missed := ledger.take()
 	assert.Zero(t, missed)
 	require.Len(t, seen, 2)
-	counts := []int{}
+	byTitle := map[string]int{}
 	for _, one := range seen {
-		counts = append(counts, one.count)
+		byTitle[one.made.Title()] = one.count
 	}
-	assert.ElementsMatch(t, []int{2, 1}, counts)
-}
-
-// 「[Opus 5.5] An Error with a code is the same error wherever it was said.」
-func TestTheSameCodeIsTheSameError(t *testing.T) {
-	code := errors.Code{Domain: "qntx", Reason: "NOT_YOURS"}
-	assert.Equal(t,
-		sameError(madeHere("a", code), "one.go:1"),
-		sameError(madeHere("b", code), "two.go:2"))
+	assert.Equal(t, 2, byTitle["GetABranch: GitHub GET /repos/o/r/branches/b answered 404: Branch not found"])
+	assert.Equal(t, 1, byTitle["CreateAReference: GitHub POST /repos/o/r/git/refs answered 403: Resource not accessible by integration"])
 }
 
 func TestPastWhatAWriteHoldsIsMissedAndSaid(t *testing.T) {
@@ -67,11 +63,12 @@ func TestARowAddsUpAndKeepsTheLatestError(t *testing.T) {
 	s := keptServer(t, func() time.Time { return at })
 	ctx := context.Background()
 
-	s.errorsSeen.count(madeHere("first", errors.Code{}), "auth.reject:892")
+	s.errorsSeen.count(madeHere("no session", errors.Code{}), "auth.reject:892")
 	s.writeErrorsOnce(ctx)
 	at = at.Add(time.Hour)
-	s.errorsSeen.count(madeHere("second", errors.Code{}), "auth.reject:892")
-	s.errorsSeen.count(madeHere("third", errors.Code{}), "auth.reject:892")
+	s.errorsSeen.count(madeHere("no session", errors.Code{}), "auth.reject:892")
+	third := madeHere("no session", errors.Code{})
+	s.errorsSeen.count(third, "auth.reject:892")
 	s.writeErrorsOnce(ctx)
 
 	var count int
@@ -82,7 +79,7 @@ func TestARowAddsUpAndKeepsTheLatestError(t *testing.T) {
 	assert.Equal(t, "2026-12-04T10:00:00.000000000Z", last)
 	var latest errors.Error
 	require.NoError(t, json.Unmarshal([]byte(said), &latest))
-	assert.Equal(t, "third", latest.Title())
+	assert.Equal(t, third.ID(), latest.ID())
 }
 
 // "this table should be able to empty"

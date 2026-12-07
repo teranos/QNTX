@@ -65,18 +65,13 @@ func newErrorLedger(now func() time.Time) *errorLedger {
 	return &errorLedger{now: now, seen: map[string]*errorSeen{}, held: map[string]int{}}
 }
 
-// 「[Opus 5.5] sameError is the key of the error made is: its code, or, without one, who」
-// 「[Opus 5.5] made it and the line of code that said no. Without a line, where it happened.」
+// "The right thing is making the error immediately obvious to solve and not require deep investigation and for the error's to not lie"
+// 「[Opus 5.5] sameError is the key of a row: everything the error says. Two errors that say anything」
+// 「[Opus 5.5] different are two rows, and one said again is counted on its own row.」
 func sameError(made errors.Error, where string) string {
-	var said string
-	switch code, coded := made.Code(); {
-	case coded:
-		said = "code\x00" + code.Domain + "\x00" + code.Reason
-	case where != "":
-		said = "line\x00" + made.Source() + "\x00" + where
-	default:
-		said = "surface\x00" + made.Source() + "\x00" + made.Context().Surface
-	}
+	code, _ := made.Code()
+	said := strings.Join([]string{made.Source(), made.Context().Surface, where,
+		code.Domain, code.Reason, made.Title(), made.Why()}, "\x00")
 	sum := sha256.Sum256([]byte(said))
 	return hex.EncodeToString(sum[:])
 }
