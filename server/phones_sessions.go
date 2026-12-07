@@ -36,8 +36,8 @@ const sessionsAnswerPath = "/api/agents/session/answer"
 // What each press is typed into the session as.
 var sessionKeys = map[string][]string{"allow": {"enter"}, "deny": {"esc"}}
 
-// sessionWaitedOn is how long a turn waits on its person, as the session's
-// turn does (claudecode, sessionWaitsOnAPerson).
+// 「[Opus 5.5] sessionWaitedOn is how long a turn waits on its person, as the session's」
+// 「[Opus 5.5] turn does (claudecode, sessionWaitsOnAPerson).」
 const sessionWaitedOn = time.Hour
 
 // sessionStartedOn is each phone a waiting session was started on, for the
@@ -89,9 +89,9 @@ func sessionShown(t herdr.Terminal) waitsShown {
 		return map[string]string{"terminal": t.Name, "since": strconv.FormatInt(t.StatusMS, 10), "option": option}
 	}
 	return waitsShown{
-		// The island says it, then the title: the title is empty, so it reads whole.
+		// 「[Opus 5.5] The island says it, then the title: the title is empty, so it reads whole.」
 		Says: "The Node Agent waits on you", Preview: sessionSays(t), Segments: []waitsSegment{},
-		// Counted down to when the turn stops waiting on the person (claudecode, sessionWaitsOnAPerson).
+		// 「[Opus 5.5] Counted down to when the turn stops waiting on the person (claudecode, sessionWaitsOnAPerson).」
 		Due: float64(time.UnixMilli(t.StatusMS).Add(sessionWaitedOn).Unix()),
 		Presses: []waitsPress{
 			{Says: "Allow", Does: "approve", Then: "allowed", Path: sessionsAnswerPath, Sent: press("allow")},

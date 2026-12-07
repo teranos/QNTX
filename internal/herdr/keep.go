@@ -104,9 +104,9 @@ func apart(binary, home string) (*exec.Cmd, error) {
 
 // "But agents reach each other already, using laye, and I want to stay in control of all communications"
 //
-// Quiet is herdr-core's config for home's user with notes off: hc types
-// nothing into an agent's terminal on its own, no note of another terminal
-// and no tag on a message. What reaches an agent comes through laye.
+// 「[Opus 5.5] Quiet is herdr-core's config for home's user with notes off: hc types」
+// 「[Opus 5.5] nothing into an agent's terminal on its own, no note of another terminal」
+// 「[Opus 5.5] and no tag on a message. What reaches an agent comes through laye.」
 func Quiet(home string) error {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {

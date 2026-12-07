@@ -48,7 +48,7 @@ func TestTheNodeTellsLayeHowAReleasedTurnEnded(t *testing.T) {
 	layeTurnAsked = 10 * time.Millisecond
 	t.Cleanup(func() { layeTurnAsked = asked })
 
-	// What was said, as the Task whoever said it holds here: waiting, naming its laye Task.
+	// 「[Opus 5.5] What was said, as the Task whoever said it holds here: waiting, naming its laye Task.」
 	lines := srv.systemTasks(srv.nodeAgent.did)
 	said := &a2asdk.Task{ID: "said-here-1", ContextID: "said-ctx", Status: a2asdk.TaskStatus{State: a2asdk.TaskStateInputRequired,
 		Message: failedWhy("said-here-1", "said-ctx", "collected for Lamplighter, not said to it now (laye task laye-task-1: GetTask at Lamplighter with this id answers how it went)")}}

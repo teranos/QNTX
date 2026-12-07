@@ -105,7 +105,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		return false, errors.Wrap(err, "whose herdr-core the session is in did not read")
 	}
 	socket := herdr.Socket(home)
-	// A core that stopped since the node started one is started again, as the node starts it.
+	// 「[Opus 5.5] A core that stopped since the node started one is started again, as the node starts it.」
 	if !herdr.Serving(socket) {
 		current := filepath.Join(filepath.Dir(filepath.Dir(s.Herdr)), "current", "herdr-core")
 		if err := herdr.Quiet(home); err != nil {

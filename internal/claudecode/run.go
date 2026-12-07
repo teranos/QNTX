@@ -50,10 +50,10 @@ type Said struct {
 	// Env is what the session's environment holds beyond what this sets, each
 	// NAME=value. What the session runs inherits it.
 	Env []string
-	// Apart is whether the turn runs apart from the node: in the session
-	// herdr-core keeps open, so the node stopping is not the turn stopping.
+	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
+	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
-	// Herdr is the herdr-core a turn apart is said in.
+	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
 	Herdr string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
@@ -225,8 +225,8 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 		return Answer{}, errors.Wrapf(err, "could not create %s", turns)
 	}
 	stream := newStream(s.Home, s.Session)
-	// A turn apart is said in the session herdr-core keeps open, and nowhere
-	// else: herdr-core is what keeps it when the node stops.
+	// 「[Opus 5.5] A turn apart is said in the session herdr-core keeps open, and nowhere」
+	// 「[Opus 5.5] else: herdr-core is what keeps it when the node stops.」
 	if s.Apart {
 		if s.Herdr == "" {
 			return Answer{}, errors.New("a turn apart is said in a session herdr-core keeps open, and this node keeps no herdr-core")

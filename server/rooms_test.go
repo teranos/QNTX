@@ -26,7 +26,8 @@ func TestARoomReadPastInt32IsRefused(t *testing.T) {
 func TestNoPluginHoldingRoomsIsSaid(t *testing.T) {
 	s := servedForTest(t)
 	for name, answer := range s.roomsSignum().Answers {
-		_, refused := answer(t.Context(), sigil.Sent{"room": "node", "body": "hi", "agents": "lamplighter"})
+		// A person in their own session: an agent is refused before any plugin is asked.
+		_, refused := answer(asAPerson(), sigil.Sent{"room": "node", "body": "hi", "agents": "lamplighter"})
 		require.NotNil(t, refused, name)
 		assert.Contains(t, refused.GetSays(), "no plugin holds rooms on this node", name)
 	}

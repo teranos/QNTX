@@ -215,7 +215,7 @@ func (h *Handler) atDoor(w http.ResponseWriter, r *http.Request) (*door, bool) {
 	if !ok {
 		came, _ := arrivedAt(r)
 		h.logger.Infow("Ceremony refused", "origin", came, "reason", "no door answers there")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return nil, false
 	}
 	return arrived, true
