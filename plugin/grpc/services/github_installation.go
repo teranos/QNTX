@@ -47,8 +47,8 @@ type InstallationToken struct {
 	until time.Time
 }
 
-// NoInstallation is GitHub answering 404 when asked which installation of the
-// App a repository is under.
+// 「[Sonnet 5.5, Opus 5.5] NoInstallation is GitHub answering 404 when asked which installation of the」
+// 「[Sonnet 5.5, Opus 5.5] App a repository is under.」
 type NoInstallation struct {
 	Owner, Repo, Said string
 }
