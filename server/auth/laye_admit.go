@@ -42,7 +42,7 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	}
 	var asked layeAdmit
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, did, label}: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, did, label}", shown{err})
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.DID) == "" || strings.TrimSpace(asked.Label) == "" {
@@ -51,7 +51,7 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read", shown{err})
 		return
 	} else {
 		asked.Person = route
@@ -76,7 +76,7 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "admit a key laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		return
 	}
 	h.logger.Infow("A key approved at laye was admitted on a peer",

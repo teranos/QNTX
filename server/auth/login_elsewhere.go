@@ -90,7 +90,7 @@ func (h *Handler) handleElsewhere(w http.ResponseWriter, r *http.Request) {
 	}
 	did, err := h.ownDID()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "this node cannot name itself to "+h.loginAt+": "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "this node cannot name itself to "+h.loginAt, shown{err})
 		return
 	}
 	verifier, err := randomTicket()
@@ -146,13 +146,13 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	raw, err := h.exchangeElsewhere(asked.Get("code"), gone.verifier, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "exchange a code", "error": err.Error()})
-		h.writeError(w, http.StatusBadGateway, "the code was not exchanged: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, "the code was not exchanged", shown{err})
 		return
 	}
 	grant, live, err := h.askIssuer(h.loginAt, raw, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "say who logged in", "error": err.Error()})
-		h.writeError(w, http.StatusBadGateway, h.loginAt+" did not say who logged in: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, h.loginAt+" did not say who logged in", shown{err})
 		return
 	}
 	did, err := h.ownDID()
@@ -170,13 +170,13 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	user, err := h.userFromThePrimary(grant.MintedBy)
 	if err != nil {
 		h.attest(PredicateUnanswered, grant.MintedBy, map[string]any{"asked": "User store", "doing": "join", "error": err.Error()})
-		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
 		return
 	}
 	user = h.keptByTheIssuersUser(user, grant.UserAtIssuer)
 	token, err := h.sessions.create(grant.MintedBy, user)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the session was not created: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", shown{err})
 		return
 	}
 	h.setSessionCookie(w, token)

@@ -179,7 +179,7 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 				"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 			})
 			// Past the session gate, so nothing is withheld.
-			h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+			h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 			return
 		}
 		h.logger.Infow("User said who they are",
@@ -246,7 +246,7 @@ func (h *Handler) arrivingUser(w http.ResponseWriter, r *http.Request) (User, st
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "read", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the User store did not answer for "+route+": "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the User store did not answer for "+route, shown{err})
 		return User{}, "", false
 	}
 	if !found {

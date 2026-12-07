@@ -179,7 +179,7 @@ func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User switched off", "user", u.ID, "by", u.ID)
@@ -215,7 +215,7 @@ func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User switched on", "user", u.ID, "by", u.ID)

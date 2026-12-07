@@ -47,7 +47,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 	}
 	var asked layeReach
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, path, to}: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "laye asks {person, peer, path, to}", shown{err})
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.Path) == "" || strings.TrimSpace(asked.To) == "" {
@@ -56,7 +56,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusServiceUnavailable, "who approved it was not read", shown{err})
 		return
 	} else {
 		asked.Person = route
@@ -82,7 +82,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "write a reach line laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		return
 	}
 	h.logger.Infow("A reach line approved at laye was written on a peer",
@@ -101,7 +101,7 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 			// 「[agent] log, and the person is answered with its id.」
 			h.logger.Errorw("A peer's refusal was not passed on to laye",
 				"peer", peer.Label, "passed", passed.Error(), "error", err)
-			h.writeError(w, http.StatusInternalServerError, "what "+peer.Label+" refused ("+passed.ID()+") was not passed on: "+err.Error(), nil)
+			h.writeError(w, http.StatusInternalServerError, "what "+peer.Label+" refused ("+passed.ID()+") was not passed on", shown{err})
 			return
 		}
 	}

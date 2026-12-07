@@ -49,7 +49,7 @@ func (h *Handler) handleLayeDelivered(w http.ResponseWriter, r *http.Request) {
 	}
 	var delivered LayeDelivered
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&delivered); err != nil {
-		h.writeError(w, http.StatusBadRequest, "laye hands {did, to, from, says, tasks}: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "laye hands {did, to, from, says, tasks}", shown{err})
 		return
 	}
 	if delivered.DID == "" || strings.TrimSpace(delivered.Says) == "" {

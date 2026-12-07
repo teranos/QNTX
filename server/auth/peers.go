@@ -90,7 +90,7 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.attest(PredicateUnanswered, peer.Label, map[string]any{
 				"asked": peer.Origin.String(), "doing": "carry a request to a peer", "error": err.Error(),
 			})
-			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error(), nil)
+			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		},
 	}
 	proxy.ServeHTTP(w, r)

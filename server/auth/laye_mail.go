@@ -195,7 +195,7 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 	}
 	user, found, err := h.users.ByRoute(asked.InvitedBy)
 	if err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
 		return
 	}
 	if !found {
@@ -205,12 +205,12 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 
 	if _, _, err := h.inviteMailer.SendAsNodeTo(r.Context(), services.AddressRecipient("laye-invitation:"+asked.Invitation, email), friend); err != nil {
 		h.logger.Errorw("laye's invitation was not mailed", "invitation", asked.Invitation, "email", email, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the mail to "+email+" was not sent: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, "the mail to "+email+" was not sent", shown{err})
 		return
 	}
 	if _, _, err := h.inviteMailer.SendAsNode(r.Context(), user.ID, root); err != nil {
 		h.logger.Errorw("laye's invitation went out, the root's copy did not", "invitation", asked.Invitation, "user", user.ID, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and the root's copy with the cancel was not sent: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and the root's copy with the cancel was not sent", shown{err})
 		return
 	}
 	h.attest(PredicateInvited, asked.InvitedBy, map[string]any{
