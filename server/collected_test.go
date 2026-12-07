@@ -589,3 +589,12 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 	require.Len(t, waits.Waiting, 1)
 	assert.Equal(t, "github/room-1", waits.Waiting[0].Room)
 }
+
+// "where does it say, No person said any of it ?"
+// "its wrong, because i explicitly released it."
+// "it needs to come out"
+func TestWhatIsCollectedDoesNotSayNoPersonSaidIt(t *testing.T) {
+	said := asOneThing([]collectedSaid{{From: "Thole", At: time.Unix(0, 0), Says: "v0.22.0 is on K"}})
+	assert.NotContains(t, said, "No person said any of it")
+	assert.Contains(t, said, "v0.22.0 is on K")
+}
