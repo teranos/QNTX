@@ -6,12 +6,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/teranos/QNTX/internal/agentenv"
@@ -52,12 +50,10 @@ type Said struct {
 	// Env is what the session's environment holds beyond what this sets, each
 	// NAME=value. What the session runs inherits it.
 	Env []string
-	// Apart is whether the process runs apart from the node's: in a systemd
-	// scope of its own where systemd keeps the node, and in a process group of
-	// its own elsewhere, so the node stopping is not the turn stopping.
+	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
+	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
-	// Herdr is the herdr-core a turn apart runs in, when the node holds one.
-	// One it cannot be handed to runs as before, and the answer says why.
+	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
 	Herdr string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
@@ -154,10 +150,7 @@ type Answer struct {
 	// was handed, its pid. Kept with the answer, never in place of it, and
 	// said by whoever reads it.
 	NotLetGo error
-	// NotInHerdr is why a turn apart that was to run in herdr-core ran as
-	// before. Kept with the answer, never in place of it.
-	NotInHerdr error `json:"-"`
-	Text       string
+	Text     string
 	// IsError is Claude Code reporting that the turn failed, in Text's words,
 	// and Subtype which way.
 	IsError bool
@@ -232,16 +225,17 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 		return Answer{}, errors.Wrapf(err, "could not create %s", turns)
 	}
 	stream := newStream(s.Home, s.Session)
-	// A turn apart is said in the session herdr-core keeps open, and runs as
-	// below only when it could not be said there.
-	var notInHerdr error
-	if s.Apart && s.Herdr != "" {
-		sent, err := s.sayInSession(ctx, config, at, env, stream)
-		if sent {
-			s.Started(stream)
-			return follow(ctx, stream, func() bool { return pidRuns(stream) }, each)
+	// 「[Opus 5.5] A turn apart is said in the session herdr-core keeps open, and nowhere」
+	// 「[Opus 5.5] else: herdr-core is what keeps it when the node stops.」
+	if s.Apart {
+		if s.Herdr == "" {
+			return Answer{}, errors.New("a turn apart is said in a session herdr-core keeps open, and this node keeps no herdr-core")
 		}
-		notInHerdr = errors.Wrap(err, "the turn was not said in a session in herdr-core")
+		if _, err := s.sayInSession(ctx, config, at, env, stream); err != nil {
+			return Answer{}, errors.Wrap(err, "the turn was not said in a session in herdr-core")
+		}
+		s.Started(stream)
+		return follow(ctx, stream, func() bool { return pidRuns(stream) }, each)
 	}
 	out, err := os.OpenFile(stream, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
@@ -264,17 +258,6 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if err != nil {
 		return Answer{}, errors.WithSecondaryError(err, handedOver())
 	}
-	claude, claudeArgv := binary, argv
-	if s.Apart && s.Herdr == "" {
-		scope, bus, systemd, err := systemdScope("qntx-turn-" + strings.TrimSuffix(filepath.Base(stream), streamExt))
-		if err != nil {
-			return Answer{}, err
-		}
-		if systemd {
-			binary, argv = "systemd-run", append(append(scope, binary), argv...)
-			env = append(env, bus...)
-		}
-	}
 	// What is said is written whole to a file of the turn's before it starts,
 	// and the file is its stdin: copied in by a goroutine of the node's, a turn
 	// apart that outlives the node would read only what was copied before it
@@ -293,36 +276,9 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if _, err := told.Seek(0, io.SeekStart); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "%s was not read from its start", told.Name()), letGo()), handedOver())
 	}
-	if s.Apart && s.Herdr != "" {
-		// What is said is the script's to remove once the turn holds it.
-		closed := errors.WithSecondaryError(handedOver(), told.Close())
-		answer, ran, err := s.runInHerdr(ctx, at, env, claude, claudeArgv, stream, told.Name(), each)
-		if ran {
-			answer.NotLetGo, answer.NotInHerdr = closed, notInHerdr
-			return answer, err
-		}
-		notInHerdr = errors.WithSecondaryError(errors.WithSecondaryError(err, closed), notInHerdr)
-		// Run as before: what herdr-core was not handed is handed over again.
-		if out, err = os.OpenFile(stream, os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
-			return Answer{NotInHerdr: notInHerdr}, errors.Wrapf(err, "the stream %s did not open again", stream)
-		}
-		if said, err = os.OpenFile(stream+".err", os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
-			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(errors.Wrapf(err, "%s.err did not open again", stream), out.Close())
-		}
-		if told, err = os.Open(told.Name()); err != nil {
-			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(errors.Wrap(err, "what is said did not open again"), handedOver())
-		}
-		if scope, bus, systemd, err := systemdScope("qntx-turn-" + strings.TrimSuffix(filepath.Base(stream), streamExt)); err != nil {
-			return Answer{NotInHerdr: notInHerdr}, errors.WithSecondaryError(err, errors.WithSecondaryError(handedOver(), letGo()))
-		} else if systemd {
-			binary, argv = "systemd-run", append(append(scope, binary), argv...)
-			env = append(env, bus...)
-		}
-	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: s.Apart}
-	if err := cmd.Start(); err != nil {
+		if err := cmd.Start(); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "could not start %s", binary), letGo()), handedOver())
 	}
 	// Started, the turn is followed to its end whatever else fails: a failure
@@ -345,8 +301,8 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// already printed its result has answered, and its answer is returned.
 	// What was not let go of is kept with the answer, never in its place: a
 	// turn that answered has answered, whatever else failed around it.
-	answer.NotLetGo, answer.NotInHerdr = notLetGo, notInHerdr
-	if ctxErr := ctx.Err(); ctxErr != nil && err != nil && !s.Apart {
+	answer.NotLetGo = notLetGo
+	if ctxErr := ctx.Err(); ctxErr != nil && err != nil {
 		signalled := cmd.Process.Signal(os.Interrupt)
 		stopped := errors.WithSecondaryError(errors.WithSecondaryError(err, signalled), <-waited)
 		// One that printed its result before the node stopped has answered.
@@ -354,7 +310,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 			answer.NotLetGo = errors.WithSecondaryError(stopped, notLetGo)
 			return answer, nil
 		}
-		return Answer{NotLetGo: notLetGo, NotInHerdr: notInHerdr}, stopped
+		return Answer{NotLetGo: notLetGo}, stopped
 	}
 	return answer, err
 }
@@ -424,44 +380,4 @@ func (s Said) writeMCP() (string, []string, error) {
 		return "", nil, errors.Wrapf(err, "could not write %s", path)
 	}
 	return path, bearers, nil
-}
-
-// systemdScope is how systemd-run puts a process in a scope of its own named unit, what it needs to
-// reach that systemd, and whether systemd keeps this machine's processes: a node whose processes
-// systemd keeps stops with every one in its cgroup.
-func systemdScope(unit string) ([]string, []string, bool, error) {
-	booted, err := os.Stat("/run/systemd/system")
-	if os.IsNotExist(err) {
-		return []string{}, []string{}, false, nil
-	}
-	if err != nil {
-		return []string{}, []string{}, false, errors.Wrap(err, "whether systemd keeps this machine's processes did not read")
-	}
-	me, err := user.Current()
-	if err != nil {
-		return []string{}, []string{}, false, errors.Wrap(err, "who runs the node did not read")
-	}
-	scope := []string{"--scope", "--quiet", "--collect", "--unit", unit}
-	if me.Username == "root" {
-		return scope, []string{}, booted.IsDir(), nil
-	}
-	bus, err := userBus(me.Username, filepath.Join(userRuntimeRoot, me.Uid))
-	if err != nil {
-		return []string{}, []string{}, false, err
-	}
-	return append([]string{"--user"}, scope...), bus, booted.IsDir(), nil
-}
-
-// userRuntimeRoot is where systemd keeps each user's runtime directory, by uid.
-const userRuntimeRoot = "/run/user"
-
-// userBus is how systemd-run --user reaches the user's own systemd from their runtime directory.
-// A system service hands a node neither variable: on k, 2026-10-19, every turn of the Node Agent
-// ended at systemd-run, which found no bus.
-func userBus(name, runtime string) ([]string, error) {
-	socket := filepath.Join(runtime, "bus")
-	if _, err := os.Stat(socket); err != nil {
-		return []string{}, errors.Wrapf(err, "a turn runs apart in %s's own systemd, whose bus %s is not there: it runs only while %s is logged in or lingers (loginctl enable-linger %s)", name, socket, name, name)
-	}
-	return []string{"XDG_RUNTIME_DIR=" + runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + socket}, nil
 }

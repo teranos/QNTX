@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
@@ -106,12 +108,51 @@ func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID
 				turned.Says += part.Text()
 			}
 		}
+		// 「[Opus 5.5] The Tasks whoever said it holds here end with the answer too: one」
+		// 「[Opus 5.5] asks after the id it was given, at the node it said it to.」
+		s.endWhatWasSaid(turned, task, delivered.DID)
 		if err := s.handLaye(said, turnedPath, turned); err != nil {
 			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
 			return
 		}
 		s.logger.Infow("How a released say's turn ended is told to laye", "to", delivered.To, "task", task, "state", turned.State, "says", len(delivered.Tasks))
 		return
+	}
+}
+
+// "oh, do it"
+//
+// 「[Opus 5.5] endWhatWasSaid ends each Task of the Node Agent's here that waits on a say」
+// 「[Opus 5.5] laye released, as the turn it became ended, and with what it answered. Such」
+// 「[Opus 5.5] a Task names its laye Task in why it waits (a2a_connector.go).」
+func (s *QNTXServer) endWhatWasSaid(turned layeTurned, delivery a2asdk.TaskID, did string) {
+	lines := s.systemTasks(did)
+	held, err := s.tasks(lines)
+	if err != nil {
+		s.logger.Errorw("The Tasks a released turn answered were not ended", "task", delivery, "error", err)
+		return
+	}
+	state := a2asdk.TaskStateFailed
+	if turned.State == "TASK_STATE_COMPLETED" {
+		state = a2asdk.TaskStateCompleted
+	}
+	for _, task := range held {
+		if task.Status.State != a2asdk.TaskStateInputRequired || task.Status.Message == nil {
+			continue
+		}
+		waits := ""
+		for _, part := range task.Status.Message.Parts {
+			waits += part.Text()
+		}
+		if !slices.ContainsFunc(turned.Tasks, func(laye string) bool { return laye != "" && strings.Contains(waits, "laye task "+laye) }) {
+			continue
+		}
+		why := "released at laye and said to the Node Agent as Task " + string(delivery) + ", which did not answer: " + turned.Says
+		if err := s.endTask(lines, string(task.ID), state, did, "", turned.Says, why); err != nil {
+			s.logger.Errorw("A Task a released turn answered was not ended", "task", task.ID, "turn", delivery, "error", err)
+			continue
+		}
+		s.logger.Infow("A Task a released turn answered is ended with its answer", "task", task.ID, "turn", delivery, "state", state)
 	}
 }
 

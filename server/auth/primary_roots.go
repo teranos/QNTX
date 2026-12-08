@@ -75,27 +75,27 @@ func (h *Handler) handlePrimaryRoots(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion")
+		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
 		h.logger.Infow("Who the roots are was not said", "client", r.PostFormValue("client_id"), "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself")
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		return
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, http.StatusUnauthorized, "only a node asks who the roots are")
+		h.writeError(w, http.StatusUnauthorized, "only a node asks who the roots are", nil)
 		return
 	}
 	heard := h.identities.heardFromPrimary()
 	if len(heard) == 0 {
-		h.writeError(w, http.StatusNotFound, "laye has said no roots to this node")
+		h.writeError(w, http.StatusNotFound, "laye has said no roots to this node", nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string][]string{"root_identities": heard})

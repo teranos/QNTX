@@ -215,7 +215,7 @@ func (h *Handler) rejectBecome(w http.ResponseWriter, r *http.Request, userID, b
 func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id string) {
 	route, _ := p.Admitted()
 	if p.BecomingBy != "" || h.levelOf(route) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, "a User is become by ROOT")
+		h.writeError(w, http.StatusForbidden, "a User is become by ROOT", nil)
 		return
 	}
 	u, found, err := h.userByID(id)
@@ -223,30 +223,30 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "read", "user": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, err.Error())
+		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "no User "+id)
+		h.writeError(w, http.StatusNotFound, "no User "+id, nil)
 		return
 	}
 	if u.Level == LevelRoot {
-		h.writeError(w, http.StatusBadRequest, "ROOT is itself, and becomes nobody who is ROOT")
+		h.writeError(w, http.StatusBadRequest, "ROOT is itself, and becomes nobody who is ROOT", nil)
 		return
 	}
 	if u.SwitchedOff() {
-		h.writeError(w, http.StatusConflict, "User "+id+" is switched off by "+u.DisabledBy+", and is admitted at no gate")
+		h.writeError(w, http.StatusConflict, "User "+id+" is switched off by "+u.DisabledBy+", and is admitted at no gate", nil)
 		return
 	}
 	if h.levelOf(routeOf(u)) == "" {
-		h.writeError(w, http.StatusConflict, "nothing admits User "+id+", so being them is being nobody")
+		h.writeError(w, http.StatusConflict, "nothing admits User "+id+", so being them is being nobody", nil)
 		return
 	}
 	var own []string
 	if h.tokens != nil {
 		held, err := h.tokens.List()
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+			h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 			return
 		}
 		for _, t := range held {
@@ -259,10 +259,10 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 	if err := h.becomings.begin(x); err != nil {
 		var already alreadyBecome
 		if errors.As(err, &already) {
-			h.writeError(w, http.StatusConflict, err.Error())
+			h.writeError(w, http.StatusConflict, err.Error(), nil)
 			return
 		}
-		h.writeError(w, http.StatusInternalServerError, err.Error())
+		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	// "So, yes, this can be destructive in the sense that a session may get revoked."
@@ -276,17 +276,17 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 // POST /i/unbecome
 func (h *Handler) HandleUnbecome(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 	p := h.presented(r)
 	if !p.SessionLive || p.BecomingBy == "" {
-		h.writeError(w, http.StatusConflict, "this session is not being anybody")
+		h.writeError(w, http.StatusConflict, "this session is not being anybody", nil)
 		return
 	}
 	x, revoked, err := h.unbecome(hashOf(p.sessionToken))
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
+		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	h.logger.Infow("ROOT unbecame a User", "user", x.user, "by", x.by, "tokens_revoked", len(revoked))

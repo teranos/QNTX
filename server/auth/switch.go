@@ -121,7 +121,7 @@ func (h *Handler) rejectNoSuchUser(w http.ResponseWriter, r *http.Request, admit
 		"user", admitted.UserID,
 		"identity", quoteIdentity(admitted.Identity),
 		"reason", gone.Error())
-	h.writeError(w, http.StatusForbidden, gone.Error())
+	h.writeError(w, http.StatusForbidden, gone.Error(), nil)
 }
 
 // rejectSwitchedOff turns away a person who is off, or a token speaking for
@@ -155,14 +155,14 @@ func (h *Handler) rejectUnanswered(w http.ResponseWriter, r *http.Request, admit
 	h.attest(PredicateUnanswered, admitted.Identity, map[string]any{
 		"asked": "User store", "doing": "read", "user": admitted.UserID, "error": err.Error(),
 	})
-	h.writeError(w, http.StatusInternalServerError, err.Error())
+	h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
 }
 
 // HandleDisable is a person switching themselves off.
 // POST /i/disable
 func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 	u, route, ok := h.arrivingUser(w, r)
@@ -179,7 +179,7 @@ func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User switched off", "user", u.ID, "by", u.ID)
@@ -192,7 +192,7 @@ func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 // POST /i/enable
 func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 	u, route, ok := h.arrivingUser(w, r)
@@ -206,8 +206,7 @@ func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 	if u.DisabledBy != u.ID {
 		h.logger.Infow("User not switched on", "user", u.ID, "disabled_by", u.DisabledBy,
 			"reason", "switched off by somebody else")
-		h.writeError(w, http.StatusForbidden,
-			"this User was switched off by "+u.DisabledBy+", and only they switch it on")
+		h.writeError(w, http.StatusForbidden, "this User was switched off by "+u.DisabledBy+", and only they switch it on", nil)
 		return
 	}
 
@@ -216,7 +215,7 @@ func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User switched on", "user", u.ID, "by", u.ID)
