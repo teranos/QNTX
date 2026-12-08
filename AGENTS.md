@@ -1,14 +1,14 @@
-**Read, Verify, Proof. Don't infer, don't assume, don't theorise.**
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] **Read, Verify, Proof. Don't infer, don't assume, don't theorise.**」
 # The QNTX Project overview.
 
-QNTX is used to ensure quote provenance controls for Autonomous Agentic Engineering.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] QNTX is used to ensure quote provenance controls for Autonomous Agentic Engineering.」
 
-Sigil's define server capabilities, they are grouped into Signa, and are accessible through explicit REACH.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Sigil's define server capabilities, they are grouped into Signa, and are accessible through explicit REACH.」
 
-Each sigil is an MCP tool. Go: `DeclaredRoutes()`.
-REACH can be Attested.
-#### Tablet of REACH
-The reach table governs sigils with attestation-shaped DSL policy lines:
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Each sigil is an MCP tool. Go: `DeclaredRoutes()`.」
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] REACH can be Attested.」
+#### 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Tablet of REACH」
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] The reach table governs sigils with attestation-shaped DSL policy lines:」
 「[Opus 5.5] `REACH is '/am/syscap' of ROOT`」
 ## ERROR IS SACRED
 
@@ -43,7 +43,7 @@ A session on a person's machine is ground's ([teranos/ground](https://github.com
 - In ground: `ug/tmux.d` (`newsPass`), `source/immediate.d`, `source/sky.d`, `source/stream.d`.
 - [ADR-059](docs/adr/ADR-059-Harness-is-a-Plugin.md), "How a session on a machine is told".
 
-## What waits on a person `i`
+## 「[Fable 5.2, Opus 5.5, Sonnet 5.5] What waits on a person `i`」
 
 「[Opus 5.5] Identity is owned by: https://github.com/Ground-Institute/laye」
 
