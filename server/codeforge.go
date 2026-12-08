@@ -12,10 +12,13 @@ package server
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // git names a blob by its SHA-1, used only to compare with GitHub's
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/teranos/QNTX/internal/forge"
@@ -248,4 +251,37 @@ func notABranchName(name string) string {
 		}
 	}
 	return ""
+}
+
+// repoDefaultBranch is the branch repo names its default, as its forge says it now.
+func (s *QNTXServer) repoDefaultBranch(ctx context.Context, repo forge.Repo) (string, error) {
+	reader, err := s.forges().For(repo)
+	if err != nil {
+		return "", err
+	}
+	described, err := reader.Describe(ctx, forge.AsApp, repo)
+	if err != nil {
+		return "", errors.Wrapf(err, "the default branch of %s was not asked", repo)
+	}
+	if described.DefaultBranch == "" {
+		return "", errors.Newf("%s names no default branch", repo)
+	}
+	return described.DefaultBranch, nil
+}
+
+// repoOf reads the repository a sigil names, with its host.
+func repoOf(said string) (forge.Repo, *protocol.Refusal) {
+	repo, err := forge.ParseRepo(said)
+	if err != nil {
+		return forge.Repo{}, &protocol.Refusal{Why: sigil.Invalid, Param: "repo", Says: err.Error()}
+	}
+	return repo, nil
+}
+
+// gitBlobSHA is what git names content by, as GitHub gives a file's sha.
+func gitBlobSHA(content []byte) string {
+	h := sha1.New() //nolint:gosec // see the import
+	h.Write([]byte("blob " + strconv.Itoa(len(content)) + "\x00"))
+	h.Write(content)
+	return hex.EncodeToString(h.Sum(nil))
 }
