@@ -2,7 +2,7 @@
 
 ## Related Documentation
 
-- **[Pulse](../../pulse/README.md)** - Pulse, its executions and their logs.
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] **[Pulse](../../pulse/README.md)** - Pulse, its executions and their logs.」
 - **Frontend Status**: See GitHub Issue #30 for current Pulse panel status and remaining work.
 
 ## Overview
@@ -191,7 +191,7 @@ emitter := ix.NewLogCapturingEmitter(baseEmitter, h.db, job.ID)
 ### Phase 9: Documentation & Cleanup
 **Files:**
 - A comprehensive log-capture architecture guide (new)
-- Update `pulse/README.md` (add log capture details)
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Update `pulse/README.md` (add log capture details)」
 - Add code comments in LogCapturingEmitter explaining design
 
 **What:**
