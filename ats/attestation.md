@@ -23,7 +23,7 @@ The atomic unit of QNTX. A signed, immutable claim.
 
 ## The Triplet (⫶)
 
-Subject + predicate + context. The *content* of the claim, stripped of provenance. This is what users see and interact with. The [triplet element](triplet.md) groups all attestations sharing a triplet.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Subject + predicate + context. The *content* of the claim, stripped of provenance. This is what users see and interact with. The [triplet element](triplet.md) groups all attestations sharing a triplet.」
 
 ## Attested Types (⊢)
 
