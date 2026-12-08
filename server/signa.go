@@ -37,6 +37,7 @@ func (s *QNTXServer) signa() []sigil.Signum {
 	} else {
 		own = append(own, a2a)
 	}
+	own = append(own, s.codeForgeSignum())
 	own = append(own, s.linkedSigna()...)
 	return append(own, s.pluginSigna()...)
 }
