@@ -6,6 +6,7 @@ import (
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 
+	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
@@ -41,7 +42,77 @@ func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDeliv
 	}
 	// Said, not done: whether the turn ran is its Task's state, not this line.
 	s.logger.Infow("What laye released for the Node Agent is said to it, as a Task", "to", delivered.To, "by", delivered.From, "task", task)
+	if task != "" && len(delivered.Tasks) > 0 {
+		following := context.WithoutCancel(said)
+		sacred.Go("how a released say's turn ended, told to laye", func() {
+			s.tellLayeHowItEnded(following, a2asdk.TaskID(task), delivered)
+		})
+	}
 	return task, nil
+}
+
+// "but what ChatGPT or anyone should receive is an easy way to check later what the result is no?"
+//
+// 「[Fable 5.2] turnedPath is where laye takes how the turn a released say became ended」
+// 「[Fable 5.2] (laye-front TURNED).」
+const turnedPath = "/laye/collected/turned"
+
+// 「[Fable 5.2] layeTurnAsked is how often the turn's Task is asked after while it runs.」
+var layeTurnAsked = 2 * time.Second
+
+// 「[Fable 5.2] layeTurned is what laye is handed of a turn: the Tasks of the says it was,」
+// 「[Fable 5.2] the state it ended in as A2A 1.0 names it, and what the agent answered.」
+type layeTurned struct {
+	Tasks []string `json:"tasks"`
+	State string   `json:"state"`
+	Says  string   `json:"says"`
+}
+
+// 「[Fable 5.2] tellLayeHowItEnded follows the Task the released says became to its end and」
+// 「[Fable 5.2] hands laye what the Node Agent answered. laye keeps it on each say's own Task,」
+// 「[Fable 5.2] so whoever said it asks after that one Task and is told what came of it.」
+func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID, delivered auth.LayeDelivered) {
+	client, _, refused := s.ownClient(said, "")
+	if refused != nil {
+		s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", refused.GetSays())
+		return
+	}
+	defer func() { _ = client.Destroy() }()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-time.After(layeTurnAsked):
+		}
+		got, err := client.GetTask(said, &a2asdk.GetTaskRequest{ID: task})
+		if err != nil {
+			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
+			return
+		}
+		if !got.Status.State.Terminal() {
+			continue
+		}
+		turned := layeTurned{Tasks: delivered.Tasks, State: "TASK_STATE_FAILED"}
+		if got.Status.State == a2asdk.TaskStateCompleted {
+			turned.State = "TASK_STATE_COMPLETED"
+		}
+		for _, artifact := range got.Artifacts {
+			for _, part := range artifact.Parts {
+				turned.Says += part.Text()
+			}
+		}
+		if turned.Says == "" && got.Status.Message != nil {
+			for _, part := range got.Status.Message.Parts {
+				turned.Says += part.Text()
+			}
+		}
+		if err := s.handLaye(said, turnedPath, turned); err != nil {
+			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
+			return
+		}
+		s.logger.Infow("How a released say's turn ended is told to laye", "to", delivered.To, "task", task, "state", turned.State, "says", len(delivered.Tasks))
+		return
+	}
 }
 
 // nodesPerson is who sees what waits for the Node Agent at laye: the first

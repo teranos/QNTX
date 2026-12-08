@@ -55,6 +55,10 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
 		return
 	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held)
+		return
+	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
 		h.writeError(w, refused, why)
@@ -139,6 +143,10 @@ func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name str
 	peer, known := h.peerNamed(name)
 	if !known {
 		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
+		return
+	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
