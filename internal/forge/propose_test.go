@@ -21,9 +21,9 @@ type shelf struct {
 	changes  []proposed
 	// refuses is a path the shelf takes no commit to.
 	refuses string
-	// unlisted is a folder the shelf holds and refuses to list.
+	// 「[Fable 5.1, Opus 5.5] unlisted is a folder the shelf holds and refuses to list.」
 	unlisted string
-	// listsAtMost is how many entries of a folder the shelf lists, as GitHub lists 1,000; zero is all.
+	// 「[Fable 5.1, Opus 5.5] listsAtMost is how many entries of a folder the shelf lists, as GitHub lists 1,000; zero is all.」
 	listsAtMost int
 	asked       []string
 }
@@ -102,7 +102,7 @@ func (s *shelf) Entries(_ context.Context, _ Acting, _ Repo, ref, dir string) ([
 			entries = append(entries, Entry{Name: name, Path: path, SHA: shelfBlob(content), Kind: File})
 			continue
 		}
-		// A file deeper down is a folder of dir's, listed once.
+		// 「[Fable 5.1, Opus 5.5] A file deeper down is a folder of dir's, listed once.」
 		below := path
 		if dir != Root {
 			if !strings.HasPrefix(path, dir+"/") {
@@ -233,8 +233,8 @@ func TestAnEditThatSaysNothingIsNotCommitted(t *testing.T) {
 	assert.Empty(t, on.asked)
 }
 
-// What a branch holds at a path is asked of the forge a directory at a time,
-// and a directory the forge has none of holds nothing.
+// 「[Fable 5.1, Opus 5.5] What a branch holds at a path is asked of the forge a directory at a time,」
+// 「[Fable 5.1, Opus 5.5] and a directory the forge has none of holds nothing.」
 func TestAProposalKnowsWhatItsBranchHolds(t *testing.T) {
 	on, proposal := shelved(t)
 	require.NoError(t, proposal.HoldBranch(t.Context(), on, AsApp))
@@ -248,9 +248,9 @@ func TestAProposalKnowsWhatItsBranchHolds(t *testing.T) {
 	assert.Contains(t, err.Error(), "README.md is a file")
 }
 
-// Qodo's review of #1515: a path the branch holds a folder at is no file to
-// add. Read as absent, it was added after the files sorted before it had
-// been committed, and the forge refused it with the branch half changed.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: a path the branch holds a folder at is no file to」
+// 「[Fable 5.1, Opus 5.5] add. Read as absent, it was added after the files sorted before it had」
+// 「[Fable 5.1, Opus 5.5] been committed, and the forge refused it with the branch half changed.」
 func TestAPathTheBranchHoldsAFolderAtIsSaidBeforeAnyCommit(t *testing.T) {
 	on, proposal := shelved(t)
 	on.branches["trunk"]["notes/kept.md"] = "kept"
@@ -262,8 +262,8 @@ func TestAPathTheBranchHoldsAFolderAtIsSaidBeforeAnyCommit(t *testing.T) {
 	assert.Equal(t, []string{"branch agent/notes"}, on.asked, "nothing is committed")
 }
 
-// Qodo's review of #1515: a folder the forge refuses to list is not one it has
-// none of. Read as absent, every file asked in it was added over what is there.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: a folder the forge refuses to list is not one it has」
+// 「[Fable 5.1, Opus 5.5] none of. Read as absent, every file asked in it was added over what is there.」
 func TestAFolderTheForgeRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
 	on, proposal := shelved(t)
 	on.branches["trunk"]["notes/kept.md"] = "kept"
@@ -277,8 +277,8 @@ func TestAFolderTheForgeRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
 	assert.Equal(t, []string{"branch agent/notes"}, on.asked, "nothing is committed")
 }
 
-// Qodo's review of #1515: GitHub lists a folder to its first 1,000 files. A
-// file past them was read as absent and added over what the branch holds.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: GitHub lists a folder to its first 1,000 files. A」
+// 「[Fable 5.1, Opus 5.5] file past them was read as absent and added over what the branch holds.」
 func TestAFileItsFolderIsListedShortOfIsAskedByItself(t *testing.T) {
 	on, proposal := shelved(t)
 	on.branches["trunk"]["notes/a.md"] = "a"
