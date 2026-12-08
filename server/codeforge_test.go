@@ -17,11 +17,11 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 )
 
-// forgeMain is what docs/adr of abcd-nl/clean holds on main, by path: stand's main.
+// 「[Fable 5.1, Opus 5.5] forgeMain is what docs/adr of abcd-nl/clean holds on main, by path: stand's main.」
 var forgeMain map[string]string
 
-// codeForgeServer is a node holding the App, whose GitHub is a stand-in: the
-// App installed on abcd-nl, reaching abcd-nl/clean, whose main holds docs/adr.
+// 「[Fable 5.1, Opus 5.5] codeForgeServer is a node holding the App, whose GitHub is a stand-in: the」
+// 「[Fable 5.1, Opus 5.5] App installed on abcd-nl, reaching abcd-nl/clean, whose main holds docs/adr.」
 func codeForgeServer(t *testing.T) *QNTXServer {
 	t.Helper()
 	s := githubKnowingServer(t)
@@ -74,8 +74,8 @@ func askCodeForge(t *testing.T, s *QNTXServer, sent sigil.Sent) (any, *protocol.
 }
 
 // "Can an agent submit a PR via sigil ?"
-// Whoever asks sends the files and holds no credential: the node makes the
-// branch, commits to it and opens the change, as the App's installation.
+// 「[Fable 5.1, Opus 5.5] Whoever asks sends the files and holds no credential: the node makes the」
+// 「[Fable 5.1, Opus 5.5] branch, commits to it and opens the change, as the App's installation.」
 func TestAChangeIsProposedThroughASigil(t *testing.T) {
 	s := codeForgeServer(t)
 	asked := sigil.Sent{
@@ -108,8 +108,8 @@ func TestAChangeIsProposedThroughASigil(t *testing.T) {
 	assert.Equal(t, []string{"agent-adr-003: ADR-003", "agent-adr-003: ADR-003", "agent-adr-003: ADR-003"}, forged.commits,
 		"left out, each commit says the title")
 
-	// Asked again, the branch holds everything as given: nothing is committed
-	// and the change that is open is the one given back.
+	// 「[Fable 5.1, Opus 5.5] Asked again, the branch holds everything as given: nothing is committed」
+	// 「[Fable 5.1, Opus 5.5] and the change that is open is the one given back.」
 	got, refused = askCodeForge(t, s, asked)
 	require.Nil(t, refused, "%v", refused)
 	again := got.(map[string]any)
@@ -120,8 +120,8 @@ func TestAChangeIsProposedThroughASigil(t *testing.T) {
 	assert.Len(t, forged.pulls, 1)
 }
 
-// A change is proposed from a branch of its own: never the branch it is
-// proposed into, and never the default branch, whatever it is proposed into.
+// 「[Fable 5.1, Opus 5.5] A change is proposed from a branch of its own: never the branch it is」
+// 「[Fable 5.1, Opus 5.5] proposed into, and never the default branch, whatever it is proposed into.」
 func TestAChangeIsProposedFromABranchOfItsOwn(t *testing.T) {
 	s := codeForgeServer(t)
 	forged.branches["release"] = map[string]string{}
@@ -140,8 +140,8 @@ func TestAChangeIsProposedFromABranchOfItsOwn(t *testing.T) {
 	assert.Len(t, forged.branches, 2, "a branch was made for a proposal that was refused")
 }
 
-// What does not read is said by the param to change, and the forge is asked
-// to commit nothing.
+// 「[Fable 5.1, Opus 5.5] What does not read is said by the param to change, and the forge is asked」
+// 「[Fable 5.1, Opus 5.5] to commit nothing.」
 func TestAProposalSaysWhatToChange(t *testing.T) {
 	s := codeForgeServer(t)
 	for name, c := range map[string]struct {
@@ -173,9 +173,9 @@ func TestAProposalSaysWhatToChange(t *testing.T) {
 	assert.Len(t, forged.branches, 1, "a branch was made for a proposal that was refused")
 }
 
-// Qodo's review of #1515: GitHub refusing to list a folder is not GitHub having
-// none. Read as absent, a file the branch holds there was added over, and
-// GitHub refused it after the files before it were committed.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: GitHub refusing to list a folder is not GitHub having」
+// 「[Fable 5.1, Opus 5.5] none. Read as absent, a file the branch holds there was added over, and」
+// 「[Fable 5.1, Opus 5.5] GitHub refused it after the files before it were committed.」
 func TestAFolderGitHubRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
 	s := codeForgeServer(t)
 	forged.refuseList = "docs/adr/old"
@@ -190,9 +190,9 @@ func TestAFolderGitHubRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
 	assert.Empty(t, forged.pulls)
 }
 
-// Qodo's review of #1515: GitHub lists a folder to its first 1,000 files. A
-// file past them was read as absent, added without its blob, and GitHub
-// refused it as a file that is there.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: GitHub lists a folder to its first 1,000 files. A」
+// 「[Fable 5.1, Opus 5.5] file past them was read as absent, added without its blob, and GitHub」
+// 「[Fable 5.1, Opus 5.5] refused it as a file that is there.」
 func TestAFileGitHubListsItsFolderShortOfIsReplaced(t *testing.T) {
 	s := codeForgeServer(t)
 	forged.listsAtMost = 1
@@ -205,9 +205,9 @@ func TestAFileGitHubListsItsFolderShortOfIsReplaced(t *testing.T) {
 	assert.Equal(t, "another picture", forged.branches["agent-picture"]["docs/adr/diagram.png"])
 }
 
-// Qodo's review of #1515: a proposal that differs in nothing from the branch
-// it is proposed into made its branch first, then no change could be opened,
-// and the branch was left behind.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: a proposal that differs in nothing from the branch」
+// 「[Fable 5.1, Opus 5.5] it is proposed into made its branch first, then no change could be opened,」
+// 「[Fable 5.1, Opus 5.5] and the branch was left behind.」
 func TestAProposalThatChangesNothingMakesNoBranch(t *testing.T) {
 	s := codeForgeServer(t)
 	_, refused := askCodeForge(t, s, sigil.Sent{
