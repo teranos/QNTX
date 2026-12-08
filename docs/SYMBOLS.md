@@ -66,5 +66,5 @@ Infrastructure and lifecycle markers:
 | `⏿`    | Watcher    | Observer — rendered inline next to watched predicates in the UI. Color follows spice saturation: bright blue under low dilation, deep sea blue when relaxed, faded white when never fired |
 
 
-TODO: Determine one authoritative source, see: [[teranos/QNTX/sym/README|Sym]]
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] TODO: Determine one authoritative source, see: [[teranos/QNTX/sym/README|Sym]]」
 
