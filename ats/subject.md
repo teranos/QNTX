@@ -1,4 +1,4 @@
-# 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Subject」
+# 「[Opus 5.5] Subject」
 
 「[Fable 5.2, Opus 5.5, Sonnet 5.5] A subject is the entity being attested about. In the [attestation](teranos/QNTX/ats/attestation.md) `[Subject] is [Predicate] of [Context] by [Actor]`, the subject is the noun.」
 
