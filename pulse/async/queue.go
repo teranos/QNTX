@@ -210,6 +210,15 @@ func (q *Queue) EnqueueContext(ctx context.Context, job *Job) error {
 
 // Dequeue gets the next queued job and marks it as running
 func (q *Queue) Dequeue() (*Job, error) {
+	return q.dequeue(q.store.OldestQueued)
+}
+
+// 「[Opus 5.5] DequeueWaited is Dequeue of the jobs a person waits on alone.」
+func (q *Queue) DequeueWaited() (*Job, error) {
+	return q.dequeue(q.store.OldestWaited)
+}
+
+func (q *Queue) dequeue(next func() (*Job, error)) (*Job, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -217,7 +226,7 @@ func (q *Queue) Dequeue() (*Job, error) {
 	//
 	// 「[Fable 5.1] The oldest queued job, not the newest: ListJobs reads newest first, and a」
 	// 「[Fable 5.1] worker that dequeued from it starved whatever was not taken at once.」
-	job, err := q.store.OldestQueued()
+	job, err := next()
 	if err != nil {
 		if errors.Is(err, ErrJobNotFound) {
 			return nil, err

@@ -254,6 +254,19 @@ func (s *Store) OldestQueued() (*Job, error) {
 	return jobs[0], nil
 }
 
+// 「[Opus 5.5] OldestWaited is the queued job a person waits on that went longest untouched,」
+// 「[Opus 5.5] and ErrJobNotFound when none is: what the worker kept for them takes.」
+func (s *Store) OldestWaited() (*Job, error) {
+	jobs, err := s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+waitedLongestUntouched, JobStatusQueued, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, errors.Wrap(ErrJobNotFound, "no queued job a person waits on")
+	}
+	return jobs[0], nil
+}
+
 // ListJobs is the newest jobs in one status, up to limit.
 func (s *Store) ListJobs(status JobStatus, limit int) ([]*Job, error) {
 	return s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+newestInStatus, status, limit)
