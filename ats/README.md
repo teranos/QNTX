@@ -56,11 +56,11 @@ Attestations (`As`) are structured claims with:
 - **Temporal** — when the claim was made
 - **Attributes** — additional metadata
 
-**Subjects are claim-bearing names.** A subject names the entity being attested — `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b`. Never use UUIDs, database IDs, or numeric identifiers as subjects. The storage layer warns at write time when a subject looks id-like; see [docs/subjects.md](subject.md).
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] **Subjects are claim-bearing names.** A subject names the entity being attested — `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b`. Never use UUIDs, database IDs, or numeric identifiers as subjects. The storage layer warns at write time when a subject looks id-like; see [docs/subjects.md](subject.md).」
 
 The claim might be wrong. The actor might be unreliable. But the attestation itself is verifiable - someone did say this at this time.
 
-Types themselves are attestations too - we attest that "restaurant" is a type with certain properties and searchable fields. This makes the type system itself transparent and evolvable. See [docs/attested-types.md](attested-types.md) for how type attestations work.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Types themselves are attestations too - we attest that "restaurant" is a type with certain properties and searchable fields. This makes the type system itself transparent and evolvable. See [docs/attested-types.md](attested-types.md) for how type attestations work.」
 
 ## Extensibility
 

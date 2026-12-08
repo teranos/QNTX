@@ -29,6 +29,7 @@ func (s *QNTXServer) HandlePulseJobs(w http.ResponseWriter, r *http.Request) {
 
 // HandlePulseJob handles requests to /api/pulse/jobs/{id}
 // GET: Get async job details
+// 「[Opus 5.5] DELETE: Cancel the job, queued or running」
 // Sub-resources: /api/pulse/jobs/{id}/executions, /api/pulse/jobs/{id}/children, /api/pulse/jobs/{id}/stages, /api/pulse/jobs/{id}/tasks/:task_id/logs
 func (s *QNTXServer) HandlePulseJob(w http.ResponseWriter, r *http.Request) {
 	// Extract job ID from URL path
@@ -77,6 +78,17 @@ func (s *QNTXServer) HandlePulseJob(w http.ResponseWriter, r *http.Request) {
 		taskID := pathParts[2]
 		s.logger.Infow("Pulse get task logs", "job_id", jobID, "task_id", taskID)
 		s.handleGetTaskLogsForJob(w, r, jobID, taskID)
+		return
+	}
+
+	// "[esc] cancelling it"
+	if len(pathParts) == 1 && r.Method == http.MethodDelete {
+		s.logger.Infow("Pulse cancel job", "job_id", jobID)
+		if err := s.daemon.GetQueue().CancelJob(jobID, "cancelled through "+r.URL.Path); err != nil {
+			writeWrappedError(w, s.logger, err, "the job was not cancelled", http.StatusConflict)
+			return
+		}
+		s.handleGetAsyncJob(w, r, jobID)
 		return
 	}
 

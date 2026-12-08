@@ -39,7 +39,7 @@ All shared computation moves to Rust crates compiled to WebAssembly, running on:
 
 ### What moves to WASM
 
-Any logic that both browser and server need: parsing, fuzzy search, classification, sync, identity generation, expansion. See [wasm-capabilities.md](wasm.md) for the current capability matrix and migration candidates.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Any logic that both browser and server need: parsing, fuzzy search, classification, sync, identity generation, expansion. See [wasm-capabilities.md](wasm.md) for the current capability matrix and migration candidates.」
 
 ## Consequences
 

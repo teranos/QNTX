@@ -1,6 +1,6 @@
 
 
-Warning: This Document is hopelessly outdated.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Warning: This Document is hopelessly outdated.」
 
 # QNTX Architecture Documentation
 
@@ -12,15 +12,15 @@ Based on the [arc42](https://arc42.org) template. This document is an entrypoint
 
 ### Requirements Overview
 
-QNTX stores and retrieves [attestations](teranos/QNTX/ats/attestation.md) — structured claims of the form:
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] QNTX stores and retrieves [attestations](teranos/QNTX/ats/attestation.md) — structured claims of the form:」
 
 ```
-as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] as + [Subject] is = [Predicate] of ∈ [Context] by ⌬ [Actor] at ✦ [Time]」
 ```
 
 See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-philosophy.md).
 
-The intent is a public good. 
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] The intent is a public good.」
 
 ---
 
@@ -31,7 +31,7 @@ The intent is a public good.
 
 ```
 ┌──────────── Core ─────────────┐
-│  ATS (attestation type system)│
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] │  ATS (attestation type system)│」
 │  ⊔ DB (storage)               │
 │  ≡ config (configuration)     │
 │  ꩜ Pulse (async execution)    │
@@ -41,9 +41,9 @@ The intent is a public good.
   gRPC (plugins)  WebSocket + REST (browser)
         │         │
   ┌─────┴───┐  ┌──┴──────────────┐
-  │ Domain  │  │ Web UI          │
-  │ plugins │  │  Canvas (⧉)     │
-  └─────────┘  └─────────────────┘
+  「[Fable 5.2, Opus 5.5, Sonnet 5.5] │ Domain  │  │ Web UI          │」
+  「[Fable 5.2, Opus 5.5, Sonnet 5.5] │ plugins │  │  Canvas (⧉)     │」
+  「[Fable 5.2, Opus 5.5, Sonnet 5.5] └─────────┘  └─────────────────┘」
 ```
 
 See [Understanding QNTX](understanding-qntx.md).
@@ -84,7 +84,7 @@ See [Design Philosophy](https://github.com/teranos/QNTX-Web/blob/main/design-phi
 Architecture deep-dives:
 
 - [Config System](architecture/config-system.md)
-- [Pulse](../pulse/README.md)
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] [Pulse](../pulse/README.md)」
 - [Two-Phase Jobs](architecture/two-phase-jobs.md)
 - [Resource Coordination](architecture/pulse-resource-coordination.md)
 - [Client State](architecture/client-state-storage.md)
@@ -175,7 +175,7 @@ Attestations are append-only. Sync is set union — commutative, idempotent, con
 
 ## 9. Architecture Decisions
 
-See [[teranos/QNTX/docs/adr/README|ADR]]
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] See [[teranos/QNTX/docs/adr/README|ADR]]」
 
 ---
 

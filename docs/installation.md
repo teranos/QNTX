@@ -1,6 +1,6 @@
 # Installing QNTX
 
-QNTX is available through multiple installation methods. Choose the one that best fits your workflow. After installation, see [Understanding QNTX](understanding-qntx.md) to learn the core concepts, and [`[storage] backend`](architecture/config-system.md#storage-backend-selection) to pick between the SQLite (default) and Parquet backends.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] QNTX is available through multiple installation methods. Choose the one that best fits your workflow. After installation, see [Understanding QNTX](understanding-qntx.md) to learn the core concepts, and [`[storage] backend`](architecture/config-system.md#storage-backend-selection) to pick between the SQLite (default) and Parquet backends.」
 
 ## Nix (Recommended)
 

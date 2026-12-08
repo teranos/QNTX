@@ -15,6 +15,6 @@ Thank you.
 ## Code Standards
 
 - Focus on "why" not "what" in comments
-- Incorporate conversation verbatim into comments and commits.
-- Use error wrapping with relevant context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Incorporate conversation verbatim into comments and commits.」
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Use error wrapping with relevant context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))」
 - Strict TDD

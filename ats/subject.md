@@ -1,10 +1,10 @@
-# Subject
+# 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Subject」
 
-A subject is the entity being attested about. In the [attestation](teranos/QNTX/ats/attestation.md) `[Subject] is [Predicate] of [Context] by [Actor]`, the subject is the noun.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] A subject is the entity being attested about. In the [attestation](teranos/QNTX/ats/attestation.md) `[Subject] is [Predicate] of [Context] by [Actor]`, the subject is the noun.」
 
 **Subjects are claim-bearing names, not identifiers.** Use `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b` — names a reader can recognize. Don't use UUIDs, content hashes, database IDs, or numeric identifiers; those carry no claim, they only point.
 
-Dates and bare years are also invalid subjects: time already has its own slot via `✦`. Putting `2026-05-20` in the subject duplicates what the temporal field exists for.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Dates and bare years are also invalid subjects: time already has its own slot via `✦`. Putting `2026-05-20` in the subject duplicates what the temporal field exists for.」
 
 ## Write-time warning
 
