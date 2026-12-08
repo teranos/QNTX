@@ -419,11 +419,9 @@ func aPersonSpeaks(r *http.Request) bool {
 	if r.Context().Value(deliversCollected{}) != nil {
 		return true
 	}
-	// "I said it here. Release it."
-	// An agent in a turn a person started acts on that person's word.
-	if r.Context().Value(onAPersonsWord{}) != nil {
-		return true
-	}
+	// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+	// 「[Opus 5.5] An agent speaks as itself, whoever started its turn: what it says is」
+	// 「[Opus 5.5] collected for the person, and goes when they release it.」
 	admitted, gated := auth.AdmissionFrom(r.Context())
 	if !gated {
 		// A node with no gate admits nobody, and whoever speaks there is its
@@ -433,6 +431,16 @@ func aPersonSpeaks(r *http.Request) bool {
 	}
 	_, noAgent := itsOwnDID(admitted)
 	return noAgent != nil
+}
+
+// 「[Opus 5.5] throughLaye refuses an agent what only a person says directly: what an」
+// 「[Opus 5.5] agent says to another goes through a2a SendMessage, where it is collected」
+// 「[Opus 5.5] for the person to release.」
+func throughLaye(ctx context.Context, does string) *protocol.Refusal {
+	if aPersonSpeaks(sigil.Caller(ctx)) {
+		return nil
+	}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Says: does + " is a person's to do in their own session; an agent says something to another with a2a SendMessage, where it is collected for the person to release"}
 }
 
 // startedByAPerson is whether a turn asked for by r is a person talking to the

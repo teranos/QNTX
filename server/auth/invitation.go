@@ -409,12 +409,12 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 
 	token, err := randomHex(32)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no invitation token was made: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "no invitation token was made", shown{err})
 		return
 	}
 	id, err := randomHex(16)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no invitation id was made: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "no invitation id was made", shown{err})
 		return
 	}
 	inv := Invitation{
@@ -456,7 +456,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		},
 	}); err != nil {
 		h.logger.Errorw("invitation written, invitee's mail not sent", "invitation", id, "email", email, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation "+id+" was written and the mail to "+email+" was not sent: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, "the invitation "+id+" was written and the mail to "+email+" was not sent", shown{err})
 		return
 	}
 
@@ -471,7 +471,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		},
 	}); err != nil {
 		h.logger.Errorw("invitation sent to the invitee, ROOT's copy not sent", "invitation", id, "user", p.UserID, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and your copy with the cancel was not sent: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and your copy with the cancel was not sent", shown{err})
 		return
 	}
 

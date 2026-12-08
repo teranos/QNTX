@@ -25,7 +25,7 @@ func (h *Handler) usersCollection(w http.ResponseWriter, r *http.Request, _ Pres
 	held, err := h.users.List()
 	if err != nil {
 		h.logger.Errorw("could not list Users", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the User store did not answer: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "the User store did not answer", shown{err})
 		return
 	}
 	if held == nil {
@@ -110,7 +110,7 @@ func (h *Handler) nameUser(w http.ResponseWriter, r *http.Request, p Presented, 
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User named", "user", u.ID, "by", p.UserID, "path", r.URL.Path)
@@ -144,7 +144,7 @@ func (h *Handler) switchUser(w http.ResponseWriter, r *http.Request, p Presented
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 
@@ -219,7 +219,7 @@ func (h *Handler) levelUser(w http.ResponseWriter, r *http.Request, p Presented,
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written: "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
 		return
 	}
 	h.logger.Infow("User leveled", "user", u.ID, "by", p.UserID, "from", from, "to", u.Level, "path", r.URL.Path)

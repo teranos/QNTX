@@ -53,7 +53,7 @@ func (h *Handler) handleFilesForPeers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error(), nil)
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
@@ -83,7 +83,7 @@ func (h *Handler) handleFilesForPeers(w http.ResponseWriter, r *http.Request) {
 	// The peer is told which node brings the file, at the one level a node holds.
 	carriedAs, err := h.carriedSignature(asker.DID, asker.Label, LevelPeer, to, to.Namespaces, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "this node did not sign for "+asker.Label+" to "+to.Label+": "+err.Error(), nil)
+		h.writeError(w, http.StatusInternalServerError, "this node did not sign for "+asker.Label+" to "+to.Label, shown{err})
 		return
 	}
 	h.logger.Infow("A peer is vouched for to a peer", "from", asker.Label, "to", to.Label)
