@@ -16,9 +16,9 @@ func TestARepoOnAForgeTheNodeDoesNotReachIsRefusedNamingIt(t *testing.T) {
 	assert.Contains(t, err.Error(), "gitlab.com/group/sub/project")
 }
 
-// Qodo's review of #1515: a host is a name case does not tell apart, as the
-// GitHub adapter reads it. GitHub.com/owner/repo parsed, and the forge on
-// github.com was not found for it.
+// 「[Fable 5.1, Opus 5.5] Qodo's review of #1515: a host is a name case does not tell apart, as the」
+// 「[Fable 5.1, Opus 5.5] GitHub adapter reads it. GitHub.com/owner/repo parsed, and the forge on」
+// 「[Fable 5.1, Opus 5.5] github.com was not found for it.」
 func TestAHostIsFoundWhateverItsCase(t *testing.T) {
 	on := &shelf{}
 	repo, err := ParseRepo("GitHub.com/teranos/QNTX")
