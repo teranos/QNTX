@@ -105,12 +105,12 @@ func (p Proposal) MakeBranch(ctx context.Context, on Forge, as Acting, from stri
 	return err
 }
 
-// Holds is the blob the proposal's branch holds at each of paths, for the
-// ones it holds a file at: what an edit of that file replaces or removes. A
-// directory the forge says it has none of holds nothing; a listing it refuses
-// for any other reason is said, before any edit. A path its folder's listing
-// does not name is asked of the forge by itself, since a forge may list only
-// part of a folder.
+// 「[Fable 5.1, Opus 5.5] Holds is the blob the proposal's branch holds at each of paths, for the」
+// 「[Fable 5.1, Opus 5.5] ones it holds a file at: what an edit of that file replaces or removes. A」
+// 「[Fable 5.1, Opus 5.5] directory the forge says it has none of holds nothing; a listing it refuses」
+// 「[Fable 5.1, Opus 5.5] for any other reason is said, before any edit. A path its folder's listing」
+// 「[Fable 5.1, Opus 5.5] does not name is asked of the forge by itself, since a forge may list only」
+// 「[Fable 5.1, Opus 5.5] part of a folder.」
 func (p Proposal) Holds(ctx context.Context, on Forge, as Acting, paths []string) (map[string]string, error) {
 	return p.HoldsAt(ctx, on, as, p.Branch, paths)
 }
@@ -125,8 +125,8 @@ func (p Proposal) HoldsAt(ctx context.Context, on Forge, as Acting, ref string, 
 	listed := map[string]bool{}
 	// 「[Opus 5.5] seen is each path a listing named; absent each folder the forge has none of.」
 	seen, absent := map[string]bool{}, map[string]bool{}
-	// What is there and no file is neither added over nor replaced: said now,
-	// before any edit reaches the branch.
+	// 「[Fable 5.1, Opus 5.5] What is there and no file is neither added over nor replaced: said now,」
+	// 「[Fable 5.1, Opus 5.5] before any edit reaches the branch.」
 	hold := func(entry Entry) error {
 		switch entry.Kind {
 		case File:
