@@ -12,27 +12,27 @@ import (
 	"sync"
 )
 
-// forgeRepo is abcd-nl/clean as the stand-in GitHub holds it: each branch's
-// notes by path, the pull requests opened, and how many commits were made.
+// 「[Fable 5.1, Opus 5.5] forgeRepo is abcd-nl/clean as the stand-in GitHub holds it: each branch's」
+// 「[Fable 5.1, Opus 5.5] notes by path, the pull requests opened, and how many commits were made.」
 type forgeRepo struct {
 	mu            sync.Mutex
 	defaultBranch string
 	branches      map[string]map[string]string
 	pulls         []map[string]any
 	commits       []string
-	// refuseRef is a branch GitHub will not make, as it will not beside one under it.
+	// 「[Fable 5.1, Opus 5.5] refuseRef is a branch GitHub will not make, as it will not beside one under it.」
 	refuseRef string
-	// refuseList is a folder GitHub will not list for the App, though the branch holds it.
+	// 「[Fable 5.1, Opus 5.5] refuseList is a folder GitHub will not list for the App, though the branch holds it.」
 	refuseList string
-	// listsAtMost is how many entries of a folder GitHub lists, as it lists 1,000; zero is all.
+	// 「[Fable 5.1, Opus 5.5] listsAtMost is how many entries of a folder GitHub lists, as it lists 1,000; zero is all.」
 	listsAtMost int
 }
 
-// forged is the repository the stand-in GitHub of codeForgeServer holds.
+// 「[Fable 5.1, Opus 5.5] forged is the repository the stand-in GitHub of codeForgeServer holds.」
 var forged *forgeRepo
 
-// serve answers what is asked of abcd-nl/clean beyond its top folders, and
-// says whether it answered.
+// 「[Fable 5.1, Opus 5.5] serve answers what is asked of abcd-nl/clean beyond its top folders, and」
+// 「[Fable 5.1, Opus 5.5] says whether it answered.」
 func (repo *forgeRepo) serve(w http.ResponseWriter, r *http.Request) bool {
 	repo.mu.Lock()
 	defer repo.mu.Unlock()
@@ -131,7 +131,7 @@ func (repo *forgeRepo) serve(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// contents answers a folder or a note under docs/adr on a branch.
+// 「[Fable 5.1, Opus 5.5] contents answers a folder or a note under docs/adr on a branch.」
 func (repo *forgeRepo) contents(asked, ref string, give func(int, any)) {
 	if asked == repo.refuseList {
 		give(http.StatusForbidden, map[string]string{"message": "Resource not accessible by integration"})
@@ -175,7 +175,7 @@ func (repo *forgeRepo) contents(asked, ref string, give func(int, any)) {
 	give(http.StatusOK, entries)
 }
 
-// forgeDiffer is every path one branch holds differently from the other.
+// 「[Fable 5.1, Opus 5.5] forgeDiffer is every path one branch holds differently from the other.」
 func forgeDiffer(a, b map[string]string) []string {
 	var paths []string
 	for p, content := range a {
