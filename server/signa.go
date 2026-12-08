@@ -31,12 +31,13 @@ import (
 // signa is every signum the node holds: its own, every linked subsystem's
 // (ADR-056), and every ready plugin's.
 func (s *QNTXServer) signa() []sigil.Signum {
-	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.vaultSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.roomsSignum(), s.codeForgeSignum()}
+	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.vaultSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.roomsSignum()}
 	if a2a, err := s.a2aClientSignum(); err != nil {
 		s.logger.Errorw("a signum is not served", "signum", "a2a", "error", err)
 	} else {
 		own = append(own, a2a)
 	}
+	own = append(own, s.codeForgeSignum())
 	own = append(own, s.linkedSigna()...)
 	return append(own, s.pluginSigna()...)
 }

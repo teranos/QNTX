@@ -1,6 +1,14 @@
 package server
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,6 +16,53 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
+
+// forgeMain is what docs/adr of abcd-nl/clean holds on main, by path: stand's main.
+var forgeMain map[string]string
+
+// codeForgeServer is a node holding the App, whose GitHub is a stand-in: the
+// App installed on abcd-nl, reaching abcd-nl/clean, whose main holds docs/adr.
+func codeForgeServer(t *testing.T) *QNTXServer {
+	t.Helper()
+	s := githubKnowingServer(t)
+	forgeMain = map[string]string{
+		"docs/adr/ADR-001.md":     "# ADR-001\n\nAs main has it.\n",
+		"docs/adr/old/ADR-000.md": "# ADR-000\n",
+		"docs/adr/diagram.png":    "not a note",
+	}
+	forged = &forgeRepo{defaultBranch: "main", branches: map[string]map[string]string{"main": forgeMain}}
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	s.authHandler.SetGitHubApp("Iv23li-the-app", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})))
+
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		presented := r.Header.Get("Authorization")
+		ownedByTheApp := strings.HasSuffix(r.URL.Path, "/installation") || strings.HasPrefix(r.URL.Path, "/app/")
+		give := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+		switch {
+		case ownedByTheApp && !strings.HasPrefix(presented, "Bearer ey"),
+			!ownedByTheApp && presented != "Bearer ghs_minted":
+			w.WriteHeader(http.StatusUnauthorized)
+			give(map[string]string{"message": "Bad credentials"})
+		case r.URL.Path == "/app/installations":
+			give([]any{map[string]any{"id": 7, "account": map[string]any{"login": "abcd-nl", "type": "Organization"}}})
+		case r.URL.Path == "/repos/abcd-nl/clean/installation":
+			give(map[string]any{"id": 7, "app_slug": "the-app"})
+		case r.URL.Path == "/app/installations/7/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			give(map[string]any{"token": "ghs_minted", "expires_at": "2099-01-01T00:00:00Z"})
+		case r.URL.Path == "/installation/repositories":
+			give(map[string]any{"total_count": 1, "repositories": []any{map[string]any{"full_name": "abcd-nl/clean"}}})
+		case forged.serve(w, r):
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			give(map[string]string{"message": "Not Found"})
+		}
+	}))
+	t.Cleanup(github.Close)
+	s.gitHubService().SetBaseURL(github.URL)
+	return s
+}
 
 func askCodeForge(t *testing.T, s *QNTXServer, sent sigil.Sent) (any, *protocol.Refusal) {
 	t.Helper()
@@ -22,7 +77,7 @@ func askCodeForge(t *testing.T, s *QNTXServer, sent sigil.Sent) (any, *protocol.
 // Whoever asks sends the files and holds no credential: the node makes the
 // branch, commits to it and opens the change, as the App's installation.
 func TestAChangeIsProposedThroughASigil(t *testing.T) {
-	s, _ := vaultBindingServer(t)
+	s := codeForgeServer(t)
 	asked := sigil.Sent{
 		"repo":    "github.com/abcd-nl/clean",
 		"branch":  "agent-adr-003",
@@ -42,15 +97,15 @@ func TestAChangeIsProposedThroughASigil(t *testing.T) {
 	assert.Equal(t, []string{"docs/adr/ADR-001.md", "docs/adr/ADR-003.md"}, proposed["committed"])
 	assert.Equal(t, []string{"docs/adr/old/ADR-000.md"}, proposed["removed"])
 
-	branch := stand.branches["agent-adr-003"]
+	branch := forged.branches["agent-adr-003"]
 	assert.Equal(t, "# ADR-003\n", branch["docs/adr/ADR-003.md"])
 	assert.Equal(t, "# ADR-001\n\nAs the agent has it.\n", branch["docs/adr/ADR-001.md"])
 	assert.NotContains(t, branch, "docs/adr/old/ADR-000.md")
 	assert.Equal(t, "not a note", branch["docs/adr/diagram.png"], "what was not sent is left as the branch has it")
-	assert.Equal(t, "# ADR-001\n\nAs main has it.\n", mainNotes["docs/adr/ADR-001.md"], "main is changed by merging, never by proposing")
-	require.Len(t, stand.pulls, 1)
-	assert.Equal(t, "ADR-003", stand.pulls[0]["title"])
-	assert.Equal(t, []string{"agent-adr-003: ADR-003", "agent-adr-003: ADR-003", "agent-adr-003: ADR-003"}, stand.commits,
+	assert.Equal(t, "# ADR-001\n\nAs main has it.\n", forgeMain["docs/adr/ADR-001.md"], "main is changed by merging, never by proposing")
+	require.Len(t, forged.pulls, 1)
+	assert.Equal(t, "ADR-003", forged.pulls[0]["title"])
+	assert.Equal(t, []string{"agent-adr-003: ADR-003", "agent-adr-003: ADR-003", "agent-adr-003: ADR-003"}, forged.commits,
 		"left out, each commit says the title")
 
 	// Asked again, the branch holds everything as given: nothing is committed
@@ -61,15 +116,15 @@ func TestAChangeIsProposedThroughASigil(t *testing.T) {
 	assert.Equal(t, proposed["url"], again["url"])
 	assert.Empty(t, again["committed"])
 	assert.Empty(t, again["removed"])
-	assert.Len(t, stand.commits, 3)
-	assert.Len(t, stand.pulls, 1)
+	assert.Len(t, forged.commits, 3)
+	assert.Len(t, forged.pulls, 1)
 }
 
 // A change is proposed from a branch of its own: never the branch it is
 // proposed into, and never the default branch, whatever it is proposed into.
 func TestAChangeIsProposedFromABranchOfItsOwn(t *testing.T) {
-	s, _ := vaultBindingServer(t)
-	stand.branches["release"] = map[string]string{}
+	s := codeForgeServer(t)
+	forged.branches["release"] = map[string]string{}
 	for name, sent := range map[string]sigil.Sent{
 		"the default branch":               {"branch": "main"},
 		"the branch it is proposed into":   {"branch": "release", "into": "release"},
@@ -80,15 +135,15 @@ func TestAChangeIsProposedFromABranchOfItsOwn(t *testing.T) {
 		require.NotNil(t, refused, name)
 		assert.Equal(t, "branch", refused.GetParam(), name)
 	}
-	assert.Empty(t, stand.commits)
-	assert.Empty(t, stand.pulls)
-	assert.Len(t, stand.branches, 2, "a branch was made for a proposal that was refused")
+	assert.Empty(t, forged.commits)
+	assert.Empty(t, forged.pulls)
+	assert.Len(t, forged.branches, 2, "a branch was made for a proposal that was refused")
 }
 
 // What does not read is said by the param to change, and the forge is asked
 // to commit nothing.
 func TestAProposalSaysWhatToChange(t *testing.T) {
-	s, _ := vaultBindingServer(t)
+	s := codeForgeServer(t)
 	for name, c := range map[string]struct {
 		sent  sigil.Sent
 		param string
@@ -114,16 +169,16 @@ func TestAProposalSaysWhatToChange(t *testing.T) {
 		require.NotNil(t, refused, name)
 		assert.Equal(t, c.param, refused.GetParam(), name)
 	}
-	assert.Empty(t, stand.commits)
-	assert.Len(t, stand.branches, 1, "a branch was made for a proposal that was refused")
+	assert.Empty(t, forged.commits)
+	assert.Len(t, forged.branches, 1, "a branch was made for a proposal that was refused")
 }
 
 // Qodo's review of #1515: GitHub refusing to list a folder is not GitHub having
 // none. Read as absent, a file the branch holds there was added over, and
 // GitHub refused it after the files before it were committed.
 func TestAFolderGitHubRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
-	s, _ := vaultBindingServer(t)
-	stand.refuseList = "docs/adr/old"
+	s := codeForgeServer(t)
+	forged.refuseList = "docs/adr/old"
 	_, refused := askCodeForge(t, s, sigil.Sent{
 		"repo": "github.com/abcd-nl/clean", "branch": "agent-old", "title": "x",
 		"files": `{"docs/adr/ADR-001.md": "# ADR-001\n", "docs/adr/old/ADR-000.md": "# ADR-000, again\n"}`,
@@ -131,30 +186,30 @@ func TestAFolderGitHubRefusesToListIsSaidBeforeAnyCommit(t *testing.T) {
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.GetSays(), "whether it holds docs/adr/old/ADR-000.md is not known")
 	assert.Contains(t, refused.GetSays(), "403")
-	assert.Empty(t, stand.commits, "nothing is committed")
-	assert.Empty(t, stand.pulls)
+	assert.Empty(t, forged.commits, "nothing is committed")
+	assert.Empty(t, forged.pulls)
 }
 
 // Qodo's review of #1515: GitHub lists a folder to its first 1,000 files. A
 // file past them was read as absent, added without its blob, and GitHub
 // refused it as a file that is there.
 func TestAFileGitHubListsItsFolderShortOfIsReplaced(t *testing.T) {
-	s, _ := vaultBindingServer(t)
-	stand.listsAtMost = 1
+	s := codeForgeServer(t)
+	forged.listsAtMost = 1
 	got, refused := askCodeForge(t, s, sigil.Sent{
 		"repo": "github.com/abcd-nl/clean", "branch": "agent-picture", "title": "x",
 		"files": `{"docs/adr/diagram.png": "another picture"}`,
 	})
 	require.Nil(t, refused, "%v", refused)
 	assert.Equal(t, []string{"docs/adr/diagram.png"}, got.(map[string]any)["committed"])
-	assert.Equal(t, "another picture", stand.branches["agent-picture"]["docs/adr/diagram.png"])
+	assert.Equal(t, "another picture", forged.branches["agent-picture"]["docs/adr/diagram.png"])
 }
 
 // Qodo's review of #1515: a proposal that differs in nothing from the branch
 // it is proposed into made its branch first, then no change could be opened,
 // and the branch was left behind.
 func TestAProposalThatChangesNothingMakesNoBranch(t *testing.T) {
-	s, _ := vaultBindingServer(t)
+	s := codeForgeServer(t)
 	_, refused := askCodeForge(t, s, sigil.Sent{
 		"repo": "github.com/abcd-nl/clean", "branch": "agent-same", "title": "x",
 		"files":   `{"docs/adr/ADR-001.md": "# ADR-001\n\nAs main has it.\n"}`,
@@ -163,7 +218,7 @@ func TestAProposalThatChangesNothingMakesNoBranch(t *testing.T) {
 	require.NotNil(t, refused)
 	assert.Equal(t, "files", refused.GetParam())
 	assert.Contains(t, refused.GetSays(), "no branch agent-same was made")
-	assert.NotContains(t, stand.branches, "agent-same")
-	assert.Empty(t, stand.commits)
-	assert.Empty(t, stand.pulls)
+	assert.NotContains(t, forged.branches, "agent-same")
+	assert.Empty(t, forged.commits)
+	assert.Empty(t, forged.pulls)
 }

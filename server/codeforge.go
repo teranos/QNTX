@@ -233,3 +233,19 @@ func (s *QNTXServer) codeForgePropose(ctx context.Context, sent sigil.Sent) (any
 		"committed": done.Put, "removed": done.Removed,
 	}, nil
 }
+
+// notABranchName is why git takes no branch of this name, or empty.
+func notABranchName(name string) string {
+	switch {
+	case strings.HasPrefix(name, "-"), strings.HasPrefix(name, "/"), strings.HasSuffix(name, "/"),
+		strings.HasSuffix(name, ".lock"), strings.HasSuffix(name, "."), strings.Contains(name, ".."),
+		strings.Contains(name, "//"), strings.Contains(name, "@{"), name == "@":
+		return name + " is no name git takes for a branch"
+	}
+	for _, r := range name {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) {
+			return name + " is no name git takes for a branch: it holds " + strings.TrimSpace(string(r))
+		}
+	}
+	return ""
+}
