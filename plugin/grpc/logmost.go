@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"io"
+	"math"
 	"strings"
 
 	"github.com/dustin/go-humanize"
@@ -41,6 +42,12 @@ func openPluginLog(name, path string) (pluginLogFile, error, error) {
 	if err != nil {
 		return nil, err, why
 	}
+	if unheld := bounded.HoldOne(); unheld != nil {
+		if why == nil {
+			return bounded, nil, unheld
+		}
+		return bounded, nil, errors.WithSecondaryError(why, unheld)
+	}
 	return bounded, nil, why
 }
 
@@ -62,11 +69,19 @@ func pluginLogMost(name string) (int64, bool, error) {
 	if err != nil {
 		return 0, false, errors.Wrapf(err, "plugin %s's log is held to the standard: its record's %s is %q", name, PluginLogMostKey, raw)
 	}
+	if !holdable(most) {
+		return 0, false, errors.Newf("plugin %s's log is held to the standard: its record's %s is %q, no size a log can be held to", name, PluginLogMostKey, raw)
+	}
 	return int64(most), true, nil
 }
 
 // 「[Opus 5.5] IsLogMost is whether raw reads as a size log.most can hold a log to.」
 func IsLogMost(raw string) bool {
 	most, err := humanize.ParseBytes(strings.TrimSpace(raw))
-	return err == nil && most >= 2
+	return err == nil && holdable(most)
+}
+
+// 「[Opus 5.5] holdable is whether a log can be held to most bytes: two or more, as an int64.」
+func holdable(most uint64) bool {
+	return most >= 2 && most <= math.MaxInt64
 }
