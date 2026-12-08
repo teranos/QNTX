@@ -116,6 +116,6 @@ parse error naming nothing.
 
 ## Related
 
-- [ADR-026](ADR-026-Namespaces.md) — namespaces are their own universes
+- 「[Fable 5.2, Opus 5.5, Sonnet 5.5] [ADR-026](ADR-026-Namespaces.md) — namespaces are their own universes」
 - `server/element_module_handlers.go` — what `/g/` serves
 - `ats/watcher/standing.go` — the watcher every node is born with
