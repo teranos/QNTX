@@ -207,8 +207,13 @@ func (wp *WorkerPool) Start() {
 	// of that would have left Stop waiting its full timeout on a worker the
 	// runtime had already taken.
 	for i := 0; i < wp.workers; i++ {
-		sacred.GoTracked(&wp.wg, fmt.Sprintf("pulse.worker %d", i), func() { wp.worker(i) })
+		sacred.GoTracked(&wp.wg, fmt.Sprintf("pulse.worker %d", i), func() { wp.worker(i, false) })
 	}
+	// "results streaming in real-time"
+	// 「[Opus 5.5] One worker more, kept for jobs a person waits on: a job nobody waits on never」
+	// 「[Opus 5.5] takes it. On k on 2026-12-08 a search waited ten minutes on the one worker,」
+	// 「[Opus 5.5] busy with a quote.landed since before the search was made.」
+	sacred.GoTracked(&wp.wg, "pulse.worker waited", func() { wp.worker(wp.workers, true) })
 }
 
 // recoverOrphanedJobs finds jobs stuck in "running" state and re-queues them gradually
@@ -313,9 +318,9 @@ func (wp *WorkerPool) Stop() {
 }
 
 // worker processes jobs from the queue
-func (wp *WorkerPool) worker(id int) {
+func (wp *WorkerPool) worker(id int, waited bool) {
 	// Start with slow ramp-up: 1 second between jobs (or PollInterval if configured)
-	interval := wp.getWorkerInterval()
+	interval := wp.intervalOf(waited)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -335,7 +340,7 @@ func (wp *WorkerPool) worker(id int) {
 			// 「[Opus 5.5] read a pull request only after it had merged. The interval is how long an」
 			// 「[Opus 5.5] empty queue waits, and a job put back does not take the worker again.」
 			for {
-				ran, err := wp.takeNext()
+				ran, err := wp.takeNext(waited)
 				if err != nil {
 					// 「[Opus 5.5] Check if error is due to shutdown (context cancelled or database closed)」
 					select {
@@ -387,13 +392,26 @@ func (wp *WorkerPool) worker(id int) {
 			}
 
 			// Update ticker interval based on startup phase
-			newInterval := wp.getWorkerInterval()
+			newInterval := wp.intervalOf(waited)
 			if newInterval != interval {
 				ticker.Reset(newInterval)
 				interval = newInterval
 			}
 		}
 	}
+}
+
+// 「[Opus 5.5] waitedInterval is how long the worker kept for jobs a person waits on goes」
+// 「[Opus 5.5] between looks while none is queued: what a person waits on starts within it.」
+const waitedInterval = 300 * time.Millisecond
+
+// 「[Opus 5.5] intervalOf is a worker's interval: the kept worker's never longer than waitedInterval.」
+func (wp *WorkerPool) intervalOf(waited bool) time.Duration {
+	interval := wp.getWorkerInterval()
+	if waited && (interval <= 0 || interval > waitedInterval) {
+		return waitedInterval
+	}
+	return interval
 }
 
 // getWorkerInterval returns the current worker polling interval
@@ -422,13 +440,13 @@ func (wp *WorkerPool) getWorkerInterval() time.Duration {
 
 // 「[Opus 5.5] processNextJob takes the next job, if one is queued, and runs it.」
 func (wp *WorkerPool) processNextJob() error {
-	_, err := wp.takeNext()
+	_, err := wp.takeNext(false)
 	return err
 }
 
 // 「[Opus 5.5] takeNext is processNextJob saying whether a job ran to its end, completed or」
 // 「[Opus 5.5] failed. A job put back on the queue, paused, or none queued did not run.」
-func (wp *WorkerPool) takeNext() (ran bool, err error) {
+func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	// Check if worker pool is shutting down
 	select {
 	case <-wp.ctx.Done():
@@ -438,7 +456,11 @@ func (wp *WorkerPool) takeNext() (ran bool, err error) {
 	}
 
 	// Dequeue next job
-	job, err := wp.queue.Dequeue()
+	dequeue := wp.queue.Dequeue
+	if waited {
+		dequeue = wp.queue.DequeueWaited
+	}
+	job, err := dequeue()
 	if errors.Is(err, ErrJobNotFound) {
 		// No jobs available
 		return false, nil
