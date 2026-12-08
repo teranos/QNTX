@@ -140,7 +140,9 @@ type Handler struct {
 	// direct is where this node reaches a peer itself, by the name the primary calls it (nodes.direct).
 	direct          map[string]string
 	logsInElsewhere bool
-	elsewhere       elsewhereJourneys
+	// 「[Opus 5.5] rootsKept is the file the roots the primary last said are kept in (primary_roots.go).」
+	rootsKept string
+	elsewhere elsewhereJourneys
 	// How this primary asks GitHub for a peer (github_for_peers.go).
 	githubForPeers         GitHubGet
 	githubLocationForPeers GitHubLocate

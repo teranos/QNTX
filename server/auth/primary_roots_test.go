@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -111,4 +112,38 @@ func TestWhoTheRootsAreIsSaidToNodesAlone(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, ask(assertion(t, stranger, did, nodeOrigin+tokenPath, "one", until)))
 	assert.Equal(t, http.StatusUnauthorized, ask(""))
 	assert.Equal(t, http.StatusOK, ask(assertion(t, key, did, nodeOrigin+tokenPath, "two", until)))
+}
+
+// "the ones last heard stand"
+//
+// 「[Opus 5.5] A node keeps the roots laye said, and the next process starts with them while」
+// 「[Opus 5.5] laye does not answer: on q, 2026-12-08 11:48:05, laye's answer at start was a 429,」
+// 「[Opus 5.5] and with no roots heard the Node Agent spoke for nobody until the next restart.」
+func TestRootsLastHeardStandAcrossARestart(t *testing.T) {
+	kept := filepath.Join(t.TempDir(), "agents", "roots-heard.json")
+	laye := layeSaying(t, []string{"github:1739143"})
+	before := nodeWithPrimary(t, laye.URL)
+	before.SetIdentities(nil, nil)
+	require.NoError(t, before.KeepRootsIn(kept))
+	require.NoError(t, before.RefreshPrimaryRoots(time.Now()))
+
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "error code: 1015", http.StatusTooManyRequests)
+	}))
+	defer refusing.Close()
+	laye.Close()
+	after := nodeWithPrimary(t, refusing.URL)
+	after.SetIdentities(nil, nil)
+	assert.Empty(t, after.identities.roots(), "a node that kept nothing starts with no roots")
+	require.NoError(t, after.KeepRootsIn(kept))
+	assert.Error(t, after.RefreshPrimaryRoots(time.Now()))
+	assert.Equal(t, []string{"github:1739143"}, after.identities.roots())
+	assert.Equal(t, LevelRoot, after.levelOf("github:1739143"))
+}
+
+func TestANodeThatKeptNoRootsStartsWithNone(t *testing.T) {
+	h := nodeWithPrimary(t, "https://laye.example")
+	h.SetIdentities(nil, nil)
+	require.NoError(t, h.KeepRootsIn(filepath.Join(t.TempDir(), "roots-heard.json")))
+	assert.Empty(t, h.identities.roots())
 }
