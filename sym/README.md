@@ -1,4 +1,4 @@
-# sym - segments
+# 「[Fable 5.2, Opus 5.5, Sonnet 5.5] sym - segments」
 
 "ATS and QNTX, they own the segments, the two letter abbreviations"
 "an sg is a segment like as is of by at am i"
