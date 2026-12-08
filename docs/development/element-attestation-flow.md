@@ -2,7 +2,7 @@
 
 How attestations flow through meld compositions. The meld edge is both spatial grouping and reactive data pipeline: dragging elements together declares the subscription.
 
-See [AXIOMS.md](AXIOMS.md) for the attestation flow axioms.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] See [AXIOMS.md](AXIOMS.md) for the attestation flow axioms.」
 
 ## The Model
 
