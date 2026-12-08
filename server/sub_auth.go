@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -490,11 +491,20 @@ func (s *QNTXServer) keepPrimaryLines(held *auth.PrimaryLines) {
 // speaks for ROOT starts (the Node Agent takes the first of them as it is
 // named), then every auth.RootsEvery until the node stops. A primary that
 // does not answer is said, and the roots last heard stand.
+// 「[Opus 5.5] rootsHeardFile is where, beside its agents, a node keeps the roots its primary last said.」
+const rootsHeardFile = "roots-heard.json"
+
 func (s *QNTXServer) keepPrimaryRoots(h *auth.Handler) {
 	ask := func() {
 		if err := h.RefreshPrimaryRoots(time.Now()); err != nil {
 			s.logger.Errorw("The primary did not say who the roots are; the ones last heard stand", "error", err)
 		}
+	}
+	// "the ones last heard stand": across a restart too.
+	if home, err := nodeAgentHome(); err != nil {
+		s.logger.Errorw("The roots last heard have nowhere to be kept, so a start the primary does not answer has none", "error", err)
+	} else if err := h.KeepRootsIn(filepath.Join(filepath.Dir(home), rootsHeardFile)); err != nil {
+		s.logger.Errorw("The roots last heard were not read; the primary's answer is waited for", "error", err)
 	}
 	ask()
 	s.wg.Go("auth.primaryRoots", func() {
