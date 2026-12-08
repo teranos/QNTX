@@ -1,11 +1,11 @@
 
 
-The words are here so the shape survives
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] The words are here so the shape survives」
 until something is built to hold it.
 
 Said in passing mid-turn, so unquoted: an event stays about fourteen seconds,
 longer when urgent. CI in general, being very low on context, and gh being down
-were named alongside the rest as things that happen. 
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] were named alongside the rest as things that happen.」
 
 ## What deserves to be said
 
@@ -34,13 +34,13 @@ Built. `/am/statusline?format=json` carries `deploys` beside `items`
 
 "i wish ug would gently poll from QNTX some kind of indication that it knows a new [[ADR-018-Plugin-lifecycle|plugin]] build and version is underway"
 
-「[Fable 5.2] "」
+「[agent] "」
 「[Sonnet 5.5] consider an ongoing deploy」
-as a higher priority thing to express 
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] as a higher priority thing to express」
 「[Sonnet 5.5] than any other information at that moment,」
 「[Sonnet 5.5] until its actually active」
-at which point it resumes in the carrousel
-「[Fable 5.2] "」
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] at which point it resumes in the carrousel」
+「[agent] "」
 
 
 What clears a failed deploy:
