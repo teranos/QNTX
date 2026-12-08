@@ -2,13 +2,13 @@ package server
 
 // "Can an agent submit a PR via sigil ?"
 
-// The code forges the node reaches, as a signum (ADR-043): what is asked is
-// said in a forge's terms and of no forge by name. The repository says its
-// host, and the forge on that host answers; GitHub is the one behind it now.
+// 「[Fable 5.1, Opus 5.5] The code forges the node reaches, as a signum (ADR-043): what is asked is」
+// 「[Fable 5.1, Opus 5.5] said in a forge's terms and of no forge by name. The repository says its」
+// 「[Fable 5.1, Opus 5.5] host, and the forge on that host answers; GitHub is the one behind it now.」
 //
-// Whoever proposes holds no credential of the forge (ADR-048, Its git): the
-// node carries the change as the application it is installed as, and hands
-// nothing back but what became of it.
+// 「[Fable 5.1, Opus 5.5] Whoever proposes holds no credential of the forge (ADR-048, Its git): the」
+// 「[Fable 5.1, Opus 5.5] node carries the change as the application it is installed as, and hands」
+// 「[Fable 5.1, Opus 5.5] nothing back but what became of it.」
 
 import (
 	"context"
@@ -67,8 +67,8 @@ func (s *QNTXServer) codeForgeSignum() sigil.Signum {
 	}
 }
 
-// proposedFiles reads what a proposal is to hold and to hold no longer, as
-// they were sent: a JSON object of paths to text, and a JSON array of paths.
+// 「[Fable 5.1, Opus 5.5] proposedFiles reads what a proposal is to hold and to hold no longer, as」
+// 「[Fable 5.1, Opus 5.5] they were sent: a JSON object of paths to text, and a JSON array of paths.」
 func proposedFiles(sent sigil.Sent) (map[string]string, []string, *protocol.Refusal) {
 	puts := map[string]string{}
 	if said := sent["files"]; said != "" {
@@ -93,8 +93,8 @@ func proposedFiles(sent sigil.Sent) (map[string]string, []string, *protocol.Refu
 			return nil, nil, &protocol.Refusal{Why: sigil.Invalid, Param: "files", Says: why}
 		}
 	}
-	// A path said twice would be two removals of one blob: the second is
-	// refused after the first is committed, and no change is opened.
+	// 「[Fable 5.1, Opus 5.5] A path said twice would be two removals of one blob: the second is」
+	// 「[Fable 5.1, Opus 5.5] refused after the first is committed, and no change is opened.」
 	said := map[string]bool{}
 	for _, file := range removes {
 		if why := notARepoFile(file); why != "" {
@@ -111,7 +111,7 @@ func proposedFiles(sent sigil.Sent) (map[string]string, []string, *protocol.Refu
 	return puts, removes, nil
 }
 
-// notARepoFile is why a path names no file inside a repository, or empty.
+// 「[Fable 5.1, Opus 5.5] notARepoFile is why a path names no file inside a repository, or empty.」
 func notARepoFile(file string) string {
 	switch {
 	case file == "", file == forge.Root:
@@ -196,7 +196,7 @@ func (s *QNTXServer) codeForgePropose(ctx context.Context, sent sigil.Sent) (any
 		blob, there := held[file]
 		switch {
 		case there && blob == gitBlobSHA(content):
-			// The branch holds it as given.
+			// 「[Fable 5.1, Opus 5.5] The branch holds it as given.」
 		case there:
 			edits = append(edits, forge.Replaced(file, content, blob, message))
 		default:
@@ -237,7 +237,7 @@ func (s *QNTXServer) codeForgePropose(ctx context.Context, sent sigil.Sent) (any
 	}, nil
 }
 
-// notABranchName is why git takes no branch of this name, or empty.
+// 「[Fable 5.1, Opus 5.5] notABranchName is why git takes no branch of this name, or empty.」
 func notABranchName(name string) string {
 	switch {
 	case strings.HasPrefix(name, "-"), strings.HasPrefix(name, "/"), strings.HasSuffix(name, "/"),
@@ -253,7 +253,7 @@ func notABranchName(name string) string {
 	return ""
 }
 
-// repoDefaultBranch is the branch repo names its default, as its forge says it now.
+// 「[Fable 5.1, Opus 5.5] repoDefaultBranch is the branch repo names its default, as its forge says it now.」
 func (s *QNTXServer) repoDefaultBranch(ctx context.Context, repo forge.Repo) (string, error) {
 	reader, err := s.forges().For(repo)
 	if err != nil {
@@ -269,7 +269,7 @@ func (s *QNTXServer) repoDefaultBranch(ctx context.Context, repo forge.Repo) (st
 	return described.DefaultBranch, nil
 }
 
-// repoOf reads the repository a sigil names, with its host.
+// 「[Fable 5.1, Opus 5.5] repoOf reads the repository a sigil names, with its host.」
 func repoOf(said string) (forge.Repo, *protocol.Refusal) {
 	repo, err := forge.ParseRepo(said)
 	if err != nil {
@@ -278,7 +278,7 @@ func repoOf(said string) (forge.Repo, *protocol.Refusal) {
 	return repo, nil
 }
 
-// gitBlobSHA is what git names content by, as GitHub gives a file's sha.
+// 「[Fable 5.1, Opus 5.5] gitBlobSHA is what git names content by, as GitHub gives a file's sha.」
 func gitBlobSHA(content []byte) string {
 	h := sha1.New() //nolint:gosec // see the import
 	h.Write([]byte("blob " + strconv.Itoa(len(content)) + "\x00"))
