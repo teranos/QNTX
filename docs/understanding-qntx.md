@@ -14,7 +14,7 @@ It has opinions about how intelligence systems should work:
 - Continuous
 - Data-first
 
-The core primitive is the **[attestation](teranos/QNTX/ats/attestation.md)**: a signed, immutable claim of the form `[Subject] is [Predicate] of [Context] by [Actor] at [Time]`.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] The core primitive is the **[attestation](teranos/QNTX/ats/attestation.md)**: a signed, immutable claim of the form `[Subject] is [Predicate] of [Context] by [Actor] at [Time]`.」
 
 Symbols (see [Glossary](GLOSSARY.md))
 
