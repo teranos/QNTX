@@ -58,5 +58,5 @@ func (h *Handler) standOn(credID []byte, ownerDID, admittedAs string) error {
 func (h *Handler) refusePasskey(w http.ResponseWriter, ceremony, admittedAs, why, recorded, told string) {
 	h.logger.Infow("Passkey "+ceremony+" refused", "admitted_as", admittedAs, "reason", why)
 	h.attest(PredicateRefused, admittedAs, map[string]any{"provider": "passkey", "reason": recorded})
-	h.writeError(w, http.StatusForbidden, told)
+	h.writeError(w, http.StatusForbidden, told, nil)
 }

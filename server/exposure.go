@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/url"
+	"strings"
 
 	appcfg "github.com/teranos/QNTX/internal/config"
 	errors "github.com/teranos/sacred-error"
@@ -36,6 +37,8 @@ func offLoopback(bindAddr string) bool {
 // unsaidOnEveryNode is what a node runs with whatever else it runs, and so
 // must say: "absence is absence", and a limit left out is not a limit.
 var unsaidOnEveryNode = []string{
+	// "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
+	"node.name",
 	// Whether a gate stands in front of the node is said, true or false, and
 	// leaving it out does not open one.
 	"auth.enabled",
@@ -72,7 +75,13 @@ func RefuseUnsaid(cfg *appcfg.Config) error {
 	if cfg.Said("sentry.dsn") {
 		keys = append(keys, "sentry.min_level", "sentry.flush_seconds", "sentry.debug")
 	}
-	return cfg.RefuseUnsaid("the node does not run on what it was not told", keys...)
+	if err := cfg.RefuseUnsaid("the node does not run on what it was not told", keys...); err != nil {
+		return err
+	}
+	if strings.TrimSpace(cfg.Node.Name) == "" {
+		return errors.New("am.toml says node.name empty: a node has a name, and says it to anyone who asks")
+	}
+	return nil
 }
 
 // refuseQuickDevAuth refuses auth on QuickDev: it compiles in no Tablet of

@@ -34,6 +34,12 @@ func createFileTestServer(t *testing.T) *QNTXServer {
 		t.Fatalf("Failed to create server: %v", err)
 	}
 	srv.nodeDID = &nodedid.Handler{DID: fileTestNode}
+	// 「[Opus 5.5] A file kept for a peer starts the carrier, which outlives the test unless the node」
+	// 「[Opus 5.5] stops: it wrote into the temp directory while TempDir removed it ("directory not empty").」
+	t.Cleanup(func() {
+		srv.cancel()
+		srv.wg.Wait()
+	})
 	return srv
 }
 

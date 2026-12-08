@@ -27,13 +27,15 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			return
 		}
 		logger.Infow("herdr-core is on this node", "version", pin.Version, "path", held.path)
-		// A turn is handed to herdr-core only when a core outlives the node.
+		// 「[Opus 5.5] A turn is handed to herdr-core only when a core outlives the node.」
 		home, err := os.UserHomeDir()
 		if err != nil {
 			held.err = errors.Wrap(err, "whose herdr-core the node's agents live in did not read")
 		} else {
 			var started bool
-			started, held.err = herdr.Keep(ctx, filepath.Join(dir, "current", "herdr-core"), home)
+			if held.err = herdr.Quiet(home); held.err == nil {
+				started, held.err = herdr.Keep(ctx, filepath.Join(dir, "current", "herdr-core"), home)
+			}
 			if held.err == nil && started {
 				logger.Infow("herdr-core was started apart from the node", "unit", herdr.Unit, "socket", herdr.Socket(home))
 			}

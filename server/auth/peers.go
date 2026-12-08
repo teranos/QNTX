@@ -47,17 +47,21 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.handSignature(w, r, name)
 			return
 		}
-		h.writeError(w, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>")
+		h.writeError(w, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>", nil)
 		return
 	}
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
+		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
+		return
+	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held, nil)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
-		h.writeError(w, refused, why)
+		h.writeError(w, refused, why, nil)
 		return
 	}
 	proxy := &httputil.ReverseProxy{
@@ -86,7 +90,7 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.attest(PredicateUnanswered, peer.Label, map[string]any{
 				"asked": peer.Origin.String(), "doing": "carry a request to a peer", "error": err.Error(),
 			})
-			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error())
+			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		},
 	}
 	proxy.ServeHTTP(w, r)
@@ -138,16 +142,20 @@ func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, ca
 func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name string) {
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
+		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
+		return
+	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held, nil)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
-		h.writeError(w, refused, why)
+		h.writeError(w, refused, why, nil)
 		return
 	}
 	if !carries {
-		h.writeError(w, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented")
+		h.writeError(w, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented", nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]string{"authorization": carriedAs})

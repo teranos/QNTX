@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -167,6 +168,8 @@ type started struct {
 	// Phone is the token the phone it stands on starts Live Activities by, as
 	// the app said it with the activity's own. Empty, the app did not say.
 	Phone string
+	// 「[Opus 5.5] Since is when the node first wrote of it: about when it was started on the phone.」
+	Since time.Time
 }
 
 // shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
@@ -186,6 +189,10 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 	if err != nil {
 		return nil, err
 	}
+	first, err := firstTimes(s, activitiesSubject, "Live Activities")
+	if err != nil {
+		return nil, err
+	}
 	live := map[string]started{}
 	for token, line := range newest {
 		if gone, _ := line.Attributes["gone"].(bool); gone {
@@ -194,7 +201,7 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 		waits, _ := line.Attributes["waits"].(string)
 		shows, _ := line.Attributes["shows"].(string)
 		phone, _ := line.Attributes["phone"].(string)
-		live[token] = started{Waits: waits, Shows: shows, Phone: phone}
+		live[token] = started{Waits: waits, Shows: shows, Phone: phone, Since: first[token]}
 	}
 	return live, nil
 }
@@ -470,7 +477,9 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 		failed = append(failed, err.Error())
 		live = nil
 	}
-	if kept, err := s.theCollection(); err == nil {
+	// 「[Opus 5.5] Where laye holds what is collected, the node knows none of its batches, and leaves」
+	// 「[Opus 5.5] what stands as it is.」
+	if kept, err := s.theCollection(); err == nil && !s.collectedAtLaye() {
 		kept.mu.Lock()
 		read, err := kept.read()
 		kept.mu.Unlock()
@@ -489,6 +498,10 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 	}
 	// 「[Opus 5.5] Sentry refusing this node's errors stands red on ROOT's phone (phones_sentry.go).」
 	if err := s.showSentryRefusing(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
+	// A session of an agent's that waits on a person stands on ROOT's phone (phones_sessions.go).
+	if err := s.showSessionsBlocked(ctx, live, now); err != nil {
 		failed = append(failed, err.Error())
 	}
 	if len(live) > 0 {
@@ -616,6 +629,10 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
+	var blocked []herdr.Terminal
+	var sessionsErr error
+	sessionsRead := false
 	for token, stands := range live {
 		var waits *waitsShown
 		var wears *errors.Error
@@ -626,7 +643,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			if standing, stands := s.sentryStandingNow(ctx, now); stands {
 				shown, failure := sentryShown(s.latestErrors, standing, now)
 				waits, wears, stale = &shown, failure, standing.until
-			} else if logger.SentryQuiet(now) {
+			} else if logger.SentryTookAnError() || logger.SentryQuiet(now) {
 				became = "every error goes to Sentry again"
 			} else {
 				// 「[Opus 5.5] Just started: whether Sentry still refuses is not known, and what stands is left.」
@@ -680,6 +697,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			default:
 				became = "canceled"
 			}
+		} else if terminal, aSession := strings.CutPrefix(stands.Waits, sessionWaitsPrefix); aSession {
+			if !sessionsRead {
+				blocked, sessionsErr = s.sessionsBlocked(ctx)
+				sessionsRead = true
+			}
+			if sessionsErr != nil {
+				continue
+			}
+			waits, became = sessionStandsAs(blocked, terminal)
 		} else if subject, anApproval := strings.CutPrefix(stands.Waits, "approval/"); anApproval {
 			i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == subject })
 			switch {

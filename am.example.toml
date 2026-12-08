@@ -73,8 +73,8 @@ backup_interval_seconds = 3600
 [node]
 # What the node says of itself, through am node, and what the parity sigil
 # holds to A2A's AgentCard.
-# Default: "" (says nothing)
-# name = "the-node"
+# A node with no name does not start.
+name = "the-node"
 # description = "What this node is for."
 # 「[Opus 5.5] A node that comes and goes, as its use expects (a laptop, a fleet for」
 # 「[Opus 5.5] today): its being away is no failure, on its own row or the primary's.」
