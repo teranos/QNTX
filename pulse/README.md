@@ -10,7 +10,7 @@ Without centralized control, this never ends. You add another cron job, another 
 
 **Pulse is the answer**: A single place to reason about continuous compute, system resources, and priorities. It ensures you stay within API limits and schedule work intelligently.
 
-## 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Parts」
+## 「[Fable 5.2] Parts」
 
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] **Schedules** (`pulse/schedule`): the ticker enqueues a job each time a schedule is due.」
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] **Queue and workers** (`pulse/async`): workers take queued jobs and run each through the handler registered under its name.」
@@ -30,7 +30,7 @@ Without centralized control, this never ends. You add another cron job, another 
 
 「[Fable 5.2, Opus 5.5, Sonnet 5.5] A plugin's handlers run as Pulse jobs, with no Go code in core per handler ([ADR-004](../docs/adr/ADR-004-plugin-pulse-integration.md)). A plugin announces the handler names it can execute when it initializes; the node registers a proxy for each once the plugins have loaded, and a job with that name is forwarded to the plugin over the `ExecuteJob` RPC. Pulse owns the job's state and timeout; the plugin only executes.」
 
-## 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Executions」
+## 「[Opus 5[1m]] Executions」
 
 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Every run of a scheduled job is an execution: its status, when it started and ended, its logs, a result summary and its error. The job detail panel lists them.」
 
@@ -53,7 +53,7 @@ ATS actions (⟶) run asynchronously as Pulse jobs. The actions and their config
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] A job naming a handler that is not registered is accepted, and fails only when a worker takes it ([#832](https://github.com/teranos/QNTX/issues/832)).」
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Priority levels and rich schedule expressions ([#809](https://github.com/teranos/QNTX/issues/809)).」
 
-## 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Related」
+## 「[Opus 5[1m]] Related」
 
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] [ADR-036-GRACE.md](../docs/adr/ADR-036-GRACE.md): graceful startup and shutdown」
 - 「[Fable 5.2, Opus 5.5, Sonnet 5.5] [two-phase-jobs.md](../docs/architecture/two-phase-jobs.md): jobs with phases and children」
