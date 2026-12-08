@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -70,9 +71,13 @@ func newErrorLedger(now func() time.Time) *errorLedger {
 // 「[Opus 5.5] different are two rows, and one said again is counted on its own row.」
 func sameError(made errors.Error, where string) string {
 	code, _ := made.Code()
-	said := strings.Join([]string{made.Source(), made.Context().Surface, where,
-		code.Domain, code.Reason, made.Title(), made.Why()}, "\x00")
-	sum := sha256.Sum256([]byte(said))
+	// 「[Opus 5.5] Each field is said with its length first, so no field's words can stand for two.」
+	var said strings.Builder
+	for _, field := range []string{made.Source(), made.Context().Surface, where,
+		code.Domain, code.Reason, made.Title(), made.Why()} {
+		said.WriteString(strconv.Itoa(len(field)) + ":" + field)
+	}
+	sum := sha256.Sum256([]byte(said.String()))
 	return hex.EncodeToString(sum[:])
 }
 

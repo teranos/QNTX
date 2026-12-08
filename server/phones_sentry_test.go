@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -180,4 +181,21 @@ func TestANodeThatKnowsNoRefusalAsksSentryWithItsLatestError(t *testing.T) {
 	ladder, err := s.ladder(context.Background(), time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, 1, ladder.Sent)
+}
+
+// 「[Opus 5.5] An error kept behind more warnings than one page of rows is still the one Sentry is asked with.」
+func TestSentryIsAskedWithTheLatestErrorBehindManyWarnings(t *testing.T) {
+	now := time.Now()
+	s := keptServer(t, func() time.Time { return now })
+	failed := errors.From("qntx").Make(errors.What{Severity: errors.Err, Context: errors.Context{Surface: "here"}, Title: "a failure"})
+	s.errorsSeen.count(failed, "one.go:1")
+	for i := range 250 {
+		now = now.Add(time.Second)
+		s.errorsSeen.count(errors.From("qntx").Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "warn " + strconv.Itoa(i)}), "two.go:2")
+	}
+	s.writeErrorsOnce(context.Background())
+
+	var asked []string
+	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
+	assert.Equal(t, []string{"a failure"}, asked)
 }

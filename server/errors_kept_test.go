@@ -163,3 +163,10 @@ func keptRows(t *testing.T, s *QNTXServer) int {
 	require.NoError(t, s.nodeDB.QueryRow(`SELECT COUNT(*) FROM errors_kept`).Scan(&n))
 	return n
 }
+
+// 「[Opus 5.5] Words that move between fields are a different error, not the same one.」
+func TestWordsMovedBetweenFieldsAreADifferentError(t *testing.T) {
+	one := keptBy.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "a\x00b", Why: "c"})
+	two := keptBy.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "a", Why: "b\x00c"})
+	assert.NotEqual(t, sameError(one, "x.go:1"), sameError(two, "x.go:1"))
+}
