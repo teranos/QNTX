@@ -601,6 +601,9 @@ func (s *QNTXServer) agentsLogin(ctx context.Context, sent sigil.Sent) (any, *pr
 }
 
 func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "saying something to a namespace agent"); refused != nil {
+		return nil, refused
+	}
 	switch sent["harness"] {
 	case agentLineCodex:
 		return s.codexSay(ctx, sent)

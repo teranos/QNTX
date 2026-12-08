@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"io"
 	"os"
 	"sync"
 
@@ -18,6 +19,8 @@ type rotatingFile struct {
 	file *os.File
 	size int64
 	most int64
+	// 「[Opus 5.5] closed is set by Close: a closed log is not opened again by a write.」
+	closed bool
 }
 
 // openRotating opens path for appending; one already past most is moved aside first.
@@ -71,6 +74,9 @@ func (r *rotatingFile) rotate() error {
 func (r *rotatingFile) Write(p []byte) (int, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return 0, errors.Newf("log file %s is closed", r.path)
+	}
 	if r.size > 0 && r.size+int64(len(p)) > r.most {
 		if err := r.rotate(); err != nil && r.file == nil {
 			return 0, err
@@ -100,6 +106,7 @@ func (r *rotatingFile) Name() string { return r.path }
 func (r *rotatingFile) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.closed = true
 	if r.file == nil {
 		return nil
 	}
@@ -117,5 +124,52 @@ func OpenBounded(path string, most int64) (*BoundedFile, error) {
 	if most < 2 {
 		return nil, errors.Newf("log file %s cannot be held to %d bytes", path, most)
 	}
-	return openRotating(path, most/2)
+	bounded, err := openRotating(path, most/2)
+	if err != nil {
+		return nil, err
+	}
+	return bounded, nil
+}
+
+// 「[Opus 5.5] HoldOne keeps of the .1 only its last half of what the file was opened with:」
+// 「[Opus 5.5] a log larger than that, from before it was bounded, is held to it when opened.」
+func (r *BoundedFile) HoldOne() error {
+	one := r.path + ".1"
+	info, err := os.Stat(one)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return errors.Wrapf(err, "failed to read the size of %s", one)
+	}
+	if info.Size() <= r.most {
+		return nil
+	}
+	src, err := os.Open(one)
+	if err != nil {
+		return errors.Wrapf(err, "failed to open %s to hold it to %d bytes", one, r.most)
+	}
+	defer src.Close()
+	if _, err := src.Seek(info.Size()-r.most, io.SeekStart); err != nil {
+		return errors.Wrapf(err, "failed to read the last %d bytes of %s", r.most, one)
+	}
+	held := one + ".held"
+	dst, err := os.OpenFile(held, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644)
+	if err != nil {
+		return errors.Wrapf(err, "failed to create %s", held)
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		_ = dst.Close()
+		_ = os.Remove(held)
+		return errors.Wrapf(err, "failed to keep the last %d bytes of %s", r.most, one)
+	}
+	if err := dst.Close(); err != nil {
+		_ = os.Remove(held)
+		return errors.Wrapf(err, "failed to write %s", held)
+	}
+	if err := os.Rename(held, one); err != nil {
+		_ = os.Remove(held)
+		return errors.Wrapf(err, "failed to put %s in place of %s", held, one)
+	}
+	return nil
 }

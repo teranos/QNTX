@@ -33,7 +33,9 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			held.err = errors.Wrap(err, "whose herdr-core the node's agents live in did not read")
 		} else {
 			var started bool
-			started, held.err = herdr.Keep(ctx, filepath.Join(dir, "current", "herdr-core"), home)
+			if held.err = herdr.Quiet(home); held.err == nil {
+				started, held.err = herdr.Keep(ctx, filepath.Join(dir, "current", "herdr-core"), home)
+			}
 			if held.err == nil && started {
 				logger.Infow("herdr-core was started apart from the node", "unit", herdr.Unit, "socket", herdr.Socket(home))
 			}

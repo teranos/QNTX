@@ -5,7 +5,7 @@
 
 "where do we get valid identifiers for node from?"
 
-## 「[Opus 5.5] Where a node says it」
+## 「[Fable 5.2] Where a node says it」
 
 "The Node should state their own name right?"
 
@@ -19,7 +19,7 @@
 
 - 「[Opus 5.5] laye's card says `laye`, the origin it was reached at, and `in_front_of`: the node's key, with the name and origin the node's own card says.」
 
-## 「[Opus 5.5] A node has a name」
+## 「[Fable 5.2] A node has a name」
 
 "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
 
@@ -29,7 +29,7 @@
 
 - 「[Opus 5.5] A name is read only from a card whose signature is the key the card names. One name said by two keys is held by neither: a primary refuses `/n/<label>` for each peer saying it, and a peer saying the primary's own name.」
 
-## 「[Opus 5.5] What a caller signs for」
+## 「[Fable 5.2] What a caller signs for」
 
 "i mean like, what the node names itself right?"
 
