@@ -2,8 +2,8 @@
 
 ## Bind Address
 
-Configurable via `[server] bind_address` or `QNTX_BIND_ADDRESS` env var. 
-Non-loopback addresses (e.g., `0.0.0.0`) require `auth.enabled = true`, node refuses to start otherwise.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Configurable via `[server] bind_address` or `QNTX_BIND_ADDRESS` env var.」
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] Non-loopback addresses (e.g., `0.0.0.0`) require `auth.enabled = true`, node refuses to start otherwise.」
 
 ## Authentication
 
@@ -13,6 +13,6 @@ Two auth paths: WebAuthn biometric sessions (in-memory, `HttpOnly` cookie, expir
 
 ## Shortcomings
 
-TODO: I don't think this section is up to date anymore. it enforces limited understanding, which is sad.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] TODO: I don't think this section is up to date anymore. it enforces limited understanding, which is sad.」
 
-No node-to-node authentication. QNTX nodes cannot verify each other's identity — there is no mutual trust establishment, no signed identity exchange, no way for one node to prove it is who it claims to be to another. This blocks any meaningful peer-to-peer connectivity.
+「[Fable 5.2, Opus 5.5, Sonnet 5.5] No node-to-node authentication. QNTX nodes cannot verify each other's identity — there is no mutual trust establishment, no signed identity exchange, no way for one node to prove it is who it claims to be to another. This blocks any meaningful peer-to-peer connectivity.」
