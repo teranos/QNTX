@@ -16,7 +16,7 @@
 「[Opus 5[1m]] Types become part of the conversation,」
 「[Opus 5[1m]] not the rules that govern it.」
 
-## 「[Fable 5.2, Opus 5.5, Sonnet 5.5] Symbol」
+## 「[Opus 5.5] Symbol」
 
 「[Fable 5.2, Opus 5.5, Sonnet 5.5] `⊢` (turnstile) — an actor's judgment that a pattern deserves a name.」
 「[Fable 5.2, Opus 5.5, Sonnet 5.5] From type theory: "I assert this has type."」
