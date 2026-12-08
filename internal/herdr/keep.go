@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -99,4 +100,42 @@ func apart(binary, home string) (*exec.Cmd, error) {
 	cmd.Args = append([]string{"systemd-run", "--user"}, args...)
 	cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path="+bus)
 	return cmd, nil
+}
+
+// "But agents reach each other already, using laye, and I want to stay in control of all communications"
+//
+// 「[Opus 5.5] Quiet is herdr-core's config for home's user with notes off: hc types」
+// 「[Opus 5.5] nothing into an agent's terminal on its own, no note of another terminal」
+// 「[Opus 5.5] and no tag on a message. What reaches an agent comes through laye.」
+func Quiet(home string) error {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		dir = filepath.Join(home, ".config")
+	}
+	path := filepath.Join(dir, "herdr-core", "config.toml")
+	held, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return errors.Wrapf(err, "herdr-core's config %s did not read", path)
+	}
+	lines := []string{}
+	if len(held) > 0 {
+		lines = strings.Split(strings.TrimRight(string(held), "\n"), "\n")
+	}
+	said := false
+	for i, line := range lines {
+		if key, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "notes" {
+			lines[i], said = "notes = false", true
+		}
+	}
+	if !said {
+		lines = append([]string{"notes = false"}, lines...)
+	}
+	quiet := strings.Join(lines, "\n") + "\n"
+	if quiet == string(held) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return errors.Wrapf(err, "could not create %s", filepath.Dir(path))
+	}
+	return errors.Wrapf(os.WriteFile(path, []byte(quiet), 0o600), "herdr-core's config %s was not written", path)
 }

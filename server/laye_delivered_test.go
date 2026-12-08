@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/server/auth"
@@ -47,6 +48,12 @@ func TestTheNodeTellsLayeHowAReleasedTurnEnded(t *testing.T) {
 	layeTurnAsked = 10 * time.Millisecond
 	t.Cleanup(func() { layeTurnAsked = asked })
 
+	// 「[Opus 5.5] What was said, as the Task whoever said it holds here: waiting, naming its laye Task.」
+	lines := srv.systemTasks(srv.nodeAgent.did)
+	said := &a2asdk.Task{ID: "said-here-1", ContextID: "said-ctx", Status: a2asdk.TaskStatus{State: a2asdk.TaskStateInputRequired,
+		Message: failedWhy("said-here-1", "said-ctx", "collected for Lamplighter, not said to it now (laye task laye-task-1: GetTask at Lamplighter with this id answers how it went)")}}
+	require.NoError(t, srv.writeTask(lines, said, "Alder"))
+
 	task, err := srv.layeDelivered(context.Background(), auth.LayeDelivered{
 		DID: srv.nodeAgent.did, To: "Lamplighter", From: "Alder",
 		Says: "how long has the box been up?", Tasks: []string{"laye-task-1", "laye-task-2"},
@@ -64,4 +71,12 @@ func TestTheNodeTellsLayeHowAReleasedTurnEnded(t *testing.T) {
 	assert.Equal(t, []string{"laye-task-1", "laye-task-2"}, told[0].Tasks)
 	assert.Equal(t, "TASK_STATE_COMPLETED", told[0].State)
 	assert.Equal(t, "Up 3 days.", told[0].Says)
+
+	// "oh, do it": the Task whoever said it holds here answers too.
+	ended, _, _, held, err := srv.heldTask(lines, "said-here-1")
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.Equal(t, a2asdk.TaskStateCompleted, ended.Status.State)
+	require.NotEmpty(t, ended.Artifacts)
+	assert.Equal(t, "Up 3 days.", ended.Artifacts[0].Parts[0].Text())
 }

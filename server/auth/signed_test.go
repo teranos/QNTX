@@ -12,6 +12,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/answered"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "A signature proves the key, and nothing reusable leaves the node."
@@ -147,4 +149,48 @@ func TestARequestTheGateAdmittedPassesItAgainAsTheSameCaller(t *testing.T) {
 	replay.Header = inside.Header.Clone()
 	_, ok := h.admissionOf(h.presented(replay))
 	assert.False(t, ok, "a signature presented again on a new request was admitted")
+}
+
+// "The error should never claim more than it can know"
+// 「[Sonnet 5.5] A refusal that came of an error says it as the Error's why, in the error's own words,」
+// 「[Sonnet 5.5] and the caller is still told the title alone; one that came of none has no why.」
+func TestARefusalSaysTheCauseItCameOfAsItsWhy(t *testing.T) {
+	var kept []errors.Error
+	answered.KeepWith(func(made errors.Error, _ string) { kept = append(kept, made) })
+	t.Cleanup(func() { answered.KeepWith(nil) })
+	h := &Handler{logger: testLogger()}
+
+	cause := errors.New("illegal base64 data at input byte 4")
+	w := httptest.NewRecorder()
+	h.writeError(w, http.StatusBadRequest, "the signature is not base64url", cause)
+	h.writeError(httptest.NewRecorder(), http.StatusBadRequest, "no body", nil)
+
+	require.Len(t, kept, 2)
+	assert.Equal(t, "the signature is not base64url", kept[0].Title())
+	assert.Equal(t, cause.Error(), kept[0].Why())
+	assert.Equal(t, "", kept[1].Why())
+	assert.JSONEq(t, `{"error":"the signature is not base64url"}`, w.Body.String())
+}
+
+// 「[Sonnet 5.5] The caller is told a cause only where the refusal marks it shown, as the sentence it was」
+// 「[Sonnet 5.5] before title and cause were apart; the Error keeps the cause either way.」
+func TestACauseIsToldToTheCallerOnlyWhereItIsShown(t *testing.T) {
+	var kept []errors.Error
+	answered.KeepWith(func(made errors.Error, _ string) { kept = append(kept, made) })
+	t.Cleanup(func() { answered.KeepWith(nil) })
+	h := &Handler{logger: testLogger()}
+	cause := errors.New("illegal base64 data at input byte 4")
+
+	told := httptest.NewRecorder()
+	h.writeError(told, http.StatusBadRequest, "the form did not read", shown{cause})
+	kept2 := httptest.NewRecorder()
+	h.writeError(kept2, http.StatusBadRequest, "the form did not read", cause)
+
+	assert.JSONEq(t, `{"error":"the form did not read: illegal base64 data at input byte 4"}`, told.Body.String())
+	assert.JSONEq(t, `{"error":"the form did not read"}`, kept2.Body.String())
+	require.Len(t, kept, 2)
+	for _, made := range kept {
+		assert.Equal(t, "the form did not read", made.Title())
+		assert.Equal(t, cause.Error(), made.Why())
+	}
 }
