@@ -3,15 +3,20 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/watcher"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
+	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/parity"
+	"github.com/teranos/QNTX/server/reach"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/statusline"
 	"github.com/teranos/QNTX/server/subsystem"
@@ -124,6 +129,43 @@ func (h linkedHost) StoreFor(ctx context.Context) (ats.AttestationStore, error) 
 	return h.s.storeFor(caller)
 }
 
+func (h linkedHost) NamespaceFor(ctx context.Context) (string, error) {
+	caller := sigil.Caller(ctx)
+	if caller == nil {
+		return "", errors.New("the asking carried no request to find the caller's namespace by")
+	}
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	u, err := h.s.universeFor(admitted, gated)
+	if err != nil {
+		return "", err
+	}
+	return u.Name(), nil
+}
+
+func (h linkedHost) OfStandingRow(namespace string) (ats.AttestationStore, error) {
+	if h.s.held == nil {
+		return nil, errors.New("no namespaces are held to write in")
+	}
+	return h.s.held.OfStandingRow(namespace)
+}
+
+func (h linkedHost) Held(name string, migrations []subsystem.Migration) (subsystem.Held, error) {
+	path, err := heldPath(h.s.dbPath, name)
+	if err != nil {
+		return nil, err
+	}
+	return openHeld(path, migrations)
+}
+
+// heldPath is where a subsystem's own DuckDB is kept: subsystems/<name>.duckdb
+// beside the node's database. The name is one segment of a path.
+func heldPath(dbPath, name string) (string, error) {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\'`) {
+		return "", errors.Newf("%q names no file a subsystem's DuckDB can be kept in", name)
+	}
+	return filepath.Join(filepath.Dir(dbPath), "subsystems", name+".duckdb"), nil
+}
+
 func (h linkedHost) Registry() *async.HandlerRegistry { return h.s.daemon.Registry() }
 
 func (h linkedHost) Enqueue(job *async.Job) error {
@@ -149,7 +191,7 @@ func (h linkedHost) AskGitHub(ctx context.Context, operation string, request any
 		return nil, errors.Wrapf(err, "whether %s goes through another node was not read", operation)
 	}
 	if relayed {
-		return relayAsk(ctx, relay, operation, raw)
+		return relayAsk(ctx, h.s.signedAsNode, relay, operation, raw)
 	}
 	answered, err := h.s.gitHubService().Ask(services.AsInstallation(ctx), operation, raw)
 	if err != nil {
@@ -168,4 +210,45 @@ func (h linkedHost) AskGitHub(ctx context.Context, operation string, request any
 	return answered, nil
 }
 
+// 「[Opus 5.5] GitCredential is minted here when this node holds the App, else asked of」
+// 「[Opus 5.5] the relay it asks GitHub through, as itself.」
+func (h linkedHost) GitCredential(ctx context.Context, owner, repo string) (subsystem.GitCredential, error) {
+	relay, relayed, err := h.s.nodeRecords().Relay()
+	if err != nil {
+		return subsystem.GitCredential{}, errors.Wrapf(err, "whether a credential for %s/%s is asked of another node was not read", owner, repo)
+	}
+	if relayed {
+		return relayCredential(ctx, h.s.signedAsNode, relay, owner, repo)
+	}
+	minted, err := h.s.gitHubService().InstallationToken(ctx, owner, repo)
+	if err != nil {
+		return subsystem.GitCredential{}, errors.Wrapf(err, "no credential for %s/%s was minted", owner, repo)
+	}
+	return subsystem.GitCredential{Username: gitCredentialUser, Password: minted.Token}, nil
+}
+
 func (h linkedHost) Logger() *zap.SugaredLogger { return h.s.logger }
+
+// Ask is a sigil the node serves, asked by a subsystem from inside the node:
+// everything accessible through signa is there for a subsystem to call.
+func (h linkedHost) Ask(ctx context.Context, signum, name string, arrived map[string]any) (any, *protocol.Refusal) {
+	for _, served := range h.s.checkedSigna() {
+		if served.GetName() != signum {
+			continue
+		}
+		for _, held := range served.GetSigils() {
+			if held.GetName() != name {
+				continue
+			}
+			if !onSurface(held, reach.OverSubsystem) {
+				return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: signum + " " + name + " is not asked over the subsystem surface"}
+			}
+			answer, answers := served.Answers[name]
+			if !answers {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: signum + " " + name + " has nothing that answers it"}
+			}
+			return sigil.Within(ctx, held, answer, arrived)
+		}
+	}
+	return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "the node serves no sigil " + name + " of " + signum}
+}

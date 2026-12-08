@@ -77,7 +77,8 @@ func TestWhatIsSaidToCodexIsAnsweredByCodex(t *testing.T) {
 	home := s.nodeAgent.home
 	env := ranWith(t, ran, "0", "env")
 	assert.Contains(t, env, "CODEX_HOME="+filepath.Join(home, "codex"))
-	assert.Contains(t, env, "CODEX_API_KEY="+s.nodeAgent.token)
+	// Codex names a key for the gateway, and is handed the agent's DID: no secret.
+	assert.Contains(t, env, "CODEX_API_KEY="+s.nodeAgent.did)
 
 	config, err := os.ReadFile(filepath.Join(home, "codex", "config.toml"))
 	require.NoError(t, err)
@@ -88,6 +89,22 @@ func TestWhatIsSaidToCodexIsAnsweredByCodex(t *testing.T) {
 		assert.Contains(t, string(config), "[[hooks."+event+"]]")
 	}
 	assert.Contains(t, string(config), `command = "`+comet.AgentHook(home)+`"`)
+}
+
+// "Let's say that I don't like how it's putting Claude on a pedestal."
+//
+// 「[Opus 5.5] A Node Agent am.toml names in codex alone is answered in codex: a
+// node that names no Claude Code holds none, and the turn does not need it.」
+func TestCodexAnswersOnANodeWithNoClaudeCode(t *testing.T) {
+	s, _ := runningCodexToo(t)
+	s.deps.cfg.Agent.Root.Claude = appcfg.ClaudeConfig{}
+	s.harnessBinaries.mu.Lock()
+	delete(s.harnessBinaries.held, "claude")
+	s.harnessBinaries.mu.Unlock()
+
+	answer, refused := sayingToCodex(s, sigil.Sent{"says": "how long has the box been up?"})
+	require.Nil(t, refused)
+	assert.Equal(t, "Up 3 days.", answer.GetAnswer())
 }
 
 // "keep Codex's thread ID distinct from QNTX's current preallocated session ID"
@@ -146,26 +163,6 @@ func TestCodexReachesAGatewayNamedByItsURL(t *testing.T) {
 	config, err := os.ReadFile(filepath.Join(s.nodeAgent.home, "codex", "config.toml"))
 	require.NoError(t, err)
 	assert.Contains(t, string(config), `base_url = "https://api.q.sbvh.nl/api/openrouter-qntx/v1"`)
-}
-
-// Another node's gateway knows nothing of this node's agent token: the
-// credential it is reached with is named by reference, as a plan token is.
-func TestCodexReachesAnotherGatewayWithTheTokenNamedForIt(t *testing.T) {
-	t.Setenv("QNTX_TEST_GATEWAY_TOKEN", "q-knows-this-one")
-	named := opusLow
-	named.Codex = appcfg.CodexConfig{Model: "anthropic/claude-sonnet-4.5", Gateway: "https://api.q.sbvh.nl/api/openrouter-qntx/v1",
-		Sandbox: "workspace-write", TokenRef: "env:QNTX_TEST_GATEWAY_TOKEN"}
-	s, _ := runningTheNodeAgent(t, named)
-	binary, ran := claudeStandIn(t, codexAnswered)
-	fetched := make(chan struct{})
-	close(fetched)
-	s.holdHarness("codex", &harnessHeld{name: "Codex", fetched: fetched, path: binary})
-
-	_, refused := sayingToCodex(s, sigil.Sent{"says": "hello"})
-	require.Nil(t, refused)
-	env := ranWith(t, ran, "0", "env")
-	assert.Contains(t, env, "CODEX_API_KEY=q-knows-this-one")
-	assert.NotContains(t, env, "CODEX_API_KEY="+s.nodeAgent.token)
 }
 
 // A node whose am.toml names no codex has none to speak to, and says where.

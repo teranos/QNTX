@@ -47,6 +47,7 @@ const (
 type a2aRefusalSaid struct {
 	Operation       string
 	JSONRPC         bool
+	GRPC            bool
 	Status          int
 	Reason, Message string
 }
@@ -81,6 +82,9 @@ func (s *QNTXServer) a2aRefused(r *http.Request, refusal a2aRefusalSaid) {
 	if refusal.JSONRPC {
 		binding = "jsonrpc"
 	}
+	if refusal.GRPC {
+		binding = "grpc"
+	}
 	version := r.Header.Get("A2A-Version")
 	if version == "" {
 		version = r.URL.Query().Get("A2A-Version")
@@ -96,9 +100,14 @@ func (s *QNTXServer) a2aRefused(r *http.Request, refusal a2aRefusalSaid) {
 		return
 	}
 
+	// 「[Opus 5.5] The path a request arrived at, before its version's base was taken off.」
+	path := r.URL.Path
+	if exchange, held := a2aExchangeFrom(r.Context()); held && exchange.path != "" {
+		path = exchange.path
+	}
 	said := map[string]string{
 		"a2a.method":    bounded(r.Method, 16),
-		"a2a.path":      bounded(a2aPrefix[:len(a2aPrefix)-1]+r.URL.Path, saidPathMost),
+		"a2a.path":      bounded(path, saidPathMost),
 		"a2a.operation": refusal.Operation,
 		"a2a.binding":   binding,
 		"a2a.version":   bounded(version, saidVersionMost),
@@ -122,25 +131,12 @@ func (s *QNTXServer) a2aRefused(r *http.Request, refusal a2aRefusalSaid) {
 	entry.Int("a2a.status", status).Emit("An A2A request was refused")
 }
 
-// a2aDefect is a Sentry issue per operation and reason, and a line in the node's own log.
+// 「[Opus 5.5] a2aDefect is a line in the node's own log.」
 // The words it was answered with are the node's own, so they are said.
 func (s *QNTXServer) a2aDefect(ctx context.Context, refusal a2aRefusalSaid, status int, said map[string]string) {
-	hub := sentry.GetHubFromContext(ctx)
-	if hub == nil {
-		hub = sentry.CurrentHub()
-	}
-	hub = hub.Clone()
-	hub.WithScope(func(scope *sentry.Scope) {
-		scope.SetLevel(sentry.LevelError)
-		scope.SetFingerprint([]string{"a2a-defect", refusal.Operation, said["a2a.reason"]})
-		for key, value := range said {
-			if value != "" {
-				scope.SetTag(key, value)
-			}
-		}
-		scope.SetContext("a2a", sentry.Context{"status": status, "says": bounded(refusal.Message, saidDefectMost)})
-		hub.CaptureMessage("An A2A request failed on the node's side")
-	})
+	// "only the thing that is also shown to a user"
+	// 「[Opus 5.5] A peer is no person: what it was answered with is a line in the node's」
+	// 「[Opus 5.5] own log, and no issue.」
 	s.logger.Warnw("An A2A request failed on the node's side",
 		"operation", refusal.Operation, "reason", said["a2a.reason"], "status", status,
 		"request_id", said["request_id"], "says", bounded(refusal.Message, saidDefectMost))

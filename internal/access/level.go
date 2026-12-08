@@ -30,10 +30,15 @@ const (
 	// LevelUser is the normal user. It reaches no store and sees no system on
 	// its own, and belongs to no door.
 	LevelUser Level = "USER"
+	// "all other nodes are peers of the primary"
+	// LevelPeer is a peer node the primary brought something from, as that
+	// node and as no person: the primary signs which peer it is. It reaches
+	// what a line names it for, and nothing on its own.
+	LevelPeer Level = "PEER"
 	// LevelConnector is a token issued through a minted client (ADR-038). No
 	// line names it: it reaches by a role its client's label holds, and nothing on its own.
 	LevelConnector Level = "CONNECTOR"
-	// LevelOAuth is a kind and not a rung. A client is a door (ADR-025): an
+	// LevelOAuth is a kind and not a rung. A client is a door: an
 	// app the node lets in on a person's say-so. Its DID is the client id and
 	// its raw value the client secret. It authenticates at the token endpoint
 	// and nowhere else, so no reach line names it and the middleware refuses

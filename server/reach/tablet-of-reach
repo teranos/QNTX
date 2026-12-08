@@ -35,7 +35,7 @@ REACH is '/auth/door/home' '/auth/door/home/result'                       of ANY
 # Who sent the person home, answered from the ticket they hold, so the face
 # can name a client. A stranger holding no ticket is told nothing.
 REACH is '/auth/door/journey'                                             of ANYONE
-# A client is a door (ADR-025): it sends a stranger here for the passkey, and
+# A client is a door: it sends a stranger here for the passkey, and
 # the code goes back by ticket. Both are the way home, for a client.
 REACH is '/auth/authorize' '/auth/authorize/done'                         of ANYONE
 # The client comes for its token with the code and its secret, holding no
@@ -44,17 +44,31 @@ REACH is '/auth/token'                                                    of ANY
 # An agent asks to be signed in and holds no session: the person's yes at the
 # passkey, at home, is the credential, checked at the endpoints themselves.
 REACH is '/auth/device' '/auth/device/approve' '/auth/device/done'        of ANYONE
-# An agent a token starts is handed a token of its own (ADR-025): the token
-# asking is the credential, and the handler hands one to a TOKEN or an
-# ATTESTOR minted rather than issued through a client, and to nobody else.
-REACH is '/auth/agent'                                                    of TOKEN ATTESTOR
 # Another node asks whether a token this one issued is live, holding no session:
 # its signed assertion is the credential, checked at the endpoint itself.
 REACH is '/auth/introspect'                                               of ANYONE
+# 「[Opus 5.5] A node asks who laye says the roots are, the same way.」
+REACH is '/laye/roots'                                                    of ANYONE
 # A peer asks for the lines about the namespaces it serves, the same way.
 REACH is '/auth/lines/served'                                             of ANYONE
+# laye has the node mail an invitation it holds, holding no session: laye's
+# own signature is the credential, checked at the endpoint itself.
+REACH is '/auth/laye/invited'                                             of ANYONE
+# laye has the node write a reach line its person approved on a peer, holding
+# no session: laye's own signature is the credential, checked at the endpoint.
+REACH is '/auth/laye/reach'                                               of ANYONE
+# laye has the node admit a key its person approved on a peer, the same way.
+REACH is '/auth/laye/admit'                                               of ANYONE
+# laye hands what was released for the node's agent, the same way.
+REACH is '/auth/laye/delivered'                                           of ANYONE
+# A key the person said yes to, or the person carried by the primary, admits
+# a key: the signature is the credential, checked at the endpoint (admit.go).
+REACH is '/auth/admit'                                                    of ANYONE
 # A peer asks GitHub through its primary, the same way: the token stays here.
 REACH is '/auth/github' '/auth/github/location'                           of ANYONE
+# A peer hands the primary a file for another peer, signing as its did:key: the
+# handler asks who it is, as for GitHub above.
+REACH is '/auth/files'                                                    of ANYONE
 # A node whose people log in at another sends them there and takes them back,
 # before they hold any session here.
 REACH is '/auth/elsewhere' '/auth/elsewhere/back'                         of ANYONE
@@ -63,6 +77,13 @@ REACH is '/n/'                                                            of ANY
 # The GitHub App's webhook, at the path ROOT sets under /github/. The
 # delivery's signature is the credential; every other path answers nobody.
 REACH is '/github/'                                                       of ANYONE
+# 「[Opus 5.5] ix/otel takes OpenTelemetry in as attestations: who reaches it is who writes」
+# 「[Opus 5.5] attestations, and a token's spans land where it acts, under its WRITE lines.」
+REACH is '/ix/otel/'                                                      of ROOT SUPER TOKEN ATTESTOR
+# "so what if that dsn is our own node, and it forwards?"
+# 「[Opus 5.5] ix/sentry is the node as a DSN: a sender is the DSN's key, as Sentry's is, so」
+# 「[Opus 5.5] a browser, a phone and a peer send without signing. Each sender holds its share.」
+REACH is '/ix/sentry/'                                                    of ANYONE
 # Discovery documents (RFC 8414, RFC 9728): how a client that has never seen
 # this node finds its doors without being configured by hand. Read before it
 # sends anybody anywhere, so by a stranger.
@@ -116,7 +137,7 @@ REACH is '/s/'                                                            of ANY
 # line above.
 REACH is '/g/'                                                            of ROOT SUPER TOKEN ATTESTOR PUBLIC_REGISTRATION USER
 
-# Tokens (ADR-025) and Users (ADR-031). A write on either is a session's
+# Tokens and Users (ADR-031). A write on either is a session's
 # alone, gated by the handler and not by this line.
 REACH is '/auth/tokens' '/auth/tokens/'                                   of ROOT SUPER
 REACH is '/auth/users' '/auth/users/'                                     of ROOT SUPER
@@ -182,16 +203,18 @@ REACH is '/api/parity/hold' '/api/parity/storage' '/api/parity/follows'   of ROO
 # What was said and done in each agent session Ground recorded (transcripts).
 REACH is '/api/transcripts'                                               of ROOT SUPER
 
-# The Obsidian vaults the node keeps a copy of, and the folders each holds (ADR-049).
-REACH is '/api/vault'                                                     of ROOT
-REACH is '/api/vault/dirs' '/api/vault/states' '/api/vault/bind'          of ROOT
-REACH is '/api/vault/unbind' '/api/vault/disable' '/api/vault/enable'     of ROOT
-REACH is '/api/vault/send'                                                of ROOT
-REACH is '/api/vault/owners' '/api/vault/repos' '/api/vault/subdirs'      of ROOT
+# The Memory Store the node holds for each agent, a folder of the vault (ADR-055).
+REACH is '/api/memory' '/api/memory/keep' '/api/memory/{store}'           of ROOT
+REACH is '/api/memory/{store}/{memory}' '/api/memory/{store}/merge'       of ROOT
+REACH is '/api/memory/{store}/{memory}/forget'                            of ROOT
 
 # The Node Agent (the agent signum, ADR-048), in a Coding Agent Harness. Who may
 # talk to it is the whole of what guards it, and that is ROOT.
 REACH is '/api/agent' '/api/agent/say' '/api/agent/session' '/api/agent/login' '/api/agent/live' of ROOT
+REACH is '/api/agent/stop'                                                of ROOT
+
+# What agents said to an agent, collected until it is delivered together.
+REACH is '/api/collected' '/api/collected/hold' '/api/collected/release' '/api/collected/edit' '/api/collected/later' '/api/collected/cancel'  of ROOT
 
 # The element agent (the elements signum, ADR-054): each element is its own
 # agent and its own conversation, and ROOT SHAKE is ROOT's.
@@ -223,10 +246,22 @@ REACH is '/auth/mcp/return'                                               of ANY
 # element", which the handler asks of the admission: a token is refused.
 REACH is '/api/approvals' '/api/approvals/answer'                         of ROOT
 
+# The phone that is told what is about to be said to an agent (phones.go): its
+# app hands the node its push token. The human's own session, and no token's,
+# which the handler asks of the admission as an approval's answer does.
+REACH is '/api/phones'                                                    of ROOT
+
 # A2A over HTTP+JSON, one line for every operation: a route like
 # /tasks/{id}:cancel is no pattern the mux reads. "A2A is ROOT's alone for the
 # foreseeable future" (ADR-039); a2a:<signum> lines say who reaches a skill.
 REACH is '/a2a' '/a2a/'                                                   of ROOT
+# A2A 0.3, a2a-go's a2acompat, at a base of its own: where a request arrives is
+# the version it is in (a2aSpoken).
+REACH is '/a2a/0.3' '/a2a/0.3/'                                           of ROOT
+# A2A over gRPC (§10): every method of A2AService, at the path gRPC names it by.
+REACH is '/lf.a2a.v1.A2AService/'                                         of ROOT
+# 0.3's A2AService over gRPC, a2a-go's a2agrpc/v0, at the path 0.3 names it by.
+REACH is '/a2a.v1.A2AService/'                                            of ROOT
 
 # Generated by make openapi and held to this table by a test, so a line added
 # here without regenerating fails the build.
@@ -259,11 +294,16 @@ REACH is '/api/canvas/compositions' '/api/canvas/compositions/'           of ROO
 REACH is '/api/canvas/minimized-windows'                                  of ROOT SUPER ATTESTOR PUBLIC_REGISTRATION USER
 REACH is '/api/canvas/minimized-windows/'                                 of ROOT SUPER ATTESTOR PUBLIC_REGISTRATION USER
 REACH is '/api/canvas/export' '/api/canvas/export-dom'                    of ROOT
-REACH is '/api/files' '/api/files/'                                       of ROOT
+# "to me it feels like k should own my Media Assets"
+# A peer node brings a file here, vouched for by the primary, as that node (PEER), and
+# reads none back: what a node keeps is served to ROOT.
+REACH is '/api/files'                                                     of ROOT PEER
+REACH is '/api/files/'                                                    of ROOT
 REACH is '/comet/'                                                        of ROOT SUPER
 REACH is '/api/python/execute'                                            of ROOT
 REACH is '/api/search/semantic'                                           of ROOT
 REACH is '/api/embeddings/generate' '/api/embeddings/batch'               of ROOT
+REACH is '/api/embeddings/generate/batch'                                 of ROOT
 REACH is '/api/embeddings/clusters'                                       of ROOT
 REACH is '/api/embeddings/clusters/samples'                               of ROOT
 REACH is '/api/embeddings/clusters/members'                               of ROOT
@@ -272,3 +312,5 @@ REACH is '/api/embeddings/cluster' '/api/embeddings/by-source'            of ROO
 REACH is '/api/embeddings/cluster-timeline'                               of ROOT
 REACH is '/api/embeddings/info' '/api/embeddings/unembedded'              of ROOT
 REACH is '/api/embeddings/project' '/api/embeddings/projections'          of ROOT
+REACH is '/api/vectors/{index}' '/api/vectors/{index}/add'                of ROOT
+REACH is '/api/vectors/{index}/delete' '/api/vectors/{index}/search'      of ROOT

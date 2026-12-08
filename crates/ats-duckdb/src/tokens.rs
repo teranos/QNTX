@@ -1,4 +1,4 @@
-//! Access token records for the parquet backend (ADR-025).
+//! Access token records for the parquet backend.
 //!
 //! One object per token under `<location>/access_tokens/`, rewritten on
 //! change — the "small config" shape from ADR-024. Not Parquet, not a DuckDB
@@ -61,7 +61,7 @@ pub struct TokenRecord {
     /// record does not live under the namespaces it names.
     #[serde(default)]
     pub namespaces: Namespaces,
-    /// Where a client's codes are sent (ADR-025). A client's, and only a
+    /// Where a client's codes are sent. A client's, and only a
     /// client's; empty on every other kind.
     #[serde(default)]
     pub return_address: String,
@@ -762,7 +762,11 @@ mod tests {
 
         let held: Vec<String> = opened.list().into_iter().map(|t| t.id).collect();
         assert_eq!(held, vec!["AT-LIVE".to_string()]);
-        assert_eq!(self::store(&dir).list().len(), 2, "nothing skipped reads every token");
+        assert_eq!(
+            self::store(&dir).list().len(),
+            2,
+            "nothing skipped reads every token"
+        );
     }
 
     // A token object written before the node recorded who minted it, and

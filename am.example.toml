@@ -33,6 +33,24 @@ backup_interval_seconds = 3600
 #
 # [storage.parquet]
 # location = "s3://bucket/prefix"
+#
+# 「[Opus 5.5] Namespaces this node serves because ROOT says so here. Each one the node」
+# 「[Opus 5.5] does not hold is created at start, owned by the first of」
+# 「[Opus 5.5] auth.root_identities, and given the storage named: parquet or sqlite. One」
+# 「[Opus 5.5] the node holds is left as it stands; nothing here ends a namespace.」
+# 「[Fable 5.2] namespaces = [」
+#   「[Opus 5.5] { name = "fleetingmem", record = "parquet" },」
+# 「[Opus 5.5] ]」
+
+# 「[Opus 5.5] ── etcd ────────────────────────────────────────────────────────」
+# 「[Opus 5.5] Another place what the node holds goes, for a reader to watch
+# 「[Opus 5.5] rather than ask the node, named as endpoint = "http://127.0.0.1:2379" under a」
+# 「[Opus 5.5] table [etcd]. Each attestation a namespace creates is put at」
+# 「[Opus 5.5] /attestations/<namespace>/<id> under a 72-hour lease, and what is collected」
+# 「[Opus 5.5] for each agent at /collected/<node DID>/<agent DID>, as collected list says」
+# 「[Opus 5.5] it, deleted once nothing waits. A node whose etcd does not answer does not」
+# 「[Opus 5.5] start, and a build without the rustetcd tag refuses one that names an etcd.」
+# 「[Opus 5.5] Left out, nothing goes to etcd.」」
 
 # ── Postgres records ────────────────────────────────────────────
 # A namespace given Postgres names its connection string in its own
@@ -55,13 +73,21 @@ backup_interval_seconds = 3600
 [node]
 # What the node says of itself, through am node, and what the parity sigil
 # holds to A2A's AgentCard.
-# Default: "" (says nothing)
-# name = "the-node"
+# A node with no name does not start.
+name = "the-node"
 # description = "What this node is for."
+# 「[Opus 5.5] A node that comes and goes, as its use expects (a laptop, a fleet for」
+# 「[Opus 5.5] today): its being away is no failure, on its own row or the primary's.」
+# 「[Opus 5.5] Default: false」
+# 「[Opus 5.5] ephemeral = true」
 
-[agent.root]
-# The Node Agent (ADR-048): QNTX itself as ROOT talks to it.
-# Named whole or not at all. Default: none, and the node has no Node Agent.
+[agent.root.claude]
+# The Node Agent (ADR-048): QNTX itself as ROOT talks to it, in each
+# harness named here, none above another: [agent.root.claude],
+# [agent.root.pi], [agent.root.codex], [agent.root.agy]. Each is named
+# whole or not at all. Default: none, and the node has no Node Agent.
+# Claude Code's keys under [agent.root] itself, as before, are read as
+# these, and the node warns that they moved.
 # model = 'claude-opus-5-5'
 
 # effort = 'low'
@@ -73,8 +99,8 @@ backup_interval_seconds = 3600
 #
 # Metrics ride this same switch. min_level and the levels below are
 # about log lines; the numbers are emitted whenever a DSN is set.
-# Left out, nothing is shipped. Said, min_level, capture_errors,
-# flush_seconds and debug are said with it.
+# 「[Opus 5.5] Left out, nothing is shipped. Said, min_level, flush_seconds and」
+# 「[Opus 5.5] debug are said with it.」
 # dsn = "https://<key>@<org>.ingest.<region>.sentry.io/<project>"
 
 # Which node this is, in Sentry's own vocabulary. Where it runs, not
@@ -90,10 +116,8 @@ backup_interval_seconds = 3600
 # console and the log file. One of: debug, info, warn, error.
 # min_level = "info"
 
-# Raise an issue, and not only a log line, at error and above. An
-# issue is grouped across occurrences and carries the error's stack;
-# a log line is one entry in a stream.
-# capture_errors = true
+# 「[Opus 5.5] An issue is the error a person was shown, as they saw it, and」
+# 「[Opus 5.5] sacred-error alone raises one (docs/sentry.md). No log line does.」
 
 # Nothing is redacted on the way out. A value on a log line is
 # already in the console, the file and journald, so replacing it at
@@ -120,13 +144,14 @@ backup_interval_seconds = 3600
 # Default: 0
 # traces_sample_rate = 1.0
 
-# Reading back what was shipped, for the weekly report (ADR-042). All
-# four, or the report leaves Sentry out and says which is missing.
-# read_token is a token that may read events — never a literal.
-# read_token   = "ssm:///path/to/sentry/read-token"
+# Reading back what was shipped, for the weekly report (ADR-042). The
+# report asks the Sentry MCP server the node consumes, named sentry
+# (mcp connect sentry https://mcp.sentry.dev/mcp); the node holds no
+# Sentry token. All three, or the report leaves Sentry out and says
+# which is missing.
 # api          = "https://<region>.sentry.io"
 # organization = "<org slug>"
-# project      = "<project id, the last segment of the DSN>"
+# project      = "<project slug or id>"
 
 # ════════════════════════════════════════════════════════════════
 # Mail (ADR-041, ADR-042)
@@ -250,6 +275,33 @@ enabled = false
 
 # Unset, it is this machine's loopback origin; it is never read off a request.
 # public_origin = "https://api.qntx.example.com"
+
+# 「[Opus 5.5] Keys admitted while listed, each ATTESTOR in the namespaces its line names,」
+# 「[Opus 5.5] signing as itself and speaking for the first of root_identities. Striking a」
+# 「[Opus 5.5] line ends its grant. The roles a line names are held by its label in each of」
+# 「[Opus 5.5] those namespaces, as a grant line ROOT wrote in the store would be (ADR-034).」
+# 「[Fable 5.2] grants = [」
+#   「[Opus 5.5] { label = "guest1", did = "did:key:z6MkExampleExampleExampleExampleExampleExample", namespaces = ["fleetingmem"], roles = ["GROUND"] },」
+# 「[Opus 5.5] ]」
+
+# 「[Opus 5.5] What a role may write and read, as WRITE and READ lines ROOT wrote in the」
+# 「[Opus 5.5] store would say (ADR-034). Read out loud, the line below is: WRITE is * of」
+# 「[Opus 5.5] GROUND. A line ROOT writes in the store later outranks one listed here, and」
+# 「[Opus 5.5] striking a line here takes it away.」
+# 「[Opus 5.5] words = [」
+#   「[Opus 5.5] { write = ["*"], of = ["GROUND"] },」
+#   「[Opus 5.5] { read = ["visit:done"], of = ["COORDINATOR"], all = true },」
+# 「[Opus 5.5] ]」
+
+# 「[Opus 5.5] Which roles reach a path, as REACH lines ROOT wrote in the store would say」
+# 「[Opus 5.5] (ADR-039), for a node nobody signs in to as ROOT. Read out loud, the first」
+# 「[Opus 5.5] line below is: REACH is '/a2a/' of GROUND. A line ROOT writes in the store」
+# 「[Opus 5.5] about the same path and role outranks one listed here, and striking a line」
+# 「[Opus 5.5] here takes it away. Roles only: a level opens nothing here.」
+# 「[Opus 5.5] reach = [」
+#   「[Opus 5.5] { paths = ["/a2a/"], to = ["GROUND"] },」
+#   「[Opus 5.5] { paths = ["/am/statusline/{name}"], to = ["GROUND"] },」
+# 「[Opus 5.5] ]」
 
 # ── Front doors (ADR-032) ───────────────────────────────────────
 #

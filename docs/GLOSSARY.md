@@ -8,7 +8,7 @@ This glossary defines the core concepts and symbols used throughout QNTX. For a 
 
 **Authoritative definition: [ats/README.md](https://github.com/teranos/QNTX/blob/main/ats/README.md).** Do not restate it here.
 
-### [Attestation](attestation.md)
+### [Attestation](teranos/QNTX/ats/attestation.md)
 The atomic unit of QNTX — a signed, immutable claim in the form: `[Subject] is [Predicate] of [Context] by [Actor] at [Time]`
 
 **Example**: `USER-123 is member of TEAM-ENGINEERING by hr-system@company at 2025-01-06T09:45:00Z`
@@ -159,6 +159,5 @@ qntx am get pulse.workers         # Get specific value
 
 ## See Also
 
-- [Understanding QNTX](understanding-qntx.md) - Architectural overview
+- [Understanding QNTX](understanding-qntx.md) 
 - [Installation Guide](installation.md) - Getting started
-- [Configuration Architecture](architecture/config-system.md) - Config system details

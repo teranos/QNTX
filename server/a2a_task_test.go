@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/sigil"
 )
 
 // "NODE is ROOT": a message sent to the node at no tenant is said to the Node
@@ -47,7 +49,7 @@ func nodeAgentOverA2A(t *testing.T, held string) (*QNTXServer, map[auth.Level]st
 	underGround(t, agent.home)
 	t.Setenv("QNTX_TEST_PLAN_TOKEN", "the-plan-token")
 	named := opusLow
-	named.TokenRef = "env:QNTX_TEST_PLAN_TOKEN"
+	named.Claude.TokenRef = "env:QNTX_TEST_PLAN_TOKEN"
 
 	store, db := createTestStore(t)
 	srv.held = servingOne(db, store)
@@ -57,6 +59,83 @@ func nodeAgentOverA2A(t *testing.T, held string) (*QNTXServer, map[auth.Level]st
 	srv.nodeAgent, srv.ctx, srv.ownURL = agent, context.Background(), "http://127.0.0.1:8770"
 	srv.holdHarness("claude", &harnessHeld{fetched: fetched, path: binary})
 	return srv, tokens, ran
+}
+
+// "BIG FUCK: Connector-originated says can wake the Node Agent directly, bypassing the release check that named sessions have"
+//
+// 「[Fable 5.2] onThePersonsWord serves the node to what the person released, or said in a」
+// 「[Fable 5.2] turn they started: the turns these tests run. The caller they speak as is」
+// 「[Fable 5.2] ROOT's connector, and what a connector says by itself is collected」
+// 「[Fable 5.2] (TestWhatAConnectorSaysToTheNodeOverA2AIsCollected).」
+func onThePersonsWord(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deliversCollected{}, true)))
+	})
+}
+
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+// "which is also wrong because i keep expecting it to land in a waking collection, not like a direct link"
+//
+// 「[Fable 5.2] ROOT's connector says something to the node over A2A, with no release: the」
+// 「[Fable 5.2] Task waits on a person, and the Node Agent's turn did not run.」
+func TestWhatAConnectorSaysToTheNodeOverA2AIsCollected(t *testing.T) {
+	srv, tokens, ran := nodeAgentOverA2A(t, "")
+
+	r := asBearer(http.MethodPost, "/a2a/message:send", tokens[auth.LevelRoot])
+	body := saidToTheNode("how long has the box been up?", "")
+	r.Body = io.NopCloser(strings.NewReader(body))
+	r.ContentLength = int64(len(body))
+	r.Header.Set("A2A-Version", "1.0")
+	w := httptest.NewRecorder()
+	srv.served.ServeHTTP(w, r)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var sent map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &sent), w.Body.String())
+	assert.Equal(t, "TASK_STATE_INPUT_REQUIRED", at(sent, "task.status.state"), w.Body.String())
+	assert.Nil(t, at(sent, "task.artifacts"), "no turn ran, so nothing was answered")
+	_, err := os.Stat(filepath.Join(ran, "0"))
+	assert.True(t, os.IsNotExist(err), "the Node Agent's turn ran for what a connector said by itself")
+}
+
+// 「[Fable 5.2] ROOT's connector says something to the Node Agent by each way in over A2A:」
+// 「[Fable 5.2] at the node, and at the name the Node Agent holds. Each is a Task that」
+// 「[Fable 5.2] waits on a person, each is in the collection to be looked at, and no turn ran.」
+func TestNoWayInOverA2ARunsTheNodeAgentsTurnForAConnector(t *testing.T) {
+	srv, tokens, ran := nodeAgentOverA2A(t, "")
+	lamp := auth.Admitted(auth.LevelRoot, "system")
+	lamp.Identity, lamp.ClientDID, lamp.TokenDID = rootAccount, srv.nodeAgent.did, srv.nodeAgent.did
+	_, refusal := srv.iName(auth.WithAdmission(context.Background(), lamp), sigil.Sent{"name": "Lamplighter"})
+	require.Nil(t, refusal, refusal.GetSays())
+
+	for said, path := range map[string]string{
+		"said at the node":                  "/a2a/message:send",
+		"said at the Node Agent's own name": "/a2a/Lamplighter/message:send",
+	} {
+		r := asBearer(http.MethodPost, path, tokens[auth.LevelRoot])
+		body := saidToTheNode(said, "")
+		r.Body = io.NopCloser(strings.NewReader(body))
+		r.ContentLength = int64(len(body))
+		r.Header.Set("A2A-Version", "1.0")
+		w := httptest.NewRecorder()
+		srv.served.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code, path+": "+w.Body.String())
+		var sent map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &sent), w.Body.String())
+		assert.Equal(t, "TASK_STATE_INPUT_REQUIRED", at(sent, "task.status.state"), path+": "+w.Body.String())
+	}
+	_, err := os.Stat(filepath.Join(ran, "0"))
+	assert.True(t, os.IsNotExist(err), "a turn of the Node Agent ran for what a connector said by itself")
+
+	waits := whatWaitsFor(t, srv, srv.nodeAgent.did)
+	require.NotNil(t, waits, "what the connector said was not collected")
+	var held []string
+	for _, one := range waits.Waiting {
+		held = append(held, one.Says)
+	}
+	require.Len(t, held, 2, "each way in is in the collection once")
+	for _, said := range []string{"said at the node", "said at the Node Agent's own name"} {
+		assert.True(t, slices.ContainsFunc(held, func(kept string) bool { return strings.HasPrefix(kept, said+"\n") }), said+" is not in the collection: %v", held)
+	}
 }
 
 // a2aAsked is an A2A request as the bearer of token, its answer and its body.
@@ -69,7 +148,7 @@ func a2aAsked(t *testing.T, srv *QNTXServer, method, path, body, token string) (
 	}
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	var answered map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
 	return w.Code, answered
@@ -129,7 +208,7 @@ func TestAMessageToTheNodeIsATaskOfTheNodeAgent(t *testing.T) {
 	assert.Equal(t, id, at(task, "history.0.taskId"))
 
 	args := ranWith(t, ran, "0", "args")
-	assert.Equal(t, "how long has the box been up?", after(args, "-p"))
+	assert.Equal(t, "how long has the box been up?", ranWith(t, ran, "0", "stdin")[0])
 	assert.Equal(t, after(args, "--session-id"), at(task, "contextId"), "the context is the Node Agent's one session")
 
 	// And it is the Task GetTask answers, by its id (§3.1.3).
@@ -229,7 +308,7 @@ func TestTwoFirstMessagesAtOnceAreOneContext(t *testing.T) {
 			r.ContentLength = int64(len(body))
 			r.Header.Set("A2A-Version", "1.0")
 			w := httptest.NewRecorder()
-			srv.served.ServeHTTP(w, r)
+			onThePersonsWord(srv.served).ServeHTTP(w, r)
 			answers <- w
 		}()
 	}
@@ -267,11 +346,11 @@ func TestWhatTheNodeAgentDoesNotTakeIsRefused(t *testing.T) {
 		code       int
 		says       string
 	}{
-		{"a part that is not text",
-			`{"message": {"messageId": "m", "role": "ROLE_USER", "parts": [{"url": "https://example.org/a.png", "mediaType": "image/png"}]}}`,
+		{"a file of a media type no skill takes",
+			`{"message": {"messageId": "m", "role": "ROLE_USER", "parts": [{"raw": "UEsDBA==", "filename": "a.zip", "mediaType": "application/zip"}]}}`,
 			http.StatusBadRequest, "CONTENT_TYPE_NOT_SUPPORTED"},
-		{"text in another media type",
-			`{"message": {"messageId": "m", "role": "ROLE_USER", "parts": [{"text": "{}", "mediaType": "application/json"}]}}`,
+		{"a file that says no media type",
+			`{"message": {"messageId": "m", "role": "ROLE_USER", "parts": [{"url": "https://example.org/a"}]}}`,
 			http.StatusBadRequest, "CONTENT_TYPE_NOT_SUPPORTED"},
 		{"a context that is not its session",
 			`{"message": {"messageId": "m", "role": "ROLE_USER", "contextId": "another", "parts": [{"text": "hi"}]}}`,
@@ -302,9 +381,9 @@ func TestATaskNoIdNamesIsNotFound(t *testing.T) {
 	assert.Contains(t, string(said), "TASK_NOT_FOUND")
 }
 
-// The card says the Node Agent takes text and gives text: what a client reads
-// before it sends (§3.3.4).
-func TestTheNodeAgentsSkillTakesText(t *testing.T) {
+// The card says what the Node Agent takes and gives, turnModes: what a client
+// reads before it sends (§3.3.4).
+func TestTheNodeAgentsSkillTakesWhatATurnReads(t *testing.T) {
 	namedNode(t)
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
 	code, card := a2aAsked(t, srv, http.MethodGet, "/a2a/extendedAgentCard", "", tokens[auth.LevelRoot])
@@ -317,8 +396,12 @@ func TestTheNodeAgentsSkillTakesText(t *testing.T) {
 		}
 	}
 	require.NotNil(t, agent, "ROOT's card has no skill for the Node Agent")
-	assert.Equal(t, []any{"text/plain"}, at(agent, "inputModes"))
-	assert.Equal(t, []any{"text/plain"}, at(agent, "outputModes"))
+	modes := make([]any, 0, len(turnModes))
+	for _, mode := range turnModes {
+		modes = append(modes, mode)
+	}
+	assert.Equal(t, modes, at(agent, "inputModes"))
+	assert.Equal(t, modes, at(agent, "outputModes"))
 }
 
 // leftTurn is a turn the node's last process left in agent's home: its stream,
@@ -532,7 +615,7 @@ func TestWhatATurnSaysIsStreamedAsItSaysIt(t *testing.T) {
 	r.Header.Set("A2A-Version", "1.0")
 	r.Header.Set("Accept", "text/event-stream")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
 	var chunks []string
@@ -571,8 +654,11 @@ func TestWhatATurnSaysIsStreamedAsItSaysIt(t *testing.T) {
 // A turn Claude Code prints in past turnQuietMost is working, not quiet: it is
 // left to answer.
 func TestATurnThatPrintsPastItsQuietTimeIsNotStopped(t *testing.T) {
+	// A second, and a line every twentieth of it: on a runner that stalls a
+	// shell for 400ms the turn was ended as quiet, and the test failed on a
+	// pull request that touched none of this.
 	quiet := turnQuietMost
-	turnQuietMost = 400 * time.Millisecond
+	turnQuietMost = time.Second
 	t.Cleanup(func() { turnQuietMost = quiet })
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
 	srv.harnessBinaries.mu.Lock()
@@ -580,12 +666,12 @@ func TestATurnThatPrintsPastItsQuietTimeIsNotStopped(t *testing.T) {
 	srv.harnessBinaries.mu.Unlock()
 	prints := filepath.Join(filepath.Dir(held.path), "claude-printing")
 	require.NoError(t, os.WriteFile(prints, []byte("#!/bin/sh\n"+
-		"i=0\nwhile [ $i -lt 30 ]; do echo '{\"type\":\"system\",\"subtype\":\"status\"}'; sleep 0.05; i=$((i+1)); done\n"+
+		"i=0\nwhile [ $i -lt 70 ]; do echo '{\"type\":\"system\",\"subtype\":\"status\"}'; sleep 0.05; i=$((i+1)); done\n"+
 		"exec '"+held.path+"' \"$@\"\n"), 0o755))
 	srv.holdHarness("claude", &harnessHeld{fetched: held.fetched, path: prints})
 
 	started := time.Now()
-	_, sent := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send", saidToTheNode("count to thirty", ""), tokens[auth.LevelRoot])
+	_, sent := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send", saidToTheNode("count to seventy", ""), tokens[auth.LevelRoot])
 	assert.Greater(t, time.Since(started), 3*turnQuietMost, "the turn did not print past its quiet time")
 	assert.Equal(t, "TASK_STATE_COMPLETED", at(sent, "task.status.state"), sent)
 }
@@ -688,7 +774,7 @@ func TestATurnIsStreamedAsItMoves(t *testing.T) {
 	r.Header.Set("A2A-Version", "1.0")
 	r.Header.Set("Accept", "text/event-stream")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, "text/event-stream", w.Header().Get("Content-Type"))
 
@@ -723,10 +809,177 @@ func TestJSONRPCIsAnsweredWhereTheCardNamesIt(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	var answered map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
 	assert.Equal(t, "2.0", answered["jsonrpc"])
 	assert.NotNil(t, answered["error"], "a task no id names is not found")
+}
+
+// A message carries a file, a URL and JSON data, and the turn reads them all:
+// the file written where the turn works, the URL and data in what it is told.
+// What the turn writes for its answer comes back as the Task's artifacts, each
+// its bytes, name and media type (§6.7), of the media types the client takes.
+func TestFilesGoInAndComeBackOut(t *testing.T) {
+	srv, tokens, ran := nodeAgentOverA2A(t, "")
+	srv.harnessBinaries.mu.Lock()
+	held := srv.harnessBinaries.held["claude"]
+	srv.harnessBinaries.mu.Unlock()
+	seen := t.TempDir()
+	writes := filepath.Join(filepath.Dir(held.path), "claude-writing")
+	require.NoError(t, os.WriteFile(writes, []byte("#!/bin/sh\n"+
+		"cp a2a/*/in/* '"+seen+"'/\n"+
+		"printf 'the harvest is in' > a2a/*/out/report.txt 2>/dev/null || for d in a2a/*/out; do printf 'the harvest is in' > $d/report.txt; done\n"+
+		"for d in a2a/*/out; do printf 'PNGBYTES' > $d/chart.png; done\n"+
+		"exec '"+held.path+"' \"$@\"\n"), 0o755))
+	srv.holdHarness("claude", &harnessHeld{fetched: held.fetched, path: writes})
+
+	sent := func(id, accepts string) map[string]any {
+		body := `{"message": {"messageId": "` + id + `", "role": "ROLE_USER", "parts": [` +
+			`{"text": "what do these say?"},` +
+			`{"raw": "` + base64.StdEncoding.EncodeToString([]byte("apples,3")) + `", "filename": "crop.csv", "mediaType": "text/csv"},` +
+			`{"url": "https://example.org/orchard.png", "mediaType": "image/png"},` +
+			`{"data": {"rows": 2}}]}`
+		if accepts != "" {
+			body += `, "configuration": {"acceptedOutputModes": [` + accepts + `]}`
+		}
+		code, answered := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send", body+`}`, tokens[auth.LevelRoot])
+		require.Equal(t, http.StatusOK, code, answered)
+		require.Equal(t, "TASK_STATE_COMPLETED", at(answered, "task.status.state"), answered)
+		return answered
+	}
+
+	answered := sent("m-1", "")
+	read, err := os.ReadFile(filepath.Join(seen, "crop.csv"))
+	require.NoError(t, err, "the file sent was not where the turn works")
+	assert.Equal(t, "apples,3", string(read))
+	stdin, err := os.ReadFile(filepath.Join(ran, "0", "stdin"))
+	require.NoError(t, err)
+	assert.Contains(t, string(stdin), "crop.csv (crop.csv, text/csv)")
+	assert.Contains(t, string(stdin), "A file is at https://example.org/orchard.png (image/png).")
+	assert.Contains(t, string(stdin), `{"rows":2}`)
+
+	byName := map[string]any{}
+	for _, artifact := range at(answered, "task.artifacts").([]any) {
+		byName[at(artifact, "name").(string)] = artifact
+	}
+	require.Contains(t, byName, "report.txt", answered)
+	require.Contains(t, byName, "chart.png", answered)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("the harvest is in")), at(byName["report.txt"], "parts.0.raw"))
+	assert.Equal(t, "report.txt", at(byName["report.txt"], "parts.0.filename"))
+	assert.Equal(t, "text/plain", at(byName["report.txt"], "parts.0.mediaType"))
+	assert.Equal(t, "image/png", at(byName["chart.png"], "parts.0.mediaType"))
+
+	// "Agents SHOULD use this to tailor their output" (acceptedOutputModes).
+	answered = sent("m-2", `"text/plain", "text/csv"`)
+	for _, artifact := range at(answered, "task.artifacts").([]any) {
+		assert.NotEqual(t, "chart.png", at(artifact, "name"), "a file the client does not take was given")
+	}
+
+	// A client that takes a PNG alone is given the PNG alone: no text.
+	answered = sent("m-3", `"image/png"`)
+	artifacts := at(answered, "task.artifacts").([]any)
+	require.Len(t, artifacts, 1, answered)
+	assert.Equal(t, "chart.png", at(artifacts[0], "name"))
+
+	// A mode with parameters takes its media type: the PNG is still given.
+	answered = sent("m-4", `"image/png; profile=x"`)
+	artifacts = at(answered, "task.artifacts").([]any)
+	require.Len(t, artifacts, 1, answered)
+	assert.Equal(t, "chart.png", at(artifacts[0], "name"))
+
+	// The files went with the Task.
+	left, err := filepath.Glob(filepath.Join(srv.nodeAgent.home, "work", "a2a", "*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "a Task's files stayed after it ended")
+}
+
+// A Task whose turn wrote a file before the node stopped is given that file
+// when the next node settles it, and its files go once it is settled.
+func TestATaskSettledFromItsStreamGivesTheFilesItsTurnWrote(t *testing.T) {
+	srv, tokens, _ := nodeAgentOverA2A(t, "")
+	before := time.Now().Add(-time.Minute)
+	stream := leftTurn(t, srv.nodeAgent, "s-left", claudeAnswered)
+	require.NoError(t, srv.writeTaskLine(srv.systemTasks(srv.nodeAgent.did), "left", "TASK_STATE_SUBMITTED", "someone", before, map[string]any{"message": `{"messageId":"m","role":"ROLE_USER","parts":[{"text":"up?"}]}`, "context_id": ""}))
+	require.NoError(t, srv.writeTaskLine(srv.systemTasks(srv.nodeAgent.did), "left", "TASK_STATE_WORKING", srv.nodeAgent.did, before.Add(time.Second), map[string]any{"context_id": "s-left", "stream": filepath.Base(stream)}, streamContext(stream)))
+	out := filepath.Join(taskFiles(srv.nodeAgent, "left"), "out")
+	require.NoError(t, os.MkdirAll(out, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(out, "uptime.txt"), []byte("3 days"), 0o600))
+
+	readingOn(srv, time.Now())
+
+	code, got := a2aAsked(t, srv, http.MethodGet, "/a2a/tasks/left", "", tokens[auth.LevelRoot])
+	require.Equal(t, http.StatusOK, code, got)
+	assert.Equal(t, "TASK_STATE_COMPLETED", at(got, "status.state"))
+	assert.Equal(t, "uptime.txt", at(got, "artifacts.1.name"), got)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("3 days")), at(got, "artifacts.1.parts.0.raw"))
+	assert.NoDirExists(t, taskFiles(srv.nodeAgent, "left"), "a settled task's files stayed")
+}
+
+// A secret sent in JSON data or in a file of text is masked in what the Task
+// keeps, as one sent as text is (§14.1.1: "Sensitive information in task
+// history and artifacts MUST be protected").
+func TestASecretInDataOrATextFileIsNotKept(t *testing.T) {
+	srv, tokens, _ := nodeAgentOverA2A(t, "")
+	secret := "ghp_abcdefghijklmnopqrstuvwxyz0123"
+	body := `{"message": {"messageId": "m", "role": "ROLE_USER", "parts": [` +
+		`{"data": {"token": "` + secret + `", "nested": ["` + secret + `"]}},` +
+		`{"raw": "` + base64.StdEncoding.EncodeToString([]byte("token="+secret)) + `", "filename": "env.txt", "mediaType": "text/plain"}]}}`
+	code, sent := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send", body, tokens[auth.LevelRoot])
+	require.Equal(t, http.StatusOK, code, sent)
+	id := at(sent, "task.id").(string)
+
+	_, held := a2aAsked(t, srv, http.MethodGet, "/a2a/tasks/"+id, "", tokens[auth.LevelRoot])
+	kept, _ := json.Marshal(held)
+	require.Contains(t, string(kept), "env.txt", "the task kept no history to look in")
+	assert.NotContains(t, string(kept), secret)
+	assert.NotContains(t, string(kept), base64.StdEncoding.EncodeToString([]byte("token="+secret)))
+}
+
+// "i want to be able to make it stop"
+// "why is an a2a message more importabt than a human message"
+// A person stops the Node Agent's turn as a canceled Task does: agent stop
+// interrupts it, and nothing let it answer.
+func TestAPersonStopsTheNodeAgentsTurn(t *testing.T) {
+	held := filepath.Join(t.TempDir(), "held")
+	require.NoError(t, os.WriteFile(held, nil, 0o600))
+	srv, tokens, _ := nodeAgentOverA2A(t, "")
+	// A stand-in that, as Claude Code does, ends on an interrupt: a shell
+	// waiting on a child of its own goes on after one only it was sent.
+	srv.harnessBinaries.mu.Lock()
+	standIn := srv.harnessBinaries.held["claude"]
+	srv.harnessBinaries.mu.Unlock()
+	stops := filepath.Join(filepath.Dir(standIn.path), "claude-stops")
+	require.NoError(t, os.WriteFile(stops, []byte("#!/bin/sh\ntrap 'exit 130' INT\nwhile [ -f '"+held+"' ]; do sleep 0.02; done\nexec '"+standIn.path+"' \"$@\"\n"), 0o755))
+	srv.holdHarness("claude", &harnessHeld{fetched: standIn.fetched, path: stops})
+
+	// Nothing is running: there is nothing to stop.
+	r := asBearer(http.MethodPost, "/api/agent/stop", tokens[auth.LevelRoot])
+	r.Body = io.NopCloser(strings.NewReader(`{"harness":"claude"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
+	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+
+	// A turn that would run until its stand-in is let go.
+	_, sent := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send", saidToTheNode("count to a million", `{"returnImmediately": true}`), tokens[auth.LevelRoot])
+	id := at(sent, "task.id").(string)
+	require.Eventually(t, func() bool {
+		going := srv.nodeAgent.in(srv.claudeHarness()).answering.Load()
+		return going != nil && going.stream != ""
+	}, 10*time.Second, 20*time.Millisecond)
+
+	r = asBearer(http.MethodPost, "/api/agent/stop", tokens[auth.LevelRoot])
+	r.Body = io.NopCloser(strings.NewReader(`{"harness":"claude"}`))
+	r.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	// The turn stopped while the stand-in was still held.
+	require.Eventually(t, func() bool { return srv.nodeAgent.in(srv.claudeHarness()).answering.Load() == nil }, 10*time.Second, 20*time.Millisecond)
+	assert.FileExists(t, held)
+	_, got := a2aAsked(t, srv, http.MethodGet, "/a2a/tasks/"+id, "", tokens[auth.LevelRoot])
+	assert.NotEqual(t, "TASK_STATE_COMPLETED", at(got, "status.state"), "a stopped turn answered")
 }

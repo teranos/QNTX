@@ -279,6 +279,16 @@
     ]
   },
   {
+    "name": "embedding_vectors_to_forget",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "ats/storage/embedding_index.go"
+    ]
+  },
+  {
     "name": "embeddings",
     "sqlite": true,
     "duckdb": false,
@@ -286,9 +296,40 @@
     "rebuilt": false,
     "sites": [
       "ats/storage/embedding_cluster_membership.go",
+      "ats/storage/embedding_index.go",
       "ats/storage/embedding_store.go",
       "ats/storage/embedding_sweep.go",
       "server/embeddings/handlers.go"
+    ]
+  },
+  {
+    "name": "errors_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go"
+    ]
+  },
+  {
+    "name": "errors_to_sentry",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry.go"
+    ]
+  },
+  {
+    "name": "github_room_comments",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/outbox.go"
     ]
   },
   {
@@ -309,6 +350,16 @@
     "rebuilt": false,
     "sites": [
       "server/auth/invitation.go"
+    ]
+  },
+  {
+    "name": "issues_seen",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/issues_kept.go"
     ]
   },
   {
@@ -341,6 +392,16 @@
     ]
   },
   {
+    "name": "pulls_agents_ran",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/outbox.go"
+    ]
+  },
+  {
     "name": "pulse_executions",
     "sqlite": true,
     "duckdb": false,
@@ -350,6 +411,26 @@
       "pulse/schedule/execution_store.go",
       "pulse/schedule/store.go",
       "server/embeddings/pulse.go"
+    ]
+  },
+  {
+    "name": "room_agent_told",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/told.go"
+    ]
+  },
+  {
+    "name": "room_agent_wake_due",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "internal/roomcomments/due.go"
     ]
   },
   {
@@ -394,14 +475,6 @@
     "sites": [
       "server/auth/users_table.go"
     ]
-  },
-  {
-    "name": "vec_embeddings",
-    "sqlite": true,
-    "duckdb": false,
-    "postgres": false,
-    "rebuilt": false,
-    "sites": []
   },
   {
     "name": "watcher_execution_queue",

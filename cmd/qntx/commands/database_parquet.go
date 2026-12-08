@@ -291,6 +291,21 @@ func (l *landed) CreateAttestation(as *types.As) error {
 	return nil
 }
 
+// CreateAttestations lands many in one transaction (storage.ManyCreator), and
+// counts each landed as unsent.
+func (l *landed) CreateAttestations(attestations []*types.As) ([]error, error) {
+	answers, err := l.RustStore.CreateAttestations(attestations)
+	if err != nil {
+		return nil, err
+	}
+	for _, err := range answers {
+		if err == nil {
+			l.unsent.Add(1)
+		}
+	}
+	return answers, nil
+}
+
 // openLanding opens the file a namespace's attestations land in and are read
 // from (ADR-037): one per namespace, beside the operational db, named by the
 // slug. The operational db is one file for the node and its attestations
@@ -400,21 +415,33 @@ func (h *parquetHandles) WALCheckpoint(truncateAt int64) (busy, walPages, checkp
 	files := maps.Clone(h.landings)
 	h.mu.Unlock()
 	for _, name := range names {
+		before := walBytesOf(landingPath(h.dbPath, name))
 		b, w, c, lerr := files[name].WALCheckpoint(truncateAt)
 		if lerr != nil {
 			return busy, walPages, checkpointedPages, errors.Wrapf(lerr, "the landing file of %s did not checkpoint", name)
 		}
-		// A checkpoint that copied every page reports as many checkpointed as
-		// are in the WAL. Only a landing file that left pages behind is said.
-		if b != 0 || c != w {
-			logger.Logger.Infow("Landing file checkpointed",
-				"namespace", name, "busy", b, "wal_pages", w, "checkpointed_pages", c)
-		}
+		// Every landing file says what its checkpoint measured. On q the hourly
+		// run reported every page copied while system.db-wal stood at 1.4 GB
+		// with its main file untouched since 2026-11-04: what is not logged is
+		// not known.
+		logger.Logger.Infow("Landing file checkpointed",
+			"namespace", name, "busy", b, "wal_pages", w, "checkpointed_pages", c,
+			"wal_bytes_before", before, "wal_bytes_after", walBytesOf(landingPath(h.dbPath, name)))
 		busy += b
 		walPages += w
 		checkpointedPages += c
 	}
 	return busy, walPages, checkpointedPages, nil
+}
+
+// walBytesOf is the size of the WAL beside path, and -1 when it cannot be read:
+// a number no file has, so an unknown never reads as an empty WAL.
+func walBytesOf(path string) int64 {
+	info, err := os.Stat(path + "-wal")
+	if err != nil {
+		return -1
+	}
+	return info.Size()
 }
 
 // OpenNamespace opens one namespace: its attestations and its watchers, which
@@ -827,10 +854,25 @@ func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held,
 	return held, nil
 }
 
+// flushBackoffCap is the longest the flush waits after failing. A store that
+// cannot take a write at 5s will not at 10, and each try buffers the same fires
+// again.
+const flushBackoffCap = 5 * time.Minute
+
+// nextFlushWait doubles the wait after a failed flush, up to flushBackoffCap,
+// and returns to the base once one succeeds.
+func nextFlushWait(wait, base time.Duration, failed bool) time.Duration {
+	if !failed {
+		return base
+	}
+	return min(wait*2, flushBackoffCap)
+}
+
 func flushWatcherFires(watchers *duckdbcgo.WatcherStore, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for range ticker.C {
+	wait := interval
+	failures := 0
+	for {
+		time.Sleep(wait)
 		// Per tick, not per goroutine. This is the only thing that moves
 		// buffered fires into Parquet, so a recover at the goroutine boundary
 		// would log the panic and then leave the node recording fires that
@@ -838,8 +880,16 @@ func flushWatcherFires(watchers *duckdbcgo.WatcherStore, interval time.Duration)
 		// still runs.
 		func() {
 			defer sacred.Said("parquet.flush.watcher_fires")
-			if err := watchers.Flush(); err != nil {
-				logger.Logger.Errorw("periodic watcher fire flush failed", "error", err)
+			err := watchers.Flush()
+			wait = nextFlushWait(wait, interval, err != nil)
+			if err != nil {
+				failures++
+				logger.Logger.Errorw("periodic watcher fire flush failed", "error", err, "failures_in_a_row", failures, "retry_in", wait.String())
+				return
+			}
+			if failures > 0 {
+				logger.Logger.Infow("periodic watcher fire flush recovered", "failures_in_a_row", failures)
+				failures = 0
 			}
 		}()
 	}

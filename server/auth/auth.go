@@ -1,10 +1,13 @@
 package auth
 
 import (
+	"context"
 	"crypto/ed25519"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,6 +36,11 @@ const SessionCookie = sessionCookieName
 
 // Handler provides WebAuthn authentication endpoints and middleware.
 type Handler struct {
+	// 「[Opus 5.5] Present says of a peer, by its did, whether it holds its presence in etcd」
+	// 「[Opus 5.5] (server/nodes_present.go); known is false while nobody can say. Nil asks」
+	// 「[Opus 5.5] every peer.」
+	Present func(did string) (present, known bool)
+
 	webauthn *webauthn.WebAuthn
 	// ownOrigins is rp_origins as am.toml gave it: the door onto default. The
 	// relying party above holds only the web ones; an app's scheme is here.
@@ -46,7 +54,6 @@ type Handler struct {
 	creating sync.Mutex
 	// 「[Opus 5.5] Held across the look-then-write that hands an agent its token, for the」
 	// 「[Opus 5.5] same reason and with the same reach.」
-	handingAgents  sync.Mutex
 	sessions       *sessionStore
 	becomings      becomings
 	layeChallenges layeChallenges
@@ -68,6 +75,7 @@ type Handler struct {
 	googleCosts         GoogleThingConnect
 	googleAgy           GoogleThingConnect
 	googleKey           GoogleKeyConnect
+	googleNext          func() []GoogleCloudPress
 	cloudPicksMu        sync.Mutex
 	cloudPicks          map[string]cloudPick
 	// auth.provider.apple, the same way: the key already resolved, nil on a
@@ -107,20 +115,47 @@ type Handler struct {
 	assertions spentAssertions
 	// nodes.primary: whose tokens this one also accepts, and what it said of each.
 	issuers []string
-	issued  issuedAnswers
+	// The did:key each issuer says it signs as, asked once (signed.go).
+	issuerDIDs sync.Map
+	// laye.did: the laye in front of this node, whose signature carries a
+	// session on the grant this node holds for it (laye.go).
+	laye string
+	// What laye's etcd says a key is: the person whose passkey said yes to it
+	// (laye_says.go). Nil asks nobody.
+	layeSays LayeSays
+	// 「[Fable 5.2] laye's record of whose User a route is (laye_says.go).」
+	layeUserOf LayeUserOf
+	// outOfReach is told of each request refused for reach, the route and who
+	// was refused, so the reach it lacked waits on a person (out_of_reach.go). Nil tells nobody.
+	outOfReach func(admitted Admission, route string)
+	// unknownKey is told of each key that signed as itself for this node and
+	// is held nothing for, so admitting it waits on a person (unknown_key.go). Nil tells nobody.
+	unknownKey  func(did, label string)
+	unknownKeys unknownKeys
+	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
+	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
+	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
-	loginAt         string
+	loginAt string
+	// direct is where this node reaches a peer itself, by the name the primary calls it (nodes.direct).
+	direct          map[string]string
 	logsInElsewhere bool
 	elsewhere       elsewhereJourneys
 	// How this primary asks GitHub for a peer (github_for_peers.go).
 	githubForPeers         GitHubGet
 	githubLocationForPeers GitHubLocate
-	// nodes.peers: this primary's peers, by did:key and by name, and the
-	// tokens people are carried to them with.
-	carried  carriedTokens
-	nodes    map[string]Client
-	tokens   TokenStore // ADR-025: bearer token path; may be nil during init
-	attestor Attestor   // records admissions; nil until the store is up
+	// nodes.peers: this primary's peers, by did:key and by name.
+	nodes map[string]Client
+	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
+	peerNames peerNames
+	// 「[Opus 5.5] auth.grants: a live grant for each key it lists, by did:key, re-read」
+	// 「[Opus 5.5] when am.toml changes.」
+	declared atomic.Pointer[map[string]TokenInfo]
+	// 「[Opus 5.5] auth.grants' roles and auth.words: the lines ROOT says in am.toml, read」
+	// 「[Opus 5.5] beside the store's, re-read with the grants.」
+	declaredRoles atomic.Pointer[declaredLines]
+	tokens        TokenStore // bearer token path; may be nil during init
+	attestor      Attestor   // records admissions; nil until the store is up
 	// roles is the read half attestor is not: who holds what in a namespace,
 	// read back out of the system store. Nil until the store is up, and a nil
 	// reader is a node where nobody holds a role.
@@ -287,8 +322,26 @@ func (h *Handler) SetNodeKey(key ed25519.PrivateKey) {
 func (h *Handler) Middleware(route string, reach Reach, next http.HandlerFunc) http.HandlerFunc {
 	// TODO(#578): Verify user DID → node DID delegation instead of session cookie
 	return func(w http.ResponseWriter, r *http.Request) {
+		// The served request's span is named by its route, so what a caller
+		// was answered is read in the trace and not in the node's log.
+		span := trace.SpanFromContext(r.Context())
+		span.SetName(r.Method + " " + route)
+		span.SetAttributes(attribute.String("http.route", route))
+
+		// The node asking itself in process presents nothing: it is admitted
+		// as it asked, and held to the reach table as anyone is (in_process.go).
+		if admitted, inside := inProcessAdmission(r.Context()); inside {
+			if !reach.Admits(admitted) {
+				refusedOn(r, "out-of-reach")
+				h.rejectOutOfReach(w, r, admitted, route, reach)
+				return
+			}
+			next(w, r.WithContext(WithAdmission(r.Context(), admitted)))
+			return
+		}
 		p := h.presented(r)
 		if p.turnedAway {
+			refusedOn(r, "turned-away")
 			h.rejectTurnedAway(w)
 			return
 		}
@@ -302,18 +355,22 @@ func (h *Handler) Middleware(route string, reach Reach, next http.HandlerFunc) h
 		// every token already out there (ADR-031).
 		by, err := h.switchedOff(admitted)
 		if err != nil {
+			refusedOn(r, "unanswered")
 			h.rejectUnanswered(w, r, admitted, err)
 			return
 		}
 		if by != "" {
+			refusedOn(r, "switched-off")
 			h.rejectSwitchedOff(w, r, admitted, by)
 			return
 		}
 		if by, refused := h.notThemselves(p, admitted.UserID); refused {
+			refusedOn(r, "become")
 			h.rejectBecome(w, r, admitted.UserID, by)
 			return
 		}
 		if !reach.Admits(admitted) {
+			refusedOn(r, "out-of-reach")
 			h.rejectOutOfReach(w, r, admitted, route, reach)
 			return
 		}
@@ -321,7 +378,10 @@ func (h *Handler) Middleware(route string, reach Reach, next http.HandlerFunc) h
 			measure.String(measure.AttrLevel, admitted.LevelName()),
 			measure.String(measure.AttrRoute, route),
 		)
-		next(w, r.WithContext(WithAdmission(r.Context(), admitted)))
+		span.SetAttributes(attribute.String("qntx.level", admitted.LevelName()))
+		ctx := WithAdmission(r.Context(), admitted)
+		ctx = context.WithValue(ctx, gatedKey{}, p)
+		next(w, r.WithContext(ctx))
 	}
 }
 
@@ -333,8 +393,8 @@ func (h *Handler) admissionOf(p Presented) (Admission, bool) {
 	// The token names its own namespace, so this is where a request is routed
 	// rather than defaulted.
 	if grant := p.Bearer; grant != nil {
-		// A client authenticates at the token endpoint and nowhere else
-		// (ADR-025). The secret an app holds is not a credential that reaches
+		// A client authenticates at the token endpoint and nowhere else.
+		// The secret an app holds is not a credential that reaches
 		// a route, whoever minted it.
 		if grant.Level == LevelOAuth {
 			h.logger.Infow("Bearer token refused",
@@ -358,7 +418,27 @@ func (h *Handler) admissionOf(p Presented) (Admission, bool) {
 				"reason", "a GitHub token is not a bearer")
 			return Admission{}, false
 		}
-		// A token speaks for whoever minted it (ADR-025), so striking them out
+		// "all other nodes are peers of the primary"
+		// A peer node the primary vouched for is no person, and stands on no
+		// list of people: on k, 2026-11-21 22:08:32, l's file was refused with
+		// "the identity is not listed". What admits it is the primary's
+		// signature, and it is admitted as a peer and nothing more: PEER
+		// reaches what a line of the tablet names it for.
+		if grant.Level == LevelPeer {
+			if !h.signsForItsPeople(grant.DID) {
+				h.logger.Infow("Bearer token refused",
+					"did", grant.DID,
+					"reason", "named a peer by a signer that is not this node's primary")
+				return Admission{}, false
+			}
+			return admission.Granted(Admission{
+				Namespaces:  grant.Namespaces,
+				Identity:    grant.MintedBy,
+				DisplayName: grant.MintedByDisplayName,
+				Grant:       grant,
+			}, LevelPeer, nil, false, h.WordsOf(nil)), true
+		}
+		// A token speaks for whoever minted it, so striking them out
 		// of am.toml has to reach it too. An empty list strikes out everyone.
 		if !h.stillAdmitted(grant.MintedBy) {
 			h.logger.Infow("Bearer token refused",
@@ -399,20 +479,6 @@ func (h *Handler) admissionOf(p Presented) (Admission, bool) {
 		}
 		// 「[Opus 5.5] A token holds roles by its label, its name.」
 		holder := grant.Label
-		// 「[Opus 5.5] An agent's token is the token it runs under, under a DID of its own」
-		// 「[Opus 5.5] (ADR-025): its level, its namespaces and its roles are that token's,」
-		// 「[Opus 5.5] read now, and it stands while that token does.」
-		if asking, isAgents, stands := h.runsUnder(grant.Label, grant.DID); isAgents {
-			if !stands {
-				h.logger.Infow("Bearer token refused",
-					"did", grant.DID,
-					"reason", "named as an agent's token, and not one this node derived for a token that is live")
-				return Admission{}, false
-			}
-			agents := *grant
-			agents.Level, agents.Namespaces = asking.Level, asking.Namespaces
-			grant, holder = &agents, asking.Label
-		}
 		// What kind of token this is was decided when it was minted, so it is
 		// read off the record rather than settled here for all of them.
 		admitted := Admission{
@@ -545,28 +611,23 @@ func (h *Handler) holdingsOf(identity, namespace string) ([]string, bool) {
 
 // RegisterRoutes registers all /auth/* routes on the default mux.
 // Ceremony routes use CORS middleware but bypass auth middleware.
-// Token management routes (ADR-025) require an authenticated passkey
+// Token management routes require an authenticated passkey
 // session — bearer tokens cannot mint new tokens.
 // Routes is what this package can answer, by the path it answers on.
 
 // It hands them back rather than registering them. A package that could put a
 // route on the mux itself would be a second way onto it, and there is one way
 // and it is a line in server/reach.
-// MintedBy is who a token speaks for, by its DID (ADR-025). What a token
+// MintedBy is who a token speaks for, by its DID. What a token
 // wrote is filed under its DID; what is left for it on the row is filed
 // under the person, so the person's other tokens and their session see it.
 func (h *Handler) MintedBy(did string) (string, bool) {
 	if h == nil || h.tokens == nil || did == "" {
 		return "", false
 	}
-	held, err := h.tokens.List()
-	if err != nil {
-		return "", false
-	}
-	for _, t := range held {
-		if t.DID == did && t.MintedBy != "" {
-			return t.MintedBy, true
-		}
+	// Found by its DID, and the list not read: a DID names one token.
+	if found, known := h.tokenOf(did); known && found.MintedBy != "" {
+		return found.MintedBy, true
 	}
 	return "", false
 }
@@ -588,6 +649,14 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	// signature over a challenge it issued.
 	mux.answer("/auth/laye/challenge", h.handleLayeChallenge)
 	mux.answer("/auth/laye/verify", h.handleLayeVerify)
+	// laye has the node mail an invitation laye holds (laye_mail.go).
+	mux.answer(layeInvitedPath, h.handleLayeInvited)
+	// laye has the node write a reach line its person approved on a peer (laye_reach.go).
+	mux.answer(layeReachPath, h.handleLayeReach)
+	// laye has the node admit a key its person approved on a peer (laye_admit.go).
+	mux.answer(layeAdmitPath, h.handleLayeAdmit)
+	// laye hands what was released for this node's agent (laye_delivered.go).
+	mux.answer(layeDeliveredPath, h.handleLayeDelivered)
 	// The ceremony: the element asks what can be linked, starts one, and collects
 	// the result. Everything the provider requires happens on this side of the
 	// wire, so no page holds a secret and no page holds logic.
@@ -607,7 +676,7 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	mux.answer(homewardResultPath, h.handleHomewardResult)
 	// Who sent the person home, so the face can name them.
 	mux.answer(journeyPath, h.handleJourney)
-	// A client is a door (ADR-025): it sends the person here, the passkey is
+	// A client is a door: it sends the person here, the passkey is
 	// done at home, and the code goes back by ticket through the done page.
 	mux.answer(authorizePath, h.handleAuthorize)
 	mux.answer(authorizeDonePath, h.handleAuthorizeDone)
@@ -616,15 +685,19 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	mux.answer(deviceAuthorizationPath, h.handleDeviceAuthorization)
 	mux.answer(deviceApprovePath, h.handleDeviceApprove)
 	mux.answer(deviceDonePath, h.handleDeviceDone)
-	// 「[Opus 5.5] An agent a token starts is handed a token of its own (ADR-025).」
-	mux.answer(agentTokenPath, h.handleAgentToken)
+	// A key that was said yes to admits a session's key, signing as itself (ADR-059).
+	mux.answer(admitPath, h.handleAdmit)
 	// A node asks whether a token this node issued is live, signing as itself.
 	mux.answer(introspectPath, h.handleIntrospect)
+	// 「[Opus 5.5] A node whose primary this is asks who the roots are, signing as itself.」
+	mux.answer(rootsPath, h.handlePrimaryRoots)
 	// A peer asks for the lines about the namespaces it serves, signing as itself.
 	mux.answer(linesPath, h.handleLines)
 	// A peer asks GitHub through this node, signing as itself.
 	mux.answer(githubForPeersPath, h.handleGitHubForPeers)
 	mux.answer(githubLocationForPeersPath, h.handleGitHubLocationForPeers)
+	// A peer hands this node a file for another peer, signing as itself.
+	mux.answer(filesForPeersPath, h.handleFilesForPeers)
 	// A node whose people log in at another sends them there and takes them back.
 	mux.answer(elsewherePath, h.handleElsewhere)
 	mux.answer(elsewhereBackPath, h.handleElsewhereBack)
@@ -731,7 +804,7 @@ func (h *Handler) readOrSession(next gated) http.HandlerFunc {
 }
 
 // sessionOnly gates a handler on a valid passkey session cookie. Bearer
-// tokens are rejected — ADR-025 forbids tokens from minting new tokens.
+// tokens are rejected: a token mints no token.
 func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := h.presented(r)
@@ -740,7 +813,7 @@ func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 		identity, ok := p.Admitted()
 		if !ok || !h.stillAdmitted(identity) {
 			h.refused.note(p.bearerPresented)
-			h.writeError(w, http.StatusUnauthorized, "no session")
+			h.writeError(w, http.StatusUnauthorized, "no session", nil)
 			return
 		}
 		// A person who is off mints nothing, for the same reason.
@@ -802,6 +875,12 @@ func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, 
 	if p.bearerPresented {
 		said, why = "the token is not held here", "token-not-held"
 	}
+	if p.signatureRefused != "" {
+		said, why = "the signature was not admitted: "+p.signatureRefused, "signature-refused"
+	}
+	if p.notThroughAClient {
+		said, why = "the bearer presented was issued through no client", "bearer-through-no-client"
+	}
 	if p.Bearer != nil {
 		said, why = "the identity is not listed", "identity-not-listed"
 		if p.Bearer.Level == LevelOAuth {
@@ -810,6 +889,7 @@ func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, 
 	}
 
 	measure.Count(measure.Refused, 1, measure.String(measure.AttrOutcome, why))
+	refusedOn(r, why)
 
 	if isAPIRequest(r) {
 		// Where this resource says who issues tokens for it (RFC 9728 §5.1).
@@ -820,6 +900,11 @@ func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	http.Redirect(w, r, "/auth/login?return="+url.QueryEscape(r.URL.String()), http.StatusSeeOther)
+}
+
+// refusedOn puts why the gate refused a request on the request's span.
+func refusedOn(r *http.Request, why string) {
+	trace.SpanFromContext(r.Context()).SetAttributes(attribute.String("qntx.refused", why))
 }
 
 // rejectOutOfReach turns away somebody the node knows. They are admitted; no
@@ -836,6 +921,9 @@ func (h *Handler) rejectOutOfReach(w http.ResponseWriter, r *http.Request, admit
 		measure.String(measure.AttrLevel, admitted.LevelName()),
 		measure.String(measure.AttrRoute, route),
 	)
+	if h.outOfReach != nil {
+		h.outOfReach(admitted, route)
+	}
 	h.refuse(w, r, http.StatusForbidden, "this route is not yours")
 }
 
@@ -851,8 +939,16 @@ var a2aStatus = map[int]string{http.StatusUnauthorized: "UNAUTHENTICATED", http.
 // "HTTP error responses use the google.rpc.Status JSON representation" (A2A
 // §11.6), and as every other refusal here elsewhere.
 func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, message string) {
+	if asksOverGRPC(r) {
+		h.refuseGRPC(w, status, message)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, ixOtelPrefix) {
+		h.refuseOTLP(w, r, status, message)
+		return
+	}
 	if !strings.HasPrefix(r.URL.Path, a2aPrefix) {
-		h.writeError(w, status, message)
+		h.writeError(w, status, message, nil)
 		return
 	}
 	w.Header().Set("Content-Type", "application/a2a+json")
@@ -877,10 +973,10 @@ func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, mes
 // it can act on. Without the slash, because that is the URL a connector is given.
 func isAPIRequest(r *http.Request) bool {
 	path := r.URL.Path
-	for _, asked := range []string{"/api/", "/ws", "/i/", "/am/", "/mcp", "/comet/", a2aPrefix} {
+	for _, asked := range []string{"/api/", "/ws", "/i/", "/am/", "/ix/", "/mcp", "/comet/", a2aPrefix} {
 		if strings.HasPrefix(path, asked) {
 			return true
 		}
 	}
-	return strings.Contains(r.Header.Get("Accept"), "application/json")
+	return asksOverGRPC(r) || strings.Contains(r.Header.Get("Accept"), "application/json")
 }

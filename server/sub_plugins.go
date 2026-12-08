@@ -2,6 +2,7 @@ package server
 
 import (
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/teranos/QNTX/ats/storage"
@@ -13,6 +14,14 @@ import (
 
 type pluginServicesSubsystem struct{}
 
+// 「[Opus 5.5] keepsErrorsAt is the node's own origin for ix/sentry, or empty when it keeps no errors.」
+func keepsErrorsAt(s *QNTXServer) string {
+	if s.nodeDB == nil {
+		return ""
+	}
+	return "http://127.0.0.1:" + strconv.Itoa(s.port)
+}
+
 func (pluginServicesSubsystem) Name() string { return "plugin-services" }
 
 func (pluginServicesSubsystem) Init(s *QNTXServer) error {
@@ -20,6 +29,13 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.pluginHandler = NewPluginHandler(pluginRegistry, s.logger, s.pluginHealth,
 		s.pluginSigilRows, s.pluginRecords().Plugins)
 	grpcplugin.SetPluginRecords(s.pluginRecords())
+	grpcplugin.SetNodeTelemetry(grpcplugin.NodeTelemetry{
+		DSN:         s.deps.cfg.Sentry.DSN,
+		Environment: s.deps.cfg.Sentry.Environment,
+		// 「[Opus 5.5] A plugin runs beside its node, so it reaches errors_kept over loopback. A node」
+		// 「[Opus 5.5] with no database of its own keeps no errors, and hands Sentry's DSN as before.」
+		Keeps: keepsErrorsAt(s),
+	})
 	s.statusLineHandler = statusline.NewStatusLineHandler(pluginRegistry, s.logger,
 		func() map[string]plugin.HealthStatus { return healthOf(s.pluginHealth()) },
 		// Fetched per request: the backend supplies the watcher store after
@@ -31,6 +47,7 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.statusLineHandler.Deploys = func() ([]statusline.DeployData, bool) { return deployData(s.deploys.held()) }
 	// The auth subsystem ran first and left how the peers are asked, or statusline.NoPeers.
 	s.statusLineHandler.Peers = s.askPeers
+	s.statusLineHandler.Ephemeral = s.deps.cfg.Node.Ephemeral
 
 	queue := s.daemon.GetQueue()
 
@@ -47,6 +64,7 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	// Services that did not start are held with why: each plugin asking for
 	// one in its Initialize is refused with it, and the node boots without.
 	var endpoints grpcplugin.Endpoints
+	servicesManager.KeepFilesWith(s.KeepFileForPlugin)
 	if err := servicesManager.Start(s.ctx, s.held.Served(), queue, s.scheduleStore, filesDir); err != nil {
 		endpoints = grpcplugin.UnservedEndpoints(errors.Wrap(err, "the node's plugin services did not start, so no plugin has ATS, queue or schedule access"))
 	} else {
@@ -89,6 +107,11 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 
 	// "a schedule remembers who created it and where", and each run goes there.
 	servicesManager.SetCallers(s.callerOf)
+
+	// "and slowly": what this node kept for a peer before it last stopped is brought now.
+	s.carryWhatWaits()
+	// "so its a way to utlize unused compute if you will."
+	s.wg.Go("plugins.yield", s.yieldLoop)
 	servicesManager.SetOpenRun(s.openRun)
 
 	// Mail to a User on a plugin's behalf (ADR-041): the Users exist once auth

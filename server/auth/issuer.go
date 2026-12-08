@@ -163,6 +163,9 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 	if said.Issuer != issuer {
 		return Grant{}, false, errors.Newf("the answer says it is from %q, and this node asked %s", said.Issuer, issuer)
 	}
+	if said.Subject, err = h.routeByID(said.User, said.Subject); err != nil {
+		return Grant{}, false, errors.Wrapf(err, "who %s says a token is was not read", issuer)
+	}
 	// The issuer's User is the issuer's record. Here the route reaches this
 	// node's own, the one a session from logging in there is given.
 	here, found, err := h.users.ByRoute(said.Subject)
@@ -171,12 +174,19 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 	}
 	if !found {
 		here = User{}
+	} else {
+		// "laye owns identity, laye owns login, laye owns A2A"
+		// 「[Fable 5.2] A node asks its issuer about tokens far more often than a person logs」
+		// 「[Fable 5.2] in at it. The issuer says who the token's person is there each time, so」
+		// 「[Fable 5.2] the id is kept here too, and a node holds it without anybody logging in.」
+		here = h.keptByTheIssuersUser(here, said.User)
 	}
 	return Grant{
 		Label:               said.Label,
 		DID:                 said.DID,
 		MintedBy:            said.Subject,
 		MintedByUser:        here.ID,
+		UserAtIssuer:        said.User,
 		MintedByDisplayName: said.Name,
 		Level:               Level(said.Level),
 		Namespaces:          said.Namespaces,

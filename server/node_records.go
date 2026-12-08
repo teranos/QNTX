@@ -57,6 +57,46 @@ func (r NodeRecords) newest(subject string) (map[string]*types.As, error) {
 // node keeps its own lines. kept names what the node keeps there, for the error
 // when it holds no store.
 func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, error) {
+	found, err := linesOf(s, subject, kept)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]*types.As{}
+	for _, as := range found {
+		if len(as.Predicates) == 0 {
+			continue
+		}
+		name := as.Predicates[0]
+		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
+			continue
+		}
+		newest[name] = as
+	}
+	return newest, nil
+}
+
+// 「[Opus 5.5] firstTimes is when each predicate's first line under subject was written.」
+func firstTimes(s *QNTXServer, subject, kept string) (map[string]time.Time, error) {
+	found, err := linesOf(s, subject, kept)
+	if err != nil {
+		return nil, err
+	}
+	first := map[string]time.Time{}
+	for _, as := range found {
+		if len(as.Predicates) == 0 {
+			continue
+		}
+		name := as.Predicates[0]
+		if held, ok := first[name]; ok && !as.Timestamp.Before(held) {
+			continue
+		}
+		first[name] = as.Timestamp
+	}
+	return first, nil
+}
+
+// 「[Opus 5.5] linesOf is every line the node wrote under subject.」
+func linesOf(s *QNTXServer, subject, kept string) ([]*types.As, error) {
 	if s.held == nil {
 		return nil, errors.Newf("this node holds no store to keep its %s in", kept)
 	}
@@ -76,18 +116,7 @@ func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, err
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to read the %s lines in %s", subject, where)
 	}
-	newest := map[string]*types.As{}
-	for _, as := range found {
-		if len(as.Predicates) == 0 {
-			continue
-		}
-		name := as.Predicates[0]
-		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
-			continue
-		}
-		newest[name] = as
-	}
-	return newest, nil
+	return found, nil
 }
 
 // nodeRecord writes one line about the node.
@@ -166,5 +195,80 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"runner_path":    settings.RunnerPath,
 		"runner_enabled": settings.RunnerEnabled,
 		"webhook_path":   settings.WebhookPath,
+	})
+}
+
+// texts is a line's attribute that is a list of text.
+func texts(as map[string]any, attribute, subject, id, name string) ([]string, error) {
+	out := []string{}
+	held, ok := as[attribute].([]any)
+	if !ok {
+		return out, nil
+	}
+	for _, item := range held {
+		text, ok := item.(string)
+		if !ok {
+			return nil, errors.Newf("%s line %s about %s: one of %s is %v, not text", subject, id, name, attribute, item)
+		}
+		out = append(out, text)
+	}
+	return out, nil
+}
+
+// anyOf is a list of text as a line keeps it.
+func anyOf(items []string) []any {
+	out := make([]any, len(items))
+	for i, item := range items {
+		out[i] = item
+	}
+	return out
+}
+
+// A MEMORY line says which vault backs agents' memory (ADR-055), and where
+// in it. Before the vault was a subsystem's, its VAULT line said so; a node
+// that wrote no MEMORY line reads it there.
+const (
+	memorySubject  = "MEMORY"
+	memoryKeptLine = "kept"
+	vaultSubject   = "VAULT"
+)
+
+// memoryVault is the vault that backs memory: its name, where its copy is on
+// the box, and the place in it memory is kept.
+type memoryVault struct {
+	Name, Path, Memory string
+}
+
+// MemoryVault is the vault that backs memory, or one with no Memory.
+func (r NodeRecords) MemoryVault() (memoryVault, error) {
+	newest, err := r.newest(memorySubject)
+	if err != nil {
+		return memoryVault{}, err
+	}
+	if as, ok := newest[memoryKeptLine]; ok {
+		vault, _ := as.Attributes["vault"].(string)
+		path, _ := as.Attributes["path"].(string)
+		place, _ := as.Attributes["place"].(string)
+		return memoryVault{Name: vault, Path: path, Memory: place}, nil
+	}
+	vaults, err := newestLines(r.s, vaultSubject, "vaults")
+	if err != nil {
+		return memoryVault{}, err
+	}
+	for name, as := range vaults {
+		place, _ := as.Attributes["memory"].(string)
+		if place == "" {
+			continue
+		}
+		path, _ := as.Attributes["path"].(string)
+		return memoryVault{Name: name, Path: path, Memory: place}, nil
+	}
+	return memoryVault{}, nil
+}
+
+// SetMemoryVault writes which vault backs memory, and where in it.
+func (r NodeRecords) SetMemoryVault(actor string, vault memoryVault) error {
+	return r.nodeRecord(actor, memorySubject, memoryKeptLine, "_", map[string]any{
+		"vault": vault.Name, "path": vault.Path, "place": vault.Memory,
 	})
 }

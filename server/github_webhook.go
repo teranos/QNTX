@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/roomcomments"
 	"io"
 	"net/http"
 	"slices"
@@ -146,12 +147,25 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	event := r.Header.Get("X-GitHub-Event")
 	// 「[Opus 5.5] Before the delivery is handled: this node being slow over it holds nobody else back.」
 	g.forward(event, r.Header.Get("X-GitHub-Delivery"), r.Header.Get("X-Hub-Signature-256"), body)
+	comment, err := roomcomments.Parse(event, body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if comment != nil {
+		if err := g.host.keepRoomComment(r.Context(), comment); err != nil {
+			g.host.log().Errorw("A PR comment was not kept for the Node Room", "comment", comment.URL, "error", err)
+			writeError(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+	}
 	if event == "workflow_run" {
 		var run gitHubWorkflowRun
 		if err := json.Unmarshal(body, &run); err != nil {
 			writeError(w, http.StatusBadRequest, "the workflow_run is not readable JSON: "+err.Error())
 			return
 		}
+		g.host.islandOfRun(run)
 		taking, err := g.host.buildsOfRun(run)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -168,8 +182,13 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		followed, err := g.host.pluginsFollowMerge(event, body)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		fixed := g.fixturesOf(r.Context(), event, body)
-		answer := map[string]any{"approvals": touched, "fixtures": fixed}
+		answer := map[string]any{"approvals": touched, "plugins": followed, "fixtures": fixed}
 		g.deliveredInto(answer, r.Context(), event, body)
 		respond(w, g.host.log(), http.StatusOK, answer)
 		return
@@ -184,11 +203,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		g.dispatchApp(tag)
 	}
 	names := g.host.buildsMovedBy(landed)
-	filling := g.host.vaultsMovedBy(landed)
 	dispatching := g.followsMovedBy(landed)
 	rebuilding := g.host.cometsMovedBy(landed)
 	fixed := g.fixturesOf(r.Context(), event, body)
-	answer := map[string]any{"building": names, "filling": filling, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
+	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
 	g.deliveredInto(answer, r.Context(), event, body)
 	respond(w, g.host.log(), http.StatusOK, answer)
 }
@@ -206,7 +224,6 @@ func (g *gitHub) deliveredInto(answer map[string]any, ctx context.Context, event
 		answer[name] = said
 	}
 }
-
 
 // fixturesOf is what the node put fixtures in for one delivery, asked after the
 // rest of the delivery was taken. A scanner that did not run is said in the log

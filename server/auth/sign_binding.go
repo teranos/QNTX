@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"html"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -194,7 +195,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.nodeKey == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "no node key")
+		h.writeError(w, http.StatusServiceUnavailable, "no node key", nil)
 		return
 	}
 
@@ -206,10 +207,10 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB")
+			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
 			return
 		}
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON")
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", nil)
 		return
 	}
 	// Where they arrived, read before the provider is resolved: which OAuth
@@ -222,17 +223,17 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 
 	p, known := h.providerAt(arrivedAtDoor, req.Provider)
 	if !known {
-		h.writeError(w, http.StatusBadRequest, "no provider called "+req.Provider)
+		h.writeError(w, http.StatusBadRequest, "no provider called "+req.Provider, nil)
 		return
 	}
 	if _, err := decodePeerPubkey(req.PeerPubkeyHex); err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error())
+		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	host, err := normalizeHost(hostFor(p, req.Host))
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error())
+		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
@@ -242,7 +243,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a binding",
 			"provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made")
+		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -253,7 +254,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			h.logger.Infow("binding refused: provider did not confirm the account",
 				"provider", p.ID, "host", host, "error", err)
-			h.writeError(w, http.StatusUnauthorized, host+" did not confirm the account")
+			h.writeError(w, http.StatusUnauthorized, host+" did not confirm the account", err)
 			return
 		}
 		h.finishBinding(w, ceremony, p.ID, req.PeerPubkeyHex, acct, arrivedAtDoor)
@@ -263,7 +264,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 		if err != nil {
 			h.logger.Infow("ceremony could not start", "provider", p.ID, "host", host, "error", err)
-			h.writeError(w, http.StatusBadGateway, host+" did not answer")
+			h.writeError(w, http.StatusBadGateway, host+" did not answer", err)
 			return
 		}
 		state, err := h.bindingFlows.open(flow{
@@ -275,7 +276,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 			door:          arrivedAtDoor,
 		})
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded")
+			h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", err)
 			return
 		}
 		h.writeJSON(w, http.StatusOK, map[string]string{
@@ -520,7 +521,7 @@ func (h *Handler) finishBinding(w http.ResponseWriter, ceremony, providerID, pee
 	binding, err := h.signBinding(ceremony, peerPubkeyHex, providerID, acct)
 	if err != nil {
 		h.logger.Errorw("binding could not be signed", "provider", providerID, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the binding was not signed")
+		h.writeError(w, http.StatusInternalServerError, "the binding was not signed", err)
 		return
 	}
 	// The handle is the address the provider gave. What was bound is the
@@ -610,17 +611,17 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 		ceremony = r.URL.Query().Get("ceremony")
 	}
 	if ceremony == "" {
-		h.writeError(w, http.StatusUnauthorized, "no ceremony cookie")
+		h.writeError(w, http.StatusUnauthorized, "no ceremony cookie", nil)
 		return
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
 	if !ok {
-		h.writeError(w, http.StatusNotFound, "no binding for this ceremony")
+		h.writeError(w, http.StatusNotFound, "no binding for this ceremony", nil)
 		return
 	}
 	held, ok := val.(heldBinding)
 	if !ok || time.Since(held.signedAt) > bindingFlowTTL {
-		h.writeError(w, http.StatusNotFound, "no binding for this ceremony")
+		h.writeError(w, http.StatusNotFound, "no binding for this ceremony", nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
@@ -681,21 +682,45 @@ func (h *Handler) RenderCeremonyPage(w http.ResponseWriter, status int, ok bool,
 // already polling for the result, so this window's only job is to stop being
 // the thing the person is looking at.
 func (h *Handler) renderCeremonyPage(w http.ResponseWriter, status int, ok bool, message string) {
-	colour := "#e06060"
+	colour := pageRefused
 	if ok {
-		colour = "#2ecc71"
+		colour = pageOK
 	}
+	h.renderPage(w, status, colour, `<p>`+html.EscapeString(message)+`</p>`+
+		`<p style="color:`+pageSays+`;opacity:.6">You can close this window.</p>`+h.backToQNTX(""))
+}
+
+// "Find more instances like this that are unstyled and dead end and at least give a way
+// to return to QNTX, reuse existing styling"
+//
+// 「[Opus 5.5] The colours and press every page the node answers a browser with is drawn in.」
+const (
+	pageOK      = "#2ecc71"
+	pageRefused = "#e06060"
+	pageSays    = "#e6e4ef"
+	pagePress   = `style="display:inline-block;margin:0 8px 8px 0;padding:8px 12px;border:1px solid currentColor;color:#e6e4ef;text-decoration:none"`
+)
+
+// 「[Opus 5.5] renderPage is the whole of a page the node answers a browser with, in colour.」
+func (h *Handler) renderPage(w http.ResponseWriter, status int, colour, inner string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	page := `<!doctype html><meta charset="utf-8"><title>QNTX</title>` +
+	page := `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QNTX</title>` +
 		`<body style="background:#12111a;color:` + colour +
 		`;font:14px ui-monospace,monospace;margin:0;padding:24px;` +
-		`word-break:break-word;overflow-wrap:break-word">` +
-		html.EscapeString(message) +
-		`<p style="color:#e6e4ef;opacity:.6">You can close this window.</p>`
+		`word-break:break-word;overflow-wrap:break-word">` + inner
 	if _, err := w.Write([]byte(page)); err != nil {
-		// The binding is already signed and stored, so the element still collects
-		// it. What is lost is the person being told, and only that.
-		h.logger.Infow("ceremony page not delivered", "status", status, "error", err)
+		// What is lost is the person being told, and only that.
+		h.logger.Infow("a page was not delivered", "status", status, "error", err)
 	}
+}
+
+// 「[Opus 5.5] home is the node's own door a browser stands at: its first web origin.」
+func (h *Handler) home() string {
+	for _, origin := range h.ownOrigins {
+		if isWebOrigin(origin) {
+			return strings.TrimSuffix(origin, "/")
+		}
+	}
+	return ""
 }

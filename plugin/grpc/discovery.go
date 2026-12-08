@@ -176,6 +176,7 @@ type PluginManager struct {
 	pluginRestarted []func(name string)                                         // told after a plugin comes back (clear HTTP mux state)
 	embeddingReady  []func(name string, client protocol.EmbeddingServiceClient) // told when an embedding provider is ready (init or restart)
 	pythonReady     []func(name string, client protocol.PythonServiceClient)    // told when a python_provider plugin initializes
+	vectorReady     []func(name string)                                         // told when a vector search provider is ready (init or restart)
 	lifecycle       []func(pluginName, version, event string, routes []string)  // told on plugin lifecycle events
 
 	// The node's WebSocket settings, kept so a plugin loaded after they were
@@ -206,6 +207,9 @@ type running interface {
 	// logs is the ring of its recent output, for live streaming, or why
 	// there is none.
 	logs() (*LogBuffer, error)
+	// 「[Opus 5.5] gone is closed once the process has exited and been reaped, also when」
+	// 「[Opus 5.5] that happens after stop gave up waiting.」
+	gone() <-chan struct{}
 }
 
 // attachedPlugin is a plugin something else runs: QNTX reaches it at its
@@ -220,15 +224,41 @@ func (attachedPlugin) logs() (*LogBuffer, error) {
 	return nil, errors.New("QNTX did not launch it, so its output is not kept here")
 }
 
+// 「[Opus 5.5] attachedGone is closed: a plugin QNTX did not launch has no process to wait for.」
+var attachedGone = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+
+func (attachedPlugin) gone() <-chan struct{} { return attachedGone }
+
 // launchedPlugin is a plugin process QNTX started, its output kept in its own
 // log file and a ring for live streaming.
 type launchedPlugin struct {
-	cmd          *exec.Cmd
-	stdoutLogger *pluginLogger
-	stderrLogger *pluginLogger
-	logBuffer    *LogBuffer
-	logFile      *os.File
+	cmd *exec.Cmd
+	// harnessSecret is what a call to this launch's harness presents.
+	harnessSecret string
+	stdoutLogger  *pluginLogger
+	stderrLogger  *pluginLogger
+	logBuffer     *LogBuffer
+	logFile       *os.File
+
+	reapOnce sync.Once
+	reapErr  error
+	waited   chan struct{}
 }
+
+// 「[Opus 5.5] reap waits for the process once, and closes waited when it is gone. The」
+// 「[Opus 5.5] wait keeps going when stop stops waiting for it.」
+func (p *launchedPlugin) reap() <-chan struct{} {
+	p.reapOnce.Do(func() {
+		p.waited = make(chan struct{})
+		go func() {
+			p.reapErr = p.cmd.Wait()
+			close(p.waited)
+		}()
+	})
+	return p.waited
+}
+
+func (p *launchedPlugin) gone() <-chan struct{} { return p.reap() }
 
 // exited is what reaping a stopped plugin says. Its exit, the stop itself, is
 // not a failure; a wait that fails otherwise is.
@@ -240,57 +270,51 @@ func exited(pid int, waitErr error) error {
 	return errors.Wrapf(waitErr, "plugin pid %d was not reaped", pid)
 }
 
-// stop terminates the plugin process and waits for exit.
-// Sends SIGTERM first for graceful shutdown (lock file cleanup), then SIGKILL.
-// Uses a timeout because cmd.Wait() blocks until stdout/stderr pipes close,
-// and child processes may inherit those pipes.
+// 「[Opus 5.5] stop signals the plugin process, then kills it, and waits for cmd.Wait,」
+// 「[Opus 5.5] which returns once the process and every holder of its output are gone.」
 func (p *launchedPlugin) stop() error {
 	proc := p.cmd.Process
 	pid := proc.Pid
-	reaped := make(chan error, 1)
-	go func() { reaped <- p.cmd.Wait() }()
+	reaped := p.reap()
 
-	// SIGTERM the entire process group first. If the process was launched with
-	// Setpgid (its own group leader), this kills it and all children.
-	// If not (legacy launch), the negative-pid kill returns ESRCH and we
-	// fall back to signaling the process directly. A plugin no signal reaches
-	// is left to the SIGKILL below, and said if that misses too.
+	// 「[Opus 5.5] No plugin is launched as a group leader here, so the group SIGTERM finds」
+	// 「[Opus 5.5] no group and the process itself is sent Interrupt.」
 	var termErr error
 	if err := syscall.Kill(-pid, syscall.SIGTERM); err != nil {
 		if sigErr := proc.Signal(os.Interrupt); sigErr != nil {
-			termErr = errors.Wrapf(sigErr, "plugin pid %d reached by neither group SIGTERM (%v) nor Interrupt", pid, err)
+			termErr = errors.Wrapf(sigErr, "signalling plugin pid %d", pid)
 		}
 	}
 
 	// Wait up to 3s for graceful exit
 	select {
-	case err := <-reaped:
-		return exited(pid, err)
+	case <-reaped:
+		return exited(pid, p.reapErr)
 	case <-time.After(3 * time.Second):
 	}
 
 	// Force kill — try process group first, fall back to direct kill
 	if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
-		if killErr := proc.Kill(); killErr != nil {
-			return alongside(errors.Wrapf(killErr, "plugin pid %d survived SIGKILL of its group (%v) and of itself; it keeps its port and DB locks", pid, err), termErr)
+		if killErr := proc.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
+			return alongside(errors.Wrapf(killErr, "killing plugin pid %d", pid), termErr)
 		}
 	}
 	select {
-	case err := <-reaped:
-		return exited(pid, err)
+	case <-reaped:
+		return exited(pid, p.reapErr)
 	case <-time.After(2 * time.Second):
-		return alongside(errors.Newf("plugin pid %d did not exit within 5s of being stopped", pid), termErr)
+		return alongside(errors.Newf("waited 5s for plugin pid %d", pid), termErr)
 	}
 }
 
 // abandon kills a plugin process a failing path is giving up on and reaps it.
-// A kill that misses leaves the plugin holding its port and DB locks.
 func (p *launchedPlugin) abandon() error {
 	pid := p.cmd.Process.Pid
 	if err := p.cmd.Process.Kill(); err != nil {
-		return alongside(errors.Wrapf(err, "the abandoned plugin pid %d was not killed; it may keep its port", pid), p.closeLog())
+		return alongside(errors.Wrapf(err, "killing abandoned plugin pid %d", pid), p.closeLog())
 	}
-	return alongside(exited(pid, p.cmd.Wait()), p.closeLog())
+	<-p.reap()
+	return alongside(exited(pid, p.reapErr), p.closeLog())
 }
 
 // interrupt signals the process to exit, and kills it when the signal does not reach it.
@@ -390,6 +414,36 @@ func (m *PluginManager) SetPulseResources(db *sql.DB, registry *async.HandlerReg
 	m.joints["pulse"] = pulseJoint{m: m, db: db, handlers: registry}
 }
 
+// pulseDB is Pulse's database, once the manager has been handed it.
+func (m *PluginManager) pulseDB() (*sql.DB, error) {
+	m.wiringMu.RLock()
+	defer m.wiringMu.RUnlock()
+	j, ok := m.joints["pulse"].(pulseJoint)
+	if !ok {
+		return nil, errors.New("the plugin manager has not been handed Pulse's database")
+	}
+	return j.db, nil
+}
+
+// PauseSchedules pauses a plugin's schedules, loaded or not: a plugin that is
+// off has nothing to run them.
+func (m *PluginManager) PauseSchedules(name string) error {
+	db, err := m.pulseDB()
+	if err != nil {
+		return err
+	}
+	return PausePluginSchedules(db, name, m.logger)
+}
+
+// DeleteSchedules deletes a plugin's schedules, for a plugin taken off the node.
+func (m *PluginManager) DeleteSchedules(name string) error {
+	db, err := m.pulseDB()
+	if err != nil {
+		return err
+	}
+	return DeletePluginSchedules(db, name, m.logger)
+}
+
 // SetOnWatchersSetup adds fn to what is told after plugin watchers are written
 // to DB. The server uses this to reload the watcher engine's in-memory map.
 func (m *PluginManager) SetOnWatchersSetup(fn func()) {
@@ -437,6 +491,15 @@ func (m *PluginManager) SetOnEmbeddingProviderReady(fn func(name string, client 
 	m.wiringMu.Lock()
 	defer m.wiringMu.Unlock()
 	m.embeddingReady = append(m.embeddingReady, fn)
+}
+
+// SetOnVectorSearchProviderReady adds fn to what is told when a vector search
+// provider plugin is ready, on init or after a restart or an enable: the
+// server offers it what the embedding store kept.
+func (m *PluginManager) SetOnVectorSearchProviderReady(fn func(name string)) {
+	m.wiringMu.Lock()
+	defer m.wiringMu.Unlock()
+	m.vectorReady = append(m.vectorReady, fn)
 }
 
 // SetOnPythonProviderReady adds fn to what is told when a plugin declaring
@@ -567,7 +630,7 @@ func (j pulseJoint) part(name string, proxy *ExternalDomainProxy) error {
 	}
 	// Prune watchers: pass empty list so all watchers with this plugin's prefix are deleted
 	if err := SetupPluginWatchers(j.db, name, nil, nil, j.m.logger); err != nil {
-		return errors.Wrapf(err, "plugin %s was stopped but its watchers were not pruned — they keep firing at a plugin that is gone", name)
+		return errors.Wrapf(err, "pruning the watchers of stopped plugin %s", name)
 	}
 	j.m.watchersSet()
 	return nil
@@ -606,8 +669,20 @@ func (j servicesJoint) join(name string, proxy *ExternalDomainProxy) ([]string, 
 		j.m.logger.Debugf("Re-registered search provider '%s' after restart", name)
 	}
 	j.m.wiringMu.RLock()
-	embeddingReady, pythonReady := j.m.embeddingReady, j.m.pythonReady
+	embeddingReady, pythonReady, vectorReady := j.m.embeddingReady, j.m.pythonReady, j.m.vectorReady
 	j.m.wiringMu.RUnlock()
+	if proxy.IsVectorSearchProvider() {
+		roles = append(roles, "vector-search-provider")
+		router := j.sm.GetVectorSearchRouter()
+		if router == nil {
+			return roles, errors.Newf("vector search provider %s is not joined: the node runs no vector search router", name)
+		}
+		router.SetService(proxy.VectorSearchServiceClient())
+		j.m.logger.Debugf("Re-registered vector search provider '%s' after restart", name)
+		for _, fn := range vectorReady {
+			fn(name)
+		}
+	}
 	if proxy.IsEmbeddingProvider() {
 		roles = append(roles, "embedding-provider")
 		for _, fn := range embeddingReady {
@@ -786,7 +861,7 @@ func (m *PluginManager) relaunch(ctx context.Context, pluginCfg PluginConfig) er
 	}
 	m.mu.Unlock()
 	if stopErr != nil {
-		return errors.Wrapf(stopErr, "what was left of plugin %s did not stop, so it was not launched again", pluginCfg.Name)
+		return errors.Wrapf(stopErr, "stopping what was left of plugin %s", pluginCfg.Name)
 	}
 	return m.loadPlugin(ctx, pluginCfg)
 }
@@ -811,6 +886,12 @@ func (m *PluginManager) loadPlugin(ctx context.Context, pluginCfg PluginConfig) 
 	client, err := m.connect(ctx, pluginCfg.Name, addr)
 	if err != nil {
 		return alongside(err, proc.abandon())
+	}
+
+	// A plugin something else runs was handed no secret by this node, and its
+	// harness answers it no turn.
+	if launched, started := proc.(*launchedPlugin); started {
+		client.harnessSecret = launched.harnessSecret
 	}
 
 	// Validate plugin metadata matches config
@@ -1024,7 +1105,14 @@ func (m *PluginManager) launchPlugin(ctx context.Context, pluginCfg PluginConfig
 	// Plugins are not killed on context cancellation — graceful shutdown sends
 	// gRPC Shutdown() first. Orphans from crashes are cleaned up on next startup
 	// via pidfile tracking (see pidfile.go).
-	cmd.Env = os.Environ()
+	// "Harness is a plugin that speaks grpc A2A": the plugin's harness answers
+	// the node that started it. The secret is this launch's, handed where only
+	// the plugin's process reads it; whoever else reaches its port has none.
+	harnessSecret, err := newHarnessSecret()
+	if err != nil {
+		return nil, 0, errors.Wrapf(err, "plugin %s has no secret for its harness to know the node by", pluginCfg.Name)
+	}
+	cmd.Env = append(os.Environ(), HarnessSecretEnv+"="+harnessSecret)
 
 	// Open per-plugin log file (e.g. tmp/myplugin.log).
 	// Plugin output goes here instead of the main QNTX log.
@@ -1073,6 +1161,14 @@ func (m *PluginManager) launchPlugin(ctx context.Context, pluginCfg PluginConfig
 		err = errors.Wrapf(err, "failed to start plugin %s (cmd=%v)", pluginCfg.Name, cmd.Args)
 		return nil, 0, sqlclose.With(err, logFile.Close(), logPath)
 	}
+	// "so its like a deprioritised plugin, they will run, but they will get out of the way more than they want to be active,"
+	if Yields(pluginCfg.Name) {
+		if err := giveWay(cmd.Process.Pid); err != nil {
+			m.logger.Warnw("A plugin that yields is not at the lowest priority", "name", pluginCfg.Name, "pid", cmd.Process.Pid, "error", err)
+		} else {
+			m.logger.Infow("A plugin that yields runs at the lowest priority", "name", pluginCfg.Name, "pid", cmd.Process.Pid)
+		}
+	}
 
 	// Wait for the port announcement with a short timeout (2 seconds)
 	// The plugin should announce its port almost immediately after binding
@@ -1093,11 +1189,12 @@ func (m *PluginManager) launchPlugin(ctx context.Context, pluginCfg PluginConfig
 	}
 
 	return &launchedPlugin{
-		cmd:          cmd,
-		stdoutLogger: stdoutLogger,
-		stderrLogger: stderrLogger,
-		logBuffer:    logBuf,
-		logFile:      logFile,
+		harnessSecret: harnessSecret,
+		cmd:           cmd,
+		stdoutLogger:  stdoutLogger,
+		stderrLogger:  stderrLogger,
+		logBuffer:     logBuf,
+		logFile:       logFile,
 	}, actualPort, nil
 }
 
@@ -1343,12 +1440,23 @@ func (m *PluginManager) takeLoaded(name string) (*managedPlugin, bool, error) {
 
 // relaunchLoaded launches a plugin taken out by takeLoaded again, and joins it.
 func (m *PluginManager) relaunchLoaded(ctx context.Context, name string, p *managedPlugin, stopErr error, registry *plugin.Registry, services plugin.ServiceRegistry) error {
+	pluginCfg := p.pluginCfg
 	if stopErr != nil {
-		stopErr = errors.Wrapf(stopErr, "plugin %s did not stop, so it was not launched again", name)
+		stopErr = errors.Wrapf(stopErr, "stopping plugin %s; it is launched again when its wait returns", name)
+		m.mu.Lock()
+		m.failedPlugins[name] = stopErr.Error()
+		m.mu.Unlock()
 		registry.MarkFailed(name, stopErr.Error())
+		m.onceGone(name, p.proc.gone(), func(ctx context.Context) {
+			m.logger.Infow("A plugin's wait returned, and it is launched again", "plugin", name)
+			if err := p.client.Close(); err != nil {
+				m.logger.Warnw("The old connection to a plugin did not close", "plugin", name, "error", err)
+			}
+			registry.Unregister(name)
+			m.retryPluginForever(ctx, pluginCfg, registryComeback{m: m, registry: registry, services: services})
+		})
 		return stopErr
 	}
-	pluginCfg := p.pluginCfg
 
 	// Close the old gRPC connection; its process is gone.
 	closeErr := errors.Wrapf(p.client.Close(), "the old connection to plugin %s did not close", name)
@@ -1377,6 +1485,31 @@ func (m *PluginManager) relaunchLoaded(ctx context.Context, name string, p *mana
 	m.restarted(pluginCfg.Name)
 
 	return alongside(initErr, closeErr)
+}
+
+// 「[Opus 5.5] onceGone runs then when gone is closed, unless the node shuts down or a」
+// 「[Opus 5.5] restart takes the plugin over first. The wait is held where a retry loop is:」
+// 「[Opus 5.5] an enable leaves it to the wait, and a restart cancels it.」
+func (m *PluginManager) onceGone(name string, gone <-chan struct{}, then func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(m.shutdownCtx)
+	m.mu.Lock()
+	if prev, ok := m.retryCancels[name]; ok {
+		prev()
+	}
+	m.retryCancels[name] = cancel
+	m.mu.Unlock()
+	go func() {
+		defer cancel()
+		select {
+		case <-gone:
+		case <-ctx.Done():
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		then(ctx)
+	}()
 }
 
 // killStalePluginProcesses finds and kills any OS process running a plugin binary
@@ -1432,7 +1565,7 @@ func (m *PluginManager) killStalePluginProcesses(name string) {
 			continue
 		}
 		if err := proc.Kill(); err != nil {
-			m.logger.Warnw("Stale plugin process not killed; it may keep its port",
+			m.logger.Warnw("Killing stale plugin process",
 				"plugin", name, "pid", pid, "error", err)
 			continue
 		}
@@ -1619,7 +1752,7 @@ func (m *PluginManager) DisablePlugin(ctx context.Context, name string, registry
 
 	m.emitLifecycle(name, meta.Version, "disabled", nil)
 
-	return alongside(errors.Wrapf(stopErr, "plugin %s did not stop", name), partErr)
+	return alongside(errors.Wrapf(stopErr, "stopping plugin %s", name), partErr)
 }
 
 // LoadedPluginNames returns the names of all currently loaded or retrying plugins.

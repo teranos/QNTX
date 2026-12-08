@@ -3,12 +3,11 @@ package logger
 import (
 	"context"
 	"fmt"
-	"maps"
+	"net/http"
 	"sort"
 	"sync"
 	"time"
 
-	"github.com/cockroachdb/errors/report"
 	"github.com/getsentry/sentry-go"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -46,11 +45,6 @@ type SentryOptions struct {
 	// stays in the console and the log file.
 	MinLevel zapcore.Level
 
-	// CaptureErrors raises an issue, and not only a log line, for Error and
-	// above. A log line is one entry in a stream; an issue is grouped across
-	// occurrences, counted, and carries the stack of the error that caused it.
-	CaptureErrors bool
-
 	// Debug prints what the SDK itself is doing to stderr. It answers "did the
 	// log leave" without guessing.
 	Debug bool
@@ -87,33 +81,32 @@ func AddSentryOutput(opt SentryOptions) error {
 		return errors.New("AddSentryOutput called twice — the second client would replace the first and every entry would ship twice")
 	}
 
-	if err := sentry.Init(sentry.ClientOptions{
-		Dsn:         opt.DSN,
-		EnableLogs:  true,
+	// "sacred-error should be the main owner of what we see as an error, the way an end user would experience it."
+	// 「[Opus 5.5] The client is sacred-error's: it is the one that reports an error, as the」
+	// 「[Opus 5.5] person met it, within this node's own budget a day. This logger ships log」
+	// 「[Opus 5.5] lines on it and raises no issue of its own.」
+	if err := errors.Report(errors.Reporting{
+		// 「[Opus 5.5] What is sent is the node's to decide, against the month (server/errors_sentry.go);」
+		// 「[Opus 5.5] a day of the month's whole budget is the most sacred-error lets through.」
+		PerDay:      SentryPerMonth,
+		DSN:         opt.DSN,
+		Logs:        true,
 		Environment: opt.Environment,
 		Release:     opt.Release,
 		ServerName:  opt.ServerName,
 		Debug:       opt.Debug,
-		// Both, because the SDK reads them separately: the rate alone with
-		// EnableTracing false drops every span at sample() and says so only to
-		// the debug log. A rate of 0 is therefore the same off switch twice.
-		EnableTracing:    opt.TracesSampleRate > 0,
+		// 「[Opus 5.5] A rate of 0 is tracing off.」
 		TracesSampleRate: opt.TracesSampleRate,
-		// An issue without a stack is a string. With one it names the line.
-		AttachStacktrace: true,
-		// A request's cookies, headers and body are where a DID, an email and a
-		// session live. false is also the SDK's default; it is written out
-		// because it is a decision, not an omission.
-		SendDefaultPII: false,
+		// 「[Opus 5.5] Every answer Sentry gives is read for a refusal of errors (sentry_refused.go).」
+		HTTP: refusalSeen{next: http.DefaultTransport, now: time.Now},
 	}); err != nil {
 		return errors.Wrapf(err, "failed to start Sentry (environment=%q, release=%q, min_level=%s)",
 			opt.Environment, opt.Release, opt.MinLevel)
 	}
 
 	core := &sentryCore{
-		LevelEnabler:  opt.MinLevel,
-		log:           sentry.NewLogger(context.Background()),
-		captureErrors: opt.CaptureErrors,
+		LevelEnabler: opt.MinLevel,
+		log:          sentry.NewLogger(context.Background()),
 	}
 
 	combined := zapcore.NewTee(Logger.Desugar().Core(), core)
@@ -135,7 +128,7 @@ func FlushSentry() {
 	if !sentryRunning {
 		return
 	}
-	sentry.Flush(sentryFlushIn)
+	errors.Flush(sentryFlushIn)
 }
 
 // SentryRunning reports whether logs are being shipped. The startup banner and
@@ -152,9 +145,8 @@ func SentryRunning() bool {
 // drains it.
 type sentryCore struct {
 	zapcore.LevelEnabler
-	log           sentry.Logger
-	fields        []zapcore.Field
-	captureErrors bool
+	log    sentry.Logger
+	fields []zapcore.Field
 }
 
 func (c *sentryCore) With(fields []zapcore.Field) zapcore.Core {
@@ -185,9 +177,6 @@ func (c *sentryCore) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	}
 	entry.Emit(ent.Message)
 
-	if c.captureErrors && ent.Level >= zapcore.ErrorLevel {
-		c.captureIssue(ent, attrs, fields)
-	}
 	return nil
 }
 
@@ -240,46 +229,6 @@ func (c *sentryCore) entryFor(level zapcore.Level) sentry.LogEntry {
 	default:
 		return c.log.LFatal()
 	}
-}
-
-// captureIssue raises the entry as an issue alongside the log line. When a
-// field carries the error itself the exception is captured from it, which is
-// what carries the type and the stack; otherwise the message is all there is.
-func (c *sentryCore) captureIssue(ent zapcore.Entry, attrs map[string]any, fields []zapcore.Field) {
-	hub := sentry.CurrentHub().Clone()
-	hub.WithScope(func(scope *sentry.Scope) {
-		scope.SetLevel(sentryLevel(ent.Level))
-		if ent.LoggerName != "" {
-			scope.SetTag("logger", ent.LoggerName)
-		}
-
-		// The message travels in the context too. CaptureException groups on
-		// the error, and the message is what says which call site raised it.
-		payload := make(sentry.Context, len(attrs)+1)
-		for key, value := range attrs {
-			payload[key] = value
-		}
-		payload["message"] = ent.Message
-		scope.SetContext("log", payload)
-
-		if err := firstError(c.fields, fields); err != nil {
-			// CaptureException titles from reflect.TypeOf(err) alone, always
-			// *withstack.withStack once errors.Wrap/Wrapf has run.
-			event, extras := report.BuildSentryReport(err)
-			maps.Copy(event.Extra, extras)
-			hub.CaptureEvent(event)
-			return
-		}
-		// A message groups on the stack of the capture site — the log
-		// statement itself — so one statement reporting on N subjects is one
-		// issue, and a new subject failing raises no new issue and no alert.
-		// A "plugin" field is the subject: it splits the grouping, while
-		// "{{ default }}" keeps the statement's identity in it.
-		if plugin, ok := attrs["plugin"].(string); ok {
-			scope.SetFingerprint([]string{"{{ default }}", plugin})
-		}
-		hub.CaptureMessage(ent.Message)
-	})
 }
 
 // firstError finds the error a zap.Error field carries. The flattened map holds

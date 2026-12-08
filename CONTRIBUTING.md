@@ -1,7 +1,6 @@
 # Contributing to QNTX
 
 Thank you.
-
 ## Contribution Workflow
 
 1. **Write code** - Implement your feature or fix
@@ -16,13 +15,6 @@ Thank you.
 ## Code Standards
 
 - Focus on "why" not "what" in comments
-- Document reality, not aspiration
-- Incorporate your words verbatim into comments and commits.
-- Use error wrapping with context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
+- Incorporate conversation verbatim into comments and commits.
+- Use error wrapping with relevant context (see [teranos/sacred-error](https://github.com/teranos/sacred-error))
 - Strict TDD
-
-## Documentation
-
-- Update relevant documentation with your changes
-- Add entries to [GLOSSARY.md](docs/GLOSSARY.md) for new concepts
-- Cross-reference related docs (no doc is an island)

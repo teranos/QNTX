@@ -31,8 +31,10 @@ func TestTheNodeAgentHasAGitUserOfItsOwn(t *testing.T) {
 	config := filepath.Join(s.nodeAgent.home, "gitconfig")
 	env := ranWith(t, ran, "0", "env")
 	assert.Contains(t, env, "GIT_CONFIG_GLOBAL="+config)
-	// What its git asks the node, it asks as itself.
-	assert.Contains(t, env, "QNTX_TOKEN="+s.nodeAgent.token)
+	// What its git asks the node, it asks as itself, at its door, presenting nothing.
+	for _, line := range env {
+		assert.False(t, strings.HasPrefix(line, "QNTX_TOKEN="), "its git was handed a token: %s", line)
+	}
 
 	// Its author is itself: its DID, at the node it is the agent of.
 	assert.Equal(t, "Node Agent", gitSays(t, config, "user.name"))
@@ -56,6 +58,27 @@ func TestTheNodeAgentIsToldHowItsGitWorks(t *testing.T) {
 	assert.Contains(t, told, "your git asks the node")
 	assert.Contains(t, told, "Never ask for, read, print or store a GitHub credential")
 	assert.Contains(t, told, "github_ask")
+}
+
+// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+// What the node's own file says is what the Node Agent is told, as the file
+// reads at that turn; a file that cannot be read is said, not passed over.
+func TestTheNodeAgentIsToldWhatItsNodesFileSays(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	assert.NotContains(t, s.nodeAgent.isSaidToBe(), "What this node tells you", "a node that names no file told it something")
+
+	file := filepath.Join(t.TempDir(), "NODE-AGENT.md")
+	require.NoError(t, os.WriteFile(file, []byte("Answer in Dutch.\n"), 0o600))
+	s.nodeAgent.instructions = file
+	assert.Contains(t, s.nodeAgent.isSaidToBe(), "Answer in Dutch.")
+
+	require.NoError(t, os.WriteFile(file, []byte("Answer in Frisian.\n"), 0o600))
+	told := s.nodeAgent.isSaidToBe()
+	assert.Contains(t, told, "Answer in Frisian.")
+	assert.NotContains(t, told, "Answer in Dutch.", "what the file said before is still told")
+
+	require.NoError(t, os.Remove(file))
+	assert.Contains(t, s.nodeAgent.isSaidToBe(), "could not be read")
 }
 
 // git itself, reading the configuration the node writes, runs the helper it
@@ -84,7 +107,7 @@ func TestGitAsksTheHelperTheNodeConfigured(t *testing.T) {
 
 	args, err := os.ReadFile(filepath.Join(dir, "args"))
 	require.NoError(t, err)
-	assert.Equal(t, "git\ncredential\n--to\nhttp://127.0.0.1:8770\nget\n", string(args))
+	assert.Equal(t, "git\ncredential\n--door\n--to\nhttp://127.0.0.1:8770\nget\n", string(args))
 	asked, err := os.ReadFile(filepath.Join(dir, "asked"))
 	require.NoError(t, err)
 	assert.Contains(t, string(asked), "host=github.com\n")

@@ -60,7 +60,7 @@ func (h *Handler) handleGitHubForPeers(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := h.githubForPeers(r.Context(), target)
 	if err != nil {
-		h.writeError(w, http.StatusBadGateway, err.Error())
+		h.writeError(w, http.StatusBadGateway, err.Error(), nil)
 		return
 	}
 	// GitHub's answer as it came: JSON, which is what githubGet hands back.
@@ -76,7 +76,7 @@ func (h *Handler) handleGitHubLocationForPeers(w http.ResponseWriter, r *http.Re
 	}
 	location, err := h.githubLocationForPeers(r.Context(), target)
 	if err != nil {
-		h.writeError(w, http.StatusBadGateway, err.Error())
+		h.writeError(w, http.StatusBadGateway, err.Error(), nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, githubLocation{Location: location})
@@ -90,27 +90,27 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 		return "", false
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return "", false
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion")
+		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
 		return "", false
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself")
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		h.logger.Infow("GitHub ask refused", "client", r.PostFormValue("client_id"), "path", r.URL.Path, "error", err)
 		return "", false
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, http.StatusUnauthorized, "only a node asks GitHub through this one")
+		h.writeError(w, http.StatusUnauthorized, "only a node asks GitHub through this one", nil)
 		return "", false
 	}
 	target := r.PostForm.Get("url")
 	if !strings.HasPrefix(target, peersGitHubAPI) {
-		h.writeError(w, http.StatusBadRequest, "this node asks "+peersGitHubAPI+" for a peer and nothing else")
+		h.writeError(w, http.StatusBadRequest, "this node asks "+peersGitHubAPI+" for a peer and nothing else", nil)
 		return "", false
 	}
 	return target, true

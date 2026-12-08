@@ -42,17 +42,27 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The A2A agent card, where an agent that has never seen the node looks.
 	s.answer(agentCardPath, s.HandleAgentCard)
 
-	// A2A over HTTP+JSON (server/a2a).
-	// The card names JSON-RPC at /a2a itself, so it is answered there and not
-	// redirected to /a2a/, which a client that does not follow it never reads.
+	// 「[Opus 5.5] A2A, each version a2aSpoken holds at its base and over gRPC at its」
+	// 「[Opus 5.5] service's path (§10), on the same port: gRPC is HTTP/2 at that path. The」
+	// 「[Opus 5.5] card names JSON-RPC at a base itself, so it is answered there and not」
+	// 「[Opus 5.5] redirected to base/, which a client that does not follow it never reads.」
 	a2aServed := s.a2aHTTP()
-	s.answer(a2aPrefix, a2aServed)
-	s.answer(a2aPrefix[:len(a2aPrefix)-1], a2aServed)
+	s.a2aOwn = a2aServed
+	for _, v := range a2aSpoken {
+		s.answer(v.base, a2aServed)
+		s.answer(v.base+"/", a2aServed)
+		s.answer(v.grpcService, s.a2aGRPC)
+	}
 	// A2AService's streaming operations, spoken to a peer's agent or a card's (SSE).
 	s.answerA2AStreams()
 
 	// The GitHub App's one webhook, for every event it is subscribed to.
 	s.answer(githubWebhookPrefix, s.HandleGitHubWebhook)
+
+	// 「[Opus 5.5] ix/otel: OpenTelemetry taken in as OTLP/HTTP, each span kept as an attestation where its sender's token acts.」
+	s.answer(ixOtelPrefix, s.HandleIxOtel)
+	// 「[Opus 5.5] ix/sentry: the node as a DSN, each event counted in errors_kept as an Error of its sender.」
+	s.answer(ixSentryPrefix, s.HandleIxSentry)
 
 	// What git's credential helper asks when an agent pushes (ADR-048).
 	s.answer(githubCredentialPath, s.HandleGitHubCredential)
@@ -60,6 +70,13 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// The human's answer to an approval (ADR-052): a route, no sigil and no
 	// tool; the reach table names it of ROOT.
 	s.answer(approvalsAnswerPath, s.HandleApprovalAnswer)
+	s.answer(sessionsAnswerPath, s.HandleSessionAnswer)
+
+	// The phone that is told what waits (phones.go): the app hands the node its
+	// token in ROOT's own session. A route and no sigil, as an approval's answer is.
+	s.answer(phonesPath, s.HandlePhone)
+	// 「[Opus 5.5] A press on the island, as A2UI's action, carried to what it names (phones_island.go).」
+	s.answer(phonesActionPath, s.HandlePhoneAction)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.
@@ -86,6 +103,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 			ownPaths[held.GetHttp().GetPath()] = true
 		}
 	}
+	// 「[Opus 5.5] The node's own errors are a path it answers itself, as a sigil's is.」
+	ownPaths[errorsPath] = true
 	for _, name := range s.pluginRegistry.ListEnabled() {
 		// A plugin named as a path the node answers itself (rooms) does not take it over.
 		if ownPaths["/api/"+name] {
@@ -125,6 +144,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/dev", s.HandleDevMode)                                              // Dev mode status
 	s.answer("/api/debug", s.HandleDebug)                                              // Browser console debugging (dev mode only)
 	s.answer("/api/crash-test", s.HandleCrashTest)                                     // Flight recorder crash test (dev mode only)
+	s.answer(errorsPath, s.HandleErrors)                                               // The errors the node answered with (GET), all deleted (DELETE)
+	s.answer(errorsPath+"/", s.HandleErrors)                                           // One deleted (DELETE /api/errors/{key})
 	s.answer("/api/pulse/executions/", s.HandlePulseExecution)                         // Individual execution (GET) and logs (GET /logs)
 	s.answer("/api/pulse/schedules/", s.HandlePulseSchedule)                           // Individual schedule (GET/PATCH/DELETE)
 	s.answer("/api/pulse/schedules", s.HandlePulseSchedules)                           // List/create schedules (GET/POST)
@@ -133,7 +154,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/prompt/", s.HandlePrompt)                                           // Prompt operations (preview/execute/list/save/get/versions)
 	s.answer("/api/plugins/{name}/logs", s.HandlePluginLogs)                           // Plugin log stream (SSE)
 	s.answer("/api/agent/live", s.HandleNodeAgentLive)                                 // The Node Agent's turn as it prints it (SSE)
-	s.answer("/api/elements/{element}/live", s.HandleElementLive)                     // An element agent's turn as it prints it (SSE)
+	s.answer("/api/elements/{element}/live", s.HandleElementLive)                      // An element agent's turn as it prints it (SSE)
 	s.answer("/api/plugins/{name}/config", s.HandlePluginConfig)                       // Plugin configuration (GET/PUT)
 	s.answer("/am/statusline", s.statusLine)                                           // What a status line draws (GET)
 	s.answer("/api/types/", s.HandleTypes)                                             // Get specific type (GET /api/types/{typename})
@@ -172,20 +193,6 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// 「[Opus 5.5] Each MCP server the node consumes, served to the node's agents as one of its own (mcp_consumed.go).」
 	s.answer(ConsumedServedAt+"{name}", s.HandleConsumedServer)
 
-	s.answer("/api/search/semantic", s.embeddingsHandler.HandleSemanticSearch)                     // Semantic search (GET)
-	s.answer("/api/embeddings/generate", s.embeddingsHandler.HandleEmbeddingGenerate)              // Generate embedding (POST)
-	s.answer("/api/embeddings/batch", s.embeddingsHandler.HandleEmbeddingBatch)                    // Batch generate embeddings (POST)
-	s.answer("/api/embeddings/clusters", s.embeddingsHandler.HandleEmbeddingClusters)              // List stable clusters (GET)
-	s.answer("/api/embeddings/clusters/samples", s.embeddingsHandler.HandleClusterSamples)         // Sample texts from a cluster (GET)
-	s.answer("/api/embeddings/clusters/members", s.embeddingsHandler.HandleClusterMembers)         // Recent attestations in a cluster (GET)
-	s.answer("/api/embeddings/clusters/memberships", s.embeddingsHandler.HandleClusterMemberships) // Cluster assignments for attestation IDs (GET)
-	s.answer("/api/embeddings/cluster-timeline", s.embeddingsHandler.HandleClusterTimeline)        // Cluster evolution timeline (GET)
-	s.answer("/api/embeddings/cluster", s.embeddingsHandler.HandleCluster)                         // HDBSCAN clustering (POST)
-	s.answer("/api/embeddings/by-source", s.embeddingsHandler.HandleEmbeddingsBySource)            // Embeddings by attestation source IDs (POST)
-	s.answer("/api/embeddings/info", s.embeddingsHandler.HandleEmbeddingInfo)                      // Embedding service status (GET)
-	s.answer("/api/embeddings/unembedded", s.embeddingsHandler.HandleUnembeddedPage)               // Paginated unembedded IDs (GET)
-	s.answer("/api/embeddings/project", s.embeddingsHandler.HandleProject)                         // UMAP projection (POST)
-	s.answer("/api/embeddings/projections", s.embeddingsHandler.HandleEmbeddingProjections)        // Get 2D projections (GET)
 	s.answer("/", s.HandleUnmatched)
 
 }

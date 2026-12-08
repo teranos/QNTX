@@ -9,7 +9,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// TokenPrefix marks a raw token as this node's (ADR-025:16).
+// TokenPrefix marks a raw token as this node's.
 const TokenPrefix = "qntx_"
 
 // TokenSeedBytes is the length of the random half: 32 bytes, an ed25519 seed,
@@ -33,6 +33,10 @@ type Grant struct {
 	// A token speaks on behalf of a person; this is who.
 	MintedByUser        string `json:"minted_by_user"`
 	MintedByDisplayName string `json:"minted_by_display_name"`
+	// 「[Fable 5.2] UserAtIssuer is the id the issuer keeps for the person the token」
+	// 「[Fable 5.2] speaks for, as the issuer said it. MintedByUser is this node's own.」
+	// 「[Fable 5.2] Empty on a token this node issued, and where the issuer said none.」
+	UserAtIssuer string `json:"user_at_issuer,omitempty"`
 	// Level is what kind of token this is, chosen at minting.
 	Level Level `json:"level,omitempty"`
 	// Namespaces is where the token may act, named by the record rather than by
@@ -93,7 +97,7 @@ type IssuedToken struct {
 	Hash  string
 	DID   string
 	Label string
-	// Who said yes at the door, carried on the session (ADR-025).
+	// Who said yes at the door, carried on the session.
 	MintedBy            string
 	MintedByUser        string
 	MintedByDisplayName string
@@ -260,7 +264,7 @@ type GitHubSecret struct {
 }
 
 // MintToken draws the raw token and the DID it names: 32 random bytes,
-// hex-encoded, `qntx_` prefixed (ADR-025:16). The bytes are an ed25519 seed,
+// hex-encoded, `qntx_` prefixed. The bytes are an ed25519 seed,
 // so the token has a public half worth naming and its holder can sign as it.
 //
 // The one place a token is drawn, whether the mint element asks the store or

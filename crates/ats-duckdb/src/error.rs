@@ -32,6 +32,8 @@ pub enum Object {
     Namespace,
     Namespaces,
     NamespaceDefinition,
+    /// A DuckDB a subsystem holds for itself, in a file of the node's.
+    Held,
 }
 
 impl Object {
@@ -50,6 +52,7 @@ impl Object {
             Object::Tick | Object::Ticks => "schedule_ticks",
             Object::NodeIdentity => "node_identity",
             Object::Namespace | Object::Namespaces | Object::NamespaceDefinition => "namespaces",
+            Object::Held => "held",
         }
     }
 }
@@ -80,6 +83,7 @@ impl std::fmt::Display for Object {
             Object::Namespace => "the namespace",
             Object::Namespaces => "what the location holds",
             Object::NamespaceDefinition => "a namespace definition",
+            Object::Held => "a subsystem's own DuckDB",
         };
         f.write_str(word)
     }
@@ -251,6 +255,8 @@ impl From<serde_json::Error> for DuckdbError {
 
 /// The surface every error from this crate names.
 pub const SURFACE: &str = "ats-duckdb";
+
+static HERE: sacred_error::Origin = sacred_error::Origin::new(SURFACE, qntx_ffi_common::store::now);
 
 impl DuckdbError {
     /// The variant's name, for the region field: what kind of failure.
@@ -435,31 +441,23 @@ impl DuckdbError {
     /// The one typed value this crosses every layer as. `ffi_call` names the
     /// C function it left through, or is empty inside the crate.
     pub fn sacred(self, ffi_call: &str) -> sacred_error::Error {
-        let at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis().to_string())
-            .unwrap_or_default();
-        sacred_error::Error {
-            id: format!("err-{SURFACE}-{at}"),
-            severity: sacred_error::Severity::Error,
-            context: sacred_error::Context {
-                surface: SURFACE.to_string(),
-                region: Some(self.region().to_string()),
-                anchor: None,
-            },
-            title: self.title(),
-            why: self.why(),
-            trace: self.trace(),
-            // The whole value, so nothing in it is lost on the way.
-            raw: Some(format!("{self:?}")),
-            at,
-            source: self.spoke().map(str::to_string),
-            ffi_call: (!ffi_call.is_empty()).then(|| ffi_call.to_string()),
-            location: self.location(),
-            js_stack: None,
-            raw_stderr: None,
-            requires_reload: false,
+        let mut what = sacred_error::What::new(
+            sacred_error::Severity::Error,
+            SURFACE,
+            self.title(),
+            self.why(),
+        );
+        what.context.region = Some(self.region().to_string());
+        what.ffi_call = (!ffi_call.is_empty()).then(|| ffi_call.to_string());
+        what.location = self.location();
+        what.trace = self.trace();
+        // 「[Opus 5.5] Who said the why, when it is not this crate.」
+        if let Some(spoke) = self.spoke() {
+            what.trace.push(format!("{spoke} said so"));
         }
+        // 「[Opus 5.5] The whole value, so nothing in it is lost on the way.」
+        what.raw = Some(format!("{self:?}"));
+        HERE.make(what)
     }
 
     /// The sacred value as the bytes that cross the FFI. Serialising the shape
@@ -469,16 +467,11 @@ impl DuckdbError {
         let sacred = self.sacred(ffi_call);
         match serde_json::to_string(&sacred) {
             Ok(json) => json,
-            Err(e) => {
-                let mut fallback = sacred;
-                fallback.title = format!(
-                    "{} (and the error itself did not serialize: {e})",
-                    fallback.title
-                );
-                fallback.trace = Vec::new();
-                fallback.raw = None;
-                serde_json::to_string(&fallback).unwrap_or_default()
-            }
+            Err(e) => serde_json::Value::String(format!(
+                "{} (and the error itself did not serialize: {e})",
+                sacred.title()
+            ))
+            .to_string(),
         }
     }
 }

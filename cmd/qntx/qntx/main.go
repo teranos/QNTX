@@ -101,8 +101,19 @@ func init() {
 			}
 		}
 
+		// "THE LANGUAGE OF OBSERVABILITY NEEDS TO BE OTEL"
+		// 「[Opus 5.5] Logs leave over OTLP when the environment names where, beside Sentry.」
+		logsOut, logsErr := otlp.StartLogs(context.Background(), version.VersionTag)
+		if logsErr != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Failed to start OTLP log export: %v\n", logsErr)
+		}
+		logger.AddOTLPOutput(logsOut)
+
 		// After every output is on, so one count decides for all of them.
 		logger.CollectRepeats()
+		if endpoint, said := otlp.LogsSaid(); said && otlp.LogsRunning() {
+			logger.Infow("Shipping logs over OTLP", "endpoint", endpoint, "release", version.VersionTag)
+		}
 
 		// The numbers ride the same client. Started unconditionally: with no
 		// client the meter is a no-op, and a call site that has to ask whether
@@ -113,10 +124,15 @@ func init() {
 		// 「[Fable 5.1] (internal/otlp). Like Sentry, failing to start it is said on the」
 		// 「[Fable 5.1] terminal and is not a reason for a node not to run.」
 		// Spans go to Sentry too when it traces: sentry-go's own span processor.
+		// 「[Sonnet 5.5, Opus 5.5] Not when the endpoint OTLP ships to is Sentry's own: then every span」
+		// 「[Sonnet 5.5, Opus 5.5] reached Sentry twice, once over OTLP and once by its processor, under」
+		// 「[Sonnet 5.5, Opus 5.5] two names ("Where is all of our spans usage going towards?").」
 		var toSentry []sdktrace.SpanProcessor
-		if logger.SentryRunning() && opt.TracesSampleRate > 0 {
+		if logger.SentryRunning() && opt.TracesSampleRate > 0 && !otlp.SaidIsSentry() {
 			toSentry = append(toSentry, sentryotel.NewSentrySpanProcessor())
 		}
+		// 「[Sonnet 5.5, Opus 5.5] What ended routine, a poll or a job that went as it always does, is not sent.」
+		otlp.DropRoutine(server.RoutineSpan)
 		exported := otlp.Start(context.Background(), version.VersionTag, toSentry...)
 		if exported != nil {
 			fmt.Fprintf(os.Stderr, "Warning: Failed to start OTLP span export: %v\n", exported)
@@ -127,6 +143,13 @@ func init() {
 		if len(toSentry) > 0 && otlp.Running() {
 			logger.Infow("Shipping spans to Sentry", "traces_sample_rate", opt.TracesSampleRate)
 		}
+		// 「[Opus 5.5] The numbers measure takes leave over OTLP as well, when the environment names where.」
+		if err := otlp.StartMetrics(context.Background(), version.VersionTag); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: Failed to start OTLP metric export: %v\n", err)
+		}
+		if endpoint, _ := otlp.MetricsSaid(); otlp.MetricsRunning() {
+			logger.Infow("Shipping metrics over OTLP", "endpoint", endpoint, "release", version.VersionTag)
+		}
 
 		if logger.SentryRunning() {
 			// Logs and numbers leaving the machine is a thing the operator gets
@@ -136,7 +159,6 @@ func init() {
 				"environment", opt.Environment,
 				"release", opt.Release,
 				"min_level", opt.MinLevel.String(),
-				"capture_errors", opt.CaptureErrors,
 				"traces_sample_rate", opt.TracesSampleRate)
 		}
 	}
@@ -156,6 +178,7 @@ func init() {
 	rootCmd.AddCommand(commands.HandlerCmd)
 	rootCmd.AddCommand(commands.PulseCmd)
 	rootCmd.AddCommand(commands.ServerCmd)
+	rootCmd.AddCommand(commands.SignCmd)
 	rootCmd.AddCommand(commands.VersionCmd)
 }
 
@@ -383,9 +406,6 @@ func initializeLoaded(defaultServer *server.QNTXServer, manager *grpc.PluginMana
 	defaultServer.BuildMoved()
 	// A build installed from a run's artifact before its roots were kept loads from what the deploy collects.
 	sacred.Go("plugin.artifact.roots", defaultServer.KeepRunsAlive)
-	// A push while the node was down reached no vault either.
-	defaultServer.FillVaults()
-	defaultServer.SendVaults()
 
 	if daemon == nil {
 		pluginLogger.Warnw("Cannot register handlers - the node's Pulse pool is not up yet, will retry")
@@ -418,6 +438,10 @@ func wireRestartHooks(defaultServer *server.QNTXServer, pluginLogger *zap.Sugare
 	pm.SetOnEmbeddingProviderReady(func(name string, client protocol.EmbeddingServiceClient) {
 		defaultServer.SetupPluginEmbeddingService(client)
 		pluginLogger.Debugw("Re-wired embedding provider after restart", "plugin", name)
+	})
+	pm.SetOnVectorSearchProviderReady(func(name string) {
+		defaultServer.VectorSearchProvided()
+		pluginLogger.Debugw("Offered the kept embeddings to the vector search provider after restart", "plugin", name)
 	})
 	pm.SetOnPythonProviderReady(func(name string, client protocol.PythonServiceClient) {
 		defaultServer.AddPythonProvider(client)
@@ -535,6 +559,7 @@ func registerPluginProviders(p plugin.DomainPlugin, meta plugin.Metadata, sm *gr
 			if vsRouter := sm.GetVectorSearchRouter(); vsRouter != nil {
 				vsRouter.SetService(proxy.VectorSearchServiceClient())
 				logger.Debugw("Registered VectorSearch provider", "plugin", meta.Name)
+				srv.VectorSearchProvided()
 			}
 		}
 		if proxy.IsSearchProvider() {
@@ -718,7 +743,7 @@ func findTauriBinary() string {
 // issue in Sentry names the commit that produced it.
 func sentryOptions(cfg *config.Config) (logger.SentryOptions, error) {
 	if err := cfg.RefuseUnsaid("sentry.dsn is said, and Sentry ships as am.toml says or not at all",
-		"sentry.min_level", "sentry.capture_errors", "sentry.flush_seconds", "sentry.debug"); err != nil {
+		"sentry.min_level", "sentry.flush_seconds", "sentry.debug"); err != nil {
 		return logger.SentryOptions{}, err
 	}
 	level, err := zapcore.ParseLevel(cfg.Sentry.MinLevel)
@@ -734,7 +759,6 @@ func sentryOptions(cfg *config.Config) (logger.SentryOptions, error) {
 		Release:          version.VersionTag,
 		ServerName:       cfg.Sentry.ServerName,
 		MinLevel:         level,
-		CaptureErrors:    cfg.Sentry.CaptureErrors,
 		Debug:            cfg.Sentry.Debug,
 		FlushTimeout:     time.Duration(cfg.Sentry.FlushSeconds) * time.Second,
 		TracesSampleRate: cfg.Sentry.TracesSampleRate,

@@ -215,7 +215,7 @@ func (h *Handler) atDoor(w http.ResponseWriter, r *http.Request) (*door, bool) {
 	if !ok {
 		came, _ := arrivedAt(r)
 		h.logger.Infow("Ceremony refused", "origin", came, "reason", "no door answers there")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, http.StatusUnauthorized, "refused", nil)
 		return nil, false
 	}
 	return arrived, true
@@ -281,7 +281,10 @@ func (h *Handler) returnableTo(r *http.Request) string {
 // onPage is the page on a door's origin a ceremony returns to: the path it
 // began on, where the invitee's invitation is held.
 func onPage(origin, page string) string {
-	if origin == "" || page == "" {
+	// A page is a path on a site. A door that is an app's scheme, qntx://door,
+	// has no pages: the app takes back exactly the door it named, and
+	// qntx://door/ or anything after it is not that door.
+	if origin == "" || page == "" || !(strings.HasPrefix(origin, "https://") || strings.HasPrefix(origin, "http://")) {
 		return origin
 	}
 	// Only a path. Whatever could name another host, or carry a query or a

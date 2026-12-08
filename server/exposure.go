@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/url"
+	"strings"
 
 	appcfg "github.com/teranos/QNTX/internal/config"
 	errors "github.com/teranos/sacred-error"
@@ -36,6 +37,8 @@ func offLoopback(bindAddr string) bool {
 // unsaidOnEveryNode is what a node runs with whatever else it runs, and so
 // must say: "absence is absence", and a limit left out is not a limit.
 var unsaidOnEveryNode = []string{
+	// "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
+	"node.name",
 	// Whether a gate stands in front of the node is said, true or false, and
 	// leaving it out does not open one.
 	"auth.enabled",
@@ -70,9 +73,15 @@ func RefuseUnsaid(cfg *appcfg.Config) error {
 		keys = append(keys, "auth.session_expiry_hours")
 	}
 	if cfg.Said("sentry.dsn") {
-		keys = append(keys, "sentry.min_level", "sentry.capture_errors", "sentry.flush_seconds", "sentry.debug")
+		keys = append(keys, "sentry.min_level", "sentry.flush_seconds", "sentry.debug")
 	}
-	return cfg.RefuseUnsaid("the node does not run on what it was not told", keys...)
+	if err := cfg.RefuseUnsaid("the node does not run on what it was not told", keys...); err != nil {
+		return err
+	}
+	if strings.TrimSpace(cfg.Node.Name) == "" {
+		return errors.New("am.toml says node.name empty: a node has a name, and says it to anyone who asks")
+	}
+	return nil
 }
 
 // refuseQuickDevAuth refuses auth on QuickDev: it compiles in no Tablet of
@@ -86,7 +95,8 @@ func refuseQuickDevAuth(isQuickDev bool, auth appcfg.AuthConfig) error {
 
 // refusePublicDeploy names what a deployment on this bind address has not said
 // yet. A non-nil return stops startup. Loopback answers nil to all of it.
-func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig) error {
+// 「[Fable 5.2] primary is nodes.primary: where this node's people log in, if not here.」
+func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig, primary string) error {
 	if !offLoopback(bindAddr) {
 		return nil
 	}
@@ -108,11 +118,12 @@ func refusePublicDeploy(bindAddr string, auth appcfg.AuthConfig) error {
 			bindAddr,
 		)
 	}
-	// Without a list, mayRegister falls to the ungoverned path and enrolment is
-	// gated on there being no credential yet rather than on who is asking.
-	if len(auth.RootIdentities) == 0 {
+	// "laye decides who a person is, by one id"
+	// 「[Fable 5.2] A node whose people log in at its primary hears the roots from it (RefreshPrimaryRoots).」
+	// 「[Fable 5.2] One with neither has nobody to admit, and nobody could ever run it.」
+	if len(auth.RootIdentities) == 0 && primary == "" {
 		return errors.Newf(
-			"auth.root_identities must name at least one identity when server.bind_address is %q and auth.enabled is true (ADR-030)",
+			"auth.root_identities must name at least one identity, or nodes.primary where people log in, when server.bind_address is %q and auth.enabled is true (ADR-030)",
 			bindAddr,
 		)
 	}

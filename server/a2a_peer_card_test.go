@@ -50,7 +50,7 @@ func aPeer(t *testing.T, answer func(p *standInPeer, w http.ResponseWriter, orig
 // orchardsCard is orchard's agent card as the peer serves it.
 func orchardsCard(origin string) *a2asdk.AgentCard {
 	return agentCard{Name: "the agent of orchard, claude-sonnet-5-5", Description: "The namespace agent.", Version: "1.0.0",
-		URL: origin + "/a2a", Tenant: "orchard", OutputModes: cardModes,
+		Node: origin, Tenant: "orchard", OutputModes: cardModes,
 		Skills: []cardSkill{{ID: "say", Name: "say", Description: "Says something to it.", Tags: []string{"agent"}}},
 	}.sdk()
 }
@@ -114,7 +114,7 @@ func TestThePrimaryHandsOverTheCardOfAnAgentAPeerServes(t *testing.T) {
 	assert.Equal(t, "orchard", card.Interfaces[0].Tenant)
 
 	require.Len(t, peer.asked, 1)
-	assert.Contains(t, peer.asked[0].Header.Get("Authorization"), "Bearer ", "the peer was not asked as the person")
+	assert.Contains(t, peer.asked[0].Header.Get("Authorization"), "Signed ", "the peer was not asked as the person")
 	// "the A2A-Version header or request parameter" (§3.6.2): a2a-go's client
 	// sends the header.
 	assert.Equal(t, string(a2asdk.Version), peer.asked[0].Header.Get("A2A-Version"))

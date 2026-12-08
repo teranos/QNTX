@@ -15,22 +15,88 @@ type Config struct {
 	Fetch      FetchConfig      `mapstructure:"fetch"`
 	Mail       MailConfig       `mapstructure:"mail"`
 	Sentry     SentryConfig     `mapstructure:"sentry"`
+	Apns       ApnsConfig       `mapstructure:"apns"`
 	Node       NodeConfig       `mapstructure:"node"`
 	Nodes      NodesConfig      `mapstructure:"nodes"`
+	Laye       LayeConfig       `mapstructure:"laye"`
 	Agent      AgentConfig      `mapstructure:"agent"`
+	Collected  CollectedConfig  `mapstructure:"collected"`
+	Etcd       EtcdConfig       `mapstructure:"etcd"`
+	Files      FilesConfig      `mapstructure:"files"`
 
 	// said is the keys something said, recorded as the config is read.
 	said map[string]bool
 }
 
+// "「[Opus 5.5] isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?」"
+
+// 「[Opus 5.5] EtcdConfig names the etcd the node puts each attestation it
+// 「[Opus 5.5] creates into, for the window ats-etcd keeps. Empty endpoint: no window.」」
+type EtcdConfig struct {
+	Endpoint string `mapstructure:"endpoint"`
+	// "names and collections and just smaller things, messages say's status"
+	// User is the etcd user the node asks as, whose role reaches only the keys
+	// it keeps; PasswordFile holds its password. Empty asks as nobody.
+	User         string `mapstructure:"user"`
+	PasswordFile string `mapstructure:"password_file"`
+}
+
+// "and have a read on everything"
+// FilesConfig is what the node does with the files it holds. ReadWith names
+// the provider that reads its pictures at night, e.g. "gaze"; empty reads none.
+type FilesConfig struct {
+	ReadWith string `mapstructure:"read_with"`
+	// "to me it feels like k should own my Media Assets"
+	// LetGoOnceBrought removes this node's copy of a file once the peer it was
+	// meant for holds the same bytes. Off: every copy stays.
+	LetGoOnceBrought bool `mapstructure:"let_go_once_brought"`
+}
+
 // AgentConfig is the agents this node runs (ADR-048).
+// "「[Opus 5.5] and as a human i can dial it」"
+// 「[Opus 5.5] CollectedConfig dials how long what an agent says to another waits on this」
+// 「[Opus 5.5] node before it is delivered.」
+type CollectedConfig struct {
+	Wait string `mapstructure:"wait"` // A Go duration, for every model alike: "0s" delivers at the next look. Empty = each model's own wait (Sonnet 30m, Opus 3h, Fable 6h).
+}
+
 type AgentConfig struct {
 	Root NodeAgentConfig `mapstructure:"root"`
 }
 
-// NodeAgentConfig names the Node Agent: QNTX itself as ROOT talks to it, run
-// by the node as Claude Code. Nothing stands in for the model or the effort.
+// "Let's say that I don't like how it's putting Claude on a pedestal."
+
+// 「[Opus 5.5] NodeAgentConfig names the Node Agent: QNTX itself as ROOT talks to
+// it, in each harness am.toml names it in, none above another. Nothing stands in
+// for a model or an effort.」
 type NodeAgentConfig struct {
+	// 「[Opus 5.5] Claude is how it runs in Claude Code.」
+	Claude ClaudeConfig `mapstructure:"claude"`
+	// Pi is the other harness it runs in, from the Pi element (ADR-048).
+	Pi PiConfig `mapstructure:"pi"`
+	// "Codex Agent runtime as another first class citizen in QNTX besides Claude"
+	Codex CodexConfig `mapstructure:"codex"`
+	// "wiring it into node and namespace config as an actual harness"
+	Agy AgyConfig `mapstructure:"agy"`
+
+	// "the Node Agent system prompt"
+	// "should live with the Node repo"
+	// Instructions is the file of what this node tells its Node Agent, in
+	// every harness. QNTX says what the Node Agent is; the node says the rest.
+	Instructions string `mapstructure:"instructions"`
+
+	// 「[Opus 5.5] Moved is Claude Code as am.toml named it before
+	// [agent.root.claude]: read as Claude when that is not named, and said
+	// where it moved (MovedKeys).」
+	Moved ClaudeConfig `mapstructure:",squash"`
+
+	movedKeys []string // the keys of Moved am.toml said
+	folded    bool     // Moved is read as Claude
+}
+
+// 「[Opus 5.5] ClaudeConfig names how the Node Agent runs in Claude Code. A node
+// that names no model does not run it there.」
+type ClaudeConfig struct {
 	Model    string `mapstructure:"model"`  // The Claude model it is, by its full name.
 	Effort   string `mapstructure:"effort"` // The effort it runs at: low, medium, high, xhigh or max.
 	TokenRef string `mapstructure:"token"`  // ssm:// or env: reference to the Claude plan token — a literal is rejected
@@ -39,12 +105,39 @@ type NodeAgentConfig struct {
 	// Code's own names for them.
 	Mode  string   `mapstructure:"permission_mode"`
 	Allow []string `mapstructure:"allow"`
-	// Pi is the other harness it runs in, from the Pi element (ADR-048).
-	Pi PiConfig `mapstructure:"pi"`
-	// "Codex Agent runtime as another first class citizen in QNTX besides Claude"
-	Codex CodexConfig `mapstructure:"codex"`
-	// "wiring it into node and namespace config as an actual harness"
-	Agy AgyConfig `mapstructure:"agy"`
+}
+
+// 「[Opus 5.5] Named reports whether am.toml names Claude Code for the Node Agent.」
+func (c ClaudeConfig) Named() bool {
+	return c.Model != "" || c.Effort != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
+}
+
+// 「[Opus 5.5] movedClaudeKeys is each key Claude Code was named by under
+// [agent.root], before it had [agent.root.claude].」
+var movedClaudeKeys = []string{"model", "effort", "token", "permission_mode", "allow"}
+
+// 「[Opus 5.5] foldMovedClaude reads Claude Code named the old way, under
+// [agent.root] itself, as [agent.root.claude], and keeps which keys moved so
+// the node says so. Named both ways, [agent.root.claude] stands and Validate
+// refuses the rest.」
+func (c *Config) foldMovedClaude(isSet func(string) bool) {
+	root := &c.Agent.Root
+	root.movedKeys = nil
+	for _, key := range movedClaudeKeys {
+		if isSet("agent.root." + key) {
+			root.movedKeys = append(root.movedKeys, "agent.root."+key)
+		}
+	}
+	if len(root.movedKeys) > 0 && !root.Claude.Named() {
+		root.Claude = root.Moved
+		root.folded = true
+	}
+}
+
+// 「[Opus 5.5] MovedKeys is each key am.toml named Claude Code by the old way,
+// under [agent.root] itself. Read as [agent.root.claude.*] until moved there.」
+func (r NodeAgentConfig) MovedKeys() []string {
+	return r.movedKeys
 }
 
 // 「[Opus 5.5] AgyConfig turns the Node Agent on in agy. It runs as the node's own identity at」
@@ -65,15 +158,14 @@ type CodexConfig struct {
 	Model string `mapstructure:"model"` // The model, by the id the gateway knows it as.
 	// Gateway is where every model call codex makes goes, over OpenAI's
 	// Responses API, the only wire codex speaks: a plugin on this node by its
-	// name, or another node's gateway by its /v1 URL.
+	// name, asked with the agent's DID, which the door admits.
 	Gateway string `mapstructure:"gateway"`
-	// TokenRef is what another node's gateway is reached with, ssm:// or env:,
-	// as the plan token is: that node knows nothing of this node's agent token.
-	// Empty is the agent's own token, for a gateway on this node.
-	TokenRef string `mapstructure:"token"`
 	// Sandbox is codex's own: read-only or workspace-write.
 	Sandbox string `mapstructure:"sandbox"`
 }
+
+// 「[Opus 5.5] CodexSandboxes is each sandbox codex runs in, as codex names them.」
+var CodexSandboxes = []string{"read-only", "workspace-write"}
 
 // Named reports whether am.toml names codex for the Node Agent.
 func (c CodexConfig) Named() bool {
@@ -81,7 +173,7 @@ func (c CodexConfig) Named() bool {
 }
 
 // PiConfig names how the Node Agent runs in Pi. A node that names no model
-// runs it in Claude Code alone.
+// does not run it in Pi.
 type PiConfig struct {
 	Model    string `mapstructure:"model"`    // The model, by the id the gateway knows it as.
 	Thinking string `mapstructure:"thinking"` // off, minimal, low, medium, high, xhigh or max.
@@ -99,9 +191,10 @@ func (p PiConfig) Named() bool {
 // names them.
 var ThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 
-// Named reports whether am.toml names a Node Agent at all.
+// 「[Opus 5.5] Named reports whether am.toml names a Node Agent at all: in any
+// harness, Claude Code no more than the others.」
 func (r NodeAgentConfig) Named() bool {
-	return r.Model != "" || r.Effort != "" || r.TokenRef != "" || r.Mode != "" || len(r.Allow) > 0
+	return r.Claude.Named() || r.Pi.Named() || r.Codex.Named() || r.Agy.Named()
 }
 
 // PermissionModes is every permission mode Claude Code runs in, as its own
@@ -113,6 +206,11 @@ var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "manu
 type NodeConfig struct {
 	Name        string `mapstructure:"name"`        // What the node is called.
 	Description string `mapstructure:"description"` // What the node is for, in words.
+	// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
+	// "a node will say so about itself"
+	// 「[Opus 5.5] Ephemeral is a node that comes and goes, as its use expects: its being」
+	// 「[Opus 5.5] away is no failure, here or on the primary's row.」
+	Ephemeral bool `mapstructure:"ephemeral"`
 }
 
 // NodesConfig is the other nodes this one knows. A node with neither stands on its own.
@@ -122,6 +220,22 @@ type NodesConfig struct {
 	// While it is down this node keeps going, and nobody new logs in.
 	Primary string       `mapstructure:"primary"`
 	Peers   []PeerConfig `mapstructure:"peers"` // On the primary: its peers, one line each.
+	// "just for clarification, the bytes dont go through Q to K but L to K right?"
+	// Direct is, on a peer, where it reaches another peer itself, by the name
+	// the primary calls it: k = "http://k.example.net:8770". What it brings
+	// there goes that way and not by the primary.
+	Direct map[string]string `mapstructure:"direct"`
+}
+
+// "LAYE IN FRONT OF QNTX"
+
+// LayeConfig is the laye in front of this node, apart from it: its settings
+// are laye's own. Empty is no laye in front.
+type LayeConfig struct {
+	DID string `mapstructure:"did"` // laye's did:key, which carries a session to this node.
+	// Origin is where laye answers. What a connector says to a session is
+	// handed there, and collected by laye. Empty, the node keeps it.
+	Origin string `mapstructure:"origin"`
 }
 
 // PeerConfig is one peer of the primary.
@@ -135,6 +249,21 @@ type PeerConfig struct {
 	ReturnAddress string   `mapstructure:"return_address"` // Where its people are sent back to, + /auth/elsewhere/back.
 }
 
+// ApnsConfig is how the node reaches a phone through Apple: the app it reaches
+// and the team's APNs auth key. The key itself is kept where secrets are kept
+// and named here, as the identity providers' keys are. See internal/secretref.
+type ApnsConfig struct {
+	BundleID string `mapstructure:"bundle_id"` // The app's bundle id, which is the topic a notification is sent to.
+	KeyID    string `mapstructure:"key_id"`    // The id Apple gave the key.
+	TeamID   string `mapstructure:"team_id"`   // The Apple Developer team's id.
+	// PrivateKeyRef names the .p8 as Apple gave it: ssm:///path or env:VAR. Empty = the node reaches no phone.
+	PrivateKeyRef string `mapstructure:"private_key"`
+	// Development is whether the app the phones run was built for development:
+	// Apple takes its tokens at another host, and refuses them at the one a
+	// TestFlight or App Store build is reached at.
+	Development bool `mapstructure:"development"`
+}
+
 // SentryConfig points the node's logs at a Sentry project.
 //
 // The console and the log file are for whoever is at the machine. This is for
@@ -143,13 +272,12 @@ type PeerConfig struct {
 //
 // An empty DSN is off. Every other field here is read only when one is set.
 type SentryConfig struct {
-	DSN           string `mapstructure:"dsn"`            // Where logs go. Empty = nothing is shipped. A DSN is an ingest key, not a secret: it can only write, and it is meant to travel with the build.
-	Environment   string `mapstructure:"environment"`    // Which node this is, in Sentry's own vocabulary (e.g. "production", "laptop"). Empty = Sentry reads SENTRY_ENVIRONMENT, then nothing.
-	ServerName    string `mapstructure:"server_name"`    // Names the node inside the environment. Empty = the hostname.
-	MinLevel      string `mapstructure:"min_level"`      // Lowest level that leaves the process: debug, info, warn, error. Below it stays local.
-	CaptureErrors bool   `mapstructure:"capture_errors"` // Raise an issue, and not only a log line, at error and above. An issue is grouped across occurrences and carries the error's stack.
-	FlushSeconds  int    `mapstructure:"flush_seconds"`  // How long the process waits at exit for the batch to drain.
-	Debug         bool   `mapstructure:"debug"`          // Print what the SDK is doing to stderr. Answers "did it leave" without guessing.
+	DSN          string `mapstructure:"dsn"`           // Where logs go. Empty = nothing is shipped. A DSN is an ingest key, not a secret: it can only write, and it is meant to travel with the build.
+	Environment  string `mapstructure:"environment"`   // Which node this is, in Sentry's own vocabulary (e.g. "production", "laptop"). Empty = Sentry reads SENTRY_ENVIRONMENT, then nothing.
+	ServerName   string `mapstructure:"server_name"`   // Names the node inside the environment. Empty = the hostname.
+	MinLevel     string `mapstructure:"min_level"`     // Lowest level that leaves the process: debug, info, warn, error. Below it stays local.
+	FlushSeconds int    `mapstructure:"flush_seconds"` // How long the process waits at exit for the batch to drain.
+	Debug        bool   `mapstructure:"debug"`         // Print what the SDK is doing to stderr. Answers "did it leave" without guessing.
 
 	// TracesSampleRate is the share of job executions shipped as spans, 0 to 1.
 	// A span carries a duration as a number, which is what makes "is this
@@ -157,12 +285,12 @@ type SentryConfig struct {
 	// as prose. 0 ships none. 1 ships all.
 	TracesSampleRate float64 `mapstructure:"traces_sample_rate"`
 
-	// Reading back what the node shipped, for the weekly report (ADR-042). All
-	// four or the report says which is missing and leaves Sentry out.
-	ReadTokenRef string `mapstructure:"read_token"`   // ssm:// or env: reference to a Sentry token that may read events — a literal is rejected
-	API          string `mapstructure:"api"`          // The API origin the organization lives in (e.g. "https://de.sentry.io")
+	// Reading back what the node shipped, for the weekly report (ADR-042), through the Sentry MCP server the
+	// node consumes, named sentry (mcp connect): "the node gives Agents access to the MCP of Sentry". No token:
+	// "ADR-025 is DEAD ok?" All three, or the report says which is missing and leaves Sentry out.
+	API          string `mapstructure:"api"`          // The region the organization lives in (e.g. "https://de.sentry.io")
 	Organization string `mapstructure:"organization"` // The organization's slug
-	Project      string `mapstructure:"project"`      // The project's id: the last segment of the DSN
+	Project      string `mapstructure:"project"`      // The project's slug or id
 }
 
 // LLMConfig configures LLM request queuing and rate limiting at the core routing layer.
@@ -214,7 +342,38 @@ type AuthConfig struct {
 	BindingSigners     []string              `mapstructure:"binding_signers"`      // Hex ed25519 public keys whose signature on an account binding is trusted. A binding carries its own signer, so without this list any peer can claim any account.
 	PublicOrigin       string                `mapstructure:"public_origin"`        // The origin this node answers on (e.g. "https://api.example.com"), used to build the provider ceremony's redirect_uri. This is the API origin, not rp_origins, which is where the page is. Left out, this machine's loopback origin; it is never read off a request.
 	Provider           ProviderConfig        `mapstructure:"provider"`             // Per-provider credentials the operator holds. A provider absent here is one that needs nothing: Mastodon registers its own app mid-ceremony, atproto spends a password the person types.
+	Grants             []GrantConfig         `mapstructure:"grants"`               // Keys admitted while listed, each in the namespaces it names. Empty = none.
+	Words              []WordsConfig         `mapstructure:"words"`                // WRITE and READ lines ROOT says here rather than in the store (ADR-034): what a role may say, while listed. Empty = none.
+	Reach              []ReachConfig         `mapstructure:"reach"`                // REACH lines ROOT says here rather than in the store (ADR-039): which roles reach a path, while listed. A line ROOT writes in the store about the same path and role outranks it. Empty = none.
 	Door               map[string]DoorConfig `mapstructure:"door"`                 // Front doors, keyed by the slug of the namespace behind each — the name lowercased, because a TOML key arrives lowercase and a namespace keeps the name it was created with. A namespace absent here has no door, which is every namespace today. rp_id and rp_origins above are the door onto "default" and are not repeated here.
+}
+
+// 「[Opus 5.5] GrantConfig is one key auth.grants admits, as nodes.peers names a peer: its」
+// 「[Opus 5.5] did:key and the namespaces it acts in. It is a live grant while its line」
+// 「[Opus 5.5] stands, and striking the line ends it.」
+type GrantConfig struct {
+	Label      string   `mapstructure:"label"`      // What it is called here: the label roles are granted to.
+	DID        string   `mapstructure:"did"`        // Its did:key, which it signs as.
+	Namespaces []string `mapstructure:"namespaces"` // Where it acts.
+	// 「[Opus 5.5] Roles its label holds in each of those namespaces, said by ROOT the way」
+	// 「[Opus 5.5] a grant line in the store is (ADR-034): guest1 is GROUND of fleetingmem.」
+	Roles []string `mapstructure:"roles"`
+}
+
+// 「[Opus 5.5] WordsConfig is one WRITE or READ line ROOT says in am.toml, read out loud」
+// 「[Opus 5.5] as the store's are: WRITE is * of GROUND. It stands while listed.」
+type WordsConfig struct {
+	Write []string `mapstructure:"write"` // The words the roles may write: a predicate, a prefix ending in a colon, or *.
+	Read  []string `mapstructure:"read"`  // The words the roles may read.
+	Of    []string `mapstructure:"of"`    // The roles the line is about.
+	All   bool     `mapstructure:"all"`   // By all on the READ line: everyone's rows, not only the reader's own.
+}
+
+// 「[Opus 5.5] ReachConfig is one REACH line ROOT says in am.toml, read as the store's are:」
+// 「[Opus 5.5] REACH is '/a2a/' of GROUND. It stands while listed.」
+type ReachConfig struct {
+	Paths []string `mapstructure:"paths"` // What the line is about: paths, as the tablet and the store's lines name them.
+	To    []string `mapstructure:"to"`    // The roles that reach them.
 }
 
 // DoorConfig is one front door: a domain people arrive at, and the namespace
@@ -302,6 +461,16 @@ type SqliteConfig struct {
 // default chain resolves them.
 type ParquetConfig struct {
 	Location string `mapstructure:"location"`
+	// 「[Opus 5.5] Namespaces this node serves because ROOT says so here: each one it does」
+	// 「[Opus 5.5] not hold is created at start, owned by the first of auth.root_identities,」
+	// 「[Opus 5.5] and given the storage named. One it holds is left as it stands.」
+	Namespaces []NamespaceConfig `mapstructure:"namespaces"`
+}
+
+// 「[Opus 5.5] NamespaceConfig is one namespace storage.parquet.namespaces names.」
+type NamespaceConfig struct {
+	Name   string `mapstructure:"name"`   // As it is created.
+	Record string `mapstructure:"record"` // Its storage: parquet or sqlite.
 }
 
 // PostgresConfig is this node's side of a namespace whose record is Postgres:

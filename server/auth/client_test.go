@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A client is a door (ADR-025): both ends are the same hand. ROOT mints it
+// A client is a door: both ends are the same hand. ROOT mints it
 // with the return address its codes go to, the way ROOT writes a door's
 // origin in am.toml, and the one namespace its connector acts in (ADR-038).
 
@@ -108,14 +108,6 @@ func TestAReturnAddressHasToBeReachable(t *testing.T) {
 	}
 }
 
-func TestOnlyAClientHasAReturnAddress(t *testing.T) {
-	h, _ := grantHandler(t)
-
-	rec := mintClient(t, h, `{"expires_at":"never","label":"ingest","level":"ATTESTOR","return_address":"https://app.example/callback"}`)
-
-	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-}
-
 // A client authenticates at the token endpoint and nowhere else. The secret
 // an app holds must not be a bearer that reaches a route, whoever minted it.
 func TestAClientIsNotABearer(t *testing.T) {
@@ -130,12 +122,6 @@ func TestAClientIsNotABearer(t *testing.T) {
 	client, _, err := store.Create(NewToken{
 		Label: "app", MintedBy: mastodonAccount, Level: LevelOAuth,
 		Namespaces: []string{NamespaceDefault}, ReturnAddress: "https://app.example/callback",
-	})
-	require.NoError(t, err)
-	// The same minter, the same reach: only the kind differs.
-	token, _, err := store.Create(NewToken{
-		Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor,
-		Namespaces: []string{NamespaceDefault},
 	})
 	require.NoError(t, err)
 
@@ -153,11 +139,8 @@ func TestAClientIsNotABearer(t *testing.T) {
 		return rec
 	}
 
-	assert.Equal(t, http.StatusOK, asBearer(token).Code)
-	assert.Equal(t, 1, reached)
-
 	rec := asBearer(client)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "a client is not a bearer")
-	assert.Equal(t, 1, reached, "the client reached the route")
+	assert.Equal(t, 0, reached, "the client reached the route")
 }

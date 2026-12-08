@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"net/http"
 	"net/http/httputil"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	errors "github.com/teranos/sacred-error"
 )
 
 // The primary carries a request for a peer to it. The peer decides who is in:
@@ -14,22 +18,24 @@ import (
 // peerPath is where a request for a peer arrives: /n/<name>/<path on the peer>.
 const peerPath = "/n/"
 
-// carriedLife is how long a person's token for a peer lasts, and carriedSlack
-// how long before its end it is replaced.
-const (
-	carriedLife  = 5 * time.Minute
-	carriedSlack = time.Minute
-)
+// carriedLife is how long the primary's signature for one carried request
+// lasts: long enough to cross to the peer, and spent there once.
+const carriedLife = time.Minute
 
-// carried is a person's token for one peer, and until when it is used.
-type carried struct {
-	raw   string
-	until time.Time
-}
-
-// carriedTokens is the tokens a session's person is carried to peers with, by person and peer.
-type carriedTokens struct {
-	byPersonPeer sync.Map
+// carriedClaims is what the primary signs about the person it carries: who
+// they are here, and where the peer may let them act.
+type carriedClaims struct {
+	jwt.RegisteredClaims
+	Name       string   `json:"name,omitempty"`
+	Level      string   `json:"level"`
+	Namespaces []string `json:"namespaces"`
+	Label      string   `json:"label"`
+	Client     string   `json:"client_id"`
+	// "its the move of User from QNTX to laye bro, so laye truly owns identity"
+	//
+	// 「[Opus 5.5] User is the id laye keeps for them, as this node was told it. Empty until」
+	// 「[Opus 5.5] it was: this node's own id for them is not where a human's id is made.」
+	User string `json:"user,omitempty"`
 }
 
 // handlePeer carries a request to the peer it names. The session cookie stays
@@ -37,31 +43,26 @@ type carriedTokens struct {
 func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 	name, rest, onPeer := strings.Cut(strings.TrimPrefix(r.URL.Path, peerPath), "/")
 	if !onPeer {
-		h.writeError(w, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>")
+		if r.Method == http.MethodPost && name != "" {
+			h.handSignature(w, r, name)
+			return
+		}
+		h.writeError(w, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>", nil)
 		return
 	}
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+name)
+		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
 		return
 	}
-	p := h.presented(r)
-	bearer := ""
-	if p.SessionLive {
-		admitted, ok := h.admissionOf(p)
-		if !ok {
-			h.writeError(w, http.StatusUnauthorized, "the session here admits nobody")
-			return
-		}
-		raw, err := h.carriedFor(admitted.Identity, p, peer, time.Now())
-		if err != nil {
-			h.attest(PredicateUnanswered, admitted.Identity, map[string]any{
-				"asked": "token store", "doing": "carry a person to a peer", "peer": peer.Label, "error": err.Error(),
-			})
-			h.writeError(w, http.StatusInternalServerError, "no token was written to carry you to "+peer.Label+": "+err.Error())
-			return
-		}
-		bearer = raw
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held, nil)
+		return
+	}
+	carriedAs, carries, refused, why := h.carriedFor(r, peer)
+	if refused != 0 {
+		h.writeError(w, refused, why, nil)
+		return
 	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
@@ -71,8 +72,8 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			out.Out.URL.RawPath = ""
 			out.Out.Host = peer.Origin.Host
 			out.Out.Header.Del("Cookie")
-			if p.SessionLive {
-				out.Out.Header.Set("Authorization", "Bearer "+bearer)
+			if carries {
+				out.Out.Header.Set("Authorization", carriedAs)
 			}
 		},
 		// Which origins may read the answer is said here, once; the peer's own saying would be a second.
@@ -89,44 +90,119 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.attest(PredicateUnanswered, peer.Label, map[string]any{
 				"asked": peer.Origin.String(), "doing": "carry a request to a peer", "error": err.Error(),
 			})
-			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer: "+err.Error())
+			h.writeError(w, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
 		},
 	}
 	proxy.ServeHTTP(w, r)
 }
 
-// carriedFor is a token that is this person at the peer, issued here through
-// the peer, which asks here who it is and admits them by its own list.
-func (h *Handler) carriedFor(identity string, p Presented, peer Client, now time.Time) (string, error) {
-	key := identity + "\x00" + peer.DID
-	if held, found := h.carried.byPersonPeer.Load(key); found {
-		if token, isToken := held.(carried); isToken && now.Before(token.until) {
-			return token.raw, nil
+// carriedFor is the Authorization the primary signs for who a request presents
+// here, for peer: carries is whether anybody was presented, and refused is the
+// status the request ends on when what was presented admits nobody or nothing
+// could be signed.
+//
+// What this node admitted is carried, a session or a signature: what was
+// presented here is spent here, and the peer is handed this node's word.
+//
+// "k should be delegating auth to the node entirely to q"
+func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, carries bool, refused int, why string) {
+	p := h.presented(r)
+	carries = p.SessionLive || p.Bearer != nil
+	if !carries {
+		return "", false, 0, ""
+	}
+	admitted, ok := h.admissionOf(p)
+	if !ok {
+		return "", true, http.StatusUnauthorized, "what was presented here admits nobody"
+	}
+	level, name, namespaces := h.levelOf(admitted.Identity), p.DisplayName, peer.Namespaces
+	if !p.SessionLive {
+		// A grant goes as far as it reaches here, and no further.
+		level, name, namespaces = Level(admitted.LevelName()), admitted.DisplayName, nil
+		for _, namespace := range peer.Namespaces {
+			if admitted.MayActIn(namespace) {
+				namespaces = append(namespaces, namespace)
+			}
 		}
 	}
-	raw, did, err := MintToken()
+	signed, err := h.carriedSignature(admitted.Identity, name, level, peer, namespaces, time.Now())
+	if err != nil {
+		return "", true, http.StatusInternalServerError, "this node did not sign to carry you to " + peer.Label + ": " + err.Error()
+	}
+	return signed, true, 0, ""
+}
+
+// "Q should never be used for backfill type ops"
+// "its really important the stream ground produces stops hammering the box"
+
+// 「[Fable 5.2] handSignature answers POST /n/<name>, with no path on the peer: the primary signs」
+// 「[Fable 5.2] for who it admits, as it does when it carries them, and hands them the signature.」
+// 「[Fable 5.2] They go to the peer themselves with it, for one request within carriedLife, and」
+// 「[Fable 5.2] what they send does not pass through here. The peer still admits only the primary's word.」
+func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name string) {
+	peer, known := h.peerNamed(name)
+	if !known {
+		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
+		return
+	}
+	if held := h.PeerNameHeldBy(peer.DID); held != "" {
+		h.writeError(w, http.StatusConflict, held, nil)
+		return
+	}
+	carriedAs, carries, refused, why := h.carriedFor(r, peer)
+	if refused != 0 {
+		h.writeError(w, refused, why, nil)
+		return
+	}
+	if !carries {
+		h.writeError(w, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented", nil)
+		return
+	}
+	h.writeJSON(w, http.StatusOK, map[string]string{"authorization": carriedAs})
+}
+
+// carriedSignature is the Authorization a request carrying identity to peer
+// goes with: this node signing, as its own did:key, who the person is, for that
+// 「[Opus 5.5] peer alone and for one request. What it names is where the peer lets them act:」
+// 「[Opus 5.5] the namespaces handed in, of those the peer serves.」
+//
+// "A signature proves the key, and nothing reusable leaves the node."
+func (h *Handler) carriedSignature(identity, name string, level Level, peer Client, namespaces []string, now time.Time) (string, error) {
+	did, err := h.ownDID()
 	if err != nil {
 		return "", err
 	}
-	ends := now.Add(carriedLife)
-	id, err := h.tokens.Issue(IssuedToken{
-		Hash:                sha256Hex(raw),
-		DID:                 did,
-		Label:               peer.Label,
-		MintedBy:            identity,
-		MintedByUser:        p.UserID,
-		MintedByDisplayName: p.DisplayName,
-		Level:               h.levelOf(identity),
-		Namespaces:          peer.Namespaces,
-		ExpiresAt:           &ends,
-		ClientDID:           peer.DID,
-	})
-	if err != nil {
-		return "", err
+	jti := make([]byte, assertionIDBytes)
+	if drawn, err := rand.Read(jti); err != nil || drawn != assertionIDBytes {
+		return "", errors.New("no id could be drawn for the signature")
 	}
-	h.attest(PredicateMinted, identity, map[string]any{
-		"token": id, "label": peer.Label, "client": peer.DID, "via": "carried to a peer",
-	})
-	h.carried.byPersonPeer.Store(key, carried{raw: raw, until: ends.Add(-carriedSlack)})
-	return raw, nil
+	// 「[Opus 5.5] Who they are is said whether or not laye's id for them can be read.」
+	here, found, err := h.users.ByRoute(identity)
+	if err != nil {
+		h.logger.Errorw("The User store did not answer for somebody carried to a peer, so laye's id for them is not said",
+			"identity", quoteIdentity(identity), "peer", peer.Label, "error", err)
+	}
+	if !found || err != nil {
+		here = User{}
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, carriedClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    did,
+			Subject:   identity,
+			Audience:  jwt.ClaimStrings{peer.DID},
+			ExpiresAt: jwt.NewNumericDate(now.Add(carriedLife)),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ID:        hex.EncodeToString(jti),
+		},
+		Name:       name,
+		Level:      string(level),
+		Namespaces: namespaces,
+		Label:      peer.Label,
+		Client:     peer.DID,
+		User:       here.AtIssuer,
+	}).SignedString(h.nodeKey)
+	if err != nil {
+		return "", errors.Wrapf(err, "the signature carrying %s to %s was not made", identity, peer.Label)
+	}
+	return signedScheme + signed, nil
 }

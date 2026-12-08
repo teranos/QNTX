@@ -38,27 +38,27 @@ func (h *Handler) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the form did not read: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the form did not read", shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion")
+		h.writeError(w, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
 		h.logger.Infow("Introspection refused", "client", r.PostFormValue("client_id"), "error", err)
-		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself")
+		h.writeError(w, http.StatusUnauthorized, "the asking node did not prove itself", err)
 		return
 	}
 	// The assertion verified against a client, so the token store answered.
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, http.StatusUnauthorized, "only a node asks about tokens")
+		h.writeError(w, http.StatusUnauthorized, "only a node asks about tokens", nil)
 		return
 	}
 	grant, live := h.tokens.Lookup(sha256Hex(r.PostForm.Get("token")))
-	if !live {
+	if !live || !throughAClient(grant) {
 		h.writeJSON(w, http.StatusOK, introspection{})
 		return
 	}
@@ -84,7 +84,37 @@ func (h *Handler) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 		Namespaces: admitted.Namespaces,
 		Label:      grant.Label,
 		DID:        grant.DID,
-		User:       admitted.UserID,
+		User:       h.userSaidOn(admitted),
 		Name:       admitted.DisplayName,
 	})
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+// "all other nodes are peers of the primary"
+//
+// 「[Fable 5.2] userSaidOn is the User a node is told a token speaks for. One human is one」
+// 「[Fable 5.2] User where the logins start, which is laye. A node whose own people log in」
+// 「[Fable 5.2] elsewhere keeps the id its issuer said for somebody (User.AtIssuer), and says」
+// 「[Fable 5.2] that id on, so a peer behind it keeps the same human by the same id and not」
+// 「[Fable 5.2] by this node's. A node that was told none says its own, as it did.」
+func (h *Handler) userSaidOn(admitted Admission) string {
+	if admitted.UserID == "" {
+		return ""
+	}
+	here, found, err := h.users.ByRoute(admitted.Identity)
+	if err != nil {
+		h.logger.Errorw("The User store did not answer for who a token speaks for, so this node's own id is said",
+			"identity", quoteIdentity(admitted.Identity), "user", admitted.UserID, "error", err)
+		return admitted.UserID
+	}
+	if found && here.ID == admitted.UserID && here.AtIssuer != "" {
+		return here.AtIssuer
+	}
+	// 「[Fable 5.2] A node whose own people log in elsewhere is not where a human's id is」
+	// 「[Fable 5.2] made. Until its issuer has said one, it says none: a peer that was told」
+	// 「[Fable 5.2] this node's own id would keep it, and an id once kept is not written over.」
+	if h.logsInElsewhere {
+		return ""
+	}
+	return admitted.UserID
 }

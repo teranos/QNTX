@@ -449,16 +449,49 @@ func TestRegistry_validateVersion(t *testing.T) {
 			wantErr:     true,
 		},
 		{
+			// A node built from a branch says the branch as its version: a
+			// development build, which refuses no plugin for it.
+			name:        "a branch build",
+			qntxVersion: "l-stack",
+			constraint:  ">= 0.1.0",
+			wantErr:     false,
+		},
+		{
 			name:        "range constraint - compatible",
 			qntxVersion: "1.5.0",
 			constraint:  ">=1.0.0 <2.0.0",
 			wantErr:     false,
 		},
 		{
+			name:        "a rolling build past a tag is checked as that tag",
+			qntxVersion: "v0.55.0-925-gaf1299b51",
+			constraint:  ">= 0.1.0",
+			wantErr:     false,
+		},
+		{
+			name:        "a rolling build past a tag is still held to the constraint",
+			qntxVersion: "v0.55.0-925-gaf1299b51-dirty",
+			constraint:  ">= 1.0.0",
+			wantErr:     true,
+		},
+		{
+			name:        "a prerelease the tag names stays a prerelease",
+			qntxVersion: "v1.0.0-rc.1",
+			constraint:  ">= 1.0.0",
+			wantErr:     true,
+		},
+		{
+			name:        "a rolling build past a prerelease tag stays that prerelease",
+			qntxVersion: "v1.0.0-rc.1-3-gabc1234",
+			constraint:  ">= 1.0.0",
+			wantErr:     true,
+		},
+		{
+			// No semantic version is a branch's name, as l-stack is.
 			name:        "invalid QNTX version",
 			qntxVersion: "invalid",
 			constraint:  "^1.0.0",
-			wantErr:     true,
+			wantErr:     false,
 		},
 		{
 			name:        "invalid constraint syntax",

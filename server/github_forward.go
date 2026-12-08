@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -37,6 +38,17 @@ const (
 	forwardSweepEvery = time.Minute
 	// 「[Opus 5.5] forwardsSwept is how many failed jobs one sweep reads.」
 	forwardsSwept = 1000
+	// "unresponsive far node needs to be more ok with how QNTX works"
+	//
+	// 「[Fable 5.1] forwardKeptFor is how long a queued forward waits for the far node. On q」
+	// 「[Fable 5.1] 12,915 forwards sat queued since 2026-10-01, starved by newest-first」
+	// 「[Fable 5.1] dequeue, and would have been replayed onto the far node all at once had」
+	// 「[Fable 5.1] it ever reached them. Past this they are dropped, and the drop is said.」
+	forwardKeptFor = 24 * time.Hour
+	// 「[Fable 5.1] forwardsDroppedPerPass is how many one statement cancels.」
+	forwardsDroppedPerPass = 1000
+	// 「[Fable 5.1] forwardDropped is the error on a forward dropped at its horizon.」
+	forwardDropped = "the far node did not take it within 24h, dropped"
 )
 
 // 「[Opus 5.5] GitHubForward is a node this node hands the App's deliveries to.」
@@ -135,6 +147,55 @@ func (s *QNTXServer) enqueueForward(job *async.Job) error {
 type forwardHandler struct {
 	client *http.Client
 	logger *zap.SugaredLogger
+	silent forwardSilence
+}
+
+// "another FUCK is how we abuse the sentry error budget, i dont think all 1900 of them are truly separate ones if you get me"
+// 「[Opus 5.5] A node deliveries are forwarded to can be down most of the time, as a」
+// 「[Opus 5.5] fleet node is. Every delivery it did not take was an error of its own:」
+// 「[Opus 5.5] 3,634 of qntx-go's 4,854 in 30 days. That it stopped answering is said」
+// 「[Opus 5.5] once, and that it answers again once, with how many it missed meanwhile;」
+// 「[Opus 5.5] each delivery between is the sweep's to send again, and said at debug.」
+type forwardSilence struct {
+	mu     sync.Mutex
+	missed map[string]int
+}
+
+// 「[Opus 5.5] went says a delivery to `to` was not taken, and whether `to` answered the」
+// 「[Opus 5[1m]] one before.」
+func (f *forwardSilence) went(to string) (wasAnswering bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.missed == nil {
+		f.missed = map[string]int{}
+	}
+	n, silent := f.missed[to]
+	f.missed[to] = n + 1
+	return !silent
+}
+
+// 「[Opus 5.5] answered says `to` took a delivery, and how many it had not taken since」
+// 「[Opus 5.5] it went silent; silent is false when it had answered all along.」
+func (f *forwardSilence) answered(to string) (missed int, silent bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	missed, silent = f.missed[to]
+	delete(f.missed, to)
+	return missed, silent
+}
+
+func (h *forwardHandler) notTaken(p forwardPayload, why string) {
+	if h.silent.went(p.URL) {
+		h.logger.Warnw("The node deliveries are forwarded to stopped answering; what it misses is sent again once it answers", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
+		return
+	}
+	h.logger.Debugw("A delivery did not reach the node it is forwarded to", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
+}
+
+func (h *forwardHandler) taken(p forwardPayload) {
+	if missed, silent := h.silent.answered(p.URL); silent {
+		h.logger.Infow("The node deliveries are forwarded to answers again", "url", p.URL, "missed", missed)
+	}
 }
 
 func (h *forwardHandler) Name() string { return forwardHandlerName }
@@ -154,14 +215,15 @@ func (h *forwardHandler) Execute(ctx context.Context, job *async.Job) error {
 	r.Header.Set("X-Hub-Signature-256", p.Signature)
 	answer, err := h.client.Do(r)
 	if err != nil {
-		h.logger.Errorw("A delivery did not reach the node it is forwarded to", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", err)
+		h.notTaken(p, err.Error())
 		return errors.Wrapf(err, "%s: %s", forwardUnanswered, p.URL)
 	}
 	defer answer.Body.Close()
-	h.logger.Infow("A delivery reached the node it is forwarded to", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "status", answer.StatusCode)
 	if unanswered(int64(answer.StatusCode)) {
+		h.notTaken(p, answer.Status)
 		return errors.Newf("%s: %s gave %d", forwardUnanswered, p.URL, answer.StatusCode)
 	}
+	h.taken(p)
 	if answer.StatusCode >= http.StatusMultipleChoices {
 		return errors.Newf("%s answered %s with %d", p.URL, p.Event, answer.StatusCode)
 	}
@@ -175,9 +237,21 @@ func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
 	if err != nil {
 		return 0, errors.Wrap(err, "the failed jobs were not read")
 	}
-	swept := 0
+	swept, dropped := 0, 0
+	horizon := time.Now().Add(-forwardKeptFor)
 	for _, job := range failed {
 		if job.HandlerName != forwardHandlerName || !strings.Contains(job.Error, forwardUnanswered) {
+			continue
+		}
+		// 「[Fable 5.1] A forward the far node did not take within forwardKeptFor is not」
+		// 「[Fable 5.1] queued again from here either: the horizon holds for failed and」
+		// 「[Fable 5.1] queued alike.」
+		if job.CreatedAt.Before(horizon) {
+			job.Cancel(forwardDropped)
+			if err := queue.UpdateJob(job); err != nil {
+				return swept, errors.Wrapf(err, "the forward %s was not dropped", job.ID)
+			}
+			dropped++
 			continue
 		}
 		job.Status, job.Error, job.Completed = async.JobStatusQueued, "", async.NotYet()
@@ -189,7 +263,36 @@ func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
 	if swept > 0 {
 		logger.Infow("Forwards nobody answered are queued again", "forwards", swept)
 	}
+	if dropped > 0 {
+		logger.Infow("Forwards the far node did not take were dropped", "forwards", dropped, "kept_for", forwardKeptFor.String())
+	}
 	return swept, nil
+}
+
+// 「[Fable 5.1] dropStaleForwards cancels every queued forward older than forwardKeptFor, in」
+// 「[Fable 5.1] passes, and says how many went. A far node that is down for a day does not」
+// 「[Fable 5.1] get the day replayed at it when it is back.」
+func dropStaleForwards(ctx context.Context, queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
+	dropped := 0
+	for {
+		n, err := queue.CancelQueuedBefore(forwardHandlerName, forwardKeptFor, forwardDropped, forwardsDroppedPerPass)
+		if err != nil {
+			return dropped, err
+		}
+		dropped += n
+		if n < forwardsDroppedPerPass {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return dropped, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	if dropped > 0 {
+		logger.Infow("Forwards the far node did not take were dropped", "forwards", dropped, "kept_for", forwardKeptFor.String())
+	}
+	return dropped, nil
 }
 
 // 「[Opus 5.5] registerForwards makes the handler known to the daemon.」

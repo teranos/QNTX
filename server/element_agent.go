@@ -124,10 +124,14 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 	if err := agent.keepIn(filepath.Join(agent.sessionDir, elementNameFile), element); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " was not written down: " + err.Error()}
 	}
-	// Its token is ROOT's kind, as the Node Agent's is: the element is ROOT's to shake.
+	// It is ROOT's kind, as the Node Agent is: the element is ROOT's to shake.
 	if s.authHandler != nil {
-		if err := s.authHandler.HoldElementAgent(agent.token, agent.did, element); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the token of the agent of " + element + " is not held, so it would reach none of the node's sigils: " + err.Error()}
+		grant, err := s.authHandler.ElementAgentGrant(agent.did, element)
+		if err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " speaks for nobody, so it would reach none of the node's sigils: " + err.Error()}
+		}
+		if err := s.openDoor(agent, grant, ""); err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no door to the node: " + err.Error()}
 		}
 	}
 	return s.elementAgents.hold(purpose, agent), nil
@@ -295,7 +299,7 @@ func (s *QNTXServer) elementsSignum() sigil.Signum {
 				},
 				{
 					Name:   "say",
-					Does:   "Says something to the element's agent and gives what it answered. One conversation that continues: shaken on day 3, it goes on from day 1. Runs as [agent.root] says.",
+					Does:   "Says something to the element's agent and gives what it answered. One conversation that continues: shaken on day 3, it goes on from day 1. Runs as [agent.root.claude] says.",
 					Takes:  append([]*protocol.Param{element, harness, {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, claude.sayTakes...),
 					Answer: "protocol.NodeAgentSaid",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/say"},
@@ -373,6 +377,9 @@ func (s *QNTXServer) elementAgentIn(h *harness, sent sigil.Sent) (*rootAgent, *p
 }
 
 func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "saying something to an element's agent"); refused != nil {
+		return nil, refused
+	}
 	h, agent, refused := s.elementAgentNamed(sent)
 	if refused != nil {
 		return nil, refused

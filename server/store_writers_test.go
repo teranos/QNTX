@@ -64,11 +64,32 @@ var storeWriters = map[string]string{
 	"nodeRecord": "the node's GitHub settings (ADR-043), what the node knows of itself. " +
 		"Reached from the github sigils, which the reach table gives to ROOT",
 
-	"keepAgentName": "the name an agent gave itself (i name), in system through WriteWhatTheNodeKnowsOfItself: " +
+	// 「[Fable 5.2] A file the node keeps (ADR-058).」
+	"attestHeld": "that this node holds a file it keeps (ADR-058), what the node knows of itself: " +
+		"the asset, by the name its bytes have, held of the node's own DID by who brought it. " +
+		"Reached from /api/files, which the reach table gives to ROOT",
+
+	// 「[Fable 5.2] A file this node brought to the peer that is to hold it.」
+	"attestBrought": "that a peer holds the bytes this node brought it, what the node knows of itself: " +
+		"the asset, brought to the peer by the name the primary calls it, by this node. " +
+		"Written by the node's own carrier and reached by no route",
+
+	// 「[Opus 5.5] What a provider read in a picture this node holds.」
+	"attestRead": "what the provider files.read_with names read in a picture this node holds, what the node knows of itself: " +
+		"the asset, read in the words of that provider and its model, by this node. " +
+		"Written by the nightly reading on a Pulse schedule and reached by no route",
+
+	// 「[Opus 5.5] A copy this node let go of, because the peer holds the same bytes.」
+	"attestLetGo": "that this node removed its own copy of a file the peer holds, what the node knows of itself: " +
+		"the asset, let go of towards the peer by the name the primary calls it, by this node. " +
+		"Written by the node's own carrier when files.let_go_once_brought is set, and reached by no route",
+
+	"keepNameLine": "the name an agent gave itself (i name), in system through WriteWhatTheNodeKnowsOfItself: " +
 		"a name is one agent's on the whole node, and an agent acting in one namespace does not see system. " +
 		"Reached from i name, which the reach table gives to ROOT, SUPER and TOKEN, after itsOwnDID says the " +
 		"caller is a token asking as itself and iName says no other DID holds the name; the line's subject and " +
-		"actor are that DID and its predicate is agent:named, whatever was sent",
+		"actor are that DID and its predicate is agent:named, whatever was sent; and, before it, the line a revoked " +
+		"token's name is let go of in, agent:unnamed, about the DID that held the name by the agent asking for it",
 
 	"sessionStoreOf": "where an agent's session lands (ADR-048): the Node Agent's in system, which is " +
 		"the node's own record whoever spoke to it, reached from the claude and pi sigils, which the " +
@@ -105,6 +126,10 @@ var storeWriters = map[string]string{
 	"namespaceTaskAgent": "a Task of a namespace's agent lands in the namespace, where its session is written, " +
 		"through Write as the caller is admitted to act there. Reached from the Task operations at the " +
 		"namespace's tenant, which '/a2a/' gives to ROOT alone, after the lines say the sender reaches agents say over A2A",
+
+	"keepPasskeysOnce": "each record laye keeps of a person's passkey under /passkeys/ in the etcd am.toml names, " +
+		"in system through WriteWhatTheNodeKnowsOfItself, as the node: \"QNTX can be the thing that holds stuff durably\". " +
+		"Reached from nothing anyone calls, only from the node's own loop",
 
 	"systemAttestor": "what the node writes about itself at the door. The /auth/… routes " +
 		"are ANYONE because logging in cannot ask you to be logged in, so no admission " +
@@ -197,14 +222,36 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
+	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
+	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
+	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
+	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
+	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
+	"errors_sentry.go:ladder":                     "where the month stands with Sentry: what was sent and offered",
+	"errors_sentry.go:offerToSentry":              "what of the node's errors is offered to Sentry, and what was sent",
+	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
+	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
+	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",
+	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
+	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
+	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
+	"issues_kept.go:writeIssuesOnce":              "one write of what the node logged to issues_seen",
 	"operational_watchdog.go:askOperationalStore": "the same ping on a tick, so a node that has stopped answering says so",
 	"operational_watchdog.go:operationalPool":     "where the connections to the node's own file are while a ping waits on it",
 	"lifecycle.go:Stop":                           "shutdown compares the pulse read connection with the node's own",
+	"rooms_github.go:keepRoomComment":             "the comments waiting to be said into the Node Room, kept in the node's own file until the Room has them",
+	"rooms_github.go:sayWaitingRoomComments":      "the sweep that says those waiting comments into the Node Room, from the node's own file",
 	"sub_auth.go:Init":                            "the doors, which are the node's edge: am.toml says which namespace is behind each",
 	"sub_config_watcher.go:Init":                  "am.toml is the node's configuration, and watching it is the node's",
 	"sub_nodedid.go:Init":                         "the node's own identity, the row keyed self",
 	"sub_plugins.go:Init":                         "the plugin service registry, and plugins are the node's",
+	"sub_plugins.go:keepsErrorsAt":                "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":               "a second connection to the same file, so a read does not wait on a write",
+	"wake_github.go:dueWakes":                     "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
+	"wake_github.go:tellDueAgents":                "the sweep that tells each agent whose room has gone quiet, from the node's own file",
+	"wake_github.go:notRunByAnAgent":              "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
+	"wake_github.go:tellAgentTheRoom":             "what an agent was last told in a room, kept in the node's own file beside the comments waiting to be said into it",
 }
 
 // A namespace is made of what Made says, and what is left on the node is the

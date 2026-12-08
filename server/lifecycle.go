@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/teranos/QNTX/internal/sqlclose"
 	"net"
 	"net/http"
 	_ "net/http/pprof"
 	"runtime"
 	"time"
+
+	"github.com/teranos/QNTX/internal/sqlclose"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
@@ -48,6 +50,13 @@ func stateString(state ServerState) string {
 
 // startBackgroundServices starts all background service goroutines
 func (s *QNTXServer) startBackgroundServices() {
+	s.wg.Go("rooms.githubComments", s.sayWaitingRoomComments)
+	s.wg.Go("rooms.githubWakes", s.tellDueAgents)
+	s.wg.Go("memory.inStep", s.keepMemoriesInStep)
+	s.wg.Go("collected.deliver", s.keepDeliveringCollected)
+	s.wg.Go("passkeys.kept", s.keepLayesPasskeys)
+	// On its own: a phone Apple is slow to reach holds up nothing that is delivered.
+	s.wg.Go("waits.shown", s.keepShowingWhatWaits)
 	// Pulse runs because the node runs. It is not separate enough from the node
 	// to be worth turning on and off, so there is no state to consult here and
 	// nothing that can leave a node up with its scheduled work silently dead.
@@ -152,12 +161,24 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 		// The node's own mux. Anything registered on http.DefaultServeMux —
 		// net/http/pprof's init, or a route someone forgot to declare — is not
 		// on this one and answers 404.
-		Handler:           strictTransport(s.served),
+		// Every request served is a span, so a caller's journey through the
+		// 「[Sonnet 5.5, Opus 5.5] node is read in Sentry; the gate names it by its route. A routine one」
+		// 「[Sonnet 5.5, Opus 5.5] is not sent once it ended (RoutineSpan), and is counted all the same.」
+		Handler:           otelhttp.NewHandler(strictTransport(s.served), "served"),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// ReadTimeout and WriteTimeout must be 0 — non-zero values kill
 		// long-lived WebSocket connections (graph, sync).
 	}
+	// gRPC is HTTP/2, and behind a front door that ended TLS it arrives
+	// without it: A2A over gRPC is served on this port (a2a_grpc.go).
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	s.httpServer.Protocols = protocols
+	// A turn can be quiet for minutes. HTTP+JSON and JSON-RPC keep a stream
+	// alive with a line (streamKeptAlive); gRPC's is the connection's own ping.
+	s.httpServer.HTTP2 = &http.HTTP2Config{SendPingTimeout: streamKeptAlive}
 	listener, err := net.Listen("tcp", s.httpServer.Addr)
 	if err != nil {
 		return errors.Wrapf(err, "failed to listen on %s", s.httpServer.Addr)
@@ -217,12 +238,6 @@ func (s *QNTXServer) Stop() error {
 	// Stop every namespace's watcher engine — drain loops stop, in-flight entries re-queued for next startup
 	for _, engine := range s.allEngines() {
 		engine.Stop()
-	}
-	if s.watcherDB != nil {
-		sqlclose.Log(s.watcherDB.Close(), s.logger, "the watcher db")
-	}
-	if s.pulseReadDB != nil && s.pulseReadDB != s.nodeDB {
-		sqlclose.Log(s.pulseReadDB.Close(), s.logger, "the pulse read db")
 	}
 	// The embeddings handler reads the node's own db, which its opener closes
 	// after Stop returns. Closed here, every reader after this line failed.
@@ -307,6 +322,15 @@ waiting:
 		}
 	}
 
+	// Closed after the requests and goroutines that read them have stopped, and
+	// before the node's own db, which its opener closes last, after Stop returns.
+	if s.watcherDB != nil {
+		sqlclose.Log(s.watcherDB.Close(), s.logger, "the watcher db")
+	}
+	if s.pulseReadDB != nil && s.pulseReadDB != s.nodeDB {
+		sqlclose.Log(s.pulseReadDB.Close(), s.logger, "the pulse read db")
+	}
+
 	// Every namespace sends what its landing file holds before the process
 	// ends. Nothing serves now, so nothing lands after its last send.
 	s.logger.Infow("Closing namespaces; each sends what it holds first")
@@ -321,6 +345,11 @@ waiting:
 			s.logger.Debugw("Config watcher stopped")
 		}
 	}
+
+	// The last of what the node logged as it stopped is counted; it is written now.
+	s.flushIssues()
+	// 「[Opus 5.5] The last of the errors the node answered with is written now too.」
+	s.flushErrors()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
 	s.setState(ServerStateStopped)

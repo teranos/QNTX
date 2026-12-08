@@ -88,7 +88,7 @@ func TestARefusedA2ARequestIsASentryLog(t *testing.T) {
 	r.Header.Set("User-Agent", "a-client/1")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	id := w.Header().Get("X-Request-Id")
 	require.NotEmpty(t, id, "the client is answered no request id to report")
@@ -124,7 +124,7 @@ func TestAGateRefusalIsStillAnAccessLogLine(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/a2a/tasks", nil)
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 	assert.Len(t, written.FilterMessage("http GET /a2a/tasks 401").All(), 1)
 	logs, _ := sent.said()
@@ -140,7 +140,7 @@ func TestAUserAgentIsWrittenBounded(t *testing.T) {
 	r := asBearer(http.MethodGet, "/a2a/nothing", tokens[auth.LevelRoot])
 	r.Header.Set("A2A-Version", "1.0")
 	r.Header.Set("User-Agent", "evil\nforged: line "+strings.Repeat("x", 10000))
-	srv.served.ServeHTTP(httptest.NewRecorder(), r)
+	onThePersonsWord(srv.served).ServeHTTP(httptest.NewRecorder(), r)
 
 	logs, _ := sent.said()
 	require.Len(t, logs, 1)
@@ -149,8 +149,10 @@ func TestAUserAgentIsWrittenBounded(t *testing.T) {
 	assert.LessOrEqual(t, len([]rune(agent)), saidUserAgentMost+1)
 }
 
-// The node failing what it should answer is a Sentry issue, grouped by operation and reason, and not a log.
-func TestAnA2ADefectIsASentryIssue(t *testing.T) {
+// "only the thing that is also shown to a user"
+// 「[Opus 5.5] The node failing what a peer asked is a line in the node's own log, and no」
+// 「[Opus 5.5] issue: a peer is no person.」
+func TestAnA2ADefectIsALineAndNoIssue(t *testing.T) {
 	srv, _, _ := nodeAgentOverA2A(t, "")
 	core, written := observer.New(zapcore.DebugLevel)
 	srv.logger = zap.New(core).Sugar()
@@ -160,9 +162,7 @@ func TestAnA2ADefectIsASentryIssue(t *testing.T) {
 	srv.a2aRefused(r, a2aRefusalSaid{Operation: "SendMessage", Status: http.StatusInternalServerError, Reason: "INVALID_AGENT_RESPONSE", Message: "the store did not answer"})
 
 	logs, issues := sent.said()
-	require.Len(t, issues, 1)
-	assert.Equal(t, []string{"a2a-defect", "SendMessage", "INVALID_AGENT_RESPONSE"}, issues[0].Fingerprint)
-	assert.Equal(t, "defect", issues[0].Tags["a2a.kind"])
+	assert.Empty(t, issues, "a defect a peer met raised an issue")
 	for _, l := range logs {
 		assert.NotEqual(t, "An A2A request was refused", l.Body, "a defect was written as an expected refusal")
 	}
@@ -189,7 +189,7 @@ func TestAnAnsweredA2ARequestIsNotWritten(t *testing.T) {
 	r := asBearer(http.MethodGet, "/a2a/tasks/none", tokens[auth.LevelRoot])
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusNotFound, w.Code)
 	logs, _ := sent.said()
 	require.Len(t, logs, 1, "the control's own refusal")
@@ -199,7 +199,7 @@ func TestAnAnsweredA2ARequestIsNotWritten(t *testing.T) {
 	r = asBearer(http.MethodGet, "/a2a/tasks", tokens[auth.LevelRoot])
 	r.Header.Set("A2A-Version", "1.0")
 	w = httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.NotEmpty(t, w.Header().Get("X-Request-Id"))
 	logs, issues := sent.said()
@@ -229,7 +229,7 @@ func TestARefusedJSONRPCRequestIsASentryLog(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `"error"`)
 
@@ -252,7 +252,7 @@ func TestAMessageInTheAgentsRoleIsRefused(t *testing.T) {
 	r.Header.Set("Content-Type", "application/a2a+json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "role")
 }
@@ -268,7 +268,7 @@ func TestATenantsAgentTakesLessThanTheNodeAgent(t *testing.T) {
 	r.Header.Set("Content-Type", "application/a2a+json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), "an agent at a tenant takes")
 }
@@ -285,7 +285,7 @@ func TestARefusedJSONRPCStreamIsASentryLog(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Contains(t, w.Body.String(), `"error"`, w.Body.String())
 
 	logs, _ := sent.said()
@@ -326,7 +326,7 @@ func TestWhatA2AGoSaysIsASentryLog(t *testing.T) {
 	r := asBearer(http.MethodPost, "/a2a/tasks/nothing:cancel", tokens[auth.LevelRoot])
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 
 	require.Eventually(t, func() bool {
@@ -340,16 +340,17 @@ func TestWhatA2AGoSaysIsASentryLog(t *testing.T) {
 	}, 5*time.Second, 20*time.Millisecond, "a2a-go's error was not a Sentry log")
 }
 
-// "acceptedOutputModes": a client that takes no text is refused, since the agent answers in text.
-func TestAClientThatTakesNoTextIsRefused(t *testing.T) {
+// "acceptedOutputModes": a client that takes nothing the agent gives is
+// refused; one that takes a file it gives, and no text, is not.
+func TestAClientThatTakesNothingTheAgentGivesIsRefused(t *testing.T) {
 	srv, tokens, _ := nodeAgentOverA2A(t, "")
 	code, refused := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send",
-		saidToTheNode("hi", `{"acceptedOutputModes": ["image/png"]}`), tokens[auth.LevelRoot])
+		saidToTheNode("hi", `{"acceptedOutputModes": ["audio/mpeg"]}`), tokens[auth.LevelRoot])
 	assert.Equal(t, http.StatusBadRequest, code, refused)
 	said, _ := json.Marshal(refused)
 	assert.Contains(t, string(said), "CONTENT_TYPE_NOT_SUPPORTED")
 
 	code, sent := a2aAsked(t, srv, http.MethodPost, "/a2a/message:send",
-		saidToTheNode("hi", `{"acceptedOutputModes": ["image/png", "text/plain"]}`), tokens[auth.LevelRoot])
+		saidToTheNode("hi", `{"acceptedOutputModes": ["image/png"]}`), tokens[auth.LevelRoot])
 	assert.Equal(t, http.StatusOK, code, sent)
 }

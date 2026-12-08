@@ -101,7 +101,7 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	}
 
 	bindAddr := deps.cfg.Server.BindAddress
-	if err := refusePublicDeploy(bindAddr, deps.cfg.Auth); err != nil {
+	if err := refusePublicDeploy(bindAddr, deps.cfg.Auth, deps.cfg.Nodes.Primary); err != nil {
 		cancel()
 		return nil, err
 	}
@@ -158,6 +158,8 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 		ctx:        ctx,
 		cancel:     cancel,
 	}
+	// Before anything this process logs is raised: a restart continues the day's cap.
+	server.seedIssues()
 	server.verbosity.Store(int32(verbosity))
 	server.pluginHealthCache.Store(notProbed())
 	server.state.Store(int32(ServerStateRunning))
@@ -268,6 +270,26 @@ func setupConfigWatcher(server *QNTXServer, db *sql.DB, serverLogger *zap.Sugare
 		sayDoorsOntoNothing(server.held.Known(), newCfg, serverLogger)
 		if err := setDoors(server.authHandler, newCfg, serverLogger); err != nil {
 			serverLogger.Errorw("Front doors not reloaded, the ones already open are unchanged", "error", err)
+		}
+		// 「[Opus 5.5] And so auth.grants: a line struck ends that key's grant now, and a」
+		// 「[Opus 5.5] list that does not hold leaves the grants held before.」
+		if err := server.authHandler.SetGrants(declaredGrants(newCfg), declaredWords(newCfg)); err != nil {
+			serverLogger.Errorw("auth.grants not reloaded, the grants held before stand", "error", err)
+		} else {
+			serverLogger.Infow("auth.grants reloaded", "grants", len(newCfg.Auth.Grants), "words", len(newCfg.Auth.Words))
+		}
+		// 「[Opus 5.5] A namespace am.toml names since the node started is created now.」
+		if err := server.serveDeclaredNamespaces(newCfg); err != nil {
+			serverLogger.Errorw("storage.parquet.namespaces not served", "error", err)
+		}
+		// 「[Opus 5.5] And auth.reach: a line struck takes its reach away now, and a list」
+		// 「[Opus 5.5] that does not read leaves what was served before.」
+		if declared, err := declaredReach(newCfg); err != nil {
+			serverLogger.Errorw("auth.reach not reloaded, the reach served before stands", "error", err)
+		} else if err := server.setDeclaredReach(declared); err != nil {
+			serverLogger.Errorw("auth.reach reloaded and not served, what the node served before stands", "error", err)
+		} else {
+			serverLogger.Infow("auth.reach reloaded", "lines", len(declared))
 		}
 		return nil
 	})

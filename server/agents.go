@@ -269,8 +269,9 @@ func (s *QNTXServer) namespaceAgent(ctx context.Context, sent sigil.Sent) (anAge
 	if !set {
 		return anAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: namespace + " opted into no agent: set one with agents set"}
 	}
-	if s.harnessHeldBy("claude") == nil {
-		return anAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no Claude Code to run the agent of " + namespace + " in: am.toml names no [agent.root], which is what fetches it"}
+	// "Arrange for Claude Code to be held when a namespace Claude agent needs it" — "Yes"
+	if _, err := s.claudeCode(); err != nil {
+		return anAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no Claude Code to run the agent of " + namespace + " in: " + err.Error()}
 	}
 	agent, refused := s.holdNamespaceAgent(namespace, line.spec.Model, line.setBy)
 	return anAgentHeld{agent: agent, line: line}, refused
@@ -337,14 +338,18 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
 	}
 	agent.namespace, agent.called = namespace, "the agent of "+namespace
-	// Its token is what keeps it in its namespace at the gate. A node without
+	// Its door is what keeps it in its namespace at the gate. A node without
 	// auth has no gate to hold it, and would admit it as the node's one caller,
 	// everywhere: it runs no namespace agent.
 	if s.authHandler == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node runs without auth, so the agent of " + namespace + " would have no token keeping it in " + namespace + ": it runs none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node runs without auth, so nothing would keep the agent of " + namespace + " in " + namespace + ": it runs none"}
 	}
-	if err := s.authHandler.HoldNamespaceAgent(agent.token, agent.did, purpose, setBy, namespace); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the token of the agent of " + namespace + " is not held, so it would reach none of the node's sigils: " + err.Error()}
+	grant, err := s.authHandler.NamespaceAgentGrant(agent.did, purpose, setBy, namespace)
+	if err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " speaks for nobody, so it would reach none of the node's sigils: " + err.Error()}
+	}
+	if err := s.openDoor(agent, grant, home); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no door to the node: " + err.Error()}
 	}
 	held := s.namespaceAgents.hold(purpose, agent)
 	// It runs under ground as the Node Agent does: its ground built in its home (ADR-050).
@@ -444,7 +449,7 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: low, medium, high, xhigh or max."},
 						&protocol.Param{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: "In Claude Code, the permission mode it runs in when whoever speaks names none."},
 						&protocol.Param{Name: "allow", Says: "In Claude Code, the tools it may use without being asked, by Claude Code's own names, comma-separated."},
-						&protocol.Param{Name: "sandbox", OneOf: []string{"read-only", "workspace-write"}, Says: "In Codex, the explicitly selected sandbox."},
+						&protocol.Param{Name: "sandbox", OneOf: appcfg.CodexSandboxes, Says: "In Codex, the explicitly selected sandbox."},
 						&protocol.Param{Name: "thinking", OneOf: appcfg.ThinkingLevels, Says: "In Pi, the thinking level it runs at."},
 						&protocol.Param{Name: "provider", OneOf: piProviderNames(), Says: "In Pi, the provider its model calls are made at, on the namespace's key of that name (keys set)."},
 					),
@@ -596,6 +601,9 @@ func (s *QNTXServer) agentsLogin(ctx context.Context, sent sigil.Sent) (any, *pr
 }
 
 func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "saying something to a namespace agent"); refused != nil {
+		return nil, refused
+	}
 	switch sent["harness"] {
 	case agentLineCodex:
 		return s.codexSay(ctx, sent)

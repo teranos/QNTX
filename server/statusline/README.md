@@ -1,38 +1,11 @@
-# SIEVE
 
-Deferred, and not ug's. QNTX owns it. The words are here so the shape survives
+
+The words are here so the shape survives
 until something is built to hold it.
 
 Said in passing mid-turn, so unquoted: an event stays about fourteen seconds,
 longer when urgent. CI in general, being very low on context, and gh being down
-were named alongside the rest as things that happen. And QNTX owning this was
-the answer to the sieve being the same move as ritual_position.
-
-## The deploy marker
-
-"i still see signal in the verion nr's changing though"
-
-"i always felt that this one went away too fast"
-
-## What the second line is for
-
-"i wish the second line showed me web ui changing"
-
-"like missing meta ads payments"
-
-"so, not just qntx"
-
-"but missing meta payments need to also be in ug because its business critical"
-
-## CRIER
-
-"CRIER is involved with this"
-
-"the thing CRIER really is, is python scripts on ON qntx,"
-
-"and these scripts there called handlers, and a function can have a decorator that makes it be scheduled or it can watch on creation of data from other handlers"
-
-"yes, almost the 007 runs between 003 and 004, common mistake, i know, i have tripped over it"
+were named alongside the rest as things that happen. 
 
 ## What deserves to be said
 
@@ -42,14 +15,6 @@ the answer to the sieve being the same move as ritual_position.
 
 "i want to consider a handler failing a very serious event, i dont expect to be in a situation where they arent failing, a failing handler is a fix now kind of event"
 
-## How, and whose
-
-"why not take the transparent sieve approach again"
-
-"make it not ug problem"
-
-"defer the whole thing"
-
 ## The two modes
 
 "sieve, it receives actionable data directly for me to copy into claude and be decisive on. it's a changing opportunistic selection over time driven by informed observer, and i do the selecting."
@@ -58,64 +23,47 @@ the answer to the sieve being the same move as ritual_position.
 
 ## How long a thing stays
 
-"drop the marquee, not doing it"
-
 "some visual marker needs to exist to indicate how long a piece of information remains to be on screen, but its not a number."
 
 "Silence conditionally, in the sense, it can be expected because of a rolling update, but just seeing how long it has been is already signal"
-
-"i do think that what i want to have is, a ritual to kick off automatically after an hour"
 
 ## A plugin's deploy
 
 Built. `/am/statusline?format=json` carries `deploys` beside `items`
 (server/statusline/deploy.go); ug draws each on its plugin's name (ground, ug/tmux.d).
 
-"i wish ug would poll from QNTX some kind of indication that it knows a new plugin build and version is underway"
+"i wish ug would gently poll from QNTX some kind of indication that it knows a new [[ADR-018-Plugin-lifecycle|plugin]] build and version is underway"
 
-"consider an ongoing deploy a higher priority thing to express than any other information at that moment"
+「[Fable 5.2] "」
+「[Sonnet 5.5] consider an ongoing deploy」
+as a higher priority thing to express 
+「[Sonnet 5.5] than any other information at that moment,」
+「[Sonnet 5.5] until its actually active」
+at which point it resumes in the carrousel
+「[Fable 5.2] "」
 
-"until its actually active at which point it resumes the carriousel"
-
-"in a way that is a lot more distinct from what i see now"
 
 What clears a failed deploy:
-
 "Time, or other news"
 
-"distict can mean though the text bg"
+"distinct can mean though the text's bg"
 
-"nothing functional should be changign except for the states in ug how it looks like"
+"nothing functional should be changing except for the states in ug how it looks like"
 
-"like yellow bg for building"
+"yellow bg for building"
+"make it based on checks"
 
-"o rmake it based on checks"
-
-"like percentage filled"
-
+"percentage filled"
 "yellow to green"
 
 "building on qntx"
-
-"another line beign filled"
-
-"WHEN ITS BUILDING IN GITHUB THE AREA BEHIND THE C NEEDS TO BE GREEN, THE OTHER LETTER YELLOW"
+"another line being filled"
 
 "nothing next to name"
-
 "not 2/3 or 3/4"
 
 "the colored bg behind the text should communicate how far we are"
-
-"my tmux only goes so wide, its alreayd not wide enough and you want to add more to it"
-
-"yes alternating"
-
-"no, i said version number"
-
 "i dont want blinking bg when its building, just slight blink on finish"
-
-"just give me the data"
 
 ## The carousel
 
@@ -129,7 +77,6 @@ node advances the slot, not the caller, so every surface drawing the row is on t
 frame.
 
 "and it goes fast on the first three times"
-
 "and gets slower and slower until its 5m per carousel item"
 
 Three sweeps of the whole set at two seconds a frame, which is how the set becomes known;

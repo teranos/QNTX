@@ -170,9 +170,29 @@ func (h *Handler) wordOutranks(line, standing WordLine) bool {
 	return line.At.After(standing.At)
 }
 
-// wordLines is every word line, read the first time they are asked for and
-// kept until a write drops them with the role lines.
+// 「[Opus 5.5] wordLines is every word line: the store's, and those am.toml says.」
 func (h *Handler) wordLines() []WordLine {
+	return joinedLines(h.storedWordLines(), h.declaredWordsHeld())
+}
+
+// 「[Opus 5.5] roleLines is the namespace's grant lines: the store's, and those am.toml says.」
+func (h *Handler) roleLines(namespace string) []RoleLine {
+	return joinedLines(h.storedRoleLines(namespace), h.declaredRoleLines(namespace))
+}
+
+// 「[Opus 5.5] joinedLines is the store's lines and am.toml's in a slice of their own, so」
+// 「[Opus 5.5] what is held for the store is never written through.」
+func joinedLines[L any](stored, declared []L) []L {
+	if len(declared) == 0 {
+		return stored
+	}
+	joined := make([]L, 0, len(stored)+len(declared))
+	return append(append(joined, stored...), declared...)
+}
+
+// 「[Opus 5.5] storedWordLines is every word line in the store, read the first time they」
+// 「[Opus 5.5] are asked for and kept until a write drops them with the role lines.」
+func (h *Handler) storedWordLines() []WordLine {
 	if h.roles == nil {
 		return nil
 	}
@@ -219,8 +239,9 @@ func (h *Handler) ForgetRoles() {
 	h.held.words = nil
 }
 
-// roleLines is the namespace's lines, read the first time they are asked for.
-func (h *Handler) roleLines(namespace string) []RoleLine {
+// 「[Opus 5.5] storedRoleLines is the namespace's lines in the store, read the first time」
+// 「[Opus 5.5] they are asked for.」
+func (h *Handler) storedRoleLines(namespace string) []RoleLine {
 	if h.roles == nil {
 		return nil
 	}
@@ -322,8 +343,8 @@ func (h *Handler) rolesHeld(reaches func(route string) bool, namespace string) [
 // predicates.
 
 // A ROOT session may. A SUPER token may when ROOT minted it: a SUPER token is
-// ROOT's own reach handed to a token (ADR-034), and ADR-025 has tokens
-// "speaking on behalf of a user who minted them", so the minter is asked too.
+// ROOT's own reach handed to a token (ADR-034), and a token speaks
+// for whoever minted it, so the minter is asked too.
 // An ATTESTOR token is the narrow one, and writes no policy however it was
 // minted: every token here is ROOT's, and a leaked ATTESTOR granting itself
 // a role would be the narrowing undone. Everyone else is refused, including

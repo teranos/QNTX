@@ -84,7 +84,10 @@ type approvalState struct {
 	subject, repo, base, sha, title, link string
 	pull                                  int64
 	askedAt                               time.Time
-	checks                                []approvalCheck
+	// movedAt is when it last changed for whoever decides it: asked at this
+	// head, or a check on it changed.
+	movedAt time.Time
+	checks  []approvalCheck
 	// What stands, and who said it: the newest press about the head.
 	option, said, answeredBy string
 	// over is merged or closed: nothing more is asked of anybody.
@@ -129,6 +132,12 @@ func headOf(words []string) (string, bool) {
 
 // approvalLines is every approval line the node holds, oldest first.
 func (s *QNTXServer) approvalLines() ([]*types.As, error) {
+	return s.approvalLinesOf(watcher.ApprovalPredicates, nil)
+}
+
+// approvalLinesOf is the approval lines of these kinds, about these subjects
+// (every subject when none are named), oldest first.
+func (s *QNTXServer) approvalLinesOf(predicates, subjects []string) ([]*types.As, error) {
 	// Read where the node's own records are written: system, or default on a
 	// backend with none.
 	where := auth.NamespaceDefault
@@ -142,12 +151,23 @@ func (s *QNTXServer) approvalLines() ([]*types.As, error) {
 	// One read per line kind: a filter naming several predicates reads as all
 	// of them at once, which no line is.
 	var lines []*types.As
-	for _, predicate := range watcher.ApprovalPredicates {
-		found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Limit: ats.EveryRow})
-		if err != nil {
-			return nil, errors.Wrapf(err, "failed to read the %s lines in %s", predicate, where)
+	// And one read per subject, for the same reason: a pull request is one
+	// subject, and no line is about several.
+	about := [][]string{nil}
+	if len(subjects) > 0 {
+		about = about[:0]
+		for _, subject := range subjects {
+			about = append(about, []string{subject})
 		}
-		lines = append(lines, found...)
+	}
+	for _, predicate := range predicates {
+		for _, subject := range about {
+			found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Subjects: subject, Limit: ats.EveryRow})
+			if err != nil {
+				return nil, errors.Wrapf(err, "failed to read the %s lines in %s", predicate, where)
+			}
+			lines = append(lines, found...)
+		}
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Timestamp.Before(lines[j].Timestamp) })
 	return lines, nil
@@ -168,7 +188,7 @@ func foldApprovals(lines []*types.As) map[string]*approvalState {
 			states[subject] = &approvalState{
 				subject: subject, repo: attrString(as.Attributes, "repo"), pull: attrInt(as.Attributes, "pull"),
 				sha: sha, base: attrString(as.Attributes, "base"), title: attrString(as.Attributes, "title"),
-				link: attrString(as.Attributes, "link"), askedAt: as.Timestamp,
+				link: attrString(as.Attributes, "link"), askedAt: as.Timestamp, movedAt: as.Timestamp,
 			}
 			continue
 		}
@@ -179,9 +199,14 @@ func foldApprovals(lines []*types.As) map[string]*approvalState {
 		switch predicate {
 		case watcher.ApprovalChecked:
 			check := approvalCheck{name: attrString(as.Attributes, "name"), state: attrString(as.Attributes, "state"), link: attrString(as.Attributes, "link")}
+			// It moved when a check came to another state: the same state said again moves nothing.
 			if i := slices.IndexFunc(st.checks, func(c approvalCheck) bool { return c.name == check.name }); i >= 0 {
+				if st.checks[i].state != check.state {
+					st.movedAt = as.Timestamp
+				}
 				st.checks[i] = check
 			} else {
+				st.movedAt = as.Timestamp
 				st.checks = append(st.checks, check)
 			}
 		case watcher.ApprovalAnswered:
@@ -198,6 +223,38 @@ func foldApprovals(lines []*types.As) map[string]*approvalState {
 		}
 	}
 	return states
+}
+
+// openApprovalsAt is every pull request of repo still waiting on somebody
+// whose newest ask is at sha. A check run is about one head: it reads the asks,
+// and every line only of the pull requests asked at that head, not every line
+// the node holds. On q those were 23,000 lines, read and decoded whole for each
+// check_run GitHub delivered, until the node ran out of memory (2026-11-23).
+func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error) {
+	asks, err := s.approvalLinesOf([]string{watcher.ApprovalAsked}, nil)
+	if err != nil {
+		return nil, err
+	}
+	var subjects []string
+	for subject, st := range foldApprovals(asks) {
+		if st.repo == repo && st.sha == sha {
+			subjects = append(subjects, subject)
+		}
+	}
+	if len(subjects) == 0 {
+		return nil, nil
+	}
+	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects)
+	if err != nil {
+		return nil, err
+	}
+	var open []*approvalState
+	for _, st := range foldApprovals(lines) {
+		if !st.over && st.repo == repo && st.sha == sha {
+			open = append(open, st)
+		}
+	}
+	return open, nil
 }
 
 // openApprovals is every pull request still waiting on somebody, newest first.
@@ -288,7 +345,7 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnauthorized, "an approval is answered by the logged-in human, and nobody is logged in")
 		return
 	case aToken(admitted):
-		writeError(w, http.StatusForbidden, "an approval is answered by the logged-in human, not by a token ("+admitted.ActsAs()+")")
+		writeError(w, http.StatusForbidden, "an approval is answered by the logged-in human, not by "+admitted.ActsAs())
 		return
 	case !admitted.IsRoot():
 		writeError(w, http.StatusForbidden, "approvals are ROOT's, and this session is "+admitted.LevelName())
@@ -345,6 +402,11 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 		return
 	}
 	st.option, st.said, st.answeredBy = sent.Option, sent.Said, admitted.Identity
+	// "CANT YOU SEE THIS CODEPATH IS CRITICAL"
+	// A press decides what is merged: who pressed, what, and from what it was
+	// pressed stand in the node's log beside the line it wrote.
+	s.logger.Infow("An approval is answered by the human", "approval", st.subject, "sha", st.sha,
+		"option", sent.Option, "said", sent.Said, "by", admitted.Identity, "client_named_itself", namedItself(r), "merges_now", mergeNow)
 
 	answered := &protocol.ApprovalAnswered{Subject: st.subject, Sha: st.sha, Option: st.option, Said: st.said, Did: didNothing}
 	if st.waits() {
@@ -353,9 +415,13 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 	if mergeNow {
 		mergeSha, err := s.mergeApproval(r.Context(), st)
 		if err != nil {
+			s.logger.Errorw("An approval the human answered was not merged", "approval", st.subject, "sha", st.sha,
+				"by", admitted.Identity, "client_named_itself", namedItself(r), "error", err)
 			writeError(w, http.StatusBadGateway, err.Error())
 			return
 		}
+		s.logger.Infow("An approval is merged on the human's answer", "approval", st.subject, "sha", st.sha,
+			"merge_sha", mergeSha, "by", admitted.Identity, "client_named_itself", namedItself(r))
 		answered.Did, answered.MergeSha = didMerged, mergeSha
 	}
 	respond(w, s.logger, http.StatusOK, answered)

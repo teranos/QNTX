@@ -270,7 +270,7 @@ func assertCookieSecure(t *testing.T, rec *httptest.ResponseRecorder, wantSecure
 	assert.Equal(t, wantSecure, setCookies[0].Secure, "cookie Secure flag mismatch")
 }
 
-// --- Bearer token path (ADR-025) ---
+// --- Bearer token path ---
 
 // memTokenStore is an in-memory TokenStore, so the endpoint and middleware
 // contracts are exercised without a backend. The parquet one is what ships
@@ -328,6 +328,19 @@ func (m *memTokenStore) Create(spec NewToken) (string, string, error) {
 		createdAt:    time.Now().UTC(),
 		expiresAt:    spec.ExpiresAt,
 	}
+	return raw, id, nil
+}
+
+// issueThroughClient writes spec as a token a client's flow issued: the one kind of
+// bearer the gate takes. Create is a minted one, which the gate does not.
+func (m *memTokenStore) issueThroughClient(spec NewToken) (string, string, error) {
+	raw, id, err := m.Create(spec)
+	if err != nil {
+		return "", "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tokens[sha256Hex(raw)].grant.ClientDID = "did:key:zclient-of-" + id
 	return raw, id, nil
 }
 
@@ -423,7 +436,7 @@ func (m *memTokenStore) List() ([]TokenInfo, error) {
 		}
 		if tok.revoked {
 			// The real stores list a revoked token with when it stopped
-			// working (ADR-025).
+			// working.
 			revoked := time.Now().UTC().Format(time.RFC3339Nano)
 			info.RevokedAt = &revoked
 		}
@@ -488,7 +501,7 @@ func (m *memTokenStore) setRevoked(id string, revoked bool) error {
 
 func TestMiddlewareAllowsValidBearerToken(t *testing.T) {
 	store := newMemTokenStore()
-	rawToken, _, err := store.Create(NewToken{Label: "laptop-cron", ExpiresAt: nil, MintedBy: mastodonAccount, Level: LevelAttestor})
+	rawToken, _, err := store.issueThroughClient(NewToken{Label: "laptop-cron", ExpiresAt: nil, MintedBy: mastodonAccount, Level: LevelAttestor})
 	require.NoError(t, err)
 
 	h := &Handler{users: &memUsers{},
@@ -509,11 +522,11 @@ func TestMiddlewareAllowsValidBearerToken(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
-// Revocation is watched by last used (ADR-025), and nothing was writing it.
+// Revocation is watched by last used, and nothing was writing it.
 // Presenting a live token records the use, off the request's path.
 func TestPresentingABearerRecordsItsUse(t *testing.T) {
 	store := newMemTokenStore()
-	rawToken, _, err := store.Create(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
+	rawToken, _, err := store.issueThroughClient(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
 	require.NoError(t, err)
 
 	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: store, logger: testLogger()}
@@ -617,14 +630,14 @@ func TestSuperListsAndReadsTokensAndChangesNone(t *testing.T) {
 	assert.False(t, store.tokens[sha256Hex(raw)].revoked, "a token was revoked by a token")
 }
 
-// --- Token endpoints (ADR-025) ---
+// --- Token endpoints ---
 
 func TestHandleCreateTokenReturnsRawOnce(t *testing.T) {
 	store := newMemTokenStore()
 	h := &Handler{users: &memUsers{}, tokens: store, logger: testLogger()}
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/tokens",
-		strings.NewReader(`{"expires_at":"never","label":"laptop-cron","level":"ATTESTOR","namespaces":["default"],"scope":{"write":["ingested"]}}`))
+		strings.NewReader(`{"expires_at":"never","label":"laptop-cron","level":"OAUTH","namespaces":["default"],"return_address":"https://app.example/callback"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 
@@ -652,7 +665,7 @@ func TestANameIsHeldByOneToken(t *testing.T) {
 	h := &Handler{users: &memUsers{}, tokens: store, logger: testLogger()}
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/tokens",
-		strings.NewReader(`{"expires_at":"never","label":"pond-sensor","level":"ATTESTOR","namespaces":["default"]}`))
+		strings.NewReader(`{"expires_at":"never","label":"pond-sensor","level":"OAUTH","namespaces":["default"],"return_address":"https://app.example/callback"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	mint(h, rec, req)
@@ -736,7 +749,7 @@ func TestTokenByIDRejectsWrongMethods(t *testing.T) {
 	}
 }
 
-// Revocation is a switch (ADR-025): kill the token, watch whether anything is
+// Revocation is a switch: kill the token, watch whether anything is
 // still presenting it, turn it back on if that was you. Any TokenStore has to
 // hold this line, not just the in-memory one.
 func TestEnableRestoresARevokedToken(t *testing.T) {
@@ -762,4 +775,36 @@ func TestEnableDoesNotResurrectAnExpiredToken(t *testing.T) {
 	require.NoError(t, store.Enable(id))
 
 	assert.False(t, store.lookupOK(sha256Hex(raw)))
+}
+
+// "Tokens are to be removed from QNTX except for third-party OAuth clients"
+// "I WANT TO KILL THIS IDEA, I DONT WANT TO MAINTAIN TOKENS, AGENNTS KEEP REACHING FOR IT AND CREATING MORE TOKENS, THIS ISNT SECURE"
+// 「[Opus 5.5] A bearer is taken only when a client's flow issued it: one a person or」
+// 「[Opus 5.5] an agent minted is not held here, whatever store still has it.」
+func TestABearerIsTakenOnlyFromAClientsFlow(t *testing.T) {
+	store := newMemTokenStore()
+	minted, _, err := store.Create(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
+	require.NoError(t, err)
+	issued := "qntx_issued_through_a_client"
+	_, err = store.Issue(IssuedToken{Hash: sha256Hex(issued), DID: "did:key:z6Mkissued", Label: "claude.ai",
+		MintedBy: mastodonAccount, Level: LevelAttestor, ClientDID: "did:key:z6Mkclient"})
+	require.NoError(t, err)
+
+	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: store, logger: testLogger()}
+	h.SetIdentities([]string{mastodonAccount}, nil)
+	handler := h.Middleware("/test", everyLevel, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	present := func(raw string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/pulse/jobs", nil)
+		req.Header.Set("Authorization", "Bearer "+raw)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	assert.Equal(t, http.StatusOK, present(issued).Code, "a token a client's flow issued is taken")
+	refused := present(minted)
+	assert.Equal(t, http.StatusUnauthorized, refused.Code, "a minted token is taken")
+	assert.Contains(t, refused.Body.String(), "the bearer presented was issued through no client")
 }

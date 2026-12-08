@@ -3,10 +3,13 @@ package server
 import (
 	"context"
 
+	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
+	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	harnesswire "github.com/teranos/QNTX/plugin/harness"
 	"github.com/teranos/QNTX/server/sigil"
 	"google.golang.org/protobuf/proto"
 )
@@ -45,14 +48,14 @@ func (s *QNTXServer) thereIsNoPi() *protocol.Refusal {
 		return s.thereIsNoNodeAgent()
 	}
 	if !s.deps.cfg.Agent.Root.Pi.Named() {
-		return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no Pi for the Node Agent ([agent.root.pi]), so it runs in Claude Code alone"}
+		return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no Pi for the Node Agent ([agent.root.pi]), so it does not run in Pi"}
 	}
 	return piIsOff()
 }
 
-// piIsOff is why no agent runs in Pi: the node holds no Pi.
+// piIsOff is why no agent runs in Pi: no plugin on the node runs it (ADR-059).
 func piIsOff() *protocol.Refusal {
-	return &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no Pi, so no agent runs in it, the Node Agent nor a namespace's: Pi is off"}
+	return &protocol.Refusal{Why: sigil.Failed, Says: "no plugin on this node runs Pi, so no agent runs in it, the Node Agent nor a namespace's: a plugin named pi runs it by declaring harness_provider"}
 }
 
 // piPart is Pi's part of one turn of the Node Agent.
@@ -64,18 +67,32 @@ func (s *QNTXServer) piPart(named appcfg.PiConfig, agent *rootAgent) aTurn {
 
 // piTurn is Pi's part of one turn, run as said gives it.
 func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says string, env []string) pi.Said) aTurn {
-	var binary string
+	// Pi is the pi plugin's to run (ADR-059): the turn is said to it over
+	// A2A, and the binary is the plugin's own to name.
+	var backend a2apb.A2AServiceClient
 	return aTurn{
 		effort: thinking,
-		ready: func(ctx context.Context, _ string, kept bool) (bool, *protocol.Refusal) {
-			var err error
-			if binary, err = s.harnessHeldBy("pi").Path(ctx); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no Pi to run: " + err.Error()}
+		ready: func(_ context.Context, _ string, kept bool) (bool, *protocol.Refusal) {
+			held, runs := s.harnessBackend(agentLinePi)
+			if !runs {
+				return false, piIsOff()
 			}
+			backend = held
 			return kept, nil
 		},
 		run: func(t turnRun) (proto.Message, error) {
-			answer, err := said(binary, t.session, t.says, t.env).Run(s.ctx, func(e pi.Event) { t.write(t.writes.rowsOfPi(e, t.now())) })
+			var answer pi.Answer
+			ended, err := saidInBackend(s.ctx, backend, t.says, said("", t.session, "", t.env), func(event a2asdk.Event) error {
+				var record pi.Event
+				carries, err := harnesswire.PrintedIn(event, &record)
+				if carries && err == nil {
+					t.write(t.writes.rowsOfPi(record, t.now()))
+				}
+				return err
+			})
+			if err == nil {
+				_, err = harnesswire.AnswerIn(ended, &answer)
+			}
 			if err != nil {
 				t.write(t.writes.rowsOfPi(pi.Event{Type: "message_end", Message: &pi.Message{Role: "assistant", StopReason: "error", ErrorMessage: err.Error()}}, t.now()))
 				return nil, err
@@ -90,33 +107,34 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 }
 
 // piSaid is how one turn is run in Pi: the node's MCP and its gateway, each
-// reached with the agent's own token.
+// reached at the agent's own door. Pi names a key for its provider, and is
+// handed the agent's DID, which is no secret: the door admits the agent, not
+// what it presents.
 func (s *QNTXServer) piSaid(agent *rootAgent, named appcfg.PiConfig, binary, session, says string, env []string) pi.Said {
 	said := pi.Said{
 		Binary: binary, Home: agent.home, Session: session, Says: says,
 		Model: piGatewayProvider + "/" + named.Model, Thinking: named.Thinking,
 		System: agent.isSaidToBe(), Env: env, Tools: pi.PisOwnTools,
 	}
-	if s.ownURL != "" {
-		said.MCP = s.piMCP(agent, s.ownURL)
+	if reach := s.reachOf(agent); reach != "" {
+		said.MCP = s.piMCP(agent, reach)
 		said.Provider = &pi.Provider{
-			Name: piGatewayProvider, BaseURL: s.ownURL + "/api/" + named.Gateway + "/v1",
-			Key: agent.token, Models: []string{named.Model},
+			Name: piGatewayProvider, BaseURL: reach + "/api/" + named.Gateway + "/v1",
+			Key: agent.did, Models: []string{named.Model},
 		}
 	}
 	return said
 }
 
-// piMCP is the node's MCP as an agent in Pi reaches it, at own, with the
-// agent's own token.
+// piMCP is the node's MCP as an agent in Pi reaches it, at own: its door.
 //
 // "THE NODE'S MCP NEEDS"
 //
 // 「[Opus 5.5] A node agent is given each MCP server the node consumes beside it.」
 func (s *QNTXServer) piMCP(agent *rootAgent, own string) []pi.MCPServer {
-	servers := []pi.MCPServer{{Name: nodeAgentMCP, URL: own + "/mcp", Bearer: agent.token}}
+	servers := []pi.MCPServer{{Name: nodeAgentMCP, URL: own + "/mcp"}}
 	for _, consumed := range s.consumedForAgent(agent, own) {
-		servers = append(servers, pi.MCPServer{Name: consumed.Name, URL: consumed.URL, Bearer: agent.token})
+		servers = append(servers, pi.MCPServer{Name: consumed.Name, URL: consumed.URL})
 	}
 	return servers
 }
@@ -130,7 +148,7 @@ func (s *QNTXServer) namespacePiPart(held aPiAgentHeld) (aTurn, *protocol.Refusa
 	if !known {
 		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + agent.namespace + " in Pi names provider " + line.provider + ", which is none Pi is run at"}
 	}
-	own, err := named.TextOf("this node's own URL, where the agent of "+agent.namespace+" reaches its MCP,", s.ownURL)
+	own, err := named.TextOf("the door where the agent of "+agent.namespace+" reaches its MCP,", s.reachOf(agent))
 	if err != nil {
 		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}

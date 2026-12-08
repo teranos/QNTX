@@ -215,15 +215,13 @@ func (s *QNTXServer) loadJobHistoryForClient(client *Client) ([]*async.Job, erro
 // happened so the UI can place it rather than dumping it in a console.
 func (s *QNTXServer) sendErrorToClient(client *Client, surface string, err error) {
 	envelope := newErrorEnvelope(surface, err)
-	s.logger.Errorw("Sending failure to client",
+	// 「[Opus 5.5] What the client is shown is counted in errors_kept, and Sentry is offered it from there (errors_sentry.go).」
+	s.logger.Infow("Sending failure to client",
 		"error_id", envelope.ID, "surface", surface, "client_id", client.id, "error", err)
 
 	// Same envelope the HTTP path writes, with a type so the socket router can
 	// find it. One failure looks the same wherever it surfaces.
-	msg := struct {
-		Type string `json:"type"`
-		ErrorEnvelope
-	}{Type: "error", ErrorEnvelope: envelope}
+	msg := socketError{envelope}
 
 	req := &broadcastRequest{
 		reqType: "message",
@@ -390,7 +388,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 			s.logger.Infow("Restart: restarting plugin", "plugin", name)
 			restartCtx := context.Background()
 			if err := pm.RestartPlugin(restartCtx, name, searchPaths, s.pluginRegistry, s.services); err != nil {
-				s.logger.Warnw("Failed to restart plugin", "plugin", name, "error", err)
+				s.logger.Warnw("Restarting plugin", "plugin", name, "error", err)
 				return
 			}
 			s.refreshPluginHealth()
@@ -436,7 +434,19 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		if err := written(); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: err.Error()}
 		}
+		// Its schedules go with it, loaded or not: a plugin that is off has
+		// nothing to run them, and they would fail at every tick.
+		kept := map[string]func(string) error{"disable": pm.PauseSchedules, "archive": pm.DeleteSchedules}[action]
+		// Its record says off, so the plugin stops whatever its schedules did:
+		// what they did not do is said once it has.
+		unkept := kept(name)
+		if unkept != nil {
+			s.logger.Warnw("A plugin was switched off and its schedules were not", "plugin", name, "action", action, "error", unkept)
+		}
 		if _, loaded := pm.GetPlugin(name); !loaded {
+			if unkept != nil {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: unkept.Error()}
+			}
 			return &protocol.PluginAction{Name: name, State: string(plugin.StateStopped), Action: action}, nil
 		}
 		// Capture metadata before disabling (plugin will be gone after)
@@ -451,7 +461,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		}
 		err = pm.DisablePlugin(ctx, name, s.pluginRegistry)
 		if err != nil {
-			s.logger.Warnw("Failed to disable plugin", "plugin", name, "error", err)
+			s.logger.Warnw("Disabling plugin", "plugin", name, "error", err)
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
 		// Clear cached HTTP mux
@@ -464,6 +474,9 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 			status := fmt.Sprintf("stopped, %d handlers, %d watchers removed", handlerCount, watcherCount)
 			acc.SetHealth(name, true, status, nil)
 			acc.Emit(name, plugingrpc.BannerDisabled)
+		}
+		if unkept != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the plugin is stopped, and " + unkept.Error()}
 		}
 
 	default:
@@ -479,4 +492,12 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		state = plugin.StateRestarting
 	}
 	return &protocol.PluginAction{Name: name, State: string(state), Action: action}, nil
+}
+
+// 「[Opus 5.5] socketError is the envelope on the socket: the Error, with the type the」
+// 「[Opus 5.5] socket router finds it by.」
+type socketError struct{ envelope ErrorEnvelope }
+
+func (s socketError) MarshalJSON() ([]byte, error) {
+	return s.envelope.marshalWith(map[string]any{"type": "error"})
 }

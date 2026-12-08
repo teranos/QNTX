@@ -15,18 +15,14 @@ import (
 // tokenNeverEnds is what a mint says for a token that does not end.
 const tokenNeverEnds = "never"
 
-// mintable resolves what kind of token was asked for. Minting names the kind,
-// and these three are the kinds it names.
+// mintable resolves what kind of token was asked for: a third-party OAuth
+// client's, the one kind minting names.
+//
+// "Tokens are to be removed from QNTX except for third-party OAuth clients"
 func mintable(asked string) (Level, bool) {
-	switch Level(strings.ToUpper(strings.TrimSpace(asked))) {
-	case LevelSuper:
-		return LevelSuper, true
-	case LevelAttestor:
-		return LevelAttestor, true
-	case LevelOAuth:
+	if Level(strings.ToUpper(strings.TrimSpace(asked))) == LevelOAuth {
 		return LevelOAuth, true
 	}
-	// ROOT goes beyond QNTX (ADR-027) and is not something minting hands out.
 	return "", false
 }
 
@@ -70,7 +66,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 		return
 	}
 	if h.tokens == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "token store not configured")
+		h.writeError(w, http.StatusServiceUnavailable, "token store not configured", nil)
 		return
 	}
 
@@ -96,34 +92,32 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB")
+			h.writeError(w, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
 			return
 		}
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", shown{err})
 		return
 	}
 	if strings.TrimSpace(req.Label) == "" {
-		h.writeError(w, http.StatusBadRequest, "no label")
-		return
-	}
-	// 「[Opus 5.5] An agent's token is the node's to write, named for the token it runs」
-	// 「[Opus 5.5] under: a label naming one would stand on that token's roles.」
-	if strings.HasPrefix(strings.TrimSpace(req.Label), agentOfLabel+":") {
-		h.writeError(w, http.StatusBadRequest, "a label starting "+agentOfLabel+": names an agent's token, which the node writes")
+		h.writeError(w, http.StatusBadRequest, "no label", nil)
 		return
 	}
 	// The label is the token's name, and a grant hangs on it. Revoked ones
 	// count: revocation is a switch, and a switched-off token comes back.
 	held, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	for _, other := range held {
 		if other.Label == req.Label {
-			h.writeError(w, http.StatusConflict, "a token is already named "+req.Label+": "+other.ID)
+			h.writeError(w, http.StatusConflict, "a token is already named "+req.Label+": "+other.ID, nil)
 			return
 		}
+	}
+	if h.declaresLabel(req.Label) {
+		h.writeError(w, http.StatusConflict, "auth.grants in am.toml already names "+req.Label, nil)
+		return
 	}
 
 	// A session and only a session: a half-admission has no device behind it
@@ -136,74 +130,53 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 		if strings.TrimSpace(said) == "" {
 			said = "nothing"
 		}
-		h.writeError(w, http.StatusBadRequest,
-			"a token is minted as "+string(LevelSuper)+", "+string(LevelAttestor)+" or "+string(LevelOAuth)+", and this named "+said)
+		h.writeError(w, http.StatusBadRequest, "a token is minted for a third-party client, as "+string(LevelOAuth)+", and this named "+said, nil)
 		return
 	}
 
 	returnAddress := strings.TrimSpace(req.ReturnAddress)
 	instructions := strings.TrimSpace(req.Instructions)
-	if instructions != "" && level != LevelOAuth {
-		h.writeError(w, http.StatusBadRequest, "only a client has instructions")
-		return
-	}
 	if why := guidable(instructions); why != "" {
-		h.writeError(w, http.StatusBadRequest, why)
+		h.writeError(w, http.StatusBadRequest, why, nil)
 		return
 	}
 	namespaces := req.Namespaces
-	if req.Root && level != LevelOAuth {
-		h.writeError(w, http.StatusBadRequest, "only a client is ROOT's client")
-		return
-	}
 	// "but i want a MCP specifically for the Node, only for ROOT"
 	if req.Root && h.levelOf(mintedBy) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, "ROOT's client is ROOT's to mint")
+		h.writeError(w, http.StatusForbidden, "ROOT's client is ROOT's to mint", nil)
 		return
 	}
 	if req.Root && len(namespaces) != 0 {
-		h.writeError(w, http.StatusBadRequest,
-			"ROOT's client answers at /mcp, the node's, and this named "+strconv.Itoa(len(namespaces))+" namespaces")
+		h.writeError(w, http.StatusBadRequest, "ROOT's client answers at /mcp, the node's, and this named "+strconv.Itoa(len(namespaces))+" namespaces", nil)
 		return
 	}
-	if level == LevelOAuth {
-		// A client is a door (ADR-025): ROOT writes its return address here the
-		// way it writes a door's origin in am.toml. Its connector acts in the one
-		// namespace picked here (ADR-038).
-		if len(namespaces) != 1 && !req.Root {
-			h.writeError(w, http.StatusBadRequest,
-				"a client acts in one namespace, picked at minting, and this named "+strconv.Itoa(len(namespaces)))
-			return
-		}
-		if returnAddress == "" {
-			h.writeError(w, http.StatusBadRequest, "a client has a return address, and this named none")
-			return
-		}
-		if err := returnable(returnAddress); err != nil {
-			h.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-	} else if returnAddress != "" {
-		h.writeError(w, http.StatusBadRequest, "only a client has a return address")
+	// A client is a door: ROOT writes its return address here the way it
+	// writes a door's origin in am.toml. Its connector acts in the one
+	// namespace picked here (ADR-038).
+	if len(namespaces) != 1 && !req.Root {
+		h.writeError(w, http.StatusBadRequest, "a client acts in one namespace, picked at minting, and this named "+strconv.Itoa(len(namespaces)), nil)
 		return
 	}
-	// An ATTESTOR acts where it names. A SUPER token names no namespace.
-	if len(namespaces) == 0 && level == LevelAttestor {
-		h.writeError(w, http.StatusBadRequest, "an "+string(LevelAttestor)+" acts in the namespaces it names, and this named none")
+	if returnAddress == "" {
+		h.writeError(w, http.StatusBadRequest, "a client has a return address, and this named none", nil)
+		return
+	}
+	if err := returnable(returnAddress); err != nil {
+		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 	for _, namespace := range namespaces {
 		// Naming a namespace is crossing into one, which ADR-027 puts at SUPER.
 		// am.toml is the only list of who that is, so being on it is the check.
 		if namespace != NamespaceDefault && !h.stillAdmitted(mintedBy) {
-			h.writeError(w, http.StatusForbidden, errRefused.Error())
+			h.writeError(w, http.StatusForbidden, errRefused.Error(), nil)
 			return
 		}
 	}
 
 	expiresAt, err := expiryOf(req.ExpiresAt)
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error())
+		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
@@ -228,7 +201,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 			"asked": "token store", "doing": "mint", "error": err.Error(),
 		})
 		// Only a session reaches here, so nothing is withheld.
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	// A token outlives the session that minted it, so both ends of its life are
@@ -284,13 +257,13 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.tokens == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "token store not configured")
+		h.writeError(w, http.StatusServiceUnavailable, "token store not configured", nil)
 		return
 	}
 	infos, err := h.tokens.List()
 	if err != nil {
 		h.logger.Errorw("failed to list access tokens", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	if infos == nil {
@@ -305,16 +278,16 @@ func (h *Handler) handleListTokens(w http.ResponseWriter, r *http.Request) {
 //	DELETE /auth/tokens/{id}          revoke
 //	POST   /auth/tokens/{id}/enable   lift the revocation
 //
-// Revocation is a switch (ADR-025): kill the token, watch whether anything is
+// Revocation is a switch: kill the token, watch whether anything is
 // still presenting it, turn it back on if that was you.
 func (h *Handler) handleTokenByID(w http.ResponseWriter, r *http.Request, p Presented) {
 	if h.tokens == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "token store not configured")
+		h.writeError(w, http.StatusServiceUnavailable, "token store not configured", nil)
 		return
 	}
 	const prefix = "/auth/tokens/"
 	if !strings.HasPrefix(r.URL.Path, prefix) {
-		h.writeError(w, http.StatusBadRequest, "malformed path")
+		h.writeError(w, http.StatusBadRequest, "malformed path", nil)
 		return
 	}
 	rest := strings.TrimPrefix(r.URL.Path, prefix)
@@ -330,7 +303,7 @@ func (h *Handler) handleTokenByID(w http.ResponseWriter, r *http.Request, p Pres
 		}
 		namespace, why := namespaceFromBody(w, r)
 		if why != "" {
-			h.writeError(w, http.StatusBadRequest, why)
+			h.writeError(w, http.StatusBadRequest, why, nil)
 			return
 		}
 		h.handleClientNamespaces(w, r, p, id, namespace, madeActive, "made active")
@@ -343,7 +316,7 @@ func (h *Handler) handleTokenByID(w http.ResponseWriter, r *http.Request, p Pres
 		}
 		namespace, why := namespaceFromBody(w, r)
 		if why != "" {
-			h.writeError(w, http.StatusBadRequest, why)
+			h.writeError(w, http.StatusBadRequest, why, nil)
 			return
 		}
 		h.handleClientNamespaces(w, r, p, id, namespace, putIn, "put in")
@@ -415,13 +388,13 @@ type tokenAnswer struct {
 // GET /auth/tokens/{id}
 func (h *Handler) handleGetToken(w http.ResponseWriter, id string) {
 	if id == "" {
-		h.writeError(w, http.StatusBadRequest, "no id")
+		h.writeError(w, http.StatusBadRequest, "no id", nil)
 		return
 	}
 	infos, err := h.tokens.List()
 	if err != nil {
 		h.logger.Errorw("failed to list access tokens", "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	for _, info := range infos {
@@ -431,7 +404,7 @@ func (h *Handler) handleGetToken(w http.ResponseWriter, id string) {
 		h.writeJSON(w, http.StatusOK, h.answerFor(info))
 		return
 	}
-	h.writeError(w, http.StatusNotFound, "the node does not list token "+id)
+	h.writeError(w, http.StatusNotFound, "the node does not list token "+id, nil)
 }
 
 // answerFor resolves what a token holds, the same way admissionOf does for a
@@ -442,23 +415,9 @@ func (h *Handler) answerFor(info TokenInfo) tokenAnswer {
 		Roles:      map[string][]string{},
 		KnownRoles: map[string][]string{},
 	}
-	// 「[Opus 5.5] An agent's token holds what the token it runs under holds, where that」
-	// 「[Opus 5.5] token acts, as the gate admits it; one that does not stand holds nothing.」
-	holder, namespaces := info.Label, info.Namespaces
-	if asking, isAgents, stands := h.runsUnder(info.Label, info.DID); isAgents {
-		holder, namespaces = asking.Label, asking.Namespaces
-		if !stands {
-			namespaces = nil
-		}
-		// Shown acting where it acts now, beside the roles it holds there.
-		answer.Namespaces = namespaces
-		if answer.Namespaces == nil {
-			answer.Namespaces = []string{}
-		}
-	}
 	var held []string
-	for _, namespace := range namespaces {
-		roles := h.RolesOfToken(holder, namespace)
+	for _, namespace := range info.Namespaces {
+		roles := h.RolesOfToken(info.Label, namespace)
 		if roles == nil {
 			roles = []string{}
 		}
@@ -491,7 +450,7 @@ func (h *Handler) handleRevokeToken(w http.ResponseWriter, r *http.Request, p Pr
 		return
 	}
 	if id == "" {
-		h.writeError(w, http.StatusBadRequest, "no id")
+		h.writeError(w, http.StatusBadRequest, "no id", nil)
 		return
 	}
 	by, _ := p.Admitted()
@@ -499,7 +458,7 @@ func (h *Handler) handleRevokeToken(w http.ResponseWriter, r *http.Request, p Pr
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "revoke", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateRevoked, by, map[string]any{"token": id})
@@ -575,23 +534,23 @@ func namespaceFromBody(w http.ResponseWriter, r *http.Request) (string, string) 
 func (h *Handler) handleClientNamespaces(w http.ResponseWriter, r *http.Request, p Presented, id, namespace string, change namespaceChange, did string) {
 	mover, moves := h.tokens.(NamespaceMover)
 	if !moves {
-		h.writeError(w, http.StatusServiceUnavailable, "this node's token store cannot change where a token is")
+		h.writeError(w, http.StatusServiceUnavailable, "this node's token store cannot change where a token is", nil)
 		return
 	}
 	if namespace == "" {
-		h.writeError(w, http.StatusBadRequest, "no namespace was named")
+		h.writeError(w, http.StatusBadRequest, "no namespace was named", nil)
 		return
 	}
 	by, _ := p.Admitted()
 	// Naming a namespace is crossing into one, which ADR-027 puts at SUPER, the
 	// same as at minting.
 	if namespace != NamespaceDefault && !h.stillAdmitted(by) {
-		h.writeError(w, http.StatusForbidden, errRefused.Error())
+		h.writeError(w, http.StatusForbidden, errRefused.Error(), nil)
 		return
 	}
 	infos, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	var from []string
@@ -601,25 +560,25 @@ func (h *Handler) handleClientNamespaces(w http.ResponseWriter, r *http.Request,
 			continue
 		}
 		if info.Level != LevelOAuth {
-			h.writeError(w, http.StatusBadRequest, "only a client is put into namespaces, and "+id+" is a "+string(info.Level)+" token")
+			h.writeError(w, http.StatusBadRequest, "only a client is put into namespaces, and "+id+" is a "+string(info.Level)+" token", nil)
 			return
 		}
 		from, found = info.Namespaces, true
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "the node does not list token "+id)
+		h.writeError(w, http.StatusNotFound, "the node does not list token "+id, nil)
 		return
 	}
 	to, why := change(from, namespace)
 	if why != "" {
-		h.writeError(w, http.StatusBadRequest, why)
+		h.writeError(w, http.StatusBadRequest, why, nil)
 		return
 	}
 	if err := mover.SetNamespaces(id, to); err != nil {
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": did, "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateMoved, by, map[string]any{"token": id, "did": did, "namespace": namespace, "from": from, "to": to})
@@ -644,26 +603,26 @@ func guidable(instructions string) string {
 func (h *Handler) handleClientInstructions(w http.ResponseWriter, r *http.Request, p Presented, id string) {
 	setter, sets := h.tokens.(InstructionsSetter)
 	if !sets {
-		h.writeError(w, http.StatusServiceUnavailable, "this node's token store cannot change a token's instructions")
+		h.writeError(w, http.StatusServiceUnavailable, "this node's token store cannot change a token's instructions", nil)
 		return
 	}
 	var req struct {
 		Instructions string `json:"instructions"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON: "+err.Error())
+		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", shown{err})
 		return
 	}
 	// Empty clears them: a connector is told nothing from its next initialize.
 	instructions := strings.TrimSpace(req.Instructions)
 	if why := guidable(instructions); why != "" {
-		h.writeError(w, http.StatusBadRequest, why)
+		h.writeError(w, http.StatusBadRequest, why, nil)
 		return
 	}
 	by, _ := p.Admitted()
 	infos, err := h.tokens.List()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the token store did not answer: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token store did not answer", shown{err})
 		return
 	}
 	found := false
@@ -672,20 +631,20 @@ func (h *Handler) handleClientInstructions(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		if info.Level != LevelOAuth {
-			h.writeError(w, http.StatusBadRequest, "only a client has instructions, and "+id+" is a "+string(info.Level)+" token")
+			h.writeError(w, http.StatusBadRequest, "only a client has instructions, and "+id+" is a "+string(info.Level)+" token", nil)
 			return
 		}
 		found = true
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "the node does not list token "+id)
+		h.writeError(w, http.StatusNotFound, "the node does not list token "+id, nil)
 		return
 	}
 	if err := setter.SetInstructions(id, instructions); err != nil {
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "guide", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateGuided, by, map[string]any{"token": id, "instructions": instructions})
@@ -702,7 +661,7 @@ func (h *Handler) handleEnableToken(w http.ResponseWriter, r *http.Request, p Pr
 		return
 	}
 	if id == "" {
-		h.writeError(w, http.StatusBadRequest, "no id")
+		h.writeError(w, http.StatusBadRequest, "no id", nil)
 		return
 	}
 	by, _ := p.Admitted()
@@ -710,7 +669,7 @@ func (h *Handler) handleEnableToken(w http.ResponseWriter, r *http.Request, p Pr
 		h.attest(PredicateUnanswered, by, map[string]any{
 			"asked": "token store", "doing": "enable", "token": id, "error": err.Error(),
 		})
-		h.writeError(w, http.StatusInternalServerError, "the token was not written: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the token was not written", shown{err})
 		return
 	}
 	h.attest(PredicateEnabled, by, map[string]any{"token": id})

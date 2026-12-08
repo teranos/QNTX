@@ -52,6 +52,7 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"mkdir '" + ran + "'/$n\n" +
 		"for arg in \"$@\"; do printf '%s\\n' \"$arg\"; done > '" + ran + "'/$n/args\n" +
 		"env > '" + ran + "'/$n/env\n" +
+		"pwd > '" + ran + "'/$n/cwd\n" +
 		// Signing in, as Claude Code does it headless: the URL, then the code
 		// read on stdin and kept in the config dir. Status reads what is kept.
 		"if [ \"$1\" = auth ]; then\n" +
@@ -72,6 +73,8 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"  echo '{\"loggedIn\":false,\"authMethod\":\"none\",\"apiProvider\":\"firstParty\"}'\n" +
 		"  exit 1\n" +
 		"fi\n" +
+		// What is said comes on stdin (internal/claudecode, Run).
+		"cat > '" + ran + "'/$n/stdin\n" +
 		"prev=''\n" +
 		"for arg in \"$@\"; do\n" +
 		"  if [ \"$prev\" = '--session-id' ] && [ -n \"$CLAUDE_CONFIG_DIR\" ]; then\n" +
@@ -153,7 +156,7 @@ func runningTheNodeAgent(t *testing.T, named appcfg.NodeAgentConfig) (s *QNTXSer
 	underGround(t, agent.home)
 
 	t.Setenv("QNTX_TEST_PLAN_TOKEN", "the-plan-token")
-	named.TokenRef = "env:QNTX_TEST_PLAN_TOKEN"
+	named.Claude.TokenRef = "env:QNTX_TEST_PLAN_TOKEN"
 	held := servingOne(db, store)
 	system, _ := createTestStore(t)
 	held.SetSystem(oneNamespace("system", &handed{AttestationStore: system}))
@@ -179,9 +182,9 @@ func saying(s *QNTXServer, sent sigil.Sent) (*protocol.ClaudeSaid, *protocol.Ref
 	return answer.(*protocol.ClaudeSaid), nil
 }
 
-var opusLow = appcfg.NodeAgentConfig{
+var opusLow = appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{
 	Model: "claude-opus-5-5", Effort: "low", Mode: "dontAsk", Allow: []string{"Bash", "Read", "mcp__qntx"},
-}
+}}
 
 // What is said to the node is said to Claude Code, run as am.toml names it,
 // and what it answered is given back (ADR-048).
@@ -198,7 +201,8 @@ func TestWhatIsSaidToTheNodeAgentIsAnsweredByClaudeCode(t *testing.T) {
 	holds(t, s.nodeAgentSignum(), "say", &protocol.NodeAgentSaid{Claude: answer})
 
 	args := ranWith(t, ran, "0", "args")
-	assert.Equal(t, "how long has the box been up?", after(args, "-p"))
+	assert.Equal(t, []string{"how long has the box been up?"}, ranWith(t, ran, "0", "stdin"))
+	assert.Contains(t, args, "-p")
 	assert.Equal(t, "claude-opus-5-5", after(args, "--model"))
 	assert.Equal(t, "low", after(args, "--effort"))
 	assert.Equal(t, "dontAsk", after(args, "--permission-mode"))
@@ -208,8 +212,10 @@ func TestWhatIsSaidToTheNodeAgentIsAnsweredByClaudeCode(t *testing.T) {
 
 	env := ranWith(t, ran, "0", "env")
 	assert.Contains(t, env, "CLAUDE_CODE_OAUTH_TOKEN=the-plan-token")
-	// It reaches the node's own MCP with its own token.
-	assert.Contains(t, env, "QNTX_MCP_BEARER_QNTX="+s.nodeAgent.token)
+	// It reaches the node's own MCP presenting nothing.
+	for _, line := range env {
+		assert.False(t, strings.HasPrefix(line, "QNTX_MCP_BEARER_"), "the Node Agent was handed a bearer: %s", line)
+	}
 	written, err := os.ReadFile(after(args, "--mcp-config"))
 	require.NoError(t, err)
 	assert.Contains(t, string(written), "http://127.0.0.1:8770/mcp")
@@ -307,7 +313,7 @@ func TestThePermissionModeIsNamedByWhoeverSpeaks(t *testing.T) {
 	assert.Equal(t, "plan", after(ranWith(t, ran, "0", "args"), "--permission-mode"))
 
 	// am.toml that gives none leaves it to the speaker, and nothing is assumed.
-	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Model: "claude-opus-5-5", Effort: "low"})
+	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{Model: "claude-opus-5-5", Effort: "low"}})
 	_, refused = saying(bare, sigil.Sent{"says": "hello"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.Missing, refused.GetWhy())
@@ -431,9 +437,9 @@ func TestTheNodeAgentIsItself(t *testing.T) {
 
 	nodePub, _ := node.Public().(ed25519.PublicKey)
 	assert.NotEqual(t, access.EncodeDIDKey(nodePub), agent.did)
-	_, did, err := access.DeriveToken(node, nodeAgentPurpose)
+	derived, err := access.DeriveKey(node, nodeAgentPurpose)
 	require.NoError(t, err)
-	assert.Equal(t, did, agent.did)
+	assert.Equal(t, access.EncodeDIDKey(derived.Public().(ed25519.PublicKey)), agent.did)
 }
 
 func TestTheClaudeSignumSaysWhatItHolds(t *testing.T) {

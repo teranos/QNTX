@@ -6,11 +6,6 @@ ATS.
 
 A Type System built on the Attestation primitive, as [subject] is [predicate] of [context] by [actor]
 
-## ATS and QNTX
-
-QNTX is heavily built on ATS — the server, plugins, glyphs, ꩜ Pulse and the CLI all reach
-claims through it.
-
 ## Multiple database backends
 
 Storage sits behind the interfaces in
@@ -19,8 +14,8 @@ selected by `[storage] backend` in `am.toml`:
 
 | Backend | Where | Selected by |
 |---|---|---|
-| SQLite | server, CLI — via Rust (`crates/ats-sqlite`) | `backend = "sqlite"` (default) |
-| Parquet | server — via DuckDB (`crates/ats-duckdb`) | `backend = "parquet"` |
+| SQLite | native — via Rust (`crates/ats-sqlite`) | `backend = "sqlite"` (default) |
+| Parquet | native — via DuckDB (`crates/ats-duckdb`) | `backend = "parquet"` |
 | IndexedDB | browser tab (`crates/ats-indexeddb`) | the browser build |
 
 See [ADR-023](../docs/adr/ADR-023-storage-backend-selection.md) (backend selection) and
@@ -34,8 +29,8 @@ See [ADR-023](../docs/adr/ADR-023-storage-backend-selection.md) (backend selecti
 | Language (parse, classify, expand, temporal) | ✓ | `crates/ats/src/parser/`, `classify/`, `expand.rs`, `temporal.rs` |
 | Store | ✓ | `crates/ats-indexeddb` — IndexedDB against the same `ats` storage traits |
 | Reaction (watchers) | ✓ | `crates/ats/src/watcher.rs` |
-| ⟶ `so` actions | ✗ | dispatch to ꩜ Pulse — server-side |
-| gRPC `ATSStoreService` | ✗ | the remote surface, for plugins |
+| ⟶ `so` actions | ✗ | asynchronous dispatch, outside the tab |
+| gRPC `ATSStoreService` | ✗ | the remote surface, out of process |
 
 `crates/ats-indexeddb` matches the `ats` storage trait contract — same method names,
 same inputs, same outputs, same error semantics.
@@ -61,11 +56,11 @@ Attestations (`As`) are structured claims with:
 - **Temporal** — when the claim was made
 - **Attributes** — additional metadata
 
-**Subjects are claim-bearing names.** A subject names the entity being attested — `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b`. Never use UUIDs, database IDs, or numeric identifiers as subjects. The storage layer warns at write time when a subject looks id-like; see [docs/subjects.md](../docs/subjects.md).
+**Subjects are claim-bearing names.** A subject names the entity being attested — `alice`, `vacancies`, `pulse`, `model:qwen-2.5-7b`. Never use UUIDs, database IDs, or numeric identifiers as subjects. The storage layer warns at write time when a subject looks id-like; see [docs/subjects.md](subject.md).
 
 The claim might be wrong. The actor might be unreliable. But the attestation itself is verifiable - someone did say this at this time.
 
-Types themselves are attestations too - we attest that "restaurant" is a type with certain properties and searchable fields. This makes the type system itself transparent and evolvable. See [docs/attested-types.md](../docs/attested-types.md) for how type attestations work.
+Types themselves are attestations too - we attest that "restaurant" is a type with certain properties and searchable fields. This makes the type system itself transparent and evolvable. See [docs/attested-types.md](attested-types.md) for how type attestations work.
 
 ## Extensibility
 
@@ -81,8 +76,8 @@ ATS stays domain-agnostic through interfaces: `EntityResolver` (entity aliases),
 
 - **ASID generation** with vanity ID support and collision detection
 - **Attestation existence checking** to prevent duplicates
-- **REST API** for querying and creating attestations over HTTP — what the node serves is in [openapi.json](../server/openapi/openapi.json)
-- **gRPC API** for plugin access to attestation storage, server-side streaming included — declared in [atsstore.proto](../plugin/grpc/protocol/atsstore.proto)
+- **REST API** for querying and creating attestations over HTTP — see [openapi.json](../server/openapi/openapi.json)
+- **gRPC API** for out-of-process access to attestation storage, server-side streaming included — declared in [atsstore.proto](../plugin/grpc/protocol/atsstore.proto)
 
 ## Packages
 
@@ -110,7 +105,7 @@ ATS stays domain-agnostic through interfaces: `EntityResolver` (entity aliases),
 **Acting on claims**
 
 - **`watcher/`** - Fires on arriving claims
-- **`so/` ⟶** - Semantic operations, dispatched to ꩜ Pulse ([see so/README.md](so/README.md))
+- **`so/` ⟶** - Semantic operations, handed off for asynchronous execution ([see so/README.md](so/README.md))
 
 ## Testing
 

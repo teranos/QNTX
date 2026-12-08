@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -43,7 +44,23 @@ func deliver(w http.ResponseWriter, logger *zap.SugaredLogger, body []byte, what
 func writeError(w http.ResponseWriter, status int, message string) {
 	// A refusal the caller is told is answered, not logged as the node failing;
 	// a body that never reaches them is the node's.
-	sendEnvelope(w, logger.Logger, newErrorEnvelope("", errors.New(message)), status)
+	envelope := newErrorEnvelopeAs("", errors.New(message), severityOf(status))
+	sayAnswered(logger.Logger, envelope, "", errors.New(message), status)
+	sendEnvelope(w, logger.Logger, envelope, status)
+}
+
+// "and what get's sent to sentry or anything else , is the user experience of an error,"
+// "something that makes it easy for us to see and fix, because the experience being bad is immediatly clear and why"
+// 「[Opus 5.5] sayAnswered says what a person was answered with. Failed on the node's」
+// 「[Opus 5.5] side, a 5xx other than 503, it is said as a failure. Every Error is counted in」
+// 「[Opus 5.5] errors_kept, and what Sentry is sent is decided there (errors_sentry.go).」
+func sayAnswered(log *zap.SugaredLogger, envelope ErrorEnvelope, surface string, err error, status int) {
+	if status >= http.StatusInternalServerError && status != http.StatusServiceUnavailable {
+		// 「[Opus 5.5] Counted in errors_kept, and Sentry is offered it from there (errors_sentry.go).」
+		log.Infow("A request failed on the node's side", "error_id", envelope.ID, "surface", surface, "status", status, "error", err)
+		return
+	}
+	log.Infow("A request was refused", "error_id", envelope.ID, "surface", surface, "status", status, "error", err)
 }
 
 // writeRichError writes a rich error response with details.
@@ -56,18 +73,17 @@ func writeRichError(w http.ResponseWriter, logger *zap.SugaredLogger, err error,
 // writeErrorEnvelope is the one render path for a failure leaving over HTTP.
 // `surface` names where it originated so the client can place it at the
 // interaction rather than in a console.
-func writeErrorEnvelope(w http.ResponseWriter, logger *zap.SugaredLogger, surface string, err error, statusCode int) {
-	envelope := newErrorEnvelope(surface, err)
+func writeErrorEnvelope(w http.ResponseWriter, log *zap.SugaredLogger, surface string, err error, statusCode int) {
+	envelope := newErrorEnvelopeAs(surface, err, severityOf(statusCode))
+	sayAnswered(log, envelope, surface, err, statusCode)
+	sendEnvelope(w, log, envelope, statusCode)
+}
 
-	logger.Errorw("Request failed",
-		"error_id", envelope.ID,
-		"surface", surface,
-		"status", statusCode,
-		"error", err,
-		"details", errors.FlattenDetails(err),
-	)
-
-	sendEnvelope(w, logger, envelope, statusCode)
+// 「[Opus 5.5] writeRefusal answers with a sigil's refusal as the Error it is.」
+func writeRefusal(w http.ResponseWriter, sigilName string, refusal *protocol.Refusal, status int) {
+	envelope := refusalEnvelope(sigilName, refusal, status)
+	sayAnswered(logger.Logger, envelope, sigilName, errors.New(envelope.Error), status)
+	sendEnvelope(w, logger.Logger, envelope, status)
 }
 
 // sendEnvelope puts a failure on the wire. The status is sent before the body,

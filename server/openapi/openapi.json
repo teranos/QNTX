@@ -46,7 +46,24 @@
         "ROOT"
       ]
     },
+    "/a2a.v1.A2AService/": {
+      "x-qntx-reach": [
+        "ROOT"
+      ],
+      "x-qntx-prefix": true
+    },
     "/a2a/": {
+      "x-qntx-reach": [
+        "ROOT"
+      ],
+      "x-qntx-prefix": true
+    },
+    "/a2a/0.3": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/a2a/0.3/": {
       "x-qntx-reach": [
         "ROOT"
       ],
@@ -112,6 +129,11 @@
       ]
     },
     "/api/agent/session": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/agent/stop": {
       "x-qntx-reach": [
         "ROOT"
       ]
@@ -272,6 +294,36 @@
       ],
       "x-qntx-prefix": true
     },
+    "/api/collected": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/collected/cancel": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/collected/edit": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/collected/hold": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/collected/later": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/collected/release": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/crash-test": {
       "x-qntx-reach": [
         "ROOT"
@@ -367,6 +419,11 @@
         "ROOT"
       ]
     },
+    "/api/embeddings/generate/batch": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/embeddings/info": {
       "x-qntx-reach": [
         "ROOT"
@@ -389,7 +446,8 @@
     },
     "/api/files": {
       "x-qntx-reach": [
-        "ROOT"
+        "ROOT",
+        "PEER"
       ]
     },
     "/api/files/": {
@@ -462,6 +520,36 @@
         "ROOT"
       ]
     },
+    "/api/memory": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/memory/keep": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/memory/{store}": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/memory/{store}/merge": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/memory/{store}/{memory}": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/memory/{store}/{memory}/forget": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/namespaces": {
       "x-qntx-reach": [
         "ROOT",
@@ -508,6 +596,11 @@
       ]
     },
     "/api/parity/storage": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/phones": {
       "x-qntx-reach": [
         "ROOT"
       ]
@@ -670,57 +763,22 @@
       ],
       "x-qntx-prefix": true
     },
-    "/api/vault": {
+    "/api/vectors/{index}": {
       "x-qntx-reach": [
         "ROOT"
       ]
     },
-    "/api/vault/bind": {
+    "/api/vectors/{index}/add": {
       "x-qntx-reach": [
         "ROOT"
       ]
     },
-    "/api/vault/dirs": {
+    "/api/vectors/{index}/delete": {
       "x-qntx-reach": [
         "ROOT"
       ]
     },
-    "/api/vault/disable": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/enable": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/owners": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/repos": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/send": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/states": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/subdirs": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/vault/unbind": {
+    "/api/vectors/{index}/search": {
       "x-qntx-reach": [
         "ROOT"
       ]
@@ -744,10 +802,9 @@
         "SUPER"
       ]
     },
-    "/auth/agent": {
+    "/auth/admit": {
       "x-qntx-reach": [
-        "TOKEN",
-        "ATTESTOR"
+        "ANYONE"
       ]
     },
     "/auth/authorize": {
@@ -825,6 +882,11 @@
         "ANYONE"
       ]
     },
+    "/auth/files": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
     "/auth/forget": {
       "x-qntx-reach": [
         "ANYONE"
@@ -862,7 +924,27 @@
       ],
       "x-qntx-prefix": true
     },
+    "/auth/laye/admit": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
     "/auth/laye/challenge": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
+    "/auth/laye/delivered": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
+    "/auth/laye/invited": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
+    "/auth/laye/reach": {
       "x-qntx-reach": [
         "ANYONE"
       ]
@@ -972,7 +1054,12 @@
     },
     "/g/": {
       "x-qntx-reach": [
-        "ANYONE"
+        "ROOT",
+        "SUPER",
+        "TOKEN",
+        "ATTESTOR",
+        "PUBLIC_REGISTRATION",
+        "USER"
       ],
       "x-qntx-prefix": true
     },
@@ -1050,6 +1137,32 @@
       "x-qntx-reach": [
         "ANYONE"
       ]
+    },
+    "/ix/otel/": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER",
+        "TOKEN",
+        "ATTESTOR"
+      ],
+      "x-qntx-prefix": true
+    },
+    "/ix/sentry/": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ],
+      "x-qntx-prefix": true
+    },
+    "/laye/roots": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
+    "/lf.a2a.v1.A2AService/": {
+      "x-qntx-reach": [
+        "ROOT"
+      ],
+      "x-qntx-prefix": true
     },
     "/mcp": {
       "x-qntx-reach": [

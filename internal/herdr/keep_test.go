@@ -1,0 +1,78 @@
+package herdr
+
+import (
+	"context"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestACoreThatListensIsKeptAsItIs(t *testing.T) {
+	home, err := os.MkdirTemp("/tmp", "hc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	t.Setenv("XDG_STATE_HOME", "")
+	socket := Socket(home)
+	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+
+	started, err := Keep(context.Background(), filepath.Join(home, "no-such-herdr-core"), home)
+	if err != nil || started {
+		t.Fatalf("a listening core was not kept as it is: started %v, %v", started, err)
+	}
+}
+
+func TestNoCoreListensWhereNoneWasStarted(t *testing.T) {
+	if Serving(filepath.Join(t.TempDir(), "default.sock")) {
+		t.Fatal("a socket nobody listens at was said to serve")
+	}
+}
+
+func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", "")
+	if got := Socket("/root"); got != "/root/.local/state/herdr-core/default/default.sock" {
+		t.Errorf("the socket is %s", got)
+	}
+	t.Setenv("XDG_STATE_HOME", "/var/state")
+	if got := Socket("/root"); got != "/var/state/herdr-core/default/default.sock" {
+		t.Errorf("the socket is %s", got)
+	}
+}
+
+func TestHerdrCoreTypesNothingIntoAnAgentOnItsOwn(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	path := filepath.Join(config, "herdr-core", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("wait_timeout = 600\nnotes = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Quiet("/nowhere"); err != nil {
+		t.Fatal(err)
+	}
+	held, _ := os.ReadFile(path)
+	if string(held) != "wait_timeout = 600\nnotes = false\n" {
+		t.Errorf("the config is %q", held)
+	}
+
+	fresh := filepath.Join(t.TempDir(), "x")
+	t.Setenv("XDG_CONFIG_HOME", fresh)
+	if err := Quiet("/nowhere"); err != nil {
+		t.Fatal(err)
+	}
+	held, _ = os.ReadFile(filepath.Join(fresh, "herdr-core", "config.toml"))
+	if string(held) != "notes = false\n" {
+		t.Errorf("a new config is %q", held)
+	}
+}

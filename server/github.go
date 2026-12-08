@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/roomcomments"
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
@@ -58,14 +59,16 @@ type gitHubHost interface {
 
 	buildLanded(name string)
 	buildsOfRun(gitHubWorkflowRun) ([]string, error)
+	islandOfRun(gitHubWorkflowRun)
 	approvalsFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	fixturesFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
+	pluginsFollowMerge(event string, body []byte) ([]string, error)
 	// What each linked subsystem reading the event answered, by name (ADR-056).
 	deliveries(ctx context.Context, event string, body []byte) map[string]any
 	buildsMovedBy(forge.Push) []string
-	vaultsMovedBy(forge.Push) []string
 	cometsMovedBy(forge.Push) []string
 	enqueueForward(*async.Job) error
+	keepRoomComment(context.Context, *roomcomments.Comment) error
 }
 
 // TODO(forge): Credentials per forge host (see GitHubKeeper).
