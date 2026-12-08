@@ -79,8 +79,8 @@ type Forges struct {
 // ForgesOf are the forges named, by the host each is on.
 func ForgesOf(by map[string]Forge) Forges { return Forges{by: by} }
 
-// For is the forge repo is on, or why there is none. A host is a name case
-// does not tell apart.
+// 「[Fable 5.1, Opus 5.5] For is the forge repo is on, or why there is none. A host is a name case」
+// 「[Fable 5.1, Opus 5.5] does not tell apart.」
 func (f Forges) For(repo Repo) (Forge, error) {
 	if forge, ok := f.by[repo.Host]; ok {
 		return forge, nil
