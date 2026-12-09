@@ -65,7 +65,7 @@ func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error) bool
 	if s.nodeDB == nil {
 		return
 	}
-	rows, err := s.nodeDB.QueryContext(ctx, `SELECT key, error FROM errors_kept ORDER BY last_seen DESC LIMIT 200`)
+	rows, err := s.nodeDB.QueryContext(ctx, `SELECT key, error FROM errors_kept ORDER BY last_seen DESC`)
 	if err != nil {
 		s.logger.Named("errors").Warnw("Sentry was not asked whether it refuses: errors_kept was not read", "error", err)
 		return

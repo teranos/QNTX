@@ -78,8 +78,11 @@ type waitsShown struct {
 	Segments []waitsSegment `json:"segments"`
 	Presses  []waitsPress   `json:"presses"`
 	// 「[Opus 5.5] opens is the whole Error a tap opens in the app, where it is not the one worn: the error」
-	// 「[Opus 5.5] shown under Sentry's refusal. Not hashed: what is shown changes with it.」
+	// 「[Opus 5.5] shown under Sentry's refusal. Not written with the rest, and marked by shownAs.」
 	opens json.RawMessage
+	// "Don't we have room for a third one if you used space more efficiently?"
+	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
+	shows []json.RawMessage
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -173,11 +176,14 @@ type started struct {
 }
 
 // shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
-// tap opens too, which is not written with the rest.
+// 「[Opus 5.5] tap opens, and each the expanded island shows, which are not written with the rest.」
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
 		return ""
+	}
+	for _, one := range shown.shows {
+		raw = append(raw, one...)
 	}
 	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
