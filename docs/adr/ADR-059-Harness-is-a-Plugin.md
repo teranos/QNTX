@@ -143,4 +143,4 @@ Where it is built:
 - [[ADR-038-MCP]]
 - [[ADR-052-Approvals]]
 - [[ADR-053-Namespace-Agents]]
-- [[ADR-057-Agent-Rooms]]: "A Plugin Provided Rooms Service can use the existing QNTX managed harnesses."
+- [[ADR-057-Agent-Rooms]]
