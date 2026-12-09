@@ -11,6 +11,7 @@
 Proposed.
 Seriously investigating **herdr-core** as a more sustainable integration target.
 
+Also, weird doc considering the point was A
 ## Decision
 
 Each harness (Claude Code, Pi, Codex, agy) is a plugin that provides a service, as an `LLMProvider` does ([[ADR-001-domain-plugin-architecture]]): "A plugin that provides a service registers it with core. Other plugins can consume these services through `ServiceRegistry` without knowing which plugin implemented the `.proto`." The `.proto` is A2A's own `A2AService`, served over gRPC (A2A §10), a2a-go's `a2agrpc.NewHandler`.
@@ -43,6 +44,8 @@ What holds there holds here:
 - "In a QNTX Cluster, only one Node is ever responsible for Rooms Services cluster-wide" ([[ADR-057-Agent-Rooms]]): the sessions of every machine's harness meet there.
 
 ## How a session on a machine is told
+
+Brandon: Isn't this owned by **laye** by now ?
 
 "SESSION A ON MY LAPTOP HAS A NAME"
 "THAT NAME IS NOT TAKEN"
