@@ -722,6 +722,21 @@
         "ROOT"
       ]
     },
+    "/api/skills": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/skills/file": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/skills/read": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/staands": {
       "x-qntx-reach": [
         "ROOT",
