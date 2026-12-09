@@ -136,4 +136,4 @@ and the folder itself carries nothing.
 ## Quotes
 
 TODO: Figure out how this interacts with [[QNTX-Provenance]] [[ADR-056-Subsystems|Subsystem]]
-TO
+TODO: Well, actually, this moved to it, so. this ADR Should as well. 
