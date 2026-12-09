@@ -7,7 +7,7 @@ import (
 
 // 「[Fable 5.2] What Agent Skills says a SKILL.md holds is read from the specification」
 // 「[Fable 5.2] pinned for it: the fields of its table, which of them a skill must have,」
-// 「[Fable 5.2] and its body.」
+// 「[Opus 5.5] and its body.」
 func TestReference_AgentSkillsSays(t *testing.T) {
 	schema, refused := Reference("agentskills")
 	if refused != nil {
