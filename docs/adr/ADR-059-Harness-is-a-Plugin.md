@@ -139,7 +139,7 @@ Where it is built:
 - [[ADR-002-plugin-configuration]]
 - [[ADR-003-plugin-communication]]
 - [[ADR-014-llm-as-plugin-provided-service]]
-- [[ADR-018-Plugin-lifecycle]]: "dynamically shutting down and starting plugins based on how much they are used and system stress"
+- [[ADR-018-Plugin-lifecycle]]
 - [[ADR-038-MCP]]
 - [[ADR-052-Approvals]]
 - [[ADR-053-Namespace-Agents]]
