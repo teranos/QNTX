@@ -176,7 +176,7 @@ type started struct {
 }
 
 // shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
-// tap opens, and each the expanded island shows, which are not written with the rest.
+// 「[Opus 5.5] tap opens, and each the expanded island shows, which are not written with the rest.」
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
