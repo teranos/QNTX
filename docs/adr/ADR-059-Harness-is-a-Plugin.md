@@ -9,7 +9,7 @@
 ## Status
 
 Proposed.
-Se
+Seriously investigating **herdr-core** as a 
 
 ## Decision
 
