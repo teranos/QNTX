@@ -71,7 +71,7 @@ A deferred message is the same row with an `after` gate (ground `CLAUDE.md`).
 
 ## A session's key and its name
 
-Brandon: Isnt this owned 
+Brandon: Isn't this owned by **laye** by now ?
 
 "I have two nodes running at the moment"
 "Why wouldn’t the agents talk to each other through A2A?"
