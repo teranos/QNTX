@@ -205,18 +205,31 @@ func (s *QNTXServer) movedThisWeek(ctx context.Context, owner, repo string) (int
 // cometNode is the node as a comet's build asks it: plugin_build.go's fetching and running.
 type cometNode struct{ s *QNTXServer }
 
+// A node that logs in at laye has laye as its primary, and laye hands
+// /auth/github back to the node behind it: on 2026-12-09 q asked itself and
+// refused. So the node's own GitHub is asked first, and the primary's only
+// when the node's own does not answer.
 func (n cometNode) Latest(ctx context.Context, source comet.Source) (string, error) {
-	if n.s.primaryGitHub.held {
-		return n.s.primaryGitHub.latest(ctx, source)
+	rev, own := n.s.buildRev(ctx, cometSource(source))
+	if own == nil || !n.s.primaryGitHub.held {
+		return rev, own
 	}
-	return n.s.buildRev(ctx, cometSource(source))
+	rev, err := n.s.primaryGitHub.latest(ctx, source)
+	if err != nil {
+		return "", errors.Wrapf(err, "this node's own GitHub did not answer either: %v", own)
+	}
+	return rev, nil
 }
 
 func (n cometNode) Fetch(ctx context.Context, source comet.Source, rev, tarball string) error {
-	if n.s.primaryGitHub.held {
-		return n.s.primaryGitHub.fetch(ctx, source, rev, tarball)
+	own := n.s.fetchCore(ctx, cometSource(source), rev, tarball)
+	if own == nil || !n.s.primaryGitHub.held {
+		return own
 	}
-	return n.s.fetchCore(ctx, cometSource(source), rev, tarball)
+	if err := n.s.primaryGitHub.fetch(ctx, source, rev, tarball); err != nil {
+		return errors.Wrapf(err, "this node's own GitHub did not answer either: %v", own)
+	}
+	return nil
 }
 
 // TODO(forge): a comet's source is on GitHub until comet.Source names its forge.
