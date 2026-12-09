@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// What Agent Skills says a SKILL.md holds is read from the specification
-// pinned for it: the fields of its table, which of them a skill must have,
-// and its body.
+// 「[Fable 5.2] What Agent Skills says a SKILL.md holds is read from the specification」
+// 「[Fable 5.2] pinned for it: the fields of its table, which of them a skill must have,」
+// 「[Fable 5.2] and its body.」
 func TestReference_AgentSkillsSays(t *testing.T) {
 	schema, refused := Reference("agentskills")
 	if refused != nil {
@@ -39,8 +39,8 @@ func TestReference_AgentSkillsSays(t *testing.T) {
 	}
 }
 
-// A specification whose table is not the one the reader knows is the pin's to
-// look at, and is named, not read as far as it goes.
+// 「[Fable 5.2] A specification whose table is not the one the reader knows is the pin's to」
+// 「[Fable 5.2] look at, and is named, not read as far as it goes.」
 func TestParseAgentSkills_Refuses(t *testing.T) {
 	const opens = "## `SKILL.md` format\n\nA file.\n\n### Frontmatter\n\n"
 	const closes = "\n### Body content\n\nThe body.\n"
