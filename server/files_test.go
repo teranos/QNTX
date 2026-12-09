@@ -17,7 +17,9 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	pb "github.com/teranos/QNTX/element/proto"
+	"github.com/teranos/QNTX/internal/exif/exiftest"
 	"github.com/teranos/QNTX/internal/nodedid"
+	"github.com/teranos/QNTX/internal/quicktime/quicktimetest"
 )
 
 // createFileTestServer creates a QNTXServer with a temp directory for file storage.
@@ -86,6 +88,18 @@ func saidOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
 		t.Fatalf("the lines about %s did not read: %v", name, err)
 	}
 	return said
+}
+
+// 「[Fable 5.2] heldOf is the held lines about an asset: one for each time it was brought.」
+func heldOf(t *testing.T, srv *QNTXServer, name string) []*types.As {
+	t.Helper()
+	var held []*types.As
+	for _, line := range saidOf(t, srv, name) {
+		if len(line.Predicates) == 1 && line.Predicates[0] == assetHeld {
+			held = append(held, line)
+		}
+	}
+	return held
 }
 
 // 「[Fable 5.2] The sounds a phone or a browser records, by the bytes each starts with.」
@@ -182,9 +196,9 @@ func TestTheNodeAttestsEachFileItKeeps(t *testing.T) {
 	content := recordings["voice.m4a"]
 	result := keptFile(t, bring(t, srv, "voice.m4a", content))
 
-	said := saidOf(t, srv, nameOf(content))
+	said := heldOf(t, srv, nameOf(content))
 	if len(said) != 1 {
-		t.Fatalf("%d lines about %s, want 1", len(said), nameOf(content))
+		t.Fatalf("%d held lines about %s, want 1", len(said), nameOf(content))
 	}
 	line := said[0]
 	if len(line.Predicates) != 1 || line.Predicates[0] != "held" {
@@ -226,8 +240,8 @@ func TestTheSameBytesBroughtTwiceAreOneAsset(t *testing.T) {
 	if first.Asset != second.Asset {
 		t.Fatalf("the same bytes were named %q and %q", first.Asset, second.Asset)
 	}
-	if said := saidOf(t, srv, first.Asset); len(said) != 2 {
-		t.Errorf("%d lines about %s, want 2", len(said), first.Asset)
+	if said := heldOf(t, srv, first.Asset); len(said) != 2 {
+		t.Errorf("%d held lines about %s, want 2", len(said), first.Asset)
 	}
 }
 
@@ -518,3 +532,116 @@ func TestFileUploadStoresOnDisk(t *testing.T) {
 
 // Ensure io is used (for the multipart helper)
 var _ = io.Discard
+
+// "know everythign that is possible to know about it, and then based on that data, decide what else we want to do,"
+// "it is always attest, regardless of the asset supplying its own metadata"
+func TestTheNodeAttestsTheEXIFOfEachFileItKeeps(t *testing.T) {
+	srv := createFileTestServer(t)
+	logo, err := os.ReadFile("../web/qntx.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range []struct {
+		filename string
+		content  []byte
+		tags     map[string]any
+	}{
+		{"qntx.jpg", logo, map[string]any{}},
+		{"qntx-says-screenshot.jpg", exiftest.Describing(logo, "Screenshot"), map[string]any{"IFD/ImageDescription": "Screenshot"}},
+	} {
+		keptFile(t, bring(t, srv, kept.filename, kept.content))
+		var line *types.As
+		for _, said := range saidOf(t, srv, nameOf(kept.content)) {
+			if len(said.Predicates) == 1 && said.Predicates[0] == "exif" {
+				line = said
+			}
+		}
+		if line == nil {
+			t.Fatalf("%s: no exif line on the asset", kept.filename)
+		}
+		if len(line.Contexts) != 1 || line.Contexts[0] != fileTestNode || len(line.Actors) != 1 || line.Actors[0] != fileTestNode {
+			t.Errorf("%s: the exif line is of %v by %v, want of and by the node that holds it, %s", kept.filename, line.Contexts, line.Actors, fileTestNode)
+		}
+		tags, ok := line.Attributes["tags"].(map[string]any)
+		if !ok {
+			t.Fatalf("%s: tags = %v, want the EXIF tags", kept.filename, line.Attributes["tags"])
+		}
+		for name, want := range kept.tags {
+			if tags[name] != want {
+				t.Errorf("%s: %s = %v, want %v", kept.filename, name, tags[name], want)
+			}
+		}
+		if len(kept.tags) == 0 && len(tags) != 0 {
+			t.Errorf("%s: %d tags, and the file carries none", kept.filename, len(tags))
+		}
+	}
+}
+
+// "listen, if there's screenshot and photograph, there is also video, and other things,"
+func TestTheNodeKeepsAVideoAndAttestsWhatItSaysOfItself(t *testing.T) {
+	srv := createFileTestServer(t)
+	movie := quicktimetest.Saying("com.apple.quicktime.make", "Apple", "com.apple.quicktime.model", "iPhone 14 Pro")
+	kept := keptFile(t, bring(t, srv, "IMG_0001.MOV", movie))
+	if kept.ContentType != "video/quicktime" {
+		t.Errorf("kept as %q, want video/quicktime", kept.ContentType)
+	}
+	var line *types.As
+	for _, said := range saidOf(t, srv, nameOf(movie)) {
+		if len(said.Predicates) == 1 && said.Predicates[0] == "quicktime" {
+			line = said
+		}
+	}
+	if line == nil {
+		t.Fatal("no quicktime line on the video")
+	}
+	keys, _ := line.Attributes["keys"].(map[string]any)
+	for name, want := range map[string]any{"com.apple.quicktime.make": "Apple", "com.apple.quicktime.model": "iPhone 14 Pro", "ftyp": "qt", "duration": "2.000"} {
+		if keys[name] != want {
+			t.Errorf("%s = %v, want %v; all of it: %v", name, keys[name], want, keys)
+		}
+	}
+	// 「[Fable 5.2] A file named as a video that is none is refused, as a picture that is none is.」
+	if w := bring(t, srv, "IMG_0002.MOV", []byte("not a video at all")); w.Code == http.StatusOK {
+		t.Error("a .mov that is no QuickTime was kept")
+	}
+}
+
+// "QNTX to own its media assets"
+// 「[Fable 5.2] What was kept before the node read EXIF has no exif line, and is found; once its EXIF is attested, it is found no more.」
+func TestTheNodeFindsWhatItHoldsWithoutEXIF(t *testing.T) {
+	srv := createFileTestServer(t)
+	logo, err := os.ReadFile("../web/qntx.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := exiftest.Describing(logo, "Screenshot")
+	asset := nameOf(content)
+	dir, err := srv.filesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "0a0a0a0a-0000-4000-8000-000000000001"
+	if err := os.WriteFile(filepath.Join(dir, id+".jpg"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.attestHeld("qntx", asset, id, "kept-before.jpg", "image/jpeg", int64(len(content)), ""); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := srv.stillWithoutEXIF()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(waiting) != 1 || waiting[0] != asset {
+		t.Fatalf("without EXIF: %v, want [%s]", waiting, asset)
+	}
+	path, here, err := srv.storedFile(id)
+	if err != nil || !here {
+		t.Fatalf("the file kept as %s is not here: %v", id, err)
+	}
+	if err := srv.attestEXIF(asset, path); err != nil {
+		t.Fatal(err)
+	}
+	if waiting, err = srv.stillWithoutEXIF(); err != nil || len(waiting) != 0 {
+		t.Fatalf("without EXIF after its EXIF was attested: %v (%v), want none", waiting, err)
+	}
+}
