@@ -9,7 +9,7 @@
 ## Status
 
 Proposed.
-Seriously investigating **herdr-core** as a 
+Seriously investigating **herdr-core** as a more sustainable integration target.
 
 ## Decision
 
