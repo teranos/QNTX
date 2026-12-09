@@ -14,17 +14,17 @@ import (
 // "pin it"
 // "in QNTX, QNTX owned"
 //
-// Agent Skills specifies a skill in prose and one table: the fields of a
-// SKILL.md's front matter, whether each is required, and what it may be.
+// 「[Fable 5.2] Agent Skills specifies a skill in prose and one table: the fields of a」
+// 「[Fable 5.2] SKILL.md's front matter, whether each is required, and what it may be.」
 
-// SkillFile is the one model of the reference: the file a skill's directory
-// holds. Its columns are the front matter's fields, then body.
+// 「[Fable 5.2] SkillFile is the one model of the reference: the file a skill's directory」
+// 「[Fable 5.2] holds. Its columns are the front matter's fields, then body.」
 const SkillFile = "SKILL.md"
 
-// ParseAgentSkills reads the specification as the model SKILL.md: a column
-// per row of the table under "Frontmatter", saying what the table says of it,
-// and body, saying what "Body content" opens with. path is only where it says
-// the specification came from.
+// 「[Fable 5.2] ParseAgentSkills reads the specification as the model SKILL.md: a column」
+// 「[Fable 5.2] per row of the table under "Frontmatter", saying what the table says of it,」
+// 「[Fable 5.2] and body, saying what "Body content" opens with. path is only where it says」
+// 「[Fable 5.2] the specification came from.」
 func ParseAgentSkills(path string, raw []byte) ([]Model, error) {
 	lines := strings.Split(string(raw), "\n")
 	model := Model{Name: SkillFile, Says: paragraphUnder(lines, "## `SKILL.md` format")}
@@ -72,8 +72,8 @@ func ParseAgentSkills(path string, raw []byte) ([]Model, error) {
 		default:
 			return nil, errors.Newf("%s says %s is required %q, and the reader knows Yes and No", path, column.Name, row[1])
 		}
-		// The table has no column for a field's type. Each field is text, but
-		// the one it says is a map of text to text.
+		// 「[Fable 5.2] The table has no column for a field's type. Each field is text, but」
+		// 「[Fable 5.2] the one it says is a map of text to text.」
 		if strings.Contains(row[2], "a map from string keys to string values") {
 			column.Type = "map of string to string"
 		}
@@ -88,7 +88,7 @@ func ParseAgentSkills(path string, raw []byte) ([]Model, error) {
 	return []Model{model}, nil
 }
 
-// headed is the line a heading stands on, or -1.
+// 「[Fable 5.2] headed is the line a heading stands on, or -1.」
 func headed(lines []string, heading string) int {
 	for i, line := range lines {
 		if strings.TrimSpace(line) == heading {
@@ -98,7 +98,7 @@ func headed(lines []string, heading string) int {
 	return -1
 }
 
-// paragraphUnder is the first paragraph under a heading, as prose.
+// 「[Fable 5.2] paragraphUnder is the first paragraph under a heading, as prose.」
 func paragraphUnder(lines []string, heading string) string {
 	at := headed(lines, heading)
 	if at < 0 {
@@ -121,12 +121,12 @@ func paragraphUnder(lines []string, heading string) string {
 	return unticked(strings.Join(said, " "))
 }
 
-// unticked is Markdown's words without the backticks that mark code in them.
+// 「[Fable 5.2] unticked is Markdown's words without the backticks that mark code in them.」
 func unticked(said string) string {
 	return strings.ReplaceAll(said, "`", "")
 }
 
-// agentSkillsAt is the specification pinned in dir as a reference.
+// 「[Fable 5.2] agentSkillsAt is the specification pinned in dir as a reference.」
 func agentSkillsAt(dir, file string) (Schema, *protocol.Refusal) {
 	at := path.Join(dir, file)
 	raw, err := pinned.ReadFile(at)
@@ -140,8 +140,8 @@ func agentSkillsAt(dir, file string) (Schema, *protocol.Refusal) {
 	return Schema{Models: models, fits: agentSkillsFits}, nil
 }
 
-// agentSkillsFits is whether a field of a kind can be held in a field of a
-// skill: each is text, and a map's values are text.
+// 「[Fable 5.2] agentSkillsFits is whether a field of a kind can be held in a field of a」
+// 「[Fable 5.2] skill: each is text, and a map's values are text.」
 func agentSkillsFits(kind protoreflect.Kind, _ Column) bool {
 	return kind == protoreflect.StringKind
 }
