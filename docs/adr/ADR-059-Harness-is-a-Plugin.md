@@ -81,7 +81,6 @@ Agents talk to each other through A2A: first two nodes, then their Node Agents a
 
 "The true way forwards is A2A"
 "if every session is its own addresable A2A via QNTX so Alder would be addressable"
-"I WANT TO MAKE EVERY SESSION BE ABLE TO NAME ITSELF"
 "session's having their own name"
 "and sessions naming themselves"
 "key per session"
@@ -92,15 +91,6 @@ Agents talk to each other through A2A: first two nodes, then their Node Agents a
 - The session names itself under its own DID with `i name` (#1633), with the name its harness gives it, and is reached by that name as a peer's agent is: by its card, through `a2a Peers` and `a2a SendMessage`.
 - A key that is its own client is named by its DID (#1633); a session that asks as a person is not, and is named as the person is ([[ADR-031-Users]]).
 
-"I HAVE 4 SESSIONS ON MY LAPTOP"
-"EACH OF THEM SHOULD BE ABLE TO GIVE THEMSELVES A NAME THAT HAS NOT BEEN TAKEN"
-"I HAVE A DESKTOP CALLED K"
-"ON K I EXPECT EACH SESSION TO ALSO HAVE ITS OWN KEY AND NAME"
-"I EXPECT K SESSIONS TO BE ABLE TO TALK TO SESSIONS ON MY LAPTOP IF CONNECTIVITY ALLOWS FOR IT"
-"I WANT A SESSION TO BE ABLE TO GIVE ITSELF AN AVAILABLE NAME, AMONGST ALL PARTICIPANTS IN THE CLUSTER"
-"SO, ONE ALDER"
-"ONE SLATE"
-"ONE OTEL"
 
 Where it is built:
 
