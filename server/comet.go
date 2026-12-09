@@ -205,10 +205,10 @@ func (s *QNTXServer) movedThisWeek(ctx context.Context, owner, repo string) (int
 // cometNode is the node as a comet's build asks it: plugin_build.go's fetching and running.
 type cometNode struct{ s *QNTXServer }
 
-// A node that logs in at laye has laye as its primary, and laye hands
-// /auth/github back to the node behind it: on 2026-12-09 q asked itself and
-// refused. So the node's own GitHub is asked first, and the primary's only
-// when the node's own does not answer.
+// 「[Fable 5.2, Opus 5.5] A node that logs in at laye has laye as its primary, and laye hands」
+// 「[Fable 5.2, Opus 5.5] /auth/github back to the node behind it: on 2026-12-09 q asked itself and」
+// 「[Fable 5.2, Opus 5.5] refused. So the node's own GitHub is asked first, and the primary's only」
+// 「[Fable 5.2, Opus 5.5] when the node's own does not answer.」
 func (n cometNode) Latest(ctx context.Context, source comet.Source) (string, error) {
 	rev, own := n.s.buildRev(ctx, cometSource(source))
 	if own == nil || !n.s.primaryGitHub.held {
