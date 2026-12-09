@@ -1,0 +1,16 @@
+Agent Skills, the specification of what a skill is (https://agentskills.io/specification).
+
+It names no version, tag or release, so its version is the day of the last
+commit that changed it, 2026-08-04:
+
+specification.mdx https://raw.githubusercontent.com/agentskills/agentskills/217be548739f21d6008915c29aefe320ea1a90af/docs/specification.mdx (git blob d9a2db099d905da8b879a5c6f996728073985279)
+
+b9079c0c10b7930e8c6a20ff2bc10cda2a3343c55185120e3f1116a1a529b220  specification.mdx
+
+The repository's main on 2026-12-09, 83021e2be457a9b6679148719c1f6074f0ad975e,
+holds the same blob. The repository is Apache-2.0 and its docs/ CC BY 4.0
+(docs/LICENSE at that commit).
+
+A skill is a directory holding a SKILL.md: YAML front matter, then a Markdown
+body. The front matter's fields are the table under "Frontmatter", and the
+reader takes them from that table (agentskills.go).

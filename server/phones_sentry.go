@@ -125,24 +125,38 @@ func (one sentryStarted) renews(now time.Time) bool { return now.Sub(one.at) >= 
 var sentryStartedOn sync.Map
 
 // 「[Opus 5.5] sentryShown is what the Live Activity of a refusal shows, and the Error it wears: the refusal」
-// 「[Opus 5.5] once, as the Error, and under it the latest error whose turn it is (phones_insights.go). What」
-// 「[Opus 5.5] Apple does not take goes first: the Error a tap opens, then the error under the refusal. The」
-// 「[Opus 5.5] refusal stands either way.」
+// 「[Opus 5.5] once, as the Error, and under it the latest errors whose turn it is (phones_insights.go). What」
+// 「[Opus 5.5] Apple does not take goes first: the errors from the last, the Error a tap opens, then the error」
+// 「[Opus 5.5] under the refusal. The refusal stands either way.」
 func sentryShown(latest func() []insight, standing sentryStanding, now time.Time) (waitsShown, *errors.Error) {
 	failure := node.Make(standing.failure)
 	turn := insightNow(latest, now)
 	alone := waitsShown{
-		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest error's」
+		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest errors'」
 		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(standing.until.Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
 	}
+	if len(turn) == 0 {
+		return alone, &failure
+	}
 	said := alone
-	said.Says, said.Preview = turn.says, turn.preview
+	said.Says, said.Preview = turn[0].says, turn[0].preview
 	opened := said
-	opened.opens = turn.whole
-	for _, shown := range []waitsShown{opened, said} {
+	opened.opens = turn[0].whole
+	// "Don't we have room for a third one if you used space more efficiently?"
+	// 「[Opus 5.5] Each error of the turn whole (ios-common, shows): the expanded island draws each, and a tap」
+	// 「[Opus 5.5] on one opens it. What Apple does not take goes from the end: the second, then the first.」
+	ladder := []waitsShown{}
+	for n := len(turn); n > 0; n-- {
+		each := opened
+		for _, one := range turn[:n] {
+			each.shows = append(each.shows, one.whole)
+		}
+		ladder = append(ladder, each)
+	}
+	for _, shown := range append(ladder, opened, said) {
 		if apns.Fits(sentryStarts("", shown, &failure, standing)) {
 			return shown, &failure
 		}

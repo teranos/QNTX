@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -104,6 +105,10 @@ func (i islandShown) MarshalJSON() ([]byte, error) {
 	if len(i.Shown.opens) > 0 {
 		state["opens"] = i.Shown.opens
 	}
+	// "Thin line between each item."
+	if len(i.Shown.shows) > 0 {
+		state["shows"] = i.Shown.shows
+	}
 	return json.Marshal(state)
 }
 
@@ -154,7 +159,17 @@ func (s *QNTXServer) HandlePhoneAction(w http.ResponseWriter, r *http.Request) {
 		s.answerWhole(w, http.StatusBadRequest, refusedPress(surface, "a press names no path of the node's", press.Path))
 		return
 	}
-	body, err := json.Marshal(press.Sent)
+	// "whether it was the QNTX-App on the phone, the app's island, or a collected tool"
+	// 「[Opus 5.5] A release pressed here was pressed on the island: what goes says so (pressedFrom).」
+	sent := press.Sent
+	if press.Path == collectedPath+"/release" {
+		sent = maps.Clone(press.Sent)
+		if sent == nil {
+			sent = map[string]string{}
+		}
+		sent["from"] = "the island"
+	}
+	body, err := json.Marshal(sent)
 	if err != nil {
 		s.answerWhole(w, http.StatusInternalServerError, refusedPress(surface, "what a press sends did not encode", err.Error()))
 		return
