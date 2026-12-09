@@ -8,7 +8,7 @@
 
 ## Status
 
-Proposed. Mostly Im
+Proposed. Mostly Implemented, Not final.
 Seriously investigating **herdr-core** as a more sustainable integration target.
 
 Also, weird doc considering the point was Agent Harnesses, but this seems more focussed on A2A than anything else.
