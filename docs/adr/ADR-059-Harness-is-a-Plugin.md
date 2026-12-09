@@ -11,7 +11,7 @@
 Proposed.
 Seriously investigating **herdr-core** as a more sustainable integration target.
 
-Also, weird doc considering the point was A
+Also, weird doc considering the point was Agent Harnesses, but this seems more focussed on A2A than anything else.
 ## Decision
 
 Each harness (Claude Code, Pi, Codex, agy) is a plugin that provides a service, as an `LLMProvider` does ([[ADR-001-domain-plugin-architecture]]): "A plugin that provides a service registers it with core. Other plugins can consume these services through `ServiceRegistry` without knowing which plugin implemented the `.proto`." The `.proto` is A2A's own `A2AService`, served over gRPC (A2A §10), a2a-go's `a2agrpc.NewHandler`.
