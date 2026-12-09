@@ -16,7 +16,7 @@ import (
 
 // "whether it was the QNTX-App on the phone, the app's island, or a collected tool"
 
-// fromAsked is pressedFrom as an answer sees it, for what arrived.
+// 「[Opus 5.5, Fable 5.2] fromAsked is pressedFrom as an answer sees it, for what arrived.」
 func fromAsked(t *testing.T, arrived map[string]any) string {
 	t.Helper()
 	held := &protocol.Sigil{Name: "release", Takes: []*protocol.Param{{Name: "from"}}}
@@ -29,7 +29,7 @@ func fromAsked(t *testing.T, arrived map[string]any) string {
 	return from
 }
 
-// The client's word for where it pressed is said as it sent it: one short line, or nothing.
+// 「[Opus 5.5, Fable 5.2] The client's word for where it pressed is said as it sent it: one short line, or nothing.」
 func TestWhereAPersonPressedIsTheirClientsWord(t *testing.T) {
 	assert.Equal(t, "the QNTX-App", fromAsked(t, map[string]any{"from": "the QNTX-App"}))
 	assert.Equal(t, "", fromAsked(t, map[string]any{}))
@@ -37,7 +37,7 @@ func TestWhereAPersonPressedIsTheirClientsWord(t *testing.T) {
 	assert.Equal(t, "", fromAsked(t, map[string]any{"from": strings.Repeat("a", pressedFromMost+1)}))
 }
 
-// A press over MCP is a collected tool's, whatever it sent.
+// 「[Opus 5.5, Fable 5.2] A press over MCP is a collected tool's, whatever it sent.」
 func TestAPressOverMCPIsFromACollectedTool(t *testing.T) {
 	ctx := sigil.WithCaller(context.Background(), httptest.NewRequest("POST", mcpPath, nil))
 	assert.Equal(t, "a collected tool", pressedFrom(ctx))

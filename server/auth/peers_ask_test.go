@@ -99,3 +99,26 @@ func TestAnAnswerPastWhatWasAskedForIsAnError(t *testing.T) {
 	require.Error(t, answer.Err)
 	assert.Empty(t, answer.Body)
 }
+
+// "lease based node presence ?"
+// 「[Opus 5.5] A peer known to hold no presence is away, and is not asked; one present is,」
+// 「[Opus 5.5] and so is every peer while nobody can say.」
+func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
+	primary, got, _ := anyPeer(t)
+	admitted := Admitted(LevelRoot)
+	admitted.Identity = mastodonAccount
+	did := primary.Peers()[0].DID
+
+	primary.Present = func(string) (bool, bool) { return false, true }
+	assert.Empty(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"))
+	assert.Empty(t, got.path, "a peer away was asked")
+
+	primary.Present = func(asked string) (bool, bool) { return asked == did, true }
+	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
+	assert.Equal(t, "/am/statusline", got.path)
+
+	got.path = ""
+	primary.Present = func(string) (bool, bool) { return false, false }
+	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
+	assert.Equal(t, "/am/statusline", got.path, "while nobody can say, the peer is asked")
+}
