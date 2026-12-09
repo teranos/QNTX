@@ -20,7 +20,7 @@ A handler is a name (`domain.operation`, or `<plugin>/<handler>` for a plugin) a
 
 ```toml
 「[Opus 5.5] [pulse]」
-「[Opus 5.5] workers = 1」
+「[agent] workers = 1」
 ticker_interval_seconds = 1
 ```
 
