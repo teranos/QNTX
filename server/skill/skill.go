@@ -138,7 +138,7 @@ func FromFile(raw []byte) (*protocol.Skill, error) {
 		case value.Kind == yaml.ScalarNode && key == "allowed-tools":
 			read.AllowedTools = value.Value
 		case key == "allowed-tools" && listOfText(value):
-			// Written as a list by some: the same tools, one after the other.
+			// 「[Fable 5.2] Written as a list by some: the same tools, one after the other.」
 			var tools []string
 			for _, tool := range value.Content {
 				tools = append(tools, tool.Value)
@@ -225,7 +225,7 @@ func File(s *protocol.Skill) ([]byte, error) {
 	}
 	said("allowed-tools", s.GetAllowedTools())
 	for _, key := range slices.Sorted(maps.Keys(s.GetOther())) {
-		// What was kept as it was written is written back as it was.
+		// 「[Fable 5.2] What was kept as it was written is written back as it was.」
 		value := text(s.GetOther()[key])
 		var was yaml.Node
 		if err := yaml.Unmarshal([]byte(s.GetOther()[key]), &was); err == nil && len(was.Content) == 1 {
