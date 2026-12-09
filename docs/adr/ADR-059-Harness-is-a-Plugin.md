@@ -71,6 +71,8 @@ A deferred message is the same row with an `after` gate (ground `CLAUDE.md`).
 
 ## A session's key and its name
 
+Brandon: Isnt this owned 
+
 "I have two nodes running at the moment"
 "Why wouldn’t the agents talk to each other through A2A?"
 "Why can’t we make Node Agents aware of each other?"
@@ -80,7 +82,7 @@ A deferred message is the same row with an `after` gate (ground `CLAUDE.md`).
 Agents talk to each other through A2A: first two nodes, then their Node Agents as peers (`a2a Peers`, `server/a2a_peer_client.go`), on a2a-go's server and client and nothing hand-written (`server/a2a_route.go`, `server/a2a_client.go`). A session is the next agent in that line.
 
 "The true way forwards is A2A"
-"if every session is its own addresable A2A via QNTX so Alder would be addressable"
+"if every session is its own addressable A2A via QNTX so Alder would be addressable"
 "session's having their own name"
 "and sessions naming themselves"
 "key per session"
