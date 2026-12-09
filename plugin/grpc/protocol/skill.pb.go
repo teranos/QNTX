@@ -54,7 +54,12 @@ type Skill struct {
 	// 「[Fable 5.2] The media types it takes.」
 	InputModes []string `protobuf:"bytes,11,rep,name=input_modes,json=inputModes,proto3" json:"input_modes,omitempty"`
 	// 「[Fable 5.2] The media types it gives.」
-	OutputModes   []string `protobuf:"bytes,12,rep,name=output_modes,json=outputModes,proto3" json:"output_modes,omitempty"`
+	OutputModes []string `protobuf:"bytes,12,rep,name=output_modes,json=outputModes,proto3" json:"output_modes,omitempty"`
+	// "i dont want to prescribe how people do things or program or think what a skill is"
+	// "they do what they do" "we interop"
+	// 「[Fable 5.2] What its source said of it that a Skill has no field for, by the source's key,」
+	// 「[Fable 5.2] as the source wrote it. Nothing said of a skill is refused or dropped.」
+	Other         map[string]string `protobuf:"bytes,13,rep,name=other,proto3" json:"other,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -173,6 +178,13 @@ func (x *Skill) GetOutputModes() []string {
 	return nil
 }
 
+func (x *Skill) GetOther() map[string]string {
+	if x != nil {
+		return x.Other
+	}
+	return nil
+}
+
 // 「[Fable 5.2] Skills is what skills list answers.」
 type Skills struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -223,7 +235,10 @@ func (x *Skills) GetSkills() []*Skill {
 type SkillFile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Fable 5.2] The skill, written as a SKILL.md.」
-	File          string `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	File string `protobuf:"bytes,1,opt,name=file,proto3" json:"file,omitempty"`
+	// 「[Fable 5.2] How it departs from what Agent Skills takes, each in the specification's」
+	// 「[Fable 5.2] words. It is written whether or not it departs.」
+	Departs       []string `protobuf:"bytes,2,rep,name=departs,proto3" json:"departs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -265,11 +280,18 @@ func (x *SkillFile) GetFile() string {
 	return ""
 }
 
+func (x *SkillFile) GetDeparts() []string {
+	if x != nil {
+		return x.Departs
+	}
+	return nil
+}
+
 var File_plugin_grpc_protocol_skill_proto protoreflect.FileDescriptor
 
 const file_plugin_grpc_protocol_skill_proto_rawDesc = "" +
 	"\n" +
-	" plugin/grpc/protocol/skill.proto\x12\bprotocol\"\xc6\x03\n" +
+	" plugin/grpc/protocol/skill.proto\x12\bprotocol\"\xb2\x04\n" +
 	"\x05Skill\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x12\n" +
@@ -284,14 +306,20 @@ const file_plugin_grpc_protocol_skill_proto_rawDesc = "" +
 	" \x03(\v2\x1d.protocol.Skill.MetadataEntryR\bmetadata\x12\x1f\n" +
 	"\vinput_modes\x18\v \x03(\tR\n" +
 	"inputModes\x12!\n" +
-	"\foutput_modes\x18\f \x03(\tR\voutputModes\x1a;\n" +
+	"\foutput_modes\x18\f \x03(\tR\voutputModes\x120\n" +
+	"\x05other\x18\r \x03(\v2\x1a.protocol.Skill.OtherEntryR\x05other\x1a;\n" +
 	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"OtherEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"1\n" +
 	"\x06Skills\x12'\n" +
-	"\x06skills\x18\x01 \x03(\v2\x0f.protocol.SkillR\x06skills\"\x1f\n" +
+	"\x06skills\x18\x01 \x03(\v2\x0f.protocol.SkillR\x06skills\"9\n" +
 	"\tSkillFile\x12\x12\n" +
-	"\x04file\x18\x01 \x01(\tR\x04fileB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
+	"\x04file\x18\x01 \x01(\tR\x04file\x12\x18\n" +
+	"\adeparts\x18\x02 \x03(\tR\adepartsB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
 
 var (
 	file_plugin_grpc_protocol_skill_proto_rawDescOnce sync.Once
@@ -305,21 +333,23 @@ func file_plugin_grpc_protocol_skill_proto_rawDescGZIP() []byte {
 	return file_plugin_grpc_protocol_skill_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_skill_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_plugin_grpc_protocol_skill_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_plugin_grpc_protocol_skill_proto_goTypes = []any{
 	(*Skill)(nil),     // 0: protocol.Skill
 	(*Skills)(nil),    // 1: protocol.Skills
 	(*SkillFile)(nil), // 2: protocol.SkillFile
 	nil,               // 3: protocol.Skill.MetadataEntry
+	nil,               // 4: protocol.Skill.OtherEntry
 }
 var file_plugin_grpc_protocol_skill_proto_depIdxs = []int32{
 	3, // 0: protocol.Skill.metadata:type_name -> protocol.Skill.MetadataEntry
-	0, // 1: protocol.Skills.skills:type_name -> protocol.Skill
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 1: protocol.Skill.other:type_name -> protocol.Skill.OtherEntry
+	0, // 2: protocol.Skills.skills:type_name -> protocol.Skill
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_skill_proto_init() }
@@ -333,7 +363,7 @@ func file_plugin_grpc_protocol_skill_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_skill_proto_rawDesc), len(file_plugin_grpc_protocol_skill_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -37,6 +37,11 @@ message Skill {
   repeated string input_modes = 11;
   // 「[Fable 5.2] The media types it gives.」
   repeated string output_modes = 12;
+  // "i dont want to prescribe how people do things or program or think what a skill is"
+  // "they do what they do" "we interop"
+  // 「[Fable 5.2] What its source said of it that a Skill has no field for, by the source's key,」
+  // 「[Fable 5.2] as the source wrote it. Nothing said of a skill is refused or dropped.」
+  map<string, string> other = 13;
 }
 
 // 「[Fable 5.2] Skills is what skills list answers.」
@@ -49,4 +54,7 @@ message Skills {
 message SkillFile {
   // 「[Fable 5.2] The skill, written as a SKILL.md.」
   string file = 1;
+  // 「[Fable 5.2] How it departs from what Agent Skills takes, each in the specification's」
+  // 「[Fable 5.2] words. It is written whether or not it departs.」
+  repeated string departs = 2;
 }

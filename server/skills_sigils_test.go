@@ -37,7 +37,19 @@ func TestSkillsReadGivesTheSkillAFileIs(t *testing.T) {
 	assert.Equal(t, "`dqurl NODE /PATH` signs one request.", read.GetInstructions())
 	holds(t, signum, "read", answer)
 
-	_, refused = signum.Answers["read"](context.Background(), sigil.Sent{"file": "# no front matter"})
+	// "they do what they do" "we interop": a field Agent Skills does not have is
+	// kept, and a file with no front matter is its instructions.
+	answer, refused = signum.Answers["read"](context.Background(), sigil.Sent{
+		"file": "---\nname: review\ndescription: Review the diff.\nargument-hint: the branch\n---\n\nRead the diff.\n"})
+	require.Nil(t, refused, "%s", refused.GetSays())
+	assert.Equal(t, "the branch", answer.(*protocol.Skill).GetOther()["argument-hint"])
+	holds(t, signum, "read", answer)
+	answer, refused = signum.Answers["read"](context.Background(), sigil.Sent{"file": "# Review\n\nRead the diff."})
+	require.Nil(t, refused, "%s", refused.GetSays())
+	assert.Equal(t, "# Review\n\nRead the diff.", answer.(*protocol.Skill).GetInstructions())
+
+	// Only what cannot be read at all is refused.
+	_, refused = signum.Answers["read"](context.Background(), sigil.Sent{"file": "---\nname: review\n"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.Invalid, refused.GetWhy())
 	assert.Equal(t, "file", refused.GetParam())
@@ -73,7 +85,16 @@ func TestEverySignumTheNodeServesIsASkill(t *testing.T) {
 	assert.Equal(t, byName["staands"].GetName(), again.GetName())
 	assert.Equal(t, byName["staands"].GetDescription(), again.GetDescription())
 	assert.Equal(t, byName["staands"].GetInstructions(), again.GetInstructions())
+	assert.Empty(t, written.GetDeparts(), "staands departs from what Agent Skills takes")
 	holds(t, signum, "file", answer)
+
+	// A signum that says too little of itself is written all the same, with how
+	// it departs: every signum the node serves is written.
+	for _, served := range srv.checkedSigna() {
+		answer, refused := signum.Answers["file"](context.Background(), sigil.Sent{"name": served.GetName()})
+		require.Nil(t, refused, "%s: %s", served.GetName(), refused.GetSays())
+		holds(t, signum, "file", answer)
+	}
 
 	_, refused = signum.Answers["file"](context.Background(), sigil.Sent{"name": "nosuch"})
 	require.NotNil(t, refused)

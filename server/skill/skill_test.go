@@ -26,6 +26,24 @@ metadata:
 Run scripts/extract.py on the file.
 `
 
+// 「[Fable 5.2] A skill as a harness writes one: fields Agent Skills' table does not have, and」
+// 「[Fable 5.2] its tools as a list.」
+const asAHarnessWritesOne = `---
+name: review
+description: Review the current diff.
+argument-hint: the branch to review
+disable-model-invocation: true
+allowed-tools:
+  - Read
+  - Bash(git diff:*)
+paths:
+  - src
+  - docs
+---
+
+Read the diff, then say what is wrong with it.
+`
+
 // A SKILL.md is a skill: its front matter's fields, and its body as the instructions.
 func TestFromFile_ASkillFileIsASkill(t *testing.T) {
 	read, err := FromFile([]byte(pdfProcessing))
@@ -35,29 +53,65 @@ func TestFromFile_ASkillFileIsASkill(t *testing.T) {
 	assert.Equal(t, "Apache-2.0", read.GetLicense())
 	assert.Equal(t, map[string]string{"author": "example-org", "version": "1.0"}, read.GetMetadata())
 	assert.Equal(t, "# PDF processing\n\nRun scripts/extract.py on the file.", read.GetInstructions())
-	require.NoError(t, Check(read))
+	assert.Empty(t, read.GetOther())
+
+	departs, err := Departs(read)
+	require.NoError(t, err)
+	assert.Empty(t, departs)
 }
 
-// "regardless of it being a file": written as a file and read again, it is the same skill.
+// "they do what they do" "we interop": what Agent Skills' table does not have
+// is kept as it was written, and said as a departure, not refused.
+func TestFromFile_WhatAgentSkillsDoesNotHaveIsKept(t *testing.T) {
+	read, err := FromFile([]byte(asAHarnessWritesOne))
+	require.NoError(t, err)
+	assert.Equal(t, "review", read.GetName())
+	assert.Equal(t, "Read Bash(git diff:*)", read.GetAllowedTools())
+	assert.Equal(t, "the branch to review", read.GetOther()["argument-hint"])
+	assert.Equal(t, "true", read.GetOther()["disable-model-invocation"])
+	assert.Equal(t, "- src\n- docs", read.GetOther()["paths"])
+	assert.Equal(t, "Read the diff, then say what is wrong with it.", read.GetInstructions())
+
+	departs, err := Departs(read)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"argument-hint is a field Agent Skills' table of fields does not have",
+		"disable-model-invocation is a field Agent Skills' table of fields does not have",
+		"paths is a field Agent Skills' table of fields does not have",
+	}, departs)
+
+	// A file with no front matter is its instructions.
+	bare, err := FromFile([]byte("# Review\n\nRead the diff.\n"))
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nRead the diff.", bare.GetInstructions())
+	assert.Empty(t, bare.GetName())
+	written, err := File(bare)
+	require.NoError(t, err)
+	assert.Equal(t, "# Review\n\nRead the diff.\n", string(written))
+}
+
+// "regardless of it being a file": written as a file and read again, it is the
+// same skill, with what Agent Skills does not have still on it.
 func TestFile_ASkillWrittenAndReadIsTheSameSkill(t *testing.T) {
-	read, err := FromFile([]byte(pdfProcessing))
-	require.NoError(t, err)
-	read.Compatibility = "Requires Python 3.14+ and uv"
-	read.AllowedTools = "Bash(git:*) Bash(jq:*) Read"
+	for name, file := range map[string]string{"the specification's": pdfProcessing, "a harness's": asAHarnessWritesOne} {
+		read, err := FromFile([]byte(file))
+		require.NoError(t, err, name)
+		read.Compatibility = "Requires Python 3.14+ and uv"
 
-	written, err := File(read)
-	require.NoError(t, err)
-	again, err := FromFile(written)
-	require.NoError(t, err)
-	assert.True(t, proto.Equal(read, again), "written as\n%s\nit read as %v", written, again)
+		written, err := File(read)
+		require.NoError(t, err, name)
+		again, err := FromFile(written)
+		require.NoError(t, err, name)
+		assert.True(t, proto.Equal(read, again), "%s: written as\n%s\nit read as %v", name, written, again)
+	}
 }
 
-// What does not read as a SKILL.md is refused by what is wrong with it.
+// Only what cannot be read at all is refused.
 func TestFromFile_Refuses(t *testing.T) {
 	for name, c := range map[string]struct{ file, says string }{
-		"no front matter":                 {"# A skill\n", "opens with ---"},
 		"front matter not shut":           {"---\nname: a\ndescription: b\n", "not closed"},
-		"a field the table does not have": {"---\nname: a\ndescription: b\nargument-hint: c\n---\n", "argument-hint"},
+		"front matter that is not YAML":   {"---\nname: [a\n---\n", "is not YAML"},
+		"front matter that is not fields": {"---\n- a\n- b\n---\n", "not fields by name"},
 	} {
 		_, err := FromFile([]byte(c.file))
 		require.Error(t, err, name)
@@ -65,30 +119,35 @@ func TestFromFile_Refuses(t *testing.T) {
 	}
 }
 
-// What Agent Skills does not take is refused in the specification's own words:
-// its invalid examples of a name, and a skill that says nothing of itself.
-func TestCheck_RefusesInTheSpecificationsWords(t *testing.T) {
+// How a skill departs from what Agent Skills takes is said in the
+// specification's own words, and the skill is written all the same.
+func TestDeparts_SaysInTheSpecificationsWordsAndRefusesNothing(t *testing.T) {
 	const ofName = "Max 64 characters. Lowercase letters, numbers, and hyphens only. Must not start or end with a hyphen."
 	const ofDescription = "Max 1024 characters. Non-empty. Describes what the skill does and when to use it."
 	for name, c := range map[string]struct {
 		skill *protocol.Skill
 		says  string
 	}{
-		"uppercase":              {&protocol.Skill{Name: "PDF-Processing", Description: "d"}, ofName},
-		"starts with a hyphen":   {&protocol.Skill{Name: "-pdf", Description: "d"}, ofName},
-		"two hyphens in a row":   {&protocol.Skill{Name: "pdf--processing", Description: "d"}, ofName},
-		"no name":                {&protocol.Skill{Description: "d"}, ofName},
-		"a name too long":        {&protocol.Skill{Name: strings.Repeat("a", 65), Description: "d"}, ofName},
-		"no description":         {&protocol.Skill{Name: "pdf"}, ofDescription},
-		"a description too long": {&protocol.Skill{Name: "pdf", Description: strings.Repeat("d", 1025)}, ofDescription},
-		"a compatibility too long": {&protocol.Skill{Name: "pdf", Description: "d", Compatibility: strings.Repeat("c", 501)},
-			"Max 500 characters."},
+		"uppercase":                {&protocol.Skill{Name: "PDF-Processing", Description: "d"}, ofName},
+		"starts with a hyphen":     {&protocol.Skill{Name: "-pdf", Description: "d"}, ofName},
+		"two hyphens in a row":     {&protocol.Skill{Name: "pdf--processing", Description: "d"}, ofName},
+		"no name":                  {&protocol.Skill{Description: "d"}, ofName},
+		"a name too long":          {&protocol.Skill{Name: strings.Repeat("a", 65), Description: "d"}, ofName},
+		"no description":           {&protocol.Skill{Name: "pdf"}, ofDescription},
+		"a description too long":   {&protocol.Skill{Name: "pdf", Description: strings.Repeat("d", 1025)}, ofDescription},
+		"a compatibility too long": {&protocol.Skill{Name: "pdf", Description: "d", Compatibility: strings.Repeat("c", 501)}, "Max 500 characters."},
 	} {
-		err := Check(c.skill)
-		require.Error(t, err, name)
-		assert.Contains(t, err.Error(), c.says, name)
-		_, err = File(c.skill)
-		assert.Error(t, err, "%s is written as a file", name)
+		departs, err := Departs(c.skill)
+		require.NoError(t, err, name)
+		require.Len(t, departs, 1, name)
+		assert.Contains(t, departs[0], c.says, name)
+
+		written, err := File(c.skill)
+		require.NoError(t, err, "%s is not written", name)
+		again, err := FromFile(written)
+		require.NoError(t, err, name)
+		assert.Equal(t, c.skill.GetName(), again.GetName(), name)
+		assert.Equal(t, c.skill.GetDescription(), again.GetDescription(), name)
 	}
 }
 
