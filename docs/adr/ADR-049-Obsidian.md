@@ -136,3 +136,4 @@ and the folder itself carries nothing.
 ## Quotes
 
 TODO: Figure out how this interacts with [[QNTX-Provenance]] [[ADR-056-Subsystems|Subsystem]]
+TO
