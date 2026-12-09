@@ -88,6 +88,7 @@ type QNTXServer struct {
 	handlerFailures       *statusline.HandlerFailureLog // Recent failed handler executions, for the status row
 	news                  *statusline.NewsLog           // What built-ins left on the status row, per caller
 	askPeers              statusline.PeerRows           // How the peers' rows are asked for the status row; statusline.NoPeers until auth declares them
+	present               presentDIDs                   // Which nodes held their presence in etcd at the last read (nodes_present.go)
 	builtin               *builtinExecutor              // What a builtin_execute action reaches; nil until the daemon is wired
 	standing              *standingObserver             // The standing table, run for whichever namespace a row lands in
 	clients               map[*Client]bool
