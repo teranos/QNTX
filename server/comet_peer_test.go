@@ -34,7 +34,7 @@ func TestAPeersCometAsksGitHubThroughItsPrimary(t *testing.T) {
 		},
 		held: true,
 	}}
-	ground := comet.Source{Owner: "teranos", Repo: "ground", Branch: "main"}
+	ground := comet.Source{Owner: "Ground-Institute", Repo: "Ground-Code", Branch: "main"}
 
 	rev, err := cometNode{s}.Latest(context.Background(), ground)
 	require.NoError(t, err)
