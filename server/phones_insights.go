@@ -31,6 +31,11 @@ const insightTurn = 15 * time.Minute
 // 「[Opus 5.5] errorsOnIsland is how many of the latest errors the island cycles through.」
 const errorsOnIsland = 4
 
+// "Don't we have room for a third one if you used space more efficiently? Thin line between each item."
+// 「[Opus 5.5] errorsAtOnce is how many of them one turn shows under the refusal: the refusal and two errors.」
+// 「[Opus 5.5] With the latest four, two turns show them all: each is on the island 3h30 of seven hours.」
+const errorsAtOnce = 2
+
 // 「[Opus 5.5] insight is one error the island shows under the refusal: its title, its why, and the whole」
 // 「[Opus 5.5] of it, which a tap opens in the app.」
 type insight struct {
@@ -78,35 +83,40 @@ func (s *QNTXServer) latestErrors() []insight {
 	return latest
 }
 
-// 「[Opus 5.5] insightHeld is the turn the island is on and the error it shows in it.」
+// 「[Opus 5.5] insightHeld is the turn the island is on and the errors it shows in it.」
 var insightHeld struct {
 	sync.Mutex
 	turn  int64
-	shown insight
+	shown []insight
 	held  bool
 }
 
-// 「[Opus 5.5] insightNow is the error whose turn it is: read when its turn begins, and the same until the」
-// 「[Opus 5.5] next. Each turn shows the one after the error the turn before showed, and from the end the」
-// 「[Opus 5.5] latest; when that error is no longer among the latest, the latest. No errors, nothing under」
-// 「[Opus 5.5] the refusal.」
-func insightNow(latest func() []insight, now time.Time) insight {
+// 「[Opus 5.5] insightNow is the errors whose turn it is: read when its turn begins, and the same until the」
+// 「[Opus 5.5] next. Each turn shows the ones after the last error the turn before showed, and from the end」
+// 「[Opus 5.5] the latest; when that error is no longer among the latest, from the latest. No errors, nothing」
+// 「[Opus 5.5] under the refusal.」
+func insightNow(latest func() []insight, now time.Time) []insight {
 	turn := now.Unix() / int64(insightTurn/time.Second)
 	insightHeld.Lock()
 	defer insightHeld.Unlock()
 	if insightHeld.held && insightHeld.turn == turn {
 		return insightHeld.shown
 	}
-	before := insightHeld.shown.key
-	insightHeld.turn, insightHeld.shown, insightHeld.held = turn, insight{}, true
+	before := ""
+	if n := len(insightHeld.shown); n > 0 {
+		before = insightHeld.shown[n-1].key
+	}
+	insightHeld.turn, insightHeld.shown, insightHeld.held = turn, nil, true
 	all := latest()
 	if len(all) == 0 {
-		return insightHeld.shown
+		return nil
 	}
 	next := 0
 	if i := slices.IndexFunc(all, func(one insight) bool { return one.key == before }); before != "" && i >= 0 {
 		next = (i + 1) % len(all)
 	}
-	insightHeld.shown = all[next]
+	for i := range min(errorsAtOnce, len(all)) {
+		insightHeld.shown = append(insightHeld.shown, all[(next+i)%len(all)])
+	}
 	return insightHeld.shown
 }
