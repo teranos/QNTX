@@ -33,14 +33,14 @@ func (s *QNTXServer) skillsSignum() sigil.Signum {
 				},
 				{
 					Name:   "file",
-					Does:   "One of the node's skills written as a SKILL.md, as Agent Skills specifies one.",
+					Does:   "One of the node's skills written as a SKILL.md, and how it departs from what Agent Skills takes. It is written whether or not it departs.",
 					Takes:  []*protocol.Param{{Name: "name", Required: true, Says: "The skill, by its name: a signum's."}},
 					Answer: "protocol.SkillFile",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/skills/file"},
 				},
 				{
 					Name:   "read",
-					Does:   "Read a SKILL.md as a skill: its front matter's fields, and its body as the instructions.",
+					Does:   "Read a SKILL.md as a skill, whoever wrote it: its front matter's fields, the ones Agent Skills does not have kept as they were written, and its body as the instructions.",
 					Takes:  []*protocol.Param{{Name: "file", Required: true, Says: "The SKILL.md, whole."}},
 					Answer: "protocol.Skill",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/skills/read"},
@@ -66,12 +66,18 @@ func (s *QNTXServer) skillsFile(_ context.Context, sent sigil.Sent) (any, *proto
 		if signum.GetName() != sent["name"] {
 			continue
 		}
-		// A signum that says too little of itself to be written is the node's own.
-		file, err := skill.File(skill.OfSignum(signum.Signum))
+		// "we interop": written whether or not Agent Skills would take it, with
+		// how it departs beside it.
+		held := skill.OfSignum(signum.Signum)
+		file, err := skill.File(held)
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
-		return &protocol.SkillFile{File: string(file)}, nil
+		departs, err := skill.Departs(held)
+		if err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+		}
+		return &protocol.SkillFile{File: string(file), Departs: departs}, nil
 	}
 	return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name",
 		Says: "no skill " + sent["name"] + "; the node holds " + strings.Join(names, ", ")}

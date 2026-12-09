@@ -2,14 +2,20 @@
 // "a proper one" "one that is final" "forever"
 // "so its still mostly the same damn thing" "regardless of it being a file"
 // "in QNTX, QNTX owned"
+// "i dont want to prescribe how people do things or program or think what a skill is"
+// "they do what they do" "we interop"
 
 // 「[Fable 5.2] Package skill is how a thing becomes a protocol.Skill and how a Skill is written」
 // 「[Fable 5.2] out: a signum is one, a SKILL.md is one, and a Skill is written as a SKILL.md.」
-// 「[Fable 5.2] The shape is protocol.Skill and nothing else (skill.proto).」
+// 「[Fable 5.2] The shape is protocol.Skill and nothing else (skill.proto). What is read is」
+// 「[Fable 5.2] kept whole, and how it departs from a reference is measured, not refused.」
 package skill
 
 import (
 	"bytes"
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -81,27 +87,19 @@ func OfSignum(signum *protocol.Signum) *protocol.Skill {
 	}
 }
 
-// 「[Fable 5.2] frontMatter is the fields of a SKILL.md's front matter, in the order Agent」
-// 「[Fable 5.2] Skills' table has them. A field the table does not have does not read.」
-type frontMatter struct {
-	Name          string            `yaml:"name"`
-	Description   string            `yaml:"description"`
-	License       string            `yaml:"license,omitempty"`
-	Compatibility string            `yaml:"compatibility,omitempty"`
-	Metadata      map[string]string `yaml:"metadata,omitempty"`
-	AllowedTools  string            `yaml:"allowed-tools,omitempty"`
-}
-
 // 「[Fable 5.2] fence is the line the front matter of a SKILL.md stands between.」
 const fence = "---"
 
-// 「[Fable 5.2] FromFile is a SKILL.md as a skill: its front matter's fields, and its body」
-// 「[Fable 5.2] as the instructions. It reads what is written and holds it to nothing: Check」
-// 「[Fable 5.2] says whether it is a skill Agent Skills takes.」
+// 「[Fable 5.2] FromFile is a SKILL.md as a skill, whoever wrote it and however. A field Agent」
+// 「[Fable 5.2] Skills has is the Skill's field of that name, and its body is the instructions.」
+// 「[Fable 5.2] A field Agent Skills does not have is kept as it was written, in other. A file」
+// 「[Fable 5.2] with no front matter is its instructions. Only what cannot be read at all is」
+// 「[Fable 5.2] refused: front matter that is not closed, or is not YAML's fields by name.」
 func FromFile(raw []byte) (*protocol.Skill, error) {
-	lines := strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n")
+	whole := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	lines := strings.Split(whole, "\n")
 	if strings.TrimSpace(lines[0]) != fence {
-		return nil, errors.Newf("a %s opens with %s, and this one opens with %q", parity.SkillFile, fence, lines[0])
+		return &protocol.Skill{Instructions: strings.TrimSpace(whole)}, nil
 	}
 	closes := -1
 	for i, line := range lines[1:] {
@@ -114,61 +112,157 @@ func FromFile(raw []byte) (*protocol.Skill, error) {
 		return nil, errors.Newf("the front matter of the %s is not closed by a second %s", parity.SkillFile, fence)
 	}
 
-	var front frontMatter
-	decoder := yaml.NewDecoder(strings.NewReader(strings.Join(lines[1:closes], "\n")))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&front); err != nil {
-		return nil, errors.Wrapf(err, "the front matter of the %s did not read as the fields Agent Skills has", parity.SkillFile)
+	read := &protocol.Skill{Instructions: strings.TrimSpace(strings.Join(lines[closes+1:], "\n"))}
+	var front yaml.Node
+	if err := yaml.Unmarshal([]byte(strings.Join(lines[1:closes], "\n")), &front); err != nil {
+		return nil, errors.Wrapf(err, "the front matter of the %s is not YAML", parity.SkillFile)
 	}
-	return &protocol.Skill{
-		Name:          front.Name,
-		Description:   front.Description,
-		License:       front.License,
-		Compatibility: front.Compatibility,
-		Metadata:      front.Metadata,
-		AllowedTools:  front.AllowedTools,
-		Instructions:  strings.TrimSpace(strings.Join(lines[closes+1:], "\n")),
-	}, nil
+	if len(front.Content) == 0 {
+		return read, nil
+	}
+	fields := front.Content[0]
+	if fields.Kind != yaml.MappingNode {
+		return nil, errors.Newf("the front matter of the %s is not fields by name", parity.SkillFile)
+	}
+	for i := 0; i+1 < len(fields.Content); i += 2 {
+		key, value := fields.Content[i].Value, fields.Content[i+1]
+		switch {
+		case value.Kind == yaml.ScalarNode && key == "name":
+			read.Name = value.Value
+		case value.Kind == yaml.ScalarNode && key == "description":
+			read.Description = value.Value
+		case value.Kind == yaml.ScalarNode && key == "license":
+			read.License = value.Value
+		case value.Kind == yaml.ScalarNode && key == "compatibility":
+			read.Compatibility = value.Value
+		case value.Kind == yaml.ScalarNode && key == "allowed-tools":
+			read.AllowedTools = value.Value
+		case key == "allowed-tools" && listOfText(value):
+			// Written as a list by some: the same tools, one after the other.
+			var tools []string
+			for _, tool := range value.Content {
+				tools = append(tools, tool.Value)
+			}
+			read.AllowedTools = strings.Join(tools, " ")
+		case key == "metadata" && value.Kind == yaml.MappingNode:
+			read.Metadata = map[string]string{}
+			for j := 0; j+1 < len(value.Content); j += 2 {
+				said := value.Content[j+1].Value
+				if value.Content[j+1].Kind != yaml.ScalarNode {
+					written, err := asWritten(value.Content[j+1])
+					if err != nil {
+						return nil, errors.Wrapf(err, "metadata's %s in the %s", value.Content[j].Value, parity.SkillFile)
+					}
+					said = written
+				}
+				read.Metadata[value.Content[j].Value] = said
+			}
+		default:
+			written, err := asWritten(value)
+			if err != nil {
+				return nil, errors.Wrapf(err, "%s in the front matter of the %s", key, parity.SkillFile)
+			}
+			if read.Other == nil {
+				read.Other = map[string]string{}
+			}
+			read.Other[key] = written
+		}
+	}
+	return read, nil
 }
 
-// 「[Fable 5.2] File is a skill written as a SKILL.md, once Check finds nothing: what Agent」
-// 「[Fable 5.2] Skills has a field for is written, and its instructions are the body. The file」
-// 「[Fable 5.2] has no field for tags, examples, oasf or the modes, so they are not in it.」
-func File(s *protocol.Skill) ([]byte, error) {
-	if err := Check(s); err != nil {
-		return nil, err
+// 「[Fable 5.2] listOfText is whether a value is a list of single values.」
+func listOfText(value *yaml.Node) bool {
+	if value.Kind != yaml.SequenceNode {
+		return false
 	}
-	var front bytes.Buffer
-	encoder := yaml.NewEncoder(&front)
+	for _, item := range value.Content {
+		if item.Kind != yaml.ScalarNode {
+			return false
+		}
+	}
+	return true
+}
+
+// 「[Fable 5.2] asWritten is a value as YAML writes it, so what it was is what is written back.」
+func asWritten(value *yaml.Node) (string, error) {
+	written, err := yaml.Marshal(value)
+	if err != nil {
+		return "", errors.Wrap(err, "did not write as YAML")
+	}
+	return strings.TrimRight(string(written), "\n"), nil
+}
+
+// 「[Fable 5.2] text is one value of a field, as text.」
+func text(value string) *yaml.Node {
+	node := &yaml.Node{}
+	node.SetString(value)
+	return node
+}
+
+// 「[Fable 5.2] File is a skill written as a SKILL.md: what Agent Skills has a field for, then」
+// 「[Fable 5.2] what its source said beside that, as it was written, and its instructions as the」
+// 「[Fable 5.2] body. It is written whether or not Agent Skills would take it: Departs says how」
+// 「[Fable 5.2] it departs. A skill that says nothing but its instructions is only its body. The」
+// 「[Fable 5.2] file has no field for tags, examples, oasf or the modes, so they are not in it.」
+func File(s *protocol.Skill) ([]byte, error) {
+	front := &yaml.Node{Kind: yaml.MappingNode}
+	said := func(key, value string) {
+		if value != "" {
+			front.Content = append(front.Content, text(key), text(value))
+		}
+	}
+	said("name", s.GetName())
+	said("description", s.GetDescription())
+	said("license", s.GetLicense())
+	said("compatibility", s.GetCompatibility())
+	if len(s.GetMetadata()) > 0 {
+		metadata := &yaml.Node{Kind: yaml.MappingNode}
+		for _, key := range slices.Sorted(maps.Keys(s.GetMetadata())) {
+			metadata.Content = append(metadata.Content, text(key), text(s.GetMetadata()[key]))
+		}
+		front.Content = append(front.Content, text("metadata"), metadata)
+	}
+	said("allowed-tools", s.GetAllowedTools())
+	for _, key := range slices.Sorted(maps.Keys(s.GetOther())) {
+		// What was kept as it was written is written back as it was.
+		value := text(s.GetOther()[key])
+		var was yaml.Node
+		if err := yaml.Unmarshal([]byte(s.GetOther()[key]), &was); err == nil && len(was.Content) == 1 {
+			value = was.Content[0]
+		}
+		front.Content = append(front.Content, text(key), value)
+	}
+
+	instructions := s.GetInstructions()
+	if len(front.Content) == 0 {
+		return []byte(instructions + "\n"), nil
+	}
+	var fields bytes.Buffer
+	encoder := yaml.NewEncoder(&fields)
 	encoder.SetIndent(2)
-	err := encoder.Encode(frontMatter{
-		Name:          s.GetName(),
-		Description:   s.GetDescription(),
-		License:       s.GetLicense(),
-		Compatibility: s.GetCompatibility(),
-		Metadata:      s.GetMetadata(),
-		AllowedTools:  s.GetAllowedTools(),
-	})
+	err := encoder.Encode(front)
 	if err == nil {
 		err = encoder.Close()
 	}
 	if err != nil {
 		return nil, errors.Wrapf(err, "the skill %s did not write as front matter", s.GetName())
 	}
-	file := fence + "\n" + front.String() + fence + "\n"
-	if s.GetInstructions() != "" {
-		file += "\n" + s.GetInstructions() + "\n"
+	file := fence + "\n" + fields.String() + fence + "\n"
+	if instructions != "" {
+		file += "\n" + instructions + "\n"
 	}
 	return []byte(file), nil
 }
 
-// 「[Fable 5.2] Check is whether a skill is one Agent Skills takes, by what the pinned」
-// 「[Fable 5.2] specification says of name, description and compatibility. What it refuses it」
-// 「[Fable 5.2] refuses in the specification's own words.」
-func Check(s *protocol.Skill) error {
+// 「[Fable 5.2] Departs is how a skill departs from what Agent Skills takes: by what the pinned」
+// 「[Fable 5.2] specification says of name, description and compatibility, each in the」
+// 「[Fable 5.2] specification's own words, and each field its table does not have. It measures」
+// 「[Fable 5.2] and refuses nothing: none is a skill Agent Skills takes as it is.」
+func Departs(s *protocol.Skill) ([]string, error) {
 	schema, refused := parity.Reference("agentskills")
 	if refused != nil {
-		return errors.Newf("Agent Skills as pinned did not read: %s", refused.GetSays())
+		return nil, errors.Newf("Agent Skills as pinned did not read: %s", refused.GetSays())
 	}
 	says := map[string]string{}
 	for _, model := range schema.Models {
@@ -176,36 +270,41 @@ func Check(s *protocol.Skill) error {
 			says[column.Name] = column.Says
 		}
 	}
-	departs := func(field, value, how string) error {
-		return errors.Newf("%s is %q, which %s. Agent Skills says of %s: %s", field, value, how, field, says[field])
+	var departs []string
+	depart := func(field, value, how string) {
+		departs = append(departs, fmt.Sprintf("%s is %q, which %s. Agent Skills says of %s: %s", field, value, how, field, says[field]))
 	}
 
 	name := s.GetName()
 	switch {
 	case name == "":
-		return departs("name", name, "is empty")
+		depart("name", name, "is empty")
 	case utf8.RuneCountInString(name) > 64:
-		return departs("name", name, "is longer than 64 characters")
+		depart("name", name, "is longer than 64 characters")
 	case strings.HasPrefix(name, "-") || strings.HasSuffix(name, "-"):
-		return departs("name", name, "starts or ends with a hyphen")
+		depart("name", name, "starts or ends with a hyphen")
 	case strings.Contains(name, "--"):
-		return departs("name", name, "holds two hyphens in a row")
+		depart("name", name, "holds two hyphens in a row")
 	}
 	for _, r := range name {
 		if r == '-' || unicode.IsDigit(r) || (unicode.IsLetter(r) && unicode.ToLower(r) == r) {
 			continue
 		}
-		return departs("name", name, "holds "+string(r)+", which is no lowercase letter, number or hyphen")
+		depart("name", name, "holds "+string(r)+", which is no lowercase letter, number or hyphen")
+		break
 	}
 
 	switch description := s.GetDescription(); {
 	case description == "":
-		return departs("description", description, "is empty")
+		depart("description", description, "is empty")
 	case utf8.RuneCountInString(description) > 1024:
-		return departs("description", description, "is longer than 1024 characters")
+		depart("description", description, "is longer than 1024 characters")
 	}
 	if compatibility := s.GetCompatibility(); utf8.RuneCountInString(compatibility) > 500 {
-		return departs("compatibility", compatibility, "is longer than 500 characters")
+		depart("compatibility", compatibility, "is longer than 500 characters")
 	}
-	return nil
+	for _, key := range slices.Sorted(maps.Keys(s.GetOther())) {
+		departs = append(departs, key+" is a field Agent Skills' table of fields does not have")
+	}
+	return departs, nil
 }
