@@ -33,8 +33,11 @@ import (
 // 「[Fable 5.1] OTLP's .proto files are under opentelemetry/, the path they import each」
 // 「[Fable 5.1] other by: otlp is otlp_v1.11.0_790608c, the commit go.mod's」
 // 「[Fable 5.1] go.opentelemetry.io/proto/otlp v1.11.0 is generated from.」
+// 「[Fable 5.2] Agent Skills names no version, so its version is the day of the commit:」
+// 「[Fable 5.2] agentskills is agentskills_2026-08-04_217be54, its specification.mdx read as」
+// 「[Fable 5.2] the fields of a SKILL.md (agentskills.go).」
 //
-//go:embed */schema.prisma */schema.json */openapi.words.json */words */*.d.ts */openapi.json */agntcy */schema */record.schema.json */Specs */opentelemetry
+//go:embed */schema.prisma */schema.json */openapi.words.json */words */*.d.ts */openapi.json */agntcy */schema */record.schema.json */Specs */opentelemetry */specification.mdx
 var pinned embed.FS
 
 // Reference is the schema of the reference named: from the SDK that holds it,
@@ -48,9 +51,11 @@ func Reference(name string) (Schema, *protocol.Refusal) {
 		return Schema{}, refused
 	}
 	var protos, declarations, specs []string
-	prisma, jsonSchema, openAPI := false, false, false
+	prisma, jsonSchema, openAPI, specification := false, false, false, false
 	for _, name := range files {
 		switch {
+		case name == "specification.mdx":
+			specification = true
 		case strings.HasPrefix(name, "Specs/") && strings.HasSuffix(name, ".xml"):
 			specs = append(specs, name)
 		case name == "schema.prisma":
@@ -82,9 +87,11 @@ func Reference(name string) (Schema, *protocol.Refusal) {
 		return withDeclarations(Schema{fits: tsFits}, dir, declarations)
 	case len(specs) > 0:
 		return oddAt(dir, specs)
+	case specification:
+		return agentSkillsAt(dir, "specification.mdx")
 	}
 	if len(protos) == 0 {
-		return Schema{}, failed("%s holds no schema.prisma, no .proto, no schema.json, no .d.ts, no openapi.json and no Specs/", dir)
+		return Schema{}, failed("%s holds no schema.prisma, no .proto, no schema.json, no .d.ts, no openapi.json, no Specs/ and no specification.mdx", dir)
 	}
 	return protoAt(dir, protos)
 }
