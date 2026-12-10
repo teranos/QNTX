@@ -343,9 +343,9 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 
 	answer := Answer{Session: turn.Session}
 	cost := turn.Cost
-	// A command Claude Code runs itself (/effort, /model) is no turn: it
-	// writes down what it printed and the session never works, so herdr-core
-	// says nothing new of it. What it printed is the turn's answer.
+	// 「[Fable 5.2, Opus 5.5] A command Claude Code runs itself (/effort, /model) is no turn: it」
+	// 「[Fable 5.2, Opus 5.5] writes down what it printed and the session never works, so herdr-core」
+	// 「[Fable 5.2, Opus 5.5] says nothing new of it. What it printed is the turn's answer.」
 	ranItself := ""
 	drain := func() error {
 		file, err := os.Open(turn.Log)
@@ -463,8 +463,8 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 	}
 }
 
-// printedItself is what a command Claude Code ran itself printed, as the user
-// message it writes it down in says.
+// 「[Fable 5.2, Opus 5.5] printedItself is what a command Claude Code ran itself printed, as the user」
+// 「[Fable 5.2, Opus 5.5] message it writes it down in says.」
 func printedItself(m Message) (string, bool) {
 	if m.Type != "user" || m.Message == nil {
 		return "", false

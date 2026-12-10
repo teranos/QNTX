@@ -106,11 +106,11 @@ func TestATurnInASessionIsReadFromTheSessionToWhereHerdrCoreSaysItEnded(t *testi
 	}
 }
 
-// Answered by the chat, after the person sent /effort medium:
+// 「[Fable 5.2, Opus 5.5] Answered by the chat, after the person sent /effort medium:」
 //
 // "error: no_result"
 //
-// The person, of it:
+// 「[Fable 5.2, Opus 5.5] The person, of it:」
 //
 // "Why this error?"
 func TestACommandClaudeCodeRunsItselfEndsItsTurnWithWhatItPrinted(t *testing.T) {
@@ -120,7 +120,7 @@ func TestACommandClaudeCodeRunsItselfEndsItsTurnWithWhatItPrinted(t *testing.T) 
 	home := t.TempDir()
 	log := filepath.Join(home, "s-1.jsonl")
 	sent := time.Now().UnixMilli()
-	// herdr-core says nothing new: the session was idle before and is still.
+	// 「[Fable 5.2, Opus 5.5] herdr-core says nothing new: the session was idle before and is still.」
 	socket := standInCore(t, func() map[string]any {
 		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent - 60_000}
 	})

@@ -43,6 +43,16 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		if held.err != nil {
 			logger.Errorw("no herdr-core serves this node, so turns run as before", "error", held.err)
 		}
+		// 「[Opus 5.5] The agents' own core, as a user of no standing: phase 1 of herdr.」
+		ran, started, err := herdr.KeepAgents(ctx, filepath.Join(dir, "current", "herdr-core"))
+		switch {
+		case err != nil:
+			logger.Errorw("the agents' herdr-core does not serve", "user", herdr.AgentsUser, "unit", herdr.AgentsUnit, "error", err)
+		case started:
+			logger.Infow("the agents' herdr-core was started", "user", herdr.AgentsUser, "unit", herdr.AgentsUnit, "socket", herdr.AgentsSocket())
+		case ran:
+			logger.Infow("the agents' herdr-core serves", "user", herdr.AgentsUser, "socket", herdr.AgentsSocket())
+		}
 	})
 	return held
 }

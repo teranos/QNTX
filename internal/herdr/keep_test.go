@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,6 +46,40 @@ func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "/var/state")
 	if got := Socket("/root"); got != "/var/state/herdr-core/default/default.sock" {
 		t.Errorf("the socket is %s", got)
+	}
+}
+
+func TestTheAgentsCoreRunsAsItsOwnUserApartFromTheNode(t *testing.T) {
+	got := strings.Join(agentsArgs(AgentsBinary), " ")
+	for _, want := range []string{
+		"--unit qntx-agents-herdr-core", "--uid=qntx-agents", "--gid=qntx-agents",
+		"--setenv=HOME=/var/lib/qntx-agents", "-p KillMode=process",
+		"/usr/local/libexec/qntx/herdr-core serve",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("systemd-run is given %q, without %q", got, want)
+		}
+	}
+	if AgentsSocket() != "/var/lib/qntx-agents/.local/state/herdr-core/default/default.sock" {
+		t.Errorf("the agents' socket is %s", AgentsSocket())
+	}
+}
+
+func TestTheAgentsBinaryIsPlacedOnceAndRunnable(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "libexec", "herdr-core")
+	if err := os.WriteFile(from, []byte("core"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := placeBinary(from, to); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(to)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("the placed binary is %v, %v", info, err)
+	}
+	if err := placeBinary(from, to); err != nil {
+		t.Fatalf("placing the same binary again: %v", err)
 	}
 }
 
