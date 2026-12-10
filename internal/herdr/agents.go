@@ -20,14 +20,38 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// 「[Opus 5.5] AgentsUser is the user of no standing the agents' core runs as.」
+// "i see, make it part of Phase 2 then"
+//
+// 「[Opus 5.5] hc runs every terminal as the core's own user, so the core and the」
+// 「[Opus 5.5] agents are two users: qntx-hc runs the core and alone reaches its socket;」
+// 「[Opus 5.5] an agent runs as qntx-agents, through one sudoers rule that lets qntx-hc」
+// 「[Opus 5.5] start AgentsClaude as qntx-agents and nothing else.」
+
+// 「[Opus 5.5] AgentsUser is the user of no standing the agents run as.」
 const AgentsUser = "qntx-agents"
 
-// 「[Opus 5.5] AgentsUnit is the systemd unit the agents' core runs in.」
-const AgentsUnit = "qntx-agents-herdr-core"
-
-// 「[Opus 5.5] AgentsHome is the agents' user's home, where its core keeps its state.」
+// 「[Opus 5.5] AgentsHome is the agents' user's home.」
 const AgentsHome = "/var/lib/qntx-agents"
+
+// 「[Opus 5.5] CoreUser is the user the agents' core runs as, apart from the agents.」
+const CoreUser = "qntx-hc"
+
+// 「[Opus 5.5] CoreHome is the core's user's home, where the core keeps its state,」
+// 「[Opus 5.5] open to that user alone.」
+const CoreHome = "/var/lib/qntx-hc"
+
+// 「[Opus 5.5] AgentsUnit is the systemd unit the agents' core runs in.」
+const AgentsUnit = "qntx-hc-herdr-core"
+
+// 「[Opus 5.5] phase1Unit is the unit phase 1 ran the core in as qntx-agents; it is」
+// 「[Opus 5.5] stopped, so no agent reaches a core.」
+const phase1Unit = "qntx-agents-herdr-core"
+
+// 「[Opus 5.5] AgentsClaude is the one program qntx-hc may start as qntx-agents.」
+const AgentsClaude = "/usr/local/libexec/qntx/claude"
+
+// 「[Opus 5.5] AgentsSudoers is the rule that lets it.」
+const AgentsSudoers = "/etc/sudoers.d/qntx-hc"
 
 // 「[Opus 5.5] AgentsBinary is where the node puts herdr-core for the agents' user:」
 // 「[Opus 5.5] root's own copy is in a home that user cannot enter, and a copy it owned」
@@ -36,7 +60,7 @@ const AgentsBinary = "/usr/local/libexec/qntx/herdr-core"
 
 // 「[Opus 5.5] AgentsSocket is where the agents' core listens.」
 func AgentsSocket() string {
-	return filepath.Join(AgentsHome, ".local", "state", "herdr-core", "default", "default.sock")
+	return filepath.Join(CoreHome, ".local", "state", "herdr-core", "default", "default.sock")
 }
 
 // 「[Opus 5.5] KeepAgents has the agents' core listen, made where it is missing: the」
@@ -54,12 +78,24 @@ func KeepAgents(ctx context.Context, binary string) (ran, started bool, err erro
 	if booted, err := os.Stat("/run/systemd/system"); err != nil || !booted.IsDir() {
 		return false, false, nil
 	}
-	who, err := agentsUser()
+	if _, err := systemUser(AgentsUser, AgentsHome); err != nil {
+		return true, false, err
+	}
+	who, err := systemUser(CoreUser, CoreHome)
 	if err != nil {
 		return true, false, err
 	}
-	if err := quietAt(filepath.Join(AgentsHome, ".config", "herdr-core", "config.toml"), who); err != nil {
+	if err := os.Chmod(CoreHome, 0o700); err != nil {
+		return true, false, errors.Wrapf(err, "%s was not closed to all but %s", CoreHome, CoreUser)
+	}
+	if err := quietAt(filepath.Join(CoreHome, ".config", "herdr-core", "config.toml"), who); err != nil {
 		return true, false, err
+	}
+	if err := placeSudoers(AgentsSudoers, sudoersRule()); err != nil {
+		return true, false, err
+	}
+	if said, err := exec.CommandContext(ctx, "systemctl", "stop", phase1Unit).CombinedOutput(); err != nil && !bytes.Contains(said, []byte("not loaded")) {
+		return true, false, errors.Wrapf(err, "phase 1's core %s, run as %s, was not stopped: %s", phase1Unit, AgentsUser, said)
 	}
 	if err := placeBinary(binary, AgentsBinary); err != nil {
 		return true, false, err
@@ -69,12 +105,12 @@ func KeepAgents(ctx context.Context, binary string) (ran, started bool, err erro
 		return true, false, nil
 	}
 	if said, err := exec.CommandContext(ctx, "systemd-run", agentsArgs(AgentsBinary)...).CombinedOutput(); err != nil {
-		return true, false, errors.Wrapf(err, "the agents' herdr-core was not started as %s: %s", AgentsUser, said)
+		return true, false, errors.Wrapf(err, "the agents' herdr-core was not started as %s: %s", CoreUser, said)
 	}
 	deadline := time.Now().Add(keepWait)
 	for !Serving(socket) {
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			return true, true, errors.Newf("the agents' herdr-core was started as %s and did not listen at %s within %s", AgentsUser, socket, keepWait)
+			return true, true, errors.Newf("the agents' herdr-core was started as %s and did not listen at %s within %s", CoreUser, socket, keepWait)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -85,42 +121,42 @@ func KeepAgents(ctx context.Context, binary string) (ran, started bool, err erro
 // 「[Opus 5.5] home, apart from the node.」
 func agentsArgs(binary string) []string {
 	return []string{"--unit", AgentsUnit, "--collect", "--quiet",
-		"--uid=" + AgentsUser, "--gid=" + AgentsUser,
+		"--uid=" + CoreUser, "--gid=" + CoreUser,
 		"-p", "Restart=always", "-p", "KillMode=process",
-		"-p", "WorkingDirectory=" + AgentsHome,
-		"--setenv=HOME=" + AgentsHome,
-		"--setenv=XDG_STATE_HOME=" + filepath.Join(AgentsHome, ".local", "state"),
-		"--setenv=XDG_CONFIG_HOME=" + filepath.Join(AgentsHome, ".config"),
+		"-p", "WorkingDirectory=" + CoreHome,
+		"--setenv=HOME=" + CoreHome,
+		"--setenv=XDG_STATE_HOME=" + filepath.Join(CoreHome, ".local", "state"),
+		"--setenv=XDG_CONFIG_HOME=" + filepath.Join(CoreHome, ".config"),
 		binary, "serve"}
 }
 
 // 「[Opus 5.5] owner is a user's ids, as files are given to it.」
 type owner struct{ uid, gid int }
 
-// 「[Opus 5.5] agentsUser is the agents' user, made a system user with no login where」
-// 「[Opus 5.5] the machine has none.」
-func agentsUser() (owner, error) {
-	u, err := user.Lookup(AgentsUser)
+// 「[Opus 5.5] systemUser is the user name, made a system user with no login and its」
+// 「[Opus 5.5] home at home where the machine has none.」
+func systemUser(name, home string) (owner, error) {
+	u, err := user.Lookup(name)
 	if err != nil {
 		var unknown user.UnknownUserError
 		if !errors.As(err, &unknown) {
-			return owner{}, errors.Wrapf(err, "whether %s is a user here did not read", AgentsUser)
+			return owner{}, errors.Wrapf(err, "whether %s is a user here did not read", name)
 		}
 		if said, err := exec.Command("useradd", "--system", "--user-group", "--create-home",
-			"--home-dir", AgentsHome, "--shell", "/usr/sbin/nologin", AgentsUser).CombinedOutput(); err != nil {
-			return owner{}, errors.Wrapf(err, "the user %s was not made: %s", AgentsUser, said)
+			"--home-dir", home, "--shell", "/usr/sbin/nologin", name).CombinedOutput(); err != nil {
+			return owner{}, errors.Wrapf(err, "the user %s was not made: %s", name, said)
 		}
-		if u, err = user.Lookup(AgentsUser); err != nil {
-			return owner{}, errors.Wrapf(err, "the user %s was made and did not read", AgentsUser)
+		if u, err = user.Lookup(name); err != nil {
+			return owner{}, errors.Wrapf(err, "the user %s was made and did not read", name)
 		}
 	}
 	uid, err := strconv.Atoi(u.Uid)
 	if err != nil {
-		return owner{}, errors.Wrapf(err, "%s's uid %q is not a number", AgentsUser, u.Uid)
+		return owner{}, errors.Wrapf(err, "%s's uid %q is not a number", name, u.Uid)
 	}
 	gid, err := strconv.Atoi(u.Gid)
 	if err != nil {
-		return owner{}, errors.Wrapf(err, "%s's gid %q is not a number", AgentsUser, u.Gid)
+		return owner{}, errors.Wrapf(err, "%s's gid %q is not a number", name, u.Gid)
 	}
 	return owner{uid, gid}, nil
 }
@@ -131,9 +167,9 @@ func quietAt(path string, who owner) error {
 	if err := quiet(path); err != nil {
 		return err
 	}
-	for at := path; at != AgentsHome && at != filepath.Dir(at); at = filepath.Dir(at) {
+	for at := path; at != CoreHome && at != filepath.Dir(at); at = filepath.Dir(at) {
 		if err := os.Lchown(at, who.uid, who.gid); err != nil {
-			return errors.Wrapf(err, "%s was not given to %s", at, AgentsUser)
+			return errors.Wrapf(err, "%s was not given to %s", at, CoreUser)
 		}
 	}
 	return nil
@@ -168,4 +204,37 @@ func placeBinary(from, to string) error {
 		return errors.Wrapf(err, "herdr-core beside %s was not made runnable", to)
 	}
 	return errors.Wrapf(os.Rename(tmp.Name(), to), "herdr-core was not put at %s", to)
+}
+
+// 「[Opus 5.5] sudoersRule lets qntx-hc start AgentsClaude as qntx-agents, and nothing」
+// 「[Opus 5.5] else as anyone.」
+func sudoersRule() string {
+	return CoreUser + " ALL=(" + AgentsUser + ") NOPASSWD: " + AgentsClaude + "\n"
+}
+
+// 「[Opus 5.5] placeSudoers writes rule at path, root's and 0440, where it is missing or」
+// 「[Opus 5.5] differs, and only once visudo has read it as sound.」
+func placeSudoers(path, rule string) error {
+	if held, err := os.ReadFile(path); err == nil && string(held) == rule {
+		return nil
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".qntx-hc-")
+	if err != nil {
+		return errors.Wrapf(err, "could not create a file beside %s", path)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.WriteString(rule); err != nil {
+		_ = tmp.Close()
+		return errors.Wrapf(err, "the sudoers rule was not written beside %s", path)
+	}
+	if err := tmp.Close(); err != nil {
+		return errors.Wrapf(err, "the sudoers rule beside %s did not close", path)
+	}
+	if err := os.Chmod(tmp.Name(), 0o440); err != nil {
+		return errors.Wrapf(err, "the sudoers rule beside %s was not made 0440", path)
+	}
+	if said, err := exec.Command("visudo", "-c", "-f", tmp.Name()).CombinedOutput(); err != nil {
+		return errors.Wrapf(err, "visudo did not read the rule %q as sound: %s", rule, said)
+	}
+	return errors.Wrapf(os.Rename(tmp.Name(), path), "the sudoers rule was not put at %s", path)
 }
