@@ -75,8 +75,11 @@ type Job struct {
 	Error         string          `json:"error,omitempty"`
 	ErrorDetails  []string        `json:"error_details,omitempty"`  // Structured error context from errors.GetAllDetails()
 	PluginVersion string          `json:"plugin_version,omitempty"` // Version of plugin that executed this job
-	ParentJobID   string          `json:"parent_job_id,omitempty"`  // For tasks grouped under parent job
-	RetryCount    int             `json:"retry_count,omitempty"`    // Number of retry attempts (max 2)
+	// 「[Opus 5.5] Waited is a job a person waits on as it runs: the worker takes it before every」
+	// 「[Opus 5.5] job nobody waits on. Said when the job is made, and kept as it was.」
+	Waited      bool   `json:"waited,omitempty"`
+	ParentJobID string `json:"parent_job_id,omitempty"` // For tasks grouped under parent job
+	RetryCount  int    `json:"retry_count,omitempty"`   // Number of retry attempts (max 2)
 
 	// TraceContext and TraceBaggage are the job's cause: the span it was
 	// enqueued under. A job is enqueued in one context and run later by a
