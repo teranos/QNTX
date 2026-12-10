@@ -49,19 +49,28 @@ func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
 	}
 }
 
-func TestTheAgentsCoreRunsAsItsOwnUserApartFromTheNode(t *testing.T) {
+func TestTheAgentsCoreRunsAsQntxHcApartFromTheAgents(t *testing.T) {
 	got := strings.Join(agentsArgs(AgentsBinary), " ")
 	for _, want := range []string{
-		"--unit qntx-agents-herdr-core", "--uid=qntx-agents", "--gid=qntx-agents",
-		"--setenv=HOME=/var/lib/qntx-agents", "-p KillMode=process",
+		"--unit qntx-hc-herdr-core", "--uid=qntx-hc", "--gid=qntx-hc",
+		"--setenv=HOME=/var/lib/qntx-hc", "-p KillMode=process",
 		"/usr/local/libexec/qntx/herdr-core serve",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("systemd-run is given %q, without %q", got, want)
 		}
 	}
-	if AgentsSocket() != "/var/lib/qntx-agents/.local/state/herdr-core/default/default.sock" {
+	if strings.Contains(got, "qntx-agents") {
+		t.Errorf("the core is run with the agents' user in %q", got)
+	}
+	if AgentsSocket() != "/var/lib/qntx-hc/.local/state/herdr-core/default/default.sock" {
 		t.Errorf("the agents' socket is %s", AgentsSocket())
+	}
+}
+
+func TestQntxHcMayStartOnlyClaudeAsTheAgents(t *testing.T) {
+	if got := sudoersRule(); got != "qntx-hc ALL=(qntx-agents) NOPASSWD: /usr/local/libexec/qntx/claude\n" {
+		t.Errorf("the sudoers rule is %q", got)
 	}
 }
 
