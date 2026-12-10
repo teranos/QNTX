@@ -39,7 +39,7 @@ func TestTheIslandCyclesThroughTheLatestErrors(t *testing.T) {
 	assert.NotContains(t, []string{latest[0].says, latest[1].says, latest[2].says, latest[3].says}, "oldest")
 
 	// "Don't we have room for a third one if you used space more efficiently?"
-	// Each turn shows the next two, the same two throughout its turn.
+	// 「[Opus 5.5] Each turn shows the next two, the same two throughout its turn.」
 	forget()
 	turn := time.Unix(0, 0).Add(1000 * insightTurn)
 	seen := [][]string{}
@@ -114,11 +114,11 @@ func TestANewerErrorDoesNotShowTheSameTwice(t *testing.T) {
 	latest = []insight{one("E"), one("A"), one("B"), one("C")}
 	assert.Equal(t, []string{"C", "E"}, saysOf(insightNow(now, turn.Add(insightTurn))), "after B, and from the end the latest")
 
-	// The last one shown is no longer among the latest: from the latest.
+	// 「[Opus 5.5] The last one shown is no longer among the latest: from the latest.」
 	latest = []insight{one("H"), one("G"), one("F"), one("C")}
 	assert.Equal(t, []string{"H", "G"}, saysOf(insightNow(now, turn.Add(2*insightTurn))))
 
-	// One error kept: one shown, not twice.
+	// 「[Opus 5.5] One error kept: one shown, not twice.」
 	latest = []insight{one("H")}
 	assert.Equal(t, []string{"H"}, saysOf(insightNow(now, turn.Add(3*insightTurn))))
 }
@@ -132,7 +132,7 @@ func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
 	}
 
 	// "Thin line between each item."
-	// Two fit: both whole, the first also what a tap on the lock screen opens.
+	// 「[Opus 5.5] Two fit: both whole, the first also what a tap on the lock screen opens.」
 	forget()
 	two := func() []insight {
 		return []insight{
@@ -155,7 +155,7 @@ func TestTheRefusalStandsHoweverLongTheError(t *testing.T) {
 	less.shows = less.shows[:1]
 	assert.NotEqual(t, shownAs(shown), shownAs(less), "which errors are shown is pushed when it changes")
 
-	// The second is too much: the first alone.
+	// 「[Opus 5.5] The second is too much: the first alone.」
 	forget()
 	second := func() []insight {
 		return []insight{

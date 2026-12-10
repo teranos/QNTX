@@ -75,3 +75,22 @@ func TestALogWithoutAMostIsHeldToTheStandard(t *testing.T) {
 		t.Errorf("a log.most that is not a size said %v", why)
 	}
 }
+
+// 「[Opus 5.5] A log.most no log can be held to, as 8EiB, is not a size: the log is held to the standard.」
+func TestALogMostPastWhatALogCanHoldIsNotASize(t *testing.T) {
+	for _, raw := range []string{"8EiB", "16EiB", "1B"} {
+		if IsLogMost(raw) {
+			t.Errorf("log.most %q taken as a size", raw)
+		}
+	}
+	SetPluginRecords(heldRecords{"huge": {Name: "huge", Config: map[string]string{PluginLogMostKey: "8EiB"}}})
+	t.Cleanup(func() { SetPluginRecords(recordsNotHanded{}) })
+	file, err, why := openPluginLog("huge", filepath.Join(t.TempDir(), "huge.log"))
+	if err != nil {
+		t.Fatalf("a log.most of 8EiB left the plugin without a log: %v", err)
+	}
+	defer file.Close()
+	if why == nil {
+		t.Error("a log.most of 8EiB said nothing")
+	}
+}

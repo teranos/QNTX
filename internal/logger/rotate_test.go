@@ -107,3 +107,55 @@ func TestABoundedFileWithItsOneHoldsAtMostItsMost(t *testing.T) {
 		t.Errorf("the file is named %s, want %s", f.Name(), path)
 	}
 }
+
+// 「[Opus 5.5] A closed log is not opened again by a write that would rotate it.」
+func TestAClosedBoundedFileIsNotOpenedAgainByAWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plugin.log")
+	f, err := OpenBounded(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(bytes.Repeat([]byte("x"), 50)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.Write([]byte("y")); err == nil {
+		t.Errorf("a write after Close wrote %d bytes", n)
+	}
+	if f.file != nil {
+		t.Errorf("a write after Close opened %s again", path)
+	}
+}
+
+// 「[Opus 5.5] A log larger than its bound when opened, as switchai-py's 438 MB was, is held」
+// 「[Opus 5.5] to it with its .1: of what was there, the last is kept.」
+func TestALogPastItsBoundWhenOpenedIsHeldToItsLast(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "switchai-py.log")
+	before := append(bytes.Repeat([]byte("o"), 300), bytes.Repeat([]byte("n"), 100)...)
+	if err := os.WriteFile(path, before, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".1", bytes.Repeat([]byte("z"), 500), 0644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := OpenBounded(path, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := f.HoldOne(); err != nil {
+		t.Fatal(err)
+	}
+	if total := sizeOf(t, path) + sizeOf(t, path+".1"); total > 200 {
+		t.Errorf("the log and its .1 hold %d bytes, want at most 200", total)
+	}
+	one, err := os.ReadFile(path + ".1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := before[len(before)-100:]; !bytes.Equal(one, want) {
+		t.Errorf("the .1 holds %q, want the last 100 bytes of the log", one)
+	}
+}
