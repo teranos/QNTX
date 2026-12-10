@@ -117,9 +117,9 @@ func Interrupt(home, name string) error {
 	return nil
 }
 
-// saidInSession is the session in herdr-core the turn printing to stream was
-// said in, from its first line; false for a turn Claude Code prints itself, or
-// a stream already gone.
+// 「[Opus 5.5] saidInSession is the session in herdr-core the turn printing to stream was」
+// 「[Opus 5.5] said in, from its first line; false for a turn Claude Code prints itself, or」
+// 「[Opus 5.5] a stream already gone.」
 func saidInSession(stream string) (inSession, bool, error) {
 	file, err := os.Open(stream)
 	if os.IsNotExist(err) {
