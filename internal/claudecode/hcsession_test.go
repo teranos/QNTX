@@ -106,6 +106,51 @@ func TestATurnInASessionIsReadFromTheSessionToWhereHerdrCoreSaysItEnded(t *testi
 	}
 }
 
+// 「[Fable 5.2, Opus 5.5] Answered by the chat, after the person sent /effort medium:」
+//
+// "error: no_result"
+//
+// 「[Fable 5.2, Opus 5.5] The person, of it:」
+//
+// "Why this error?"
+func TestACommandClaudeCodeRunsItselfEndsItsTurnWithWhatItPrinted(t *testing.T) {
+	held := sessionSilent
+	sessionSilent = time.Hour
+	t.Cleanup(func() { sessionSilent = held })
+	home := t.TempDir()
+	log := filepath.Join(home, "s-1.jsonl")
+	sent := time.Now().UnixMilli()
+	// 「[Fable 5.2, Opus 5.5] herdr-core says nothing new: the session was idle before and is still.」
+	socket := standInCore(t, func() map[string]any {
+		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent - 60_000}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: log, Sent: sent}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := `{"type":"user","sessionId":"s-1","message":{"role":"user","content":"<command-name>/effort</command-name>\n            <command-args>medium</command-args>"}}
+{"type":"user","sessionId":"s-1","message":{"role":"user","content":"<local-command-stdout>Set effort level to medium</local-command-stdout>"}}
+`
+	if err := os.WriteFile(log, []byte(ran), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(ctx, func(Message) {})
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if answer.IsError || answer.Text != "Set effort level to medium" {
+		t.Errorf("the answer is %+v", answer)
+	}
+}
+
 func TestASessionThatWaitsOnAPersonAnswersSo(t *testing.T) {
 	// Waited on no longer: the turn answers that it waits.
 	held := sessionWaitsOnAPerson

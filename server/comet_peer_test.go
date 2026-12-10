@@ -34,7 +34,7 @@ func TestAPeersCometAsksGitHubThroughItsPrimary(t *testing.T) {
 		},
 		held: true,
 	}}
-	ground := comet.Source{Owner: "teranos", Repo: "ground", Branch: "main"}
+	ground := comet.Source{Owner: "Ground-Institute", Repo: "Ground-Code", Branch: "main"}
 
 	rev, err := cometNode{s}.Latest(context.Background(), ground)
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestAPeersCometAsksGitHubThroughItsPrimary(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "the archive", string(fetched))
 	assert.Equal(t, []string{
-		"https://api.github.com/repos/teranos/ground/commits?per_page=1&sha=main",
-		"https://api.github.com/repos/teranos/ground/tarball/3a65c998",
+		"https://api.github.com/repos/Ground-Institute/Ground-Code/commits?per_page=1&sha=main",
+		"https://api.github.com/repos/Ground-Institute/Ground-Code/tarball/3a65c998",
 	}, asked)
 }
