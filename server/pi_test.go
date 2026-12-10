@@ -191,7 +191,7 @@ func TestPiDoesNotAnswerWhileClaudeCodeIsInATurn(t *testing.T) {
 // piSessionSaid is the agent's session in Pi as pi session reads it.
 func piSessionSaid(t *testing.T, s *QNTXServer) [][2]string {
 	t.Helper()
-	answer, refused := s.harnessSession(s.piHarness())
+	answer, refused := s.harnessSession(s.piHarness(), 0)
 	require.Nil(t, refused)
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
