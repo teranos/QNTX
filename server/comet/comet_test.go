@@ -379,7 +379,7 @@ type engineNode struct {
 }
 
 func (e engineNode) Latest(_ context.Context, source Source) (string, error) {
-	if source.Repo == "ground" {
+	if source.Repo == Ground.Repo {
 		e.asked <- source
 		return "", errors.New("no GitHub in a test")
 	}
