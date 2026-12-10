@@ -153,7 +153,7 @@ func (s *QNTXServer) elementTaskAgent(element string) (taskAgent, error) {
 	if _, refusal := elementOf(sigil.Sent{"element": element}); refusal != nil {
 		return taskAgent{}, a2aRefusal(a2asdk.ErrTaskNotFound, refusal.GetSays())
 	}
-	agent, refusal := s.holdElementAgent(element)
+	agent, refusal := s.holdElementAgent(element, elementAsRoot)
 	if refusal != nil {
 		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, refusal.GetSays())
 	}

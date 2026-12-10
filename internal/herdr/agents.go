@@ -15,6 +15,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	errors "github.com/teranos/sacred-error"
@@ -237,6 +238,13 @@ func GiveToAgents(path string) error {
 	who, err := systemUser(AgentsUser, AgentsHome)
 	if err != nil {
 		return err
+	}
+	// 「[Opus 5.5] The directories between qntx-agents' home and path are its too, or」
+	// 「[Opus 5.5] it could not enter path.」
+	for at := filepath.Dir(path); strings.HasPrefix(at, AgentsHome+string(filepath.Separator)); at = filepath.Dir(at) {
+		if err := os.Lchown(at, who.uid, who.gid); err != nil {
+			return errors.Wrapf(err, "%s was not given to %s", at, AgentsUser)
+		}
 	}
 	return errors.Wrapf(filepath.WalkDir(path, func(at string, _ os.DirEntry, err error) error {
 		if err != nil {
