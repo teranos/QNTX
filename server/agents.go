@@ -474,7 +474,7 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 				{
 					Name:   "session",
 					Does:   "The namespace agent's one session in the harness named, whole: everything said to it there by whoever said it, as a transcript.",
-					Takes:  with(harness),
+					Takes:  with(harness, lastParam()),
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at + "/session"},
 				},
@@ -640,17 +640,17 @@ func (s *QNTXServer) agentsSession(ctx context.Context, sent sigil.Sent) (any, *
 	case agentLineCodex:
 		held, refused := s.namespaceCodexAgent(ctx, sent)
 		return then(held, refused, func(held aCodexAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(namespaceCodexHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(namespaceCodexHarness()), newestAsked(sent))
 		})
 	case agentLineClaude:
 		held, refused := s.namespaceAgent(ctx, sent)
 		return then(held, refused, func(held anAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(s.claudeHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(s.claudeHarness()), newestAsked(sent))
 		})
 	case agentLinePi:
 		held, refused := s.namespacePiAgent(ctx, sent)
 		return then(held, refused, func(held aPiAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(s.piHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(s.piHarness()), newestAsked(sent))
 		})
 	}
 	return nil, notANamespaceHarness(sent)

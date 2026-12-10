@@ -62,6 +62,10 @@ message Transcript {
   string model = 7;
   // The effort its last Stop ran at, as that Stop's effort.level says.
   string effort = 8;
+  // How many times a person spoke in it, every turn counted however few are
+  // given: whoever reads only its newest turns still knows whether one more
+  // was said.
+  int32 spoken = 9;
 }
 
 // Turn is one thing said or done in a session, naming the attestation it was

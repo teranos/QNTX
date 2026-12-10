@@ -131,7 +131,7 @@ func TestCodexSessionReadsAsTheOthers(t *testing.T) {
 	_, refused := sayingToCodex(s, sigil.Sent{"says": "how long has the box been up?"})
 	require.Nil(t, refused)
 
-	answer, refused := s.harnessSession(s.codexHarness())
+	answer, refused := s.harnessSession(s.codexHarness(), 0)
 	require.Nil(t, refused)
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
