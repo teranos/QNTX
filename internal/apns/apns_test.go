@@ -148,10 +148,18 @@ func TestALiveActivityMovesAndEndsByItsOwnToken(t *testing.T) {
 	_, err = s.Show(context.Background(), Activity{Token: "bb22", Event: ActivityEnds, State: map[string]any{"says": "sent"}, Gone: now})
 	require.NoError(t, err)
 
-	require.Len(t, at.asked, 2)
+	// "Alert on new."
+	_, err = s.Show(context.Background(), Activity{Token: "bb22", Event: ActivityMoves, State: map[string]any{"says": "a new error"}, Title: "the batch was not sent", Body: "anthropic answered 529"})
+	require.NoError(t, err)
+
+	require.Len(t, at.asked, 3)
 	assert.Equal(t, "/3/device/bb22", at.asked[0].URL.Path)
 	assert.Equal(t, map[string]any{"timestamp": float64(now.Unix()), "event": "update", "content-state": map[string]any{"says": "held until tomorrow"}}, at.bodies[0]["aps"])
 	assert.Equal(t, map[string]any{"timestamp": float64(now.Unix()), "event": "end", "content-state": map[string]any{"says": "sent"}, "dismissal-date": float64(now.Unix())}, at.bodies[1]["aps"])
+	assert.Equal(t, map[string]any{
+		"timestamp": float64(now.Unix()), "event": "update", "content-state": map[string]any{"says": "a new error"},
+		"alert": map[string]any{"title": "the batch was not sent", "body": "anthropic answered 529"},
+	}, at.bodies[2]["aps"], "a move with a title alerts")
 }
 
 // Apple is asked for a new hour's admission no more often than it allows.

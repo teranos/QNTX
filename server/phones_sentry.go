@@ -143,6 +143,8 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 	}
 	said := alone
 	said.Says, said.Preview = turn[0].says, turn[0].preview
+	// "Alert on new."
+	said.alerts = alertsIn(turn)
 	opened := said
 	opened.opens = turn[0].whole
 	// "Don't we have room for a third one if you used space more efficiently?"
@@ -157,7 +159,7 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 		ladder = append(ladder, each)
 	}
 	for _, shown := range append(ladder, opened, said) {
-		if apns.Fits(sentryStarts("", shown, &failure, standing)) {
+		if apns.Fits(sentryStarts("", shown, &failure, standing)) && apns.Fits(sentryMoves("", shown, &failure, standing)) {
 			return shown, &failure
 		}
 	}
@@ -174,6 +176,16 @@ func sentryStarts(token string, shown waitsShown, failure *errors.Error, standin
 		State:      islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
 		Title:      failure.Title(), Body: standing.says,
 		Stale: standing.until, Expires: standing.until,
+	}
+}
+
+// 「[Opus 5.5] sentryMoves is a move of the Live Activity of a refusal to shown, alerting where it alerts of an error.」
+func sentryMoves(token string, shown waitsShown, failure *errors.Error, standing sentryStanding) apns.Activity {
+	title, body := alertSaid(shown.alerts)
+	return apns.Activity{
+		Token: token, Event: apns.ActivityMoves,
+		State: islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
+		Title: title, Body: body, Stale: standing.until,
 	}
 }
 
@@ -251,6 +263,12 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 				failed = append(failed, err.Error())
 			}
 		default:
+			failed = append(failed, err.Error())
+		}
+	}
+	// 「[Opus 5.5] Started showing errors to alert of: the start lit the island with them, and they are alerted of.」
+	if begun > 0 && len(shown.alerts) > 0 {
+		if err := s.alerted(ctx, shown.alerts, now); err != nil {
 			failed = append(failed, err.Error())
 		}
 	}

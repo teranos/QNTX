@@ -83,6 +83,9 @@ type waitsShown struct {
 	// "Don't we have room for a third one if you used space more efficiently?"
 	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
 	shows []json.RawMessage
+	// "Alert on new."
+	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
+	alerts []insight
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -635,6 +638,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	var alerting []insight
 	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
 	var blocked []herdr.Terminal
 	var sessionsErr error
@@ -730,10 +734,12 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		recorded := map[string]any{"platform": "ios", "waits": stands.Waits, "phone": stands.Phone}
 		if waits != nil {
 			as := shownAs(*waits)
-			if stands.Shows == as {
+			// 「[Opus 5.5] Shown already, and nothing to alert of: nothing is said.」
+			if stands.Shows == as && len(waits.alerts) == 0 {
 				continue
 			}
 			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits, Failure: wears}, stale
+			says.Title, says.Body = alertSaid(waits.alerts)
 			recorded["gone"], recorded["shows"] = false, as
 		} else {
 			says.Event, says.State, says.Gone = apns.ActivityEnds, islandShown{Waits: stands.Waits, Shown: ended(became)}, now.Add(leavesAfter)
@@ -757,6 +763,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			continue
 		}
 		if err := s.nodeRecords().nodeRecord(s.nodeActor(), activitiesSubject, token, "_", recorded); err != nil {
+			failed = append(failed, err.Error())
+		}
+		if err == nil && waits != nil && len(waits.alerts) > 0 {
+			alerting = waits.alerts
+		}
+	}
+	// 「[Opus 5.5] Alerted of on a phone: written once, however many phones it was said to.」
+	if len(alerting) > 0 {
+		if err := s.alerted(ctx, alerting, now); err != nil {
 			failed = append(failed, err.Error())
 		}
 	}

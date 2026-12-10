@@ -2,10 +2,14 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+
+	errors "github.com/teranos/sacred-error"
 )
 
 // "I am okay with seeing the thing about sentry"
@@ -21,7 +25,8 @@ import (
 //
 // 「[Opus 5.5] Under the refusal the island cycles through the node's latest errors (errors_kept, "we own」
 // 「[Opus 5.5] errors, not sentry"): one at a time, its title and its why, and every insightTurn the next.」
-// 「[Opus 5.5] The errors are read once when a turn begins, so nothing is pushed within a turn.」
+// 「[Opus 5.5] The errors are read each time the node looks; a turn shows the same ones throughout, unless」
+// 「[Opus 5.5] one is to be alerted of (alertOf): that one starts a turn at once, first.」
 
 // "Do we know how much screen-time we give any thing for a 8 or 7 h period?"
 // 「[Opus 5.5] A turn is fifteen minutes: seven hours are 28 turns, and with the latest four errors each is」
@@ -42,18 +47,66 @@ type insight struct {
 	// 「[Opus 5.5] key is which error it is, as errors_kept keys it.」
 	key, says, preview string
 	whole              json.RawMessage
+	// 「[Opus 5.5] firstSeen and lastSeen are when errors_kept first and last saw it, as keptTime text.」
+	firstSeen, lastSeen string
+	// 「[Opus 5.5] alerted is what errors_alerted says of it, where it says anything (known).」
+	alerted errorAlerted
+	// 「[Opus 5.5] alerts is alertNew or alertAgain where the turn showing it alerts of it, else empty.」
+	alerts string
 }
 
-// 「[Opus 5.5] latestErrors is the node's latest errors, the latest first, as the island shows them. None」
-// 「[Opus 5.5] read is none shown: the island then draws the refusal alone.」
+// "Alert on new."
+// "On recurring, alert once more in 3h, then again in 24h then again in 72h, and a last time in one week."
+//
+// 「[Opus 5.5] alertAgain is how long after the last alert a recurring error alerts once more, each in turn.」
+// 「[Opus 5.5] Counted from the alert before, not the first: one back after four days alerts once, not three」
+// 「[Opus 5.5] times over. After the last, it alerts no more until its errors_kept row goes and it is new.」
+var alertAgain = []time.Duration{3 * time.Hour, 24 * time.Hour, 72 * time.Hour, 7 * 24 * time.Hour}
+
+const (
+	alertNew    = "new"
+	alertRecurs = "again"
+)
+
+// 「[Opus 5.5] errorAlerted is a row of errors_alerted: when the island first and last alerted of an error,」
+// 「[Opus 5.5] as keptTime text, and how many times.」
+type errorAlerted struct {
+	known       bool
+	first, last string
+	alerts      int
+}
+
+// 「[Opus 5.5] alertOf is whether one is alerted of now: new, where the island never alerted of it or its」
+// 「[Opus 5.5] row came back after it did; again, where it was seen since the last alert and the next of」
+// 「[Opus 5.5] alertAgain has passed since that alert; else not.」
+func alertOf(one insight, now time.Time) string {
+	said := one.alerted
+	if !said.known || one.firstSeen > said.first {
+		return alertNew
+	}
+	next := said.alerts - 1
+	if next < 0 || next >= len(alertAgain) || one.lastSeen <= said.last {
+		return ""
+	}
+	last, err := time.Parse(keptTime, said.last)
+	if err != nil || now.Before(last.Add(alertAgain[next])) {
+		return ""
+	}
+	return alertRecurs
+}
+
+// 「[Opus 5.5] latestErrors is the node's latest errors, the latest first, as the island shows them, each with」
+// 「[Opus 5.5] what errors_alerted says of it. None read is none shown: the island then draws the refusal alone.」
 func (s *QNTXServer) latestErrors() []insight {
 	if s == nil || s.nodeDB == nil {
 		return nil
 	}
 	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
 	defer done()
-	rows, err := s.nodeDB.QueryContext(ctx,
-		`SELECT key, error FROM errors_kept ORDER BY last_seen DESC LIMIT ?`, errorsOnIsland)
+	rows, err := s.nodeDB.QueryContext(ctx, `
+		SELECT k.key, k.error, k.first_seen, k.last_seen, a.first_alerted, a.alerts, a.last_alerted
+		FROM errors_kept k LEFT JOIN errors_alerted a ON a.key = k.key
+		ORDER BY k.last_seen DESC LIMIT ?`, errorsOnIsland)
 	if err != nil {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read", "error", err)
 		return nil
@@ -61,8 +114,10 @@ func (s *QNTXServer) latestErrors() []insight {
 	defer rows.Close()
 	latest := []insight{}
 	for rows.Next() {
-		var key, said string
-		if err := rows.Scan(&key, &said); err != nil {
+		var key, said, firstSeen, lastSeen string
+		var first, last sql.NullString
+		var alerts sql.NullInt64
+		if err := rows.Scan(&key, &said, &firstSeen, &lastSeen, &first, &alerts, &last); err != nil {
 			s.logger.Named("phones").Warnw("The island shows no errors: a row of errors_kept was not read", "error", err)
 			return nil
 		}
@@ -74,13 +129,43 @@ func (s *QNTXServer) latestErrors() []insight {
 			s.logger.Named("phones").Warnw("An error in errors_kept is not shown on the island: it does not read", "error", err)
 			continue
 		}
-		latest = append(latest, insight{key: key, says: made.Title, preview: made.Why, whole: json.RawMessage(said)})
+		latest = append(latest, insight{
+			key: key, says: made.Title, preview: made.Why, whole: json.RawMessage(said),
+			firstSeen: firstSeen, lastSeen: lastSeen,
+			alerted: errorAlerted{known: first.Valid, first: first.String, last: last.String, alerts: int(alerts.Int64)},
+		})
 	}
 	if err := rows.Err(); err != nil {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read to its end", "error", err)
 		return nil
 	}
 	return latest
+}
+
+// 「[Opus 5.5] alerted writes that the island alerted of each error in shown it alerts of, at now: a new one」
+// 「[Opus 5.5] begins its count again, a recurring one counts one more.」
+func (s *QNTXServer) alerted(ctx context.Context, shown []insight, now time.Time) error {
+	if s == nil || s.nodeDB == nil {
+		return nil
+	}
+	at := now.UTC().Format(keptTime)
+	for _, one := range shown {
+		var err error
+		switch one.alerts {
+		case alertNew:
+			_, err = s.nodeDB.ExecContext(ctx, `
+				INSERT INTO errors_alerted (key, first_alerted, alerts, last_alerted) VALUES (?, ?, 1, ?)
+				ON CONFLICT (key) DO UPDATE SET first_alerted = excluded.first_alerted, alerts = 1, last_alerted = excluded.last_alerted`,
+				one.key, at, at)
+		case alertRecurs:
+			_, err = s.nodeDB.ExecContext(ctx,
+				`UPDATE errors_alerted SET alerts = alerts + 1, last_alerted = ? WHERE key = ?`, at, one.key)
+		}
+		if err != nil {
+			return errors.Wrapf(err, "that the island alerted of %q was not written to errors_alerted", one.says)
+		}
+	}
+	return nil
 }
 
 // 「[Opus 5.5] insightHeld is the turn the island is on and the errors it shows in it.」
@@ -91,15 +176,27 @@ var insightHeld struct {
 	held  bool
 }
 
-// 「[Opus 5.5] insightNow is the errors whose turn it is: read when its turn begins, and the same until the」
-// 「[Opus 5.5] next. Each turn shows the ones after the last error the turn before showed, and from the end」
-// 「[Opus 5.5] the latest; when that error is no longer among the latest, from the latest. No errors, nothing」
-// 「[Opus 5.5] under the refusal.」
+// 「[Opus 5.5] insightNow is the errors whose turn it is: the same throughout a turn. Each turn shows the ones」
+// 「[Opus 5.5] after the last error the turn before showed, and from the end the latest; when that error is no」
+// 「[Opus 5.5] longer among the latest, from the latest. One to be alerted of (alertOf) starts the turn again」
+// 「[Opus 5.5] at once, shown first and marked alerts, until alerted writes it. No errors, nothing under the」
+// 「[Opus 5.5] refusal.」
 func insightNow(latest func() []insight, now time.Time) []insight {
 	turn := now.Unix() / int64(insightTurn/time.Second)
 	insightHeld.Lock()
 	defer insightHeld.Unlock()
-	if insightHeld.held && insightHeld.turn == turn {
+	all := latest()
+	due := []insight{}
+	for _, one := range all {
+		if one.alerts = alertOf(one, now); one.alerts != "" {
+			due = append(due, one)
+		}
+	}
+	if insightHeld.held && insightHeld.turn == turn && len(due) == 0 {
+		// 「[Opus 5.5] Alerted of already: what the turn shows stays, and alerts no more.」
+		for i := range insightHeld.shown {
+			insightHeld.shown[i].alerts = ""
+		}
 		return insightHeld.shown
 	}
 	before := ""
@@ -107,16 +204,34 @@ func insightNow(latest func() []insight, now time.Time) []insight {
 		before = insightHeld.shown[n-1].key
 	}
 	insightHeld.turn, insightHeld.shown, insightHeld.held = turn, nil, true
-	all := latest()
 	if len(all) == 0 {
 		return nil
 	}
+	for _, one := range due[:min(errorsAtOnce, len(due))] {
+		insightHeld.shown = append(insightHeld.shown, one)
+	}
 	next := 0
-	if i := slices.IndexFunc(all, func(one insight) bool { return one.key == before }); before != "" && i >= 0 {
+	if i := slices.IndexFunc(all, func(one insight) bool { return one.key == before }); len(due) == 0 && before != "" && i >= 0 {
 		next = (i + 1) % len(all)
 	}
-	for i := range min(errorsAtOnce, len(all)) {
-		insightHeld.shown = append(insightHeld.shown, all[(next+i)%len(all)])
+	for i := 0; i < len(all) && len(insightHeld.shown) < min(errorsAtOnce, len(all)); i++ {
+		one := all[(next+i)%len(all)]
+		if !slices.ContainsFunc(insightHeld.shown, func(shown insight) bool { return shown.key == one.key }) {
+			insightHeld.shown = append(insightHeld.shown, one)
+		}
 	}
 	return insightHeld.shown
+}
+
+// 「[Opus 5.5] alertsIn is the errors a turn alerts of, the first the one the alert says.」
+func alertsIn(turn []insight) []insight {
+	return slices.DeleteFunc(slices.Clone(turn), func(one insight) bool { return one.alerts == "" })
+}
+
+// 「[Opus 5.5] alertSaid is what an alert of these errors says: the first's title, and its why.」
+func alertSaid(alerts []insight) (title, body string) {
+	if len(alerts) == 0 {
+		return "", ""
+	}
+	return alerts[0].says, strings.TrimSpace(alerts[0].preview)
 }

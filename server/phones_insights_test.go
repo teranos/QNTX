@@ -34,6 +34,8 @@ func TestTheIslandCyclesThroughTheLatestErrors(t *testing.T) {
 
 	latest := s.latestErrors()
 	require.Len(t, latest, errorsOnIsland, "the latest four")
+	// 「[Opus 5.5] Alerted of already: what follows is the cycle, with nothing to alert of.」
+	require.NoError(t, s.alerted(ctx, alertedAs(alertNew, latest...), at))
 	assert.Equal(t, "latest", latest[0].says)
 	assert.Equal(t, "second", latest[3].says)
 	assert.NotContains(t, []string{latest[0].says, latest[1].says, latest[2].says, latest[3].says}, "oldest")
@@ -105,7 +107,9 @@ func saysOf(turn []insight) []string {
 // 「[Opus 5.5] A newer error does not give the turn back to the one just shown.」
 func TestANewerErrorDoesNotShowTheSameTwice(t *testing.T) {
 	forget()
-	one := func(key string) insight { return insight{key: key, says: key} }
+	one := func(key string) insight {
+		return insight{key: key, says: key, alerted: errorAlerted{known: true, alerts: 1}}
+	}
 	latest := []insight{one("A"), one("B"), one("C"), one("D")}
 	turn := time.Unix(0, 0).Add(1000 * insightTurn)
 	now := func() []insight { return latest }
