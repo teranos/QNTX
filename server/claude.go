@@ -329,7 +329,13 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}
 			// "which is for A2A agents to receive a coment first, or be known that they run under ground before they do A2A shut"
 			if err := comet.Under(agent.home); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050): " + err.Error()}
+				// 「[Opus 5.5] An agent whose ground was never built has it built now; nothing」
+				// 「[Opus 5.5] else would build it, and it would be refused for ever.」
+				if !comet.Building(agent.home) {
+					reach := s.groundReach(agent.home)
+					s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
+				}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050), which is being built: " + err.Error()}
 			}
 			// A repository the agent cloned since its last turn is trusted before a ritual starts in it.
 			if err := comet.AgentTrust(agent.home); err != nil {
@@ -376,7 +382,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			//
 			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
 			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
-			if agent.namespace != auth.NamespaceSystem && s.herdrCore != nil && herdr.AgentsServing() &&
+			if s.herdrCore != nil && herdr.AgentsServing() &&
 				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
 				said.Apart, said.Agents = true, true
 			}

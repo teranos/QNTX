@@ -177,9 +177,9 @@ func TestEachElementIsItsOwnAgentAndItsOwnConversation(t *testing.T) {
 	assert.True(t, resumed, "day 3 did not resume day 1's session")
 
 	// Each element is its own agent, its own key, told it is that element; it stands where the Node Agent stands, run as [agent.root] says.
-	note, refused := s.holdElementAgent("note-1")
+	note, refused := s.holdElementAgent("note-1", asRoot)
 	require.Nil(t, refused)
-	ax, refused := s.holdElementAgent("ax-element")
+	ax, refused := s.holdElementAgent("ax-element", asRoot)
 	require.Nil(t, refused)
 	assert.NotEqual(t, note.did, ax.did)
 	assert.NotEqual(t, note.did, s.nodeAgent.did)
