@@ -134,7 +134,7 @@ func TestTheLiveSessionHandsTheWordsBeforeTheTurnEnds(t *testing.T) {
 func TestAnElementAgentsLiveSessionIsItsOwn(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	agent, refused := s.holdElementAgent("agent-element", asRoot)
+	agent, refused := s.holdElementAgent("agent-element", elementAsRoot)
 	require.Nil(t, refused)
 	stream := filepath.Join(agent.home, "turns", "s-el.1791900000000000000.stream")
 	require.NoError(t, os.MkdirAll(filepath.Dir(stream), 0o700))
@@ -179,10 +179,10 @@ func TestEveryElementAgentHeldIsListed(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
 	for _, element := range []string{"agent-element", "story-1-root-invites-a-user"} {
-		_, refused := s.holdElementAgent(element, asRoot)
+		_, refused := s.holdElementAgent(element, elementAsRoot)
 		require.Nil(t, refused)
 	}
-	shaken, _ := s.holdElementAgent("agent-element", asRoot)
+	shaken, _ := s.holdElementAgent("agent-element", elementAsRoot)
 	require.NoError(t, shaken.keepIn(filepath.Join(shaken.sessionDir, claudeSessionFile), "s-shaken"))
 
 	answer, refused := s.elementsList(context.Background(), sigil.Sent{})
@@ -199,7 +199,7 @@ func TestEveryElementAgentHeldIsListed(t *testing.T) {
 func TestAnElementOnTheBoxHasNoConsoleSessions(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	_, refused := s.holdElementAgent("agent-element", asRoot)
+	_, refused := s.holdElementAgent("agent-element", elementAsRoot)
 	require.Nil(t, refused)
 	answer, refused := s.elementSessions(context.Background(), sigil.Sent{"element": "agent-element"})
 	require.Nil(t, refused)
@@ -212,7 +212,7 @@ func TestAnElementOnTheBoxHasNoConsoleSessions(t *testing.T) {
 func TestAnElementOnTheBoxPicksNoConsoleSession(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	_, refused := s.holdElementAgent("agent-element", asRoot)
+	_, refused := s.holdElementAgent("agent-element", elementAsRoot)
 	require.Nil(t, refused)
 	_, refused = s.elementPickSession(context.Background(), sigil.Sent{"element": "agent-element", "session": "sesn_x"})
 	require.NotNil(t, refused)

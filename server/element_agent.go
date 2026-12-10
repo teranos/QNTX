@@ -86,28 +86,28 @@ func elementPurpose(element string) string {
 
 // "And when chosen new then you get the choice between actually being the root agent of that element or the Phase 2 herdr-core one."
 //
-// 「[Opus 5.5] asHerdr is the element's other agent: its own, run in the agents'」
+// 「[Opus 5.5] elementAsHerdr is the element's other agent: its own, run in the agents'」
 // 「[Opus 5.5] herdr-core as qntx-agents (herdr phase 2), with its own home and」
-// 「[Opus 5.5] conversation. The element's agent as ROOT's is asRoot, and is the one」
+// 「[Opus 5.5] conversation. The element's agent as ROOT's is elementAsRoot, and is the one」
 // 「[Opus 5.5] a call that names none speaks to.」
 const (
-	asRoot  = "root"
-	asHerdr = "herdr"
+	elementAsRoot  = "root"
+	elementAsHerdr = "herdr"
 )
 
 // 「[Opus 5.5] asParam is which of the element's agents a call speaks to.」
 func asParam() *protocol.Param {
-	return &protocol.Param{Name: "as", OneOf: []string{asRoot, asHerdr},
+	return &protocol.Param{Name: "as", OneOf: []string{elementAsRoot, elementAsHerdr},
 		Says: "Which of the element's agents: root, ROOT's own, in the Node Agent's home (the one a call that names none speaks to), or herdr, its own run in the agents' herdr-core as qntx-agents."}
 }
 
 // 「[Opus 5.5] asOf is which of the element's agents a call names.」
 func asOf(sent sigil.Sent) (string, *protocol.Refusal) {
 	switch as := sent["as"]; as {
-	case "", asRoot:
-		return asRoot, nil
-	case asHerdr:
-		return asHerdr, nil
+	case "", elementAsRoot:
+		return elementAsRoot, nil
+	case elementAsHerdr:
+		return elementAsHerdr, nil
 	default:
 		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "as", Says: "an element's agent is root or herdr, and " + as + " is neither"}
 	}
@@ -135,7 +135,7 @@ func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 // "DAY 3 SHAKE AGAIN, SAME ELEMENT"
 func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol.Refusal) {
 	purpose := elementPurpose(element)
-	if as == asHerdr {
+	if as == elementAsHerdr {
 		purpose = "agent:element-herdr:" + slug.Of(element)
 	}
 	if held, ok := s.elementAgents.of(purpose); ok {
@@ -153,7 +153,7 @@ func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol
 	}
 	agent.namespace, agent.called, agent.element = auth.NamespaceSystem, "the element "+element, element
 	agent.sessionDir = filepath.Join(elementsDir, slug.Of(element))
-	if as == asHerdr {
+	if as == elementAsHerdr {
 		if s.herdrCore == nil || !herdr.AgentsServing() {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no agents' herdr-core serves this node, so " + element + " has no agent run in it"}
 		}

@@ -508,7 +508,7 @@ func TestAnElementsAgentIsGivenTheServerAsAROOTAccessibleAgent(t *testing.T) {
 	node := httptest.NewServer(s.served)
 	t.Cleanup(node.Close)
 
-	element, refused := s.holdElementAgent("phone", asRoot)
+	element, refused := s.holdElementAgent("phone", elementAsRoot)
 	require.Nil(t, refused)
 	given := s.consumedForAgent(element, element.door)
 	require.Len(t, given, 1)
