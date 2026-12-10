@@ -209,7 +209,47 @@ func placeBinary(from, to string) error {
 // 「[Opus 5.5] sudoersRule lets qntx-hc start AgentsClaude as qntx-agents, and nothing」
 // 「[Opus 5.5] else as anyone.」
 func sudoersRule() string {
-	return CoreUser + " ALL=(" + AgentsUser + ") NOPASSWD: " + AgentsClaude + "\n"
+	return CoreUser + " ALL=(" + AgentsUser + ") NOPASSWD:SETENV: " + AgentsClaude + "\n"
+}
+
+// 「[Opus 5.5] AgentsServing is whether the agents' core listens, so an agent's turn」
+// 「[Opus 5.5] can be said in it.」
+func AgentsServing() bool {
+	return Serving(AgentsSocket())
+}
+
+// 「[Opus 5.5] AsAgents is how the agents' core starts claude with args: through the」
+// 「[Opus 5.5] one sudoers rule, as qntx-agents, in its home, keeping the environment」
+// 「[Opus 5.5] the turn is given.」
+func AsAgents(args []string) []string {
+	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "--", AgentsClaude}, args...)
+}
+
+// 「[Opus 5.5] PlaceClaude puts the node's Claude Code at AgentsClaude, root's and」
+// 「[Opus 5.5] readable by all, where it is missing or differs.」
+func PlaceClaude(binary string) error {
+	return placeBinary(binary, AgentsClaude)
+}
+
+// 「[Opus 5.5] GiveToAgents gives everything under path to qntx-agents, so an agent's」
+// 「[Opus 5.5] turn run as that user can read and write its own home.」
+func GiveToAgents(path string) error {
+	who, err := systemUser(AgentsUser, AgentsHome)
+	if err != nil {
+		return err
+	}
+	return errors.Wrapf(filepath.WalkDir(path, func(at string, _ os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		return os.Lchown(at, who.uid, who.gid)
+	}), "%s was not given to %s", path, AgentsUser)
+}
+
+// 「[Opus 5.5] AgentsHomes is where the node keeps its namespaces' agents once the」
+// 「[Opus 5.5] agents' core serves: in qntx-agents' home, which that user can enter.」
+func AgentsHomes() string {
+	return filepath.Join(AgentsHome, "agents")
 }
 
 // 「[Opus 5.5] placeSudoers writes rule at path, root's and 0440, where it is missing or」

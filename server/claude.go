@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/herdr"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -370,6 +371,14 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
 				Started: t.started,
+			}
+			// "Start phase 2"
+			//
+			// A namespace's agent is said in the agents' core, as qntx-agents,
+			// once that core serves and the agent lives where that user can enter.
+			if agent.namespace != auth.NamespaceSystem && s.herdrCore != nil && herdr.AgentsServing() &&
+				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+				said.Apart, said.Agents = true, true
 			}
 			if said.Apart && s.herdrCore != nil {
 				if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {

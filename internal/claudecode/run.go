@@ -55,6 +55,9 @@ type Said struct {
 	Apart bool
 	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
 	Herdr string
+	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
+	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
+	Agents bool
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)

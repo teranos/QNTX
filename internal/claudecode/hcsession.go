@@ -105,8 +105,14 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		return false, errors.Wrap(err, "whose herdr-core the session is in did not read")
 	}
 	socket := herdr.Socket(home)
+	if s.Agents {
+		socket = herdr.AgentsSocket()
+		if !herdr.Serving(socket) {
+			return false, errors.Newf("the agents' herdr-core does not listen at %s", socket)
+		}
+	}
 	// 「[Opus 5.5] A core that stopped since the node started one is started again, as the node starts it.」
-	if !herdr.Serving(socket) {
+	if !s.Agents && !herdr.Serving(socket) {
 		current := filepath.Join(filepath.Dir(filepath.Dir(s.Herdr)), "current", "herdr-core")
 		if err := herdr.Quiet(home); err != nil {
 			return false, err
@@ -151,9 +157,21 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		if len(s.MCP) > 0 {
 			args = append(args, "--mcp-config", filepath.Join(s.Home, "mcp.json"), "--strict-mcp-config")
 		}
-		binary, argv, err := Invocation(s.Binary, args)
-		if err != nil {
-			return false, err
+		var command []string
+		if s.Agents {
+			if err := herdr.PlaceClaude(s.Binary); err != nil {
+				return false, err
+			}
+			if err := herdr.GiveToAgents(s.Home); err != nil {
+				return false, err
+			}
+			command = herdr.AsAgents(args)
+		} else {
+			binary, argv, err := Invocation(s.Binary, args)
+			if err != nil {
+				return false, err
+			}
+			command = append([]string{binary}, argv...)
 		}
 		environment := map[string]string{}
 		for _, kv := range env {
@@ -161,7 +179,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				environment[key] = value
 			}
 		}
-		run := map[string]any{"argv": append([]string{binary}, argv...), "cwd": at, "env": environment, "name": name,
+		run := map[string]any{"argv": command, "cwd": at, "env": environment, "name": name,
 			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
 		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
 			return false, err

@@ -32,6 +32,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/internal/slug"
@@ -63,6 +64,11 @@ func agentPurpose(namespace, model string) string {
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
+	}
+	// 「[Opus 5.5] Once the agents' core serves, a namespace's agent lives where」
+	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's.」
+	if s.herdrCore != nil && herdr.AgentsServing() {
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
 	}
 	return filepath.Join(s.agentsDir, slug.Of(namespace), slug.Of(model)), nil
 }

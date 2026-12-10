@@ -69,8 +69,15 @@ func TestTheAgentsCoreRunsAsQntxHcApartFromTheAgents(t *testing.T) {
 }
 
 func TestQntxHcMayStartOnlyClaudeAsTheAgents(t *testing.T) {
-	if got := sudoersRule(); got != "qntx-hc ALL=(qntx-agents) NOPASSWD: /usr/local/libexec/qntx/claude\n" {
+	if got := sudoersRule(); got != "qntx-hc ALL=(qntx-agents) NOPASSWD:SETENV: /usr/local/libexec/qntx/claude\n" {
 		t.Errorf("the sudoers rule is %q", got)
+	}
+}
+
+func TestAnAgentIsStartedAsQntxAgentsThroughTheOneRule(t *testing.T) {
+	got := strings.Join(AsAgents([]string{"--model", "m"}), " ")
+	if got != "/usr/bin/sudo -n -E -H -u qntx-agents -- /usr/local/libexec/qntx/claude --model m" {
+		t.Errorf("an agent is started with %q", got)
 	}
 }
 
