@@ -204,8 +204,8 @@ func TestATurnApartIsSaidNowhereButInHerdrCore(t *testing.T) {
 	}
 }
 
-// A person pressing stop on a turn in a session in herdr-core presses
-// herdr-core's stop key: the session goes on, where a signal ended it.
+// 「[Opus 5.5] A person pressing stop on a turn in a session in herdr-core presses」
+// 「[Opus 5.5] herdr-core's stop key: the session goes on, where a signal ended it.」
 func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "hc")
 	if err != nil {
@@ -248,7 +248,7 @@ func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
 	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// The session's pid, were it signalled, is no process of this test's.
+	// 「[Opus 5.5] The session's pid, were it signalled, is no process of this test's.」
 	if err := os.WriteFile(stream+".pid", []byte("2147483646"), 0o600); err != nil {
 		t.Fatal(err)
 	}
