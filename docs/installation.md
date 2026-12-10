@@ -252,4 +252,4 @@ echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
 
 - GitHub Issues: https://github.com/teranos/QNTX/issues
 - Documentation: https://github.com/teranos/QNTX/tree/main/docs
-- [[]]
+- [[teranos/QNTX/docs/security|security]]
