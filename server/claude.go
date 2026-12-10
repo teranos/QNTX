@@ -374,8 +374,8 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}
 			// "Start phase 2"
 			//
-			// A namespace's agent is said in the agents' core, as qntx-agents,
-			// once that core serves and the agent lives where that user can enter.
+			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
+			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
 			if agent.namespace != auth.NamespaceSystem && s.herdrCore != nil && herdr.AgentsServing() &&
 				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
 				said.Apart, said.Agents = true, true
