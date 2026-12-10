@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 	"go.opentelemetry.io/otel/attribute"
@@ -23,14 +25,28 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status int
 	bytes  int
+	start  time.Time
+	said   bool
+}
+
+// 「[Opus 5.5] sayTook writes how long the node took before it began answering, once, while the」
+// 「[Opus 5.5] headers can still be written: Server-Timing, which a browser's fetch can read.」
+func (r *statusRecorder) sayTook() {
+	if r.said {
+		return
+	}
+	r.said = true
+	r.ResponseWriter.Header().Set("Server-Timing", "node;dur="+strconv.FormatFloat(float64(time.Since(r.start))/float64(time.Millisecond), 'f', 1, 64))
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
 	r.status = status
+	r.sayTook()
 	r.ResponseWriter.WriteHeader(status)
 }
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
+	r.sayTook()
 	n, err := r.ResponseWriter.Write(b)
 	r.bytes += n
 	return n, err
@@ -220,7 +236,7 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		// 200 is what net/http writes when a handler never calls WriteHeader.
-		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK, start: start}
 
 		// Middleware passes the admission down on a copy of the request, so the
 		// one this layer holds never learns it. The sink is where it is written.
@@ -229,6 +245,9 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 		next(recorder, r.WithContext(withStarted(ctx, start)))
 
 		took := time.Since(start)
+		measure.Took(measure.HTTPTook, took,
+			measure.String(measure.AttrRoute, r.Pattern),
+			measure.String(measure.AttrStatus, strconv.Itoa(recorder.status)))
 		// Counted before the heartbeat check, or the row would report only the
 		// refusals that were also worth a log line.
 		s.answers.note(recorder.status)

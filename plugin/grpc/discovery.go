@@ -1125,7 +1125,7 @@ func (m *PluginManager) launchPlugin(ctx context.Context, pluginCfg PluginConfig
 		return nil, 0, errors.Wrapf(err, "plugin %s has no log of its own", pluginCfg.Name)
 	}
 	if unread != nil {
-		m.logger.Warnw("A plugin's log is held to the standard 399MB, not what its record says", "name", pluginCfg.Name, "error", unread)
+		m.logger.Warnw("A plugin's log is not held as its record says", "name", pluginCfg.Name, "error", unread)
 	}
 	marker := fmt.Sprintf("\n========== %s START %s ==========\n",
 		strings.ToUpper(pluginCfg.Name), time.Now().Format("2006-01-02T15:04:05.000"))

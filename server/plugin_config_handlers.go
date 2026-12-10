@@ -175,6 +175,16 @@ func (s *QNTXServer) handleUpdatePluginConfig(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// 「[Opus 5.5] How much its log holds is QNTX's, running or not: a size it can hold a log to.」
+	if most, named := config[grpcplugin.PluginLogMostKey]; named && !grpcplugin.IsLogMost(most) {
+		respond(w, s.logger, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"message": "Configuration validation failed",
+			"errors":  map[string]string{grpcplugin.PluginLogMostKey: `A size, as "399MB"`},
+		})
+		return
+	}
+
 	// A running plugin says what its config may hold; one that is not running
 	// has nobody to ask, so its config is taken as written. A node running
 	// without a plugin manager runs no plugin.
