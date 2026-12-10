@@ -328,7 +328,7 @@ func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
 	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 4, "asking for more than there are gives them all")
 }
 
-// paramNamed is the param of sig named name, or nil.
+// 「[Opus 5.5] paramNamed is the param of sig named name, or nil.」
 func paramNamed(sig *protocol.Sigil, name string) *protocol.Param {
 	for _, param := range sig.GetTakes() {
 		if param.GetName() == name {
