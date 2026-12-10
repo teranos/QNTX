@@ -93,6 +93,9 @@ func forget() {
 	insightHeld.Lock()
 	defer insightHeld.Unlock()
 	insightHeld.turn, insightHeld.shown, insightHeld.held = 0, nil, false
+	alertsOwed.Lock()
+	defer alertsOwed.Unlock()
+	alertsOwed.owed = nil
 }
 
 // 「[Opus 5.5] saysOf is the title of each error a turn shows.」

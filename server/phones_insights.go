@@ -10,6 +10,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/apns"
 )
 
 // "I am okay with seeing the thing about sentry"
@@ -139,31 +141,107 @@ func (s *QNTXServer) latestErrors() []insight {
 		s.logger.Named("phones").Warnw("The island shows no errors: errors_kept was not read to its end", "error", err)
 		return nil
 	}
+	// 「[Opus 5.5] An alert said and not yet written (alertsOwed) counts as written: it is not said twice.」
+	alertsOwed.Lock()
+	for i, one := range latest {
+		if owed, held := alertsOwed.owed[one.key]; held {
+			latest[i].alerted = one.alerted.after(owed.how, owed.at)
+		}
+	}
+	alertsOwed.Unlock()
 	return latest
 }
 
-// 「[Opus 5.5] alerted writes that the island alerted of each error in shown it alerts of, at now: a new one」
-// 「[Opus 5.5] begins its count again, a recurring one counts one more.」
+// 「[Opus 5.5] after is what errors_alerted says of an error once the island alerted of it as how, at.」
+func (said errorAlerted) after(how, at string) errorAlerted {
+	switch how {
+	case alertNew:
+		return errorAlerted{known: true, first: at, last: at, alerts: 1}
+	case alertRecurs:
+		said.last, said.alerts = at, said.alerts+1
+	}
+	return said
+}
+
+// 「[Opus 5.5] alertOwed is an alert said on a phone whose writing to errors_alerted failed: how, and when.」
+type alertOwed struct{ how, at, says string }
+
+// 「[Opus 5.5] alertsOwed is each alert said and not yet written, by key, written again at the next look.」
+var alertsOwed struct {
+	sync.Mutex
+	owed map[string]alertOwed
+}
+
+// 「[Opus 5.5] alertsSaid is what one look alerted of on any phone, by key: written once, after every phone」
+// 「[Opus 5.5] was told, so a phone told later in the look is not told less for an alert written before it.」
+type alertsSaid map[string]insight
+
+// 「[Opus 5.5] add is these alerts said on a phone; one said already in the look is said once.」
+func (said alertsSaid) add(alerts []insight) {
+	for _, one := range alerts {
+		if _, held := said[one.key]; !held {
+			said[one.key] = one
+		}
+	}
+}
+
+// 「[Opus 5.5] all is every alert said in the look.」
+func (said alertsSaid) all() []insight {
+	all := []insight{}
+	for _, one := range said {
+		all = append(all, one)
+	}
+	slices.SortFunc(all, func(a, b insight) int { return strings.Compare(a.key, b.key) })
+	return all
+}
+
+// 「[Opus 5.5] alerted writes that the island alerted of each error in shown it alerts of: a new one begins」
+// 「[Opus 5.5] its count again, a recurring one counts one more. At now, or where the error was seen after now」
+// 「[Opus 5.5] (kept between the tick and the read), when it was seen: an alert is never before what it said.」
+// 「[Opus 5.5] One not written is owed (alertsOwed), and written again with the next.」
 func (s *QNTXServer) alerted(ctx context.Context, shown []insight, now time.Time) error {
 	if s == nil || s.nodeDB == nil {
 		return nil
 	}
-	at := now.UTC().Format(keptTime)
+	alertsOwed.Lock()
+	defer alertsOwed.Unlock()
+	if alertsOwed.owed == nil {
+		alertsOwed.owed = map[string]alertOwed{}
+	}
 	for _, one := range shown {
+		if one.alerts == "" {
+			continue
+		}
+		at := max(now.UTC().Format(keptTime), one.firstSeen, one.lastSeen)
+		alertsOwed.owed[one.key] = alertOwed{how: one.alerts, at: at, says: one.says}
+	}
+	keys := []string{}
+	for key := range alertsOwed.owed {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	failed := []string{}
+	for _, key := range keys {
+		owed := alertsOwed.owed[key]
 		var err error
-		switch one.alerts {
+		switch owed.how {
 		case alertNew:
 			_, err = s.nodeDB.ExecContext(ctx, `
 				INSERT INTO errors_alerted (key, first_alerted, alerts, last_alerted) VALUES (?, ?, 1, ?)
 				ON CONFLICT (key) DO UPDATE SET first_alerted = excluded.first_alerted, alerts = 1, last_alerted = excluded.last_alerted`,
-				one.key, at, at)
+				key, owed.at, owed.at)
 		case alertRecurs:
 			_, err = s.nodeDB.ExecContext(ctx,
-				`UPDATE errors_alerted SET alerts = alerts + 1, last_alerted = ? WHERE key = ?`, at, one.key)
+				`UPDATE errors_alerted SET alerts = alerts + 1, last_alerted = ? WHERE key = ?`, owed.at, key)
 		}
 		if err != nil {
-			return errors.Wrapf(err, "that the island alerted of %q was not written to errors_alerted", one.says)
+			failed = append(failed, errors.Wrapf(err, "that the island alerted of %q was not written to errors_alerted", owed.says).Error())
+			continue
 		}
+		delete(alertsOwed.owed, key)
+	}
+	if len(failed) > 0 {
+		return errors.New(strings.Join(failed, "; "))
 	}
 	return nil
 }
@@ -234,4 +312,14 @@ func alertSaid(alerts []insight) (title, body string) {
 		return "", ""
 	}
 	return alerts[0].says, strings.TrimSpace(alerts[0].preview)
+}
+
+// 「[Opus 5.5] alertOn is a move alerting of these errors: the first's title and its why, or its title alone」
+// 「[Opus 5.5] where Apple does not take the why with it. The island shows the why either way.」
+func alertOn(move apns.Activity, alerts []insight) apns.Activity {
+	move.Title, move.Body = alertSaid(alerts)
+	if move.Body != "" && !apns.Fits(move) {
+		move.Body = ""
+	}
+	return move
 }

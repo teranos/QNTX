@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	errors "github.com/teranos/sacred-error"
 
+	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
 )
 
@@ -148,4 +151,107 @@ func TestTheRefusalsIslandAlertsOfANewError(t *testing.T) {
 	forget()
 	quiet, failure := sentryShown(alerted, standing, at)
 	assert.Empty(t, sentryMoves("t", quiet, failure, standing).Title, "nothing to alert of: silent")
+}
+
+// 「[Opus 5.5] A why Apple does not take in the alert with the rest: the error is shown, and the alert says its title.」
+func TestALongWhyStillShowsAndAlerts(t *testing.T) {
+	forget()
+	t.Cleanup(forget)
+	refused := logger.SentryRefusal{Since: time.Unix(0, 0), Last: time.Unix(0, 0), Times: 1, Said: "error_usage_exceeded for the organization"}
+	standing := refusedStanding(refused)
+	long := func() []insight {
+		return []insight{{key: "k", says: "the batch was not sent", preview: strings.Repeat("y", 1900), whole: json.RawMessage(`{}`)}}
+	}
+	shown, failure := sentryShown(long, standing, time.Unix(0, 0).Add(5000*insightTurn))
+	assert.Equal(t, "the batch was not sent", shown.Says)
+	require.Equal(t, []string{"the batch was not sent"}, saysOf(shown.alerts), "shown, and alerted of")
+	move := sentryMoves("t", shown, failure, standing)
+	assert.Equal(t, "the batch was not sent", move.Title)
+	assert.Empty(t, move.Body, "the why is on the island, not in the alert")
+	assert.True(t, apns.Fits(move))
+}
+
+// 「[Opus 5.5] One Apple does not take even by its title stays out of the turn: it neither stands first nor」
+// 「[Opus 5.5] is written as alerted of, and the others are shown.」
+func TestAnErrorAppleDoesNotTakeKeepsNoOtherOff(t *testing.T) {
+	forget()
+	t.Cleanup(forget)
+	refused := logger.SentryRefusal{Since: time.Unix(0, 0), Last: time.Unix(0, 0), Times: 1, Said: "error_usage_exceeded for the organization"}
+	latest := func() []insight {
+		return []insight{
+			{key: "huge", says: strings.Repeat("x", 4096)},
+			{key: "b", says: "no comet is kept", alerted: errorAlerted{known: true, alerts: 1 + len(alertAgain)}},
+		}
+	}
+	shown, _ := sentryShown(latest, refusedStanding(refused), time.Unix(0, 0).Add(6000*insightTurn))
+	assert.Equal(t, "no comet is kept", shown.Says)
+	assert.Empty(t, shown.alerts)
+}
+
+// 「[Opus 5.5] Where Apple takes the first error alone, the alert is of the first alone: the second, not shown,」
+// 「[Opus 5.5] stays to be alerted of.」
+func TestOnlyWhatIsShownIsAlertedOf(t *testing.T) {
+	forget()
+	t.Cleanup(forget)
+	refused := logger.SentryRefusal{Since: time.Unix(0, 0), Last: time.Unix(0, 0), Times: 1, Said: "error_usage_exceeded for the organization"}
+	latest := func() []insight {
+		return []insight{
+			{key: "a", says: "the batch was not sent", whole: json.RawMessage(`{"title":"the batch was not sent"}`)},
+			{key: "b", says: "no comet is kept", whole: json.RawMessage(`{"title":"` + strings.Repeat("x", 3300) + `"}`)},
+		}
+	}
+	shown, _ := sentryShown(latest, refusedStanding(refused), time.Unix(0, 0).Add(7000*insightTurn))
+	require.Len(t, shown.shows, 1)
+	assert.Equal(t, []string{"the batch was not sent"}, saysOf(shown.alerts))
+}
+
+// 「[Opus 5.5] In one look, what any phone was told is written once, whichever phone told it first.」
+func TestALookWritesEachAlertOnce(t *testing.T) {
+	said := alertsSaid{}
+	said.add(alertedAs(alertNew, insight{key: "a", says: "A"}))
+	said.add(alertedAs(alertNew, insight{key: "b", says: "B"}, insight{key: "a", says: "A"}))
+	assert.Equal(t, []string{"A", "B"}, saysOf(said.all()))
+}
+
+// 「[Opus 5.5] An alert is written as no earlier than the error it said: one kept after the look's tick is」
+// 「[Opus 5.5] not new again at the next.」
+func TestAnAlertIsNeverBeforeWhatItSaid(t *testing.T) {
+	forget()
+	t.Cleanup(forget)
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at.Add(time.Second) })
+	ctx := context.Background()
+	s.errorsSeen.count(madeHere("the batch was not sent", errors.Code{}), "collected.deliver:120")
+	s.writeErrorsOnce(ctx)
+	latest := s.latestErrors()
+	require.Len(t, latest, 1)
+	require.NoError(t, s.alerted(ctx, alertedAs(alertNew, latest...), at), "the look's tick, a second before it was kept")
+	assert.Empty(t, alertOf(s.latestErrors()[0], at.Add(time.Minute)))
+}
+
+// 「[Opus 5.5] An alert said and not written is not said again: it is owed, and written at the next look.」
+func TestAnAlertNotWrittenIsOwedNotSaidAgain(t *testing.T) {
+	forget()
+	t.Cleanup(forget)
+	at := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at })
+	ctx := context.Background()
+	s.errorsSeen.count(madeHere("the batch was not sent", errors.Code{}), "collected.deliver:120")
+	s.writeErrorsOnce(ctx)
+	latest := s.latestErrors()
+	require.Len(t, latest, 1)
+
+	_, err := s.nodeDB.ExecContext(ctx, `CREATE TRIGGER refuse BEFORE INSERT ON errors_alerted BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
+	require.Error(t, s.alerted(ctx, alertedAs(alertNew, latest...), at))
+	assert.Empty(t, alertOf(s.latestErrors()[0], at), "owed: not new again")
+
+	_, err = s.nodeDB.ExecContext(ctx, `DROP TRIGGER refuse`)
+	require.NoError(t, err)
+	require.NoError(t, s.alerted(ctx, nil, at.Add(time.Minute)), "the next look writes what is owed")
+	var alerts int
+	require.NoError(t, s.nodeDB.QueryRowContext(ctx, `SELECT alerts FROM errors_alerted`).Scan(&alerts))
+	assert.Equal(t, 1, alerts)
+	forget()
+	assert.Empty(t, alertOf(s.latestErrors()[0], at), "written: nothing owed, and not new")
 }
