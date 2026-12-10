@@ -33,7 +33,7 @@ See [ADR-023](../docs/adr/ADR-023-storage-backend-selection.md) (backend selecti
 | gRPC `ATSStoreService` | ✗ | the remote surface, out of process |
 
 `crates/ats-indexeddb` matches the `ats` storage trait contract — same method names,
-same inputs, same outputs, same error semantics.
+same inputs, same outputs, same error semantics. see [[]]
 
 ## Why Attestations?
 
