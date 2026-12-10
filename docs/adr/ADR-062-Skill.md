@@ -4,7 +4,8 @@
 「[Opus 5.5] Status: Proposed」
 
 "i want the skill as a proper abstraction"
-「[Fable 5.2] "a proper one" "one that is final" "forever"」
+"a proper one"
+"one that is final"
 
 - 「[Fable 5.2] The Skill is QNTX's: [plugin/grpc/protocol/skill.proto](https://github.com/teranos/QNTX/blob/main/plugin/grpc/protocol/skill.proto).」
 
