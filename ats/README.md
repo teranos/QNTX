@@ -23,14 +23,14 @@ See [ADR-023](../docs/adr/ADR-023-storage-backend-selection.md) (backend selecti
 
 ## ATS can run in the browser tab
 
-| Concern | In the tab | Where |
-|---|---|---|
-| Model | ✓ | `crates/ats/src/attestation/` |
-| Language (parse, classify, expand, temporal) | ✓ | `crates/ats/src/parser/`, `classify/`, `expand.rs`, `temporal.rs` |
-| Store | ✓ | `crates/ats-indexeddb` — IndexedDB against the same `ats` storage traits |
-| Reaction (watchers) | ✓ | `crates/ats/src/watcher.rs` |
-| ⟶ `so` actions | ✗ | asynchronous dispatch, outside the tab |
-| gRPC `ATSStoreService` | ✗ | the remote surface, out of process |
+| Concern                                      | In the tab | Where                                                                    |
+| -------------------------------------------- | ---------- | ------------------------------------------------------------------------ |
+| Model                                        | ✓          | `crates/ats/src/attestation/`                                            |
+| Language (parse, classify, expand, temporal) | ✓          | `crates/ats/src/parser/`, `classify/`, `expand.rs`, `temporal.rs`        |
+| Store                                        | ✓          | `crates/ats-indexeddb` — IndexedDB against the same `ats` storage traits |
+| Reaction (watchers)                          | ✓          | `crates/ats/src/watcher.rs`                                              |
+| ⟶ `so` actions                               | ✗          | asynchronous dispatch, outside the tab                                   |
+| gRPC `ATSStoreService`                       | ✗          | the remote surface, out of process                                       |
 
 `crates/ats-indexeddb` matches the `ats` storage trait contract — same method names,
 same inputs, same outputs, same error semantics. see [[wasm]]
