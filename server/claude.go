@@ -409,8 +409,8 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 	}, nil
 }
 
-// readAgentSession reads the session in keeps, or the one a turn going is in:
-// its newest last turns, or every turn when last is 0.
+// 「[Opus 5.5] readAgentSession reads the session in keeps, or the one a turn going is in:」
+// 「[Opus 5.5] its newest last turns, or every turn when last is 0.」
 func (s *QNTXServer) readAgentSession(agent *rootAgent, in *inHarness, last int) (any, *protocol.Refusal) {
 	session, kept, err := agent.sessionIn(in.file)
 	if err != nil {
@@ -422,9 +422,9 @@ func (s *QNTXServer) readAgentSession(agent *rootAgent, in *inHarness, last int)
 	return s.sessionTranscript(agent, session, kept, last)
 }
 
-// sessionTranscript is session read from where the agent writes it
-// (sessionStoreOf), or empty before it was kept: its newest last turns, or
-// every turn when last is 0. Started, ended and spoken are the whole session's.
+// 「[Opus 5.5] sessionTranscript is session read from where the agent writes it」
+// 「[Opus 5.5] (sessionStoreOf), or empty before it was kept: its newest last turns, or」
+// 「[Opus 5.5] every turn when last is 0. Started, ended and spoken are the whole session's.」
 func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes bool, last int) (any, *protocol.Refusal) {
 	none := transcript{Subjects: []string{}, Turns: []transcriptTurn{}}
 	if !resumes {
@@ -455,7 +455,7 @@ func lastParam() *protocol.Param {
 	return &protocol.Param{Name: "last", Kind: sigil.Count, Says: "How many of its newest turns to give. Not sent, it is every turn."}
 }
 
-// newestAsked is the last a call sent, or 0 for every turn.
+// 「[Opus 5.5] newestAsked is the last a call sent, or 0 for every turn.」
 func newestAsked(sent sigil.Sent) int {
 	last, err := strconv.Atoi(sent["last"])
 	if err != nil || last < 0 {
