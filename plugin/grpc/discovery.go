@@ -238,7 +238,7 @@ type launchedPlugin struct {
 	stdoutLogger  *pluginLogger
 	stderrLogger  *pluginLogger
 	logBuffer     *LogBuffer
-	logFile       *os.File
+	logFile       pluginLogFile
 
 	reapOnce sync.Once
 	reapErr  error
@@ -1120,9 +1120,12 @@ func (m *PluginManager) launchPlugin(ctx context.Context, pluginCfg PluginConfig
 		return nil, 0, errors.Wrapf(err, "plugin %s has no log of its own: %s could not be made", pluginCfg.Name, m.logDir)
 	}
 	logPath := filepath.Join(m.logDir, pluginCfg.Name+".log")
-	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+	logFile, err, unread := openPluginLog(pluginCfg.Name, logPath)
 	if err != nil {
-		return nil, 0, errors.Wrapf(err, "plugin %s has no log of its own: %s did not open", pluginCfg.Name, logPath)
+		return nil, 0, errors.Wrapf(err, "plugin %s has no log of its own", pluginCfg.Name)
+	}
+	if unread != nil {
+		m.logger.Warnw("A plugin's log is not held as its record says", "name", pluginCfg.Name, "error", unread)
 	}
 	marker := fmt.Sprintf("\n========== %s START %s ==========\n",
 		strings.ToUpper(pluginCfg.Name), time.Now().Format("2006-01-02T15:04:05.000"))
@@ -1822,7 +1825,7 @@ func (m *PluginManager) Shutdown(ctx context.Context) error {
 // pluginLogger captures plugin stdout/stderr, writes to a per-plugin log file,
 // and feeds the LogBuffer for WebSocket live streaming.
 type pluginLogger struct {
-	file      *os.File // per-plugin log file (e.g. tmp/myplugin.log)
+	file      pluginLogFile // per-plugin log file (e.g. tmp/myplugin.log)
 	stream    outputStream
 	level     string
 	buf       strings.Builder

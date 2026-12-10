@@ -18,7 +18,11 @@ func (s Source) String() string { return s.Owner + "/" + s.Repo + "@" + s.Branch
 // Ground is where ground's own sources and global controls come from: ground's main, which holds
 // `make sand` since libacp was merged into it and left GitHub.
 // "12 for now yes"
-var Ground = Source{Owner: "teranos", Repo: "ground", Branch: "main"}
+//
+// 「[Fable 5.2, Opus 5.5] The owner, on the agent's ground left at 14 November since ground moved:」
+// "Was it pinned? Can you just make it follow main, like other software?"
+// 「[Fable 5.2, Opus 5.5] ground is Ground-Institute's now; the App reaches no teranos/ground, so its main was never fetched.」
+var Ground = Source{Owner: "Ground-Institute", Repo: "Ground-Code", Branch: "main"}
 
 // Node is what a build asks of the node it runs on: where a source is now, its tarball,
 // a directory to build in, and a step run.

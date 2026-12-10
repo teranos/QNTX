@@ -175,6 +175,16 @@ func (s *QNTXServer) handleUpdatePluginConfig(w http.ResponseWriter, r *http.Req
 		}
 	}
 
+	// 「[Opus 5.5] How much its log holds is QNTX's, running or not: a size it can hold a log to.」
+	if most, named := config[grpcplugin.PluginLogMostKey]; named && !grpcplugin.IsLogMost(most) {
+		respond(w, s.logger, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"message": "Configuration validation failed",
+			"errors":  map[string]string{grpcplugin.PluginLogMostKey: `A size, as "399MB"`},
+		})
+		return
+	}
+
 	// A running plugin says what its config may hold; one that is not running
 	// has nobody to ask, so its config is taken as written. A node running
 	// without a plugin manager runs no plugin.
@@ -301,6 +311,13 @@ func validateConfigAgainstSchema(settings map[string]string, schema map[string]*
 		// How QNTX builds the plugin, where it stands, and whether it yields, are QNTX's, not the
 		// plugin's to validate.
 		if strings.HasPrefix(fieldName, buildConfigPrefix) || fieldName == grpcplugin.PluginNamespaceKey || fieldName == grpcplugin.PluginYieldKey {
+			continue
+		}
+		// 「[Opus 5.5] How much its log holds is QNTX's too, and a size, or nothing to remove it.」
+		if fieldName == grpcplugin.PluginLogMostKey {
+			if strings.TrimSpace(value) != "" && !grpcplugin.IsLogMost(value) {
+				refuse(fieldName, `A size, as "399MB"`)
+			}
 			continue
 		}
 		fieldSchema, schemaExists := schema[fieldName]
