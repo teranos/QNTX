@@ -371,8 +371,8 @@ func TestIDsThatNameNothingReleaseNothing(t *testing.T) {
 }
 
 // "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
-// An agent speaks as itself, in a turn a person started too: it releases
-// nothing collected, and what it says to another is collected.
+// 「[Opus 5.5] An agent speaks as itself, in a turn a person started too: it releases」
+// 「[Opus 5.5] nothing collected, and what it says to another is collected.」
 func TestAnAgentInAPersonsTurnSpeaksOnlyForItself(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
@@ -573,22 +573,6 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 	assert.Equal(t, "github/room-1", waits.Waiting[0].Room)
 }
 
-// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
-// An agent says nothing to another agent or a room directly: only through
-// a2a SendMessage, where it is collected.
-func TestAnAgentSaysNothingToAnotherButThroughLaye(t *testing.T) {
-	srv, _ := namedOverA2A(t)
-	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
-	ctx := sigil.WithCaller(alder, httptest.NewRequest(http.MethodPost, "/", nil).WithContext(alder))
-	for name, say := range map[string]func(context.Context, sigil.Sent) (any, *protocol.Refusal){
-		"agents say": srv.agentsSay, "elements say": srv.elementSay, "rooms post": srv.roomsPost, "rooms wake": srv.roomsWake,
-	} {
-		_, refused := say(ctx, sigil.Sent{})
-		require.NotNil(t, refused, name)
-		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), name)
-	}
-}
-
 // "where does it say, No person said any of it ?"
 // "its wrong, because i explicitly released it."
 // "it needs to come out"
@@ -617,4 +601,20 @@ func TestWhatGoesBeginsWithWhoLetItGoAndWhoSaidItWhen(t *testing.T) {
 	thole := collectedSaid{From: "Thole", At: at.Add(20 * time.Minute)}
 	assert.Equal(t, "github:1 released this to you: Weft and Thole said it, the first at 11:25.",
 		first(asOneThing([]collectedSaid{weft, thole, weft}, letGo{By: "github:1"}, noon)))
+}
+
+// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+// 「[Opus 5.5] An agent says nothing to another agent or a room directly: only through」
+// 「[Opus 5.5] a2a SendMessage, where it is collected.」
+func TestAnAgentSaysNothingToAnotherButThroughLaye(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
+	ctx := sigil.WithCaller(alder, httptest.NewRequest(http.MethodPost, "/", nil).WithContext(alder))
+	for name, say := range map[string]func(context.Context, sigil.Sent) (any, *protocol.Refusal){
+		"agents say": srv.agentsSay, "elements say": srv.elementSay, "rooms post": srv.roomsPost, "rooms wake": srv.roomsWake,
+	} {
+		_, refused := say(ctx, sigil.Sent{})
+		require.NotNil(t, refused, name)
+		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), name)
+	}
 }
