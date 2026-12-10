@@ -7,7 +7,7 @@
 
 "https://agentskills.io/specification"
 "in QNTX, QNTX owned"
-「[Fable 5.2] "so its still mostly the same damn thing" "regardless of it being a file"」
+「[Opus 5.5] "so its still mostly the same damn thing" "regardless of it being a file"」
 
 - 「[Fable 5.2] A signum is one and a SKILL.md is one. What it follows, each a reference Parity pins: [server/skill/skill.go](https://github.com/teranos/QNTX/blob/main/server/skill/skill.go).」
 
