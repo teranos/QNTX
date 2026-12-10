@@ -62,9 +62,9 @@ message Transcript {
   string model = 7;
   // The effort its last Stop ran at, as that Stop's effort.level says.
   string effort = 8;
-  // How many times a person spoke in it, every turn counted however few are
-  // given: whoever reads only its newest turns still knows whether one more
-  // was said.
+  // 「[Opus 5.5] How many times a person spoke in it, every turn counted however few are」
+  // 「[Opus 5.5] given: whoever reads only its newest turns still knows whether one more」
+  // 「[Opus 5.5] was said.」
   int32 spoken = 9;
 }
 
