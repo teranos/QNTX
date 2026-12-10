@@ -1145,7 +1145,7 @@
   "protocol.Transcript.ended": "When it ended.",
   "protocol.Transcript.model": "The model the session started on, as its SessionStart says.",
   "protocol.Transcript.session": "Its id.",
-  "protocol.Transcript.spoken": "How many times a person spoke in it, every turn counted however few are given: whoever reads only its newest turns still knows whether one more was said.",
+  "protocol.Transcript.spoken": "「[Opus 5.5] How many times a person spoke in it, every turn counted however few are」 「[Opus 5.5] given: whoever reads only its newest turns still knows whether one more」 「[Fable 5.2] was said.」",
   "protocol.Transcript.started": "When it started.",
   "protocol.Transcript.subjects": "The subjects it was about.",
   "protocol.Transcript.turns": "Its turns, each naming the attestation it was read from.",

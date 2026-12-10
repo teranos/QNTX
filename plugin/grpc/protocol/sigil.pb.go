@@ -207,9 +207,9 @@ type Transcript struct {
 	Model string `protobuf:"bytes,7,opt,name=model,proto3" json:"model,omitempty"`
 	// The effort its last Stop ran at, as that Stop's effort.level says.
 	Effort string `protobuf:"bytes,8,opt,name=effort,proto3" json:"effort,omitempty"`
-	// How many times a person spoke in it, every turn counted however few are
-	// given: whoever reads only its newest turns still knows whether one more
-	// was said.
+	// 「[Opus 5.5] How many times a person spoke in it, every turn counted however few are」
+	// 「[Opus 5.5] given: whoever reads only its newest turns still knows whether one more」
+	// 「[Fable 5.2] was said.」
 	Spoken        int32 `protobuf:"varint,9,opt,name=spoken,proto3" json:"spoken,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
