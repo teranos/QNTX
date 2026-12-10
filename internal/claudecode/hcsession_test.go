@@ -203,3 +203,65 @@ func TestATurnApartIsSaidNowhereButInHerdrCore(t *testing.T) {
 		t.Errorf("a turn apart on a node with no herdr-core was not refused: %v", err)
 	}
 }
+
+// A person pressing stop on a turn in a session in herdr-core presses
+// herdr-core's stop key: the session goes on, where a signal ended it.
+func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "hc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "default.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	asked := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(conn).ReadBytes('\n')
+			var call struct {
+				Method string         `json:"method"`
+				Params map[string]any `json:"params"`
+			}
+			_ = json.Unmarshal(line, &call)
+			asked <- call.Method + " " + call.Params["terminal"].(string)
+			answer, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{}})
+			_, _ = conn.Write(append(answer, '\n'))
+			_ = conn.Close()
+		}
+	}()
+
+	home := t.TempDir()
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1"}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The session's pid, were it signalled, is no process of this test's.
+	if err := os.WriteFile(stream+".pid", []byte("2147483646"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Interrupt(home, filepath.Base(stream)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-asked:
+		if !strings.HasPrefix(got, "terminal.interrupt qntx-s1") {
+			t.Fatalf("herdr-core was asked %q, not to press the stop key of qntx-s1", got)
+		}
+	default:
+		t.Fatal("herdr-core was not asked to stop the turn")
+	}
+}
