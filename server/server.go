@@ -222,6 +222,10 @@ type QNTXServer struct {
 	// default's is watcherEngine; every other namespace's is made as it starts.
 	engines   map[string]*watcher.Engine
 	enginesMu sync.Mutex
+	// The standing observer each namespace registered as it started, so the one
+	// that stops is the one that is taken off.
+	standingIn   map[string]*standingObserver
+	standingInMu sync.Mutex
 
 	// Canvas state handlers
 	canvasHandler *handlers.CanvasHandler

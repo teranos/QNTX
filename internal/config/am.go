@@ -504,10 +504,11 @@ type ServerConfig struct {
 	BindAddress    string          `mapstructure:"bind_address"`  // Network interface to bind: "127.0.0.1" (default, local only) or "0.0.0.0" (all interfaces)
 	FrontendPort   int             `mapstructure:"frontend_port"` // Frontend dev server port (default: 8820)
 	AllowedOrigins []string        `mapstructure:"allowed_origins"`
-	LogPath        string          `mapstructure:"log_path"`   // File log path when verbosity >= 2 (default: tmp/qntx.log)
-	LogTheme       string          `mapstructure:"log_theme"`  // Color theme: gruvbox, everforest
-	RateLimit      RateLimitConfig `mapstructure:"rate_limit"` // Per-IP rate limiting
-	PprofPort      int             `mapstructure:"pprof_port"` // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	LogPath        string          `mapstructure:"log_path"`       // File log path when verbosity >= 2 (default: tmp/qntx.log)
+	LogTheme       string          `mapstructure:"log_theme"`      // Color theme: gruvbox, everforest
+	RateLimit      RateLimitConfig `mapstructure:"rate_limit"`     // Per-IP rate limiting
+	PprofPort      int             `mapstructure:"pprof_port"`     // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	NamespaceIdle  string          `mapstructure:"namespace_idle"` // A namespace no door named for this long rests, such as "1h"; unset, none rests. default and system never do.
 }
 
 // RateLimitConfig configures per-IP token bucket rate limits.
