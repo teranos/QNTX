@@ -186,8 +186,8 @@ func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol
 	}
 	held := s.elementAgents.hold(purpose, agent)
 	// 「[Opus 5.5] One run in herdr-core has a home, and a ground, of its own: built once it is held, as a
-	// namespace's agent's is, so a build a restart ended starts again when the room opens, not at the
-	// next thing a person says.」
+	// 「[Opus 5.5] namespace's agent's is, so a build a restart ended starts again when the room opens, not at the」
+	// 「[Opus 5.5] next thing a person says.」」
 	if as == elementAsHerdr && s.underGround.add(held.home) {
 		s.groundAgent(held.home)
 	}
