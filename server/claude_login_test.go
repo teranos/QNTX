@@ -34,7 +34,7 @@ func loggingIn(s *QNTXServer, sent sigil.Sent) (map[string]any, *protocol.Refusa
 // sign-in leaves is in the agent's own config dir. The node holds nothing.
 func TestSigningInIsClaudeCodesOwnFlow(t *testing.T) {
 	s, ran := runningTheNodeAgent(t, opusLow)
-	// On its own sign-in: am asks Claude Code only of an agent no plan token is named for.
+	// 「[Opus 5.5] On its own sign-in: am asks Claude Code only of an agent no plan token is named for.」
 	s.deps.cfg.Agent.Root.Claude.TokenRef = ""
 
 	begun, refused := loggingIn(s, sigil.Sent{})
@@ -108,9 +108,9 @@ func TestASecondSignInEndsTheFirst(t *testing.T) {
 	assert.Error(t, first.Finish("the-code-shown"), "the first sign-in is ended")
 }
 
-// An agent with a plan token named runs every turn on the token, so am asks
-// Claude Code nothing: a chat following a turn asks am every two seconds, and
-// each ask started a Claude Code of its own.
+// 「[Opus 5.5] An agent with a plan token named runs every turn on the token, so am asks」
+// 「[Opus 5.5] Claude Code nothing: a chat following a turn asks am every two seconds, and」
+// 「[Opus 5.5] each ask started a Claude Code of its own.」
 func TestAmOnAPlanTokenStartsNoClaudeCode(t *testing.T) {
 	s, ran := runningTheNodeAgent(t, opusLow)
 
