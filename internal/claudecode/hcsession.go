@@ -160,7 +160,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			args = append(args, "--append-system-prompt", s.System)
 		}
 		if len(s.MCP) > 0 {
-			args = append(args, "--mcp-config", filepath.Join(s.Home, "mcp.json"), "--strict-mcp-config")
+			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
 		var command []string
 		if s.Agents {
