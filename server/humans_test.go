@@ -15,7 +15,7 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 )
 
-// aPersonAsking is a person asking by the key of their machine.
+// 「[Fable 5.2] aPersonAsking is a person asking by the key of their machine.」
 func aPersonAsking() context.Context {
 	person := auth.Admitted(auth.LevelRoot)
 	person.Identity = "did:key:z6Mkperson"
@@ -28,9 +28,9 @@ func humansHeld(t *testing.T, s *QNTXServer, ctx context.Context, predicate stri
 	require.Nil(t, refusal, refusal.GetSays())
 	read, err := store.GetAttestations(everyTime(ats.AttestationFilter{Predicates: []string{predicate}}))
 	require.NoError(t, err)
-	// The store of a test matches a predicate by what it holds within it
-	// (internal/testing), and the node's by the whole of it: human is within
-	// humans:looked.
+	// 「[Fable 5.2] The store of a test matches a predicate by what it holds within it」
+	// 「[Fable 5.2] (internal/testing), and the node's by the whole of it: human is within」
+	// 「[Fable 5.2] humans:looked.」
 	var held []*types.As
 	for _, as := range read {
 		if slices.Contains(as.Predicates, predicate) {
@@ -82,7 +82,7 @@ func TestALookSaysWhoWroteAndIsUnread(t *testing.T) {
 		assert.Equal(t, []string{"did:key:z6Mkperson"}, as.Actors)
 	}
 
-	// The next look knows a conversation's human, and makes one for the new.
+	// 「[Fable 5.2] The next look knows a conversation's human, and makes one for the new.」
 	answer, refusal = s.humansLooked(ctx, sigil.Sent{"platform": "linkedin",
 		"found": "2-first==\tJordan Ellis\tDec 11\tJordan: never mind\n2-third==\tSam Whitlock\t09:15\tSam: hello\n"})
 	require.Nil(t, refusal, refusal.GetSays())
@@ -93,12 +93,12 @@ func TestALookSaysWhoWroteAndIsUnread(t *testing.T) {
 	assert.Equal(t, "Sam Whitlock", second.GetUnread()[1].GetName())
 	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 3, "a human known was made again")
 
-	// What is asked is what the last look said.
+	// 「[Fable 5.2] What is asked is what the last look said.」
 	answer, refusal = s.humansUnread(ctx, sigil.Sent{})
 	require.Nil(t, refusal, refusal.GetSays())
 	assert.Len(t, lookedAt(t, answer, "linkedin").GetUnread(), 2)
 
-	// A look that found none is a look.
+	// 「[Fable 5.2] A look that found none is a look.」
 	answer, refusal = s.humansLooked(ctx, sigil.Sent{"platform": "linkedin", "found": ""})
 	require.Nil(t, refusal, refusal.GetSays())
 	assert.Empty(t, lookedAt(t, answer, "linkedin").GetUnread())
