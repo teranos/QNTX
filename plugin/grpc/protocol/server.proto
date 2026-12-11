@@ -477,6 +477,39 @@ message CollectedAll {
   repeated Collected collected = 1;
 }
 
+// HumansUnread is what humans unread answers, and what humans looked answers
+// after it: who wrote the person asking and is unread, by the last look at
+// each platform.
+message HumansUnread {
+  // One per platform a look was told of, by its name.
+  repeated HumansLooked looked = 1;
+}
+
+// HumansLooked is the last look at one platform: when it was told, and each
+// conversation it found unread.
+message HumansLooked {
+  // The platform, as the look named it: linkedin.
+  string platform = 1;
+  // When the look was told, RFC3339.
+  string at = 2;
+  // Each conversation the look found unread. Empty when it found none.
+  repeated HumanWrote unread = 3;
+}
+
+// HumanWrote is one conversation a look found unread.
+message HumanWrote {
+  // The human who wrote, by the id the node keeps for them.
+  string human = 1;
+  // Their name, as the platform showed it at the look.
+  string name = 2;
+  // The conversation, by the platform's own id.
+  string conversation = 3;
+  // When they wrote, as the platform showed it.
+  string when = 4;
+  // The last line said in it.
+  string last = 5;
+}
+
 // Vaults is what vault list answers, and what every vault sigil that changes
 // one answers after it.
 message Vaults {
