@@ -34,6 +34,8 @@ func loggingIn(s *QNTXServer, sent sigil.Sent) (map[string]any, *protocol.Refusa
 // sign-in leaves is in the agent's own config dir. The node holds nothing.
 func TestSigningInIsClaudeCodesOwnFlow(t *testing.T) {
 	s, ran := runningTheNodeAgent(t, opusLow)
+	// On its own sign-in: am asks Claude Code only of an agent no plan token is named for.
+	s.deps.cfg.Agent.Root.Claude.TokenRef = ""
 
 	begun, refused := loggingIn(s, sigil.Sent{})
 	require.Nil(t, refused)
@@ -104,6 +106,22 @@ func TestASecondSignInEndsTheFirst(t *testing.T) {
 	require.Nil(t, refused)
 	assert.NotSame(t, first, s.nodeAgent.signingIn.pending)
 	assert.Error(t, first.Finish("the-code-shown"), "the first sign-in is ended")
+}
+
+// An agent with a plan token named runs every turn on the token, so am asks
+// Claude Code nothing: a chat following a turn asks am every two seconds, and
+// each ask started a Claude Code of its own.
+func TestAmOnAPlanTokenStartsNoClaudeCode(t *testing.T) {
+	s, ran := runningTheNodeAgent(t, opusLow)
+
+	for range 3 {
+		is, refused := s.harnessAm(s.claudeHarness())
+		require.Nil(t, refused)
+		assert.False(t, is.(*protocol.ClaudeAm).GetSignedIn())
+	}
+	started, err := os.ReadDir(ran)
+	require.NoError(t, err)
+	assert.Empty(t, started, "am on a plan token runs no claude auth status")
 }
 
 // A node whose am.toml names no plan token runs Claude Code on its own
