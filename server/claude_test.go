@@ -183,7 +183,7 @@ func saying(s *QNTXServer, sent sigil.Sent) (*protocol.ClaudeSaid, *protocol.Ref
 }
 
 var opusLow = appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{
-	Model: "claude-opus-5-5", Effort: "low", Mode: "dontAsk", Allow: []string{"Bash", "Read", "mcp__qntx"},
+	Model: "claude-opus-5-5", Mode: "dontAsk", Allow: []string{"Bash", "Read", "mcp__qntx"},
 }}
 
 // What is said to the node is said to Claude Code, run as am.toml names it,
@@ -204,7 +204,7 @@ func TestWhatIsSaidToTheNodeAgentIsAnsweredByClaudeCode(t *testing.T) {
 	assert.Equal(t, []string{"how long has the box been up?"}, ranWith(t, ran, "0", "stdin"))
 	assert.Contains(t, args, "-p")
 	assert.Equal(t, "claude-opus-5-5", after(args, "--model"))
-	assert.Equal(t, "medium", after(args, "--effort"), "am.toml's low is run at medium: nothing on the node runs below it")
+	assert.Equal(t, "high", after(args, "--effort"), "the Node Agent runs at the effort the node gives it, not one am.toml names")
 	assert.Equal(t, "dontAsk", after(args, "--permission-mode"))
 	assert.Equal(t, "Bash,Read,mcp__qntx", after(args, "--allowedTools"))
 	assert.Equal(t, answer.GetSession(), after(args, "--session-id"))
@@ -362,7 +362,7 @@ func TestThePermissionModeIsNamedByWhoeverSpeaks(t *testing.T) {
 	assert.Equal(t, "plan", after(ranWith(t, ran, "0", "args"), "--permission-mode"))
 
 	// am.toml that gives none leaves it to the speaker, and nothing is assumed.
-	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{Model: "claude-opus-5-5", Effort: "low"}})
+	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{Model: "claude-opus-5-5"}})
 	_, refused = saying(bare, sigil.Sent{"says": "hello"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.Missing, refused.GetWhy())
@@ -442,7 +442,7 @@ func TestTheNodeAgentSaysWhoItIs(t *testing.T) {
 	is := before.(*protocol.ClaudeAm)
 	assert.Equal(t, s.nodeAgent.did, is.GetDid())
 	assert.Equal(t, "claude-opus-5-5", is.GetModel())
-	assert.Equal(t, "medium", is.GetEffort(), "the effort it runs at, not am.toml's low")
+	assert.Equal(t, "high", is.GetEffort(), "the effort it runs at, which the node gives it")
 	assert.Equal(t, "dontAsk", is.GetPermissionMode())
 	assert.Equal(t, appcfg.PermissionModes, is.GetPermissionModes())
 	assert.Equal(t, "", is.GetSession())
