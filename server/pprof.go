@@ -32,15 +32,15 @@ func pprofMux() *http.ServeMux {
 
 // "right, so we know its QNTX itself that is memory hungry for some reason"
 // "DuckDB can report both itself from inside QNTX, through its duckdb_memory()
-// and current_setting('memory_limit'), but QNTX exposes neither today."
+// 「[Opus 5.5] and current_setting('memory_limit'), but QNTX exposes neither today."」
 // "Seems usefull"
 
-// duckdbMemoryPath answers beside pprof, on the loopback listener, so it is
-// read from the box even when the public side does not answer.
+// 「[Opus 5.5] duckdbMemoryPath answers beside pprof, on the loopback listener, so it is」
+// 「[Opus 5.5] read from the box even when the public side does not answer.」
 const duckdbMemoryPath = "/debug/duckdb/memory"
 
-// serveDuckdbMemory answers every DuckDB open in this process, each with what
-// it says of its memory_limit, threads and duckdb_memory().
+// 「[Opus 5.5] serveDuckdbMemory answers every DuckDB open in this process, each with what」
+// 「[Opus 5.5] it says of its memory_limit, threads and duckdb_memory().」
 func serveDuckdbMemory(w http.ResponseWriter, _ *http.Request) {
 	said, err := duckdbMemory()
 	if err != nil {
