@@ -63,3 +63,22 @@ func TestPrivateMuxServesProfiling(t *testing.T) {
 		t.Fatalf("cmdline did not name the running binary: %q", w.Body.String())
 	}
 }
+
+// The private mux answers the open DuckDBs' memory. A build that links no
+// DuckDB says so rather than answering an empty list as if none were open.
+func TestPrivateMuxServesDuckdbMemory(t *testing.T) {
+	w := httptest.NewRecorder()
+	pprofMux().ServeHTTP(w, httptest.NewRequest(http.MethodGet, duckdbMemoryPath, nil))
+	if _, err := duckdbMemory(); err != nil {
+		if w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("a build without DuckDB answered %d: %q", w.Code, w.Body.String())
+		}
+		return
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s answered %d: %q", duckdbMemoryPath, w.Code, w.Body.String())
+	}
+	if !strings.HasPrefix(strings.TrimSpace(w.Body.String()), "[") {
+		t.Fatalf("%s did not answer a JSON array: %q", duckdbMemoryPath, w.Body.String())
+	}
+}

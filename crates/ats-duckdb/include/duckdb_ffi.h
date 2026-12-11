@@ -445,6 +445,18 @@ typedef struct {
 SchemaResultC duckdb_schema_tables(void);
 void duckdb_schema_result_free(SchemaResultC result);
 
+/* Memory: every DuckDB open in this process, each as it says its memory
+ * (crates/ats-duckdb/src/memory.rs), as a JSON array. Free with
+ * duckdb_memory_result_free. */
+typedef struct {
+    bool  success;
+    char *error_msg;
+    char *said_json;
+} MemoryResultC;
+
+MemoryResultC duckdb_memory_said(void);
+void duckdb_memory_result_free(MemoryResultC result);
+
 /* A DuckDB a subsystem holds for itself (crates/ats-duckdb/src/held.rs): its
  * own tables, made by its own migrations, in one file of the node's. */
 

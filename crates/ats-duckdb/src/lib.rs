@@ -16,6 +16,7 @@
 pub mod error;
 pub mod held;
 pub mod json;
+pub mod memory;
 pub mod migrate;
 pub mod namespace;
 pub mod namespace_store;
@@ -368,6 +369,8 @@ pub struct DuckdbStore {
     /// prefix, so a store reaches its own namespace and no other.
     prefix: String,
     conn: duckdb::Connection,
+    /// This DuckDB's place among those that say their memory (crate::memory).
+    _said: memory::Opened,
     /// The location's own client, which is what issues the deletes compaction
     /// ends with. DuckDB's httpfs reads and writes objects.
     objects: Objects,
@@ -399,11 +402,13 @@ impl DuckdbStore {
         if let Some(sql) = remote_setup_sql(&location) {
             conn.execute_batch(&sql)?;
         }
+        let said = memory::opened("attestations", namespace.as_ref(), &conn)?;
         let store = Self {
             objects: Objects::open(&location)?,
             location,
             prefix,
             conn,
+            _said: said,
         };
         // Here is before any read reaches the state an interrupted run left.
         store.finish_any_compaction()?;
