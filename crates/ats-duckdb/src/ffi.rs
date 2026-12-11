@@ -2161,6 +2161,56 @@ pub extern "C" fn duckdb_schema_tables() -> SchemaResultC {
     })
 }
 
+#[repr(C)]
+pub struct MemoryResultC {
+    pub success: bool,
+    pub error_msg: *mut c_char,
+    pub said_json: *mut c_char,
+}
+
+impl FfiResult for MemoryResultC {
+    const ERROR_FALLBACK: &'static str = "error message contains null";
+    fn error_fields(error_msg: *mut c_char) -> Self {
+        Self {
+            success: false,
+            error_msg,
+            said_json: ptr::null_mut(),
+        }
+    }
+}
+
+/// 「[Opus 5.5] Every DuckDB open in this process, each as it says its memory」
+/// 「[Opus 5.5] (crate::memory), as a JSON array. Caller frees with `duckdb_memory_result_free`.」
+#[no_mangle]
+pub extern "C" fn duckdb_memory_said() -> MemoryResultC {
+    qntx_ffi_common::guarded_result("duckdb_memory_said", || {
+        let said = match crate::memory::said() {
+            Ok(said) => said,
+            Err(e) => return MemoryResultC::error(e.crosses("duckdb_memory_said")),
+        };
+        match serde_json::to_string(&said) {
+            Ok(json) => MemoryResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                said_json: cstring_new_or_empty(&json),
+            },
+            Err(e) => MemoryResultC::error(e.crosses("duckdb_memory_said")),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn duckdb_memory_result_free(result: MemoryResultC) {
+    qntx_ffi_common::guarded(
+        "duckdb_memory_result_free",
+        || unsafe {
+            free_cstring(result.error_msg);
+            free_cstring(result.said_json);
+        },
+        |_| (),
+    )
+}
+
 #[no_mangle]
 pub extern "C" fn duckdb_schema_result_free(result: SchemaResultC) {
     qntx_ffi_common::guarded(
