@@ -289,11 +289,60 @@ func TestTheNodeAgentIsOneSessionWhereverItsSpeakersStand(t *testing.T) {
 	assert.Equal(t, []string{"from the browser", "from the phone"}, told)
 }
 
+// 「[Opus 5.5] On the phone the chat waited 20 s for a session of 5000 turns, 4.6 MB, and drew them all:」
+// 「[Opus 5.5] asked for its newest turns, it is given those, and its whole span all the same.」
+func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	_, refused := saying(s, sigil.Sent{"says": "how long has the box been up?"})
+	require.Nil(t, refused)
+
+	var takes *protocol.Param
+	for _, each := range s.nodeAgentSignum().GetSigils() {
+		if each.GetName() == "session" {
+			takes = paramNamed(each, "last")
+		}
+	}
+	require.NotNil(t, takes, "session takes no last")
+	assert.Equal(t, sigil.Count, takes.GetKind())
+	assert.False(t, takes.GetRequired())
+
+	whole, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude"})
+	require.Nil(t, refused)
+	newest, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "2"})
+	require.Nil(t, refused)
+	holds(t, s.nodeAgentSignum(), "session", newest)
+
+	all, two := whole.(*protocol.SessionTranscript).GetTranscript(), newest.(*protocol.SessionTranscript).GetTranscript()
+	require.Len(t, all.GetTurns(), 4)
+	var said [][2]string
+	for _, turn := range two.GetTurns() {
+		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
+	}
+	assert.Equal(t, [][2]string{{"tool", "uptime"}, {"assistant", "Up 3 days."}}, said)
+	assert.Equal(t, all.GetStarted(), two.GetStarted(), "the session's start is its first turn's, not the first given")
+	assert.Equal(t, all.GetEnded(), two.GetEnded())
+	assert.Equal(t, int32(1), two.GetSpoken(), "the person spoke once in the session, though none of it is given")
+
+	more, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "50"})
+	require.Nil(t, refused)
+	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 4, "asking for more than there are gives them all")
+}
+
+// 「[Opus 5.5] paramNamed is the param of sig named name, or nil.」
+func paramNamed(sig *protocol.Sigil, name string) *protocol.Param {
+	for _, param := range sig.GetTakes() {
+		if param.GetName() == name {
+			return param
+		}
+	}
+	return nil
+}
+
 // sessionSaid is the agent's session as claude session reads it: each turn's
 // speaker and text.
 func sessionSaid(t *testing.T, s *QNTXServer) [][2]string {
 	t.Helper()
-	answer, refused := s.harnessSession(s.claudeHarness())
+	answer, refused := s.harnessSession(s.claudeHarness(), 0)
 	require.Nil(t, refused)
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string

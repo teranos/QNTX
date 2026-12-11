@@ -246,8 +246,9 @@ func TestAPushRebuildsTheCometsItMoves(t *testing.T) {
 	assert.Empty(t, MovedBy(kept, "abcd-nl/grove", "a-branch", "master"))
 	// Ground's main moves every comet, once per repository and platform whatever ABIs it keeps:
 	// libacp was merged into it and is gone from GitHub.
-	assert.Len(t, MovedBy(kept, "teranos/ground", "main", "main"), 3)
-	assert.Empty(t, MovedBy(kept, "teranos/ground", "libacp", "main"))
+	assert.Len(t, MovedBy(kept, "Ground-Institute/Ground-Code", "main", "main"), 3)
+	assert.Empty(t, MovedBy(kept, "Ground-Institute/Ground-Code", "libacp", "main"))
+	assert.Empty(t, MovedBy(kept, "teranos/ground", "main", "main"), "ground's old home moves nothing")
 	assert.Empty(t, MovedBy(kept, "teranos/ground", "a-branch", "main"))
 }
 
@@ -378,7 +379,7 @@ type engineNode struct {
 }
 
 func (e engineNode) Latest(_ context.Context, source Source) (string, error) {
-	if source.Repo == "ground" {
+	if source.Repo == Ground.Repo {
 		e.asked <- source
 		return "", errors.New("no GitHub in a test")
 	}
@@ -425,7 +426,7 @@ func TestAnEngineWhoseABIIsNotKeptHasItsCometBuiltFromItsOwnGround(t *testing.T)
 
 	select {
 	case asked := <-node.asked:
-		assert.Equal(t, Source{Owner: "teranos", Repo: "ground", Branch: "23a58f7"}, asked)
+		assert.Equal(t, Source{Owner: "Ground-Institute", Repo: "Ground-Code", Branch: "23a58f7"}, asked)
 	case <-time.After(10 * time.Second):
 		t.Fatal("no build asked for ground 23a58f7")
 	}

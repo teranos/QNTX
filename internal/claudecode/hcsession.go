@@ -343,6 +343,10 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 
 	answer := Answer{Session: turn.Session}
 	cost := turn.Cost
+	// 「[Fable 5.2, Opus 5.5] A command Claude Code runs itself (/effort, /model) is no turn: it」
+	// 「[Fable 5.2, Opus 5.5] writes down what it printed and the session never works, so herdr-core」
+	// 「[Fable 5.2, Opus 5.5] says nothing new of it. What it printed is the turn's answer.」
+	ranItself := ""
 	drain := func() error {
 		file, err := os.Open(turn.Log)
 		if os.IsNotExist(err) {
@@ -377,6 +381,9 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 							answer.Text = text
 						}
 					}
+					if printed, ok := printedItself(m); ok {
+						ranItself = printed
+					}
 					each(m)
 					if _, err := out.Write(line); err != nil {
 						return errors.Wrapf(err, "the session was not copied into %s", stream)
@@ -409,6 +416,15 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 		blocked := err == nil && term.Blocked() && term.StatusMS > turn.Sent
 		if blocked && time.Since(time.UnixMilli(term.StatusMS)) < sessionWaitsOnAPerson {
 			progressed = time.Now()
+		}
+		if err == nil && ranItself != "" && answer.Text == "" && term.Status != nil && term.Status.State != "working" && !term.Blocked() {
+			result := Message{Type: "result", Subtype: "success", SessionID: turn.Session, Result: ranItself, CostUSD: cost - turn.Cost}
+			if line, err := json.Marshal(result); err == nil {
+				_, _ = out.Write(append(line, '\n'))
+			}
+			each(result)
+			answerFrom(&answer, result)
+			return answer, ended(stream)
 		}
 		if time.Since(progressed) > sessionSilent {
 			return Answer{}, errors.WithSecondaryError(errors.Newf("the session %s in herdr-core neither worked nor wrote anything down for %s", turn.Terminal, sessionSilent), ended(stream))
@@ -445,6 +461,28 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 		case <-time.After(followEvery):
 		}
 	}
+}
+
+// 「[Fable 5.2, Opus 5.5] printedItself is what a command Claude Code ran itself printed, as the user」
+// 「[Fable 5.2, Opus 5.5] message it writes it down in says.」
+func printedItself(m Message) (string, bool) {
+	if m.Type != "user" || m.Message == nil {
+		return "", false
+	}
+	var said string
+	if json.Unmarshal(m.Message.Content, &said) != nil {
+		return "", false
+	}
+	const opens, closes = "<local-command-stdout>", "</local-command-stdout>"
+	printed, found := strings.CutPrefix(strings.TrimSpace(said), opens)
+	if !found {
+		return "", false
+	}
+	printed = strings.TrimSpace(strings.TrimSuffix(printed, closes))
+	if printed == "" {
+		printed = "done"
+	}
+	return printed, true
 }
 
 // saidText is the text an assistant message says, its text blocks joined.
