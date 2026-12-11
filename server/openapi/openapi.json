@@ -461,6 +461,16 @@
         "ROOT"
       ]
     },
+    "/api/humans/looked": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/humans/unread": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/keys/{namespace}": {
       "x-qntx-reach": [
         "ROOT",

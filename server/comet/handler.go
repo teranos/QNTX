@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -56,10 +57,15 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				said = "no comet of " + key + " is kept: " + last.(string)
 			}
 			// "1. the 2nd"
-			if rev := r.URL.Query().Get("ground"); rev != "" {
+			rev := r.URL.Query().Get("ground")
+			if rev != "" {
 				said = h.forEngine(n, rev, said)
 			}
-			h.Refuse(w, http.StatusNotFound, said)
+			// 「[Opus 5.5] A comet not kept is an answer, not a failure: ground asks on every pass, so it is」
+			// 「[Opus 5.5] not kept as an Error, and ground is told when asking again could find one.」
+			wait := strconv.Itoa(int(askAgain(n, rev).Seconds()))
+			w.Header().Set("Retry-After", wait)
+			h.Respond(w, http.StatusNotFound, map[string]string{"error": said, "retry_after": wait})
 			return
 		}
 		if err != nil {
@@ -96,6 +102,32 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Refuse(w, http.StatusMethodNotAllowed, r.Method+" /comet/"+key+": a comet is read with GET, its digest with HEAD or ?digest, and built with POST")
 }
 
+// 「[Opus 5.5] While a comet builds, it can be kept on any ask; otherwise none is kept until somebody builds it.」
+const (
+	askWhileBuilding = 15 * time.Second
+	askWhileNone     = 10 * time.Minute
+)
+
+// 「[Opus 5.5] The first words of what builds and engineBuilds hold while a build runs.」
+const (
+	buildingSince       = "building since "
+	engineBuildingSince = "is building since "
+)
+
+// 「[Opus 5.5] askAgain is how long until asking again for n, which is not kept, could find it: soon while a」
+// 「[Opus 5.5] build of it runs, from POST or from the ground rev an engine names, and long otherwise.」
+func askAgain(n Name, rev string) time.Duration {
+	if last, ok := builds.Load(n.Base()); ok && strings.HasPrefix(last.(string), buildingSince) {
+		return askWhileBuilding
+	}
+	if rev != "" {
+		if last, ok := engineBuilds.Load(n.Key() + "@" + rev); ok && strings.HasPrefix(last.(string), engineBuildingSince) {
+			return askWhileBuilding
+		}
+	}
+	return askWhileNone
+}
+
 // keptABIs is each engine ABI a sand of n's repository and platform is kept for.
 func keptABIs(n Name) []string {
 	dir, err := Dir()
@@ -120,7 +152,7 @@ func (h Handler) Start(n Name) error {
 		return err
 	}
 	key := n.Base()
-	builds.Store(key, "building since "+time.Now().UTC().Format(time.RFC3339))
+	builds.Store(key, buildingSince+time.Now().UTC().Format(time.RFC3339))
 	sacred.Go("comet.build."+key, func() {
 		if _, err := h.Builder.Build(h.Ctx, n); err != nil {
 			builds.Store(key, "its last build failed: "+err.Error())
@@ -159,7 +191,7 @@ func (h Handler) forEngine(n Name, rev, said string) string {
 		return "no comet of " + n.Key() + " is kept, and none is built from ground " + rev + ": " + err.Error()
 	}
 	n.Machine, n.GroundRev = machine, rev
-	if _, raced := engineBuilds.LoadOrStore(key, "is building since "+time.Now().UTC().Format(time.RFC3339)); raced {
+	if _, raced := engineBuilds.LoadOrStore(key, engineBuildingSince+time.Now().UTC().Format(time.RFC3339)); raced {
 		last, _ := engineBuilds.Load(key)
 		return "no comet of " + n.Key() + " is kept: ground " + rev + " " + last.(string)
 	}
