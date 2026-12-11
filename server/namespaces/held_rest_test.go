@@ -11,8 +11,7 @@ import (
 	"github.com/teranos/QNTX/server/auth"
 )
 
-// "I wonder if there is a way to make non system non default namespaces chill
-// 「[Opus 5.5] out sometimes if there isnt any activity for it, or make it share the process"」
+// "I wonder if there is a way to make non system non default namespaces chill out sometimes if there isnt any activity for it, or make it share the process"
 
 // 「[Opus 5.5] restingOpener opens every namespace with its own watchers and records, in」
 // 「[Opus 5.5] order, what was stopped and closed.」
