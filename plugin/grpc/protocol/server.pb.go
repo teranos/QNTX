@@ -2946,6 +2946,201 @@ func (x *CollectedAll) GetCollected() []*Collected {
 	return nil
 }
 
+// HumansUnread is what humans unread answers, and what humans looked answers
+// after it: who wrote the person asking and is unread, by the last look at
+// each platform.
+type HumansUnread struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One per platform a look was told of, by its name.
+	Looked        []*HumansLooked `protobuf:"bytes,1,rep,name=looked,proto3" json:"looked,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HumansUnread) Reset() {
+	*x = HumansUnread{}
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HumansUnread) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HumansUnread) ProtoMessage() {}
+
+func (x *HumansUnread) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HumansUnread.ProtoReflect.Descriptor instead.
+func (*HumansUnread) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *HumansUnread) GetLooked() []*HumansLooked {
+	if x != nil {
+		return x.Looked
+	}
+	return nil
+}
+
+// HumansLooked is the last look at one platform: when it was told, and each
+// conversation it found unread.
+type HumansLooked struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The platform, as the look named it: linkedin.
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	// When the look was told, RFC3339.
+	At string `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
+	// Each conversation the look found unread. Empty when it found none.
+	Unread        []*HumanWrote `protobuf:"bytes,3,rep,name=unread,proto3" json:"unread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HumansLooked) Reset() {
+	*x = HumansLooked{}
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HumansLooked) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HumansLooked) ProtoMessage() {}
+
+func (x *HumansLooked) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HumansLooked.ProtoReflect.Descriptor instead.
+func (*HumansLooked) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *HumansLooked) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *HumansLooked) GetAt() string {
+	if x != nil {
+		return x.At
+	}
+	return ""
+}
+
+func (x *HumansLooked) GetUnread() []*HumanWrote {
+	if x != nil {
+		return x.Unread
+	}
+	return nil
+}
+
+// HumanWrote is one conversation a look found unread.
+type HumanWrote struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The human who wrote, by the id the node keeps for them.
+	Human string `protobuf:"bytes,1,opt,name=human,proto3" json:"human,omitempty"`
+	// Their name, as the platform showed it at the look.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The conversation, by the platform's own id.
+	Conversation string `protobuf:"bytes,3,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	// When they wrote, as the platform showed it.
+	When string `protobuf:"bytes,4,opt,name=when,proto3" json:"when,omitempty"`
+	// The last line said in it.
+	Last          string `protobuf:"bytes,5,opt,name=last,proto3" json:"last,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HumanWrote) Reset() {
+	*x = HumanWrote{}
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HumanWrote) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HumanWrote) ProtoMessage() {}
+
+func (x *HumanWrote) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HumanWrote.ProtoReflect.Descriptor instead.
+func (*HumanWrote) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *HumanWrote) GetHuman() string {
+	if x != nil {
+		return x.Human
+	}
+	return ""
+}
+
+func (x *HumanWrote) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HumanWrote) GetConversation() string {
+	if x != nil {
+		return x.Conversation
+	}
+	return ""
+}
+
+func (x *HumanWrote) GetWhen() string {
+	if x != nil {
+		return x.When
+	}
+	return ""
+}
+
+func (x *HumanWrote) GetLast() string {
+	if x != nil {
+		return x.Last
+	}
+	return ""
+}
+
 // Vaults is what vault list answers, and what every vault sigil that changes
 // one answers after it.
 type Vaults struct {
@@ -2959,7 +3154,7 @@ type Vaults struct {
 
 func (x *Vaults) Reset() {
 	*x = Vaults{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[34]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2971,7 +3166,7 @@ func (x *Vaults) String() string {
 func (*Vaults) ProtoMessage() {}
 
 func (x *Vaults) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[34]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2984,7 +3179,7 @@ func (x *Vaults) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Vaults.ProtoReflect.Descriptor instead.
 func (*Vaults) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{34}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Vaults) GetVaults() []*Vault {
@@ -3007,7 +3202,7 @@ type VaultOwner struct {
 
 func (x *VaultOwner) Reset() {
 	*x = VaultOwner{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[35]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3019,7 +3214,7 @@ func (x *VaultOwner) String() string {
 func (*VaultOwner) ProtoMessage() {}
 
 func (x *VaultOwner) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[35]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3032,7 +3227,7 @@ func (x *VaultOwner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultOwner.ProtoReflect.Descriptor instead.
 func (*VaultOwner) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{35}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *VaultOwner) GetLogin() string {
@@ -3068,7 +3263,7 @@ type VaultOwners struct {
 
 func (x *VaultOwners) Reset() {
 	*x = VaultOwners{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[36]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3080,7 +3275,7 @@ func (x *VaultOwners) String() string {
 func (*VaultOwners) ProtoMessage() {}
 
 func (x *VaultOwners) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[36]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3093,7 +3288,7 @@ func (x *VaultOwners) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultOwners.ProtoReflect.Descriptor instead.
 func (*VaultOwners) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{36}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *VaultOwners) GetOwners() []*VaultOwner {
@@ -3119,7 +3314,7 @@ type VaultFolderState struct {
 
 func (x *VaultFolderState) Reset() {
 	*x = VaultFolderState{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[37]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3131,7 +3326,7 @@ func (x *VaultFolderState) String() string {
 func (*VaultFolderState) ProtoMessage() {}
 
 func (x *VaultFolderState) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[37]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3144,7 +3339,7 @@ func (x *VaultFolderState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultFolderState.ProtoReflect.Descriptor instead.
 func (*VaultFolderState) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{37}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *VaultFolderState) GetFolder() string {
@@ -3202,7 +3397,7 @@ type VaultStates struct {
 
 func (x *VaultStates) Reset() {
 	*x = VaultStates{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[38]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3214,7 +3409,7 @@ func (x *VaultStates) String() string {
 func (*VaultStates) ProtoMessage() {}
 
 func (x *VaultStates) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[38]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3227,7 +3422,7 @@ func (x *VaultStates) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VaultStates.ProtoReflect.Descriptor instead.
 func (*VaultStates) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{38}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *VaultStates) GetFolders() []*VaultFolderState {
@@ -3255,7 +3450,7 @@ type ReachLine struct {
 
 func (x *ReachLine) Reset() {
 	*x = ReachLine{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[39]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3267,7 +3462,7 @@ func (x *ReachLine) String() string {
 func (*ReachLine) ProtoMessage() {}
 
 func (x *ReachLine) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[39]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3280,7 +3475,7 @@ func (x *ReachLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReachLine.ProtoReflect.Descriptor instead.
 func (*ReachLine) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{39}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ReachLine) GetId() string {
@@ -3344,7 +3539,7 @@ type ReachCompiled struct {
 
 func (x *ReachCompiled) Reset() {
 	*x = ReachCompiled{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[40]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3356,7 +3551,7 @@ func (x *ReachCompiled) String() string {
 func (*ReachCompiled) ProtoMessage() {}
 
 func (x *ReachCompiled) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[40]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3369,7 +3564,7 @@ func (x *ReachCompiled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReachCompiled.ProtoReflect.Descriptor instead.
 func (*ReachCompiled) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{40}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ReachCompiled) GetPath() string {
@@ -3402,7 +3597,7 @@ type ReachList struct {
 
 func (x *ReachList) Reset() {
 	*x = ReachList{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[41]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3414,7 +3609,7 @@ func (x *ReachList) String() string {
 func (*ReachList) ProtoMessage() {}
 
 func (x *ReachList) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[41]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3427,7 +3622,7 @@ func (x *ReachList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReachList.ProtoReflect.Descriptor instead.
 func (*ReachList) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{41}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ReachList) GetLines() []*ReachLine {
@@ -3466,7 +3661,7 @@ type RoleLine struct {
 
 func (x *RoleLine) Reset() {
 	*x = RoleLine{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[42]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3478,7 +3673,7 @@ func (x *RoleLine) String() string {
 func (*RoleLine) ProtoMessage() {}
 
 func (x *RoleLine) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[42]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3491,7 +3686,7 @@ func (x *RoleLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoleLine.ProtoReflect.Descriptor instead.
 func (*RoleLine) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{42}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RoleLine) GetId() string {
@@ -3564,7 +3759,7 @@ type RolesList struct {
 
 func (x *RolesList) Reset() {
 	*x = RolesList{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[43]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3576,7 +3771,7 @@ func (x *RolesList) String() string {
 func (*RolesList) ProtoMessage() {}
 
 func (x *RolesList) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[43]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3589,7 +3784,7 @@ func (x *RolesList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RolesList.ProtoReflect.Descriptor instead.
 func (*RolesList) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{43}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RolesList) GetLines() []*RoleLine {
@@ -3623,7 +3818,7 @@ type NamespaceDefinition struct {
 
 func (x *NamespaceDefinition) Reset() {
 	*x = NamespaceDefinition{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[44]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3635,7 +3830,7 @@ func (x *NamespaceDefinition) String() string {
 func (*NamespaceDefinition) ProtoMessage() {}
 
 func (x *NamespaceDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[44]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3648,7 +3843,7 @@ func (x *NamespaceDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamespaceDefinition.ProtoReflect.Descriptor instead.
 func (*NamespaceDefinition) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{44}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *NamespaceDefinition) GetOwner() string {
@@ -3694,7 +3889,7 @@ type NamespaceRecord struct {
 
 func (x *NamespaceRecord) Reset() {
 	*x = NamespaceRecord{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[45]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3706,7 +3901,7 @@ func (x *NamespaceRecord) String() string {
 func (*NamespaceRecord) ProtoMessage() {}
 
 func (x *NamespaceRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[45]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3719,7 +3914,7 @@ func (x *NamespaceRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamespaceRecord.ProtoReflect.Descriptor instead.
 func (*NamespaceRecord) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{45}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *NamespaceRecord) GetKind() string {
@@ -3753,7 +3948,7 @@ type Namespace struct {
 
 func (x *Namespace) Reset() {
 	*x = Namespace{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[46]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3765,7 +3960,7 @@ func (x *Namespace) String() string {
 func (*Namespace) ProtoMessage() {}
 
 func (x *Namespace) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[46]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3778,7 +3973,7 @@ func (x *Namespace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Namespace.ProtoReflect.Descriptor instead.
 func (*Namespace) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{46}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *Namespace) GetName() string {
@@ -3817,7 +4012,7 @@ type NamespacesList struct {
 
 func (x *NamespacesList) Reset() {
 	*x = NamespacesList{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[47]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3829,7 +4024,7 @@ func (x *NamespacesList) String() string {
 func (*NamespacesList) ProtoMessage() {}
 
 func (x *NamespacesList) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[47]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3842,7 +4037,7 @@ func (x *NamespacesList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NamespacesList.ProtoReflect.Descriptor instead.
 func (*NamespacesList) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{47}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *NamespacesList) GetNamespaces() []*Namespace {
@@ -3877,7 +4072,7 @@ type StoredThing struct {
 
 func (x *StoredThing) Reset() {
 	*x = StoredThing{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[48]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3889,7 +4084,7 @@ func (x *StoredThing) String() string {
 func (*StoredThing) ProtoMessage() {}
 
 func (x *StoredThing) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[48]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3902,7 +4097,7 @@ func (x *StoredThing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoredThing.ProtoReflect.Descriptor instead.
 func (*StoredThing) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{48}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *StoredThing) GetName() string {
@@ -3962,7 +4157,7 @@ type SignumFollowed struct {
 
 func (x *SignumFollowed) Reset() {
 	*x = SignumFollowed{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[49]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3974,7 +4169,7 @@ func (x *SignumFollowed) String() string {
 func (*SignumFollowed) ProtoMessage() {}
 
 func (x *SignumFollowed) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[49]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3987,7 +4182,7 @@ func (x *SignumFollowed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignumFollowed.ProtoReflect.Descriptor instead.
 func (*SignumFollowed) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{49}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SignumFollowed) GetSignum() string {
@@ -4022,7 +4217,7 @@ type ParityFollowed struct {
 
 func (x *ParityFollowed) Reset() {
 	*x = ParityFollowed{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[50]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4034,7 +4229,7 @@ func (x *ParityFollowed) String() string {
 func (*ParityFollowed) ProtoMessage() {}
 
 func (x *ParityFollowed) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[50]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4047,7 +4242,7 @@ func (x *ParityFollowed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ParityFollowed.ProtoReflect.Descriptor instead.
 func (*ParityFollowed) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{50}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ParityFollowed) GetSigna() []*SignumFollowed {
@@ -4072,7 +4267,7 @@ type ParityStorage struct {
 
 func (x *ParityStorage) Reset() {
 	*x = ParityStorage{}
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[51]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4084,7 +4279,7 @@ func (x *ParityStorage) String() string {
 func (*ParityStorage) ProtoMessage() {}
 
 func (x *ParityStorage) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[51]
+	mi := &file_plugin_grpc_protocol_server_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4097,7 +4292,7 @@ func (x *ParityStorage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ParityStorage.ProtoReflect.Descriptor instead.
 func (*ParityStorage) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{51}
+	return file_plugin_grpc_protocol_server_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ParityStorage) GetDescribes() string {
@@ -4450,7 +4645,20 @@ const file_plugin_grpc_protocol_server_proto_rawDesc = "" +
 	" \x01(\x05R\x05tries\x12\x18\n" +
 	"\afailure\x18\v \x01(\tR\afailure\"A\n" +
 	"\fCollectedAll\x121\n" +
-	"\tcollected\x18\x01 \x03(\v2\x13.protocol.CollectedR\tcollected\"1\n" +
+	"\tcollected\x18\x01 \x03(\v2\x13.protocol.CollectedR\tcollected\">\n" +
+	"\fHumansUnread\x12.\n" +
+	"\x06looked\x18\x01 \x03(\v2\x16.protocol.HumansLookedR\x06looked\"h\n" +
+	"\fHumansLooked\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x0e\n" +
+	"\x02at\x18\x02 \x01(\tR\x02at\x12,\n" +
+	"\x06unread\x18\x03 \x03(\v2\x14.protocol.HumanWroteR\x06unread\"\x82\x01\n" +
+	"\n" +
+	"HumanWrote\x12\x14\n" +
+	"\x05human\x18\x01 \x01(\tR\x05human\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\"\n" +
+	"\fconversation\x18\x03 \x01(\tR\fconversation\x12\x12\n" +
+	"\x04when\x18\x04 \x01(\tR\x04when\x12\x12\n" +
+	"\x04last\x18\x05 \x01(\tR\x04last\"1\n" +
 	"\x06Vaults\x12'\n" +
 	"\x06vaults\x18\x01 \x03(\v2\x0f.protocol.VaultR\x06vaults\"Z\n" +
 	"\n" +
@@ -4547,7 +4755,7 @@ func file_plugin_grpc_protocol_server_proto_rawDescGZIP() []byte {
 	return file_plugin_grpc_protocol_server_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_server_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
+var file_plugin_grpc_protocol_server_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_plugin_grpc_protocol_server_proto_goTypes = []any{
 	(*DaemonStatusMessage)(nil),            // 0: protocol.DaemonStatusMessage
 	(*AsyncJobProgress)(nil),               // 1: protocol.AsyncJobProgress
@@ -4583,70 +4791,75 @@ var file_plugin_grpc_protocol_server_proto_goTypes = []any{
 	(*CollectedSaid)(nil),                  // 31: protocol.CollectedSaid
 	(*Collected)(nil),                      // 32: protocol.Collected
 	(*CollectedAll)(nil),                   // 33: protocol.CollectedAll
-	(*Vaults)(nil),                         // 34: protocol.Vaults
-	(*VaultOwner)(nil),                     // 35: protocol.VaultOwner
-	(*VaultOwners)(nil),                    // 36: protocol.VaultOwners
-	(*VaultFolderState)(nil),               // 37: protocol.VaultFolderState
-	(*VaultStates)(nil),                    // 38: protocol.VaultStates
-	(*ReachLine)(nil),                      // 39: protocol.ReachLine
-	(*ReachCompiled)(nil),                  // 40: protocol.ReachCompiled
-	(*ReachList)(nil),                      // 41: protocol.ReachList
-	(*RoleLine)(nil),                       // 42: protocol.RoleLine
-	(*RolesList)(nil),                      // 43: protocol.RolesList
-	(*NamespaceDefinition)(nil),            // 44: protocol.NamespaceDefinition
-	(*NamespaceRecord)(nil),                // 45: protocol.NamespaceRecord
-	(*Namespace)(nil),                      // 46: protocol.Namespace
-	(*NamespacesList)(nil),                 // 47: protocol.NamespacesList
-	(*StoredThing)(nil),                    // 48: protocol.StoredThing
-	(*SignumFollowed)(nil),                 // 49: protocol.SignumFollowed
-	(*ParityFollowed)(nil),                 // 50: protocol.ParityFollowed
-	(*ParityStorage)(nil),                  // 51: protocol.ParityStorage
-	nil,                                    // 52: protocol.JobUpdateMessage.MetadataEntry
-	nil,                                    // 53: protocol.RichSearchMatch.AttributesEntry
-	nil,                                    // 54: protocol.WatcherQueueStatusMessage.PerWatcherEntry
-	nil,                                    // 55: protocol.WatcherQueueStatusMessage.TargetElementsEntry
-	nil,                                    // 56: protocol.WatcherQueueStatusMessage.WatcherStatsEntry
-	nil,                                    // 57: protocol.Vault.SendsEntry
-	(*Attestation)(nil),                    // 58: protocol.Attestation
+	(*HumansUnread)(nil),                   // 34: protocol.HumansUnread
+	(*HumansLooked)(nil),                   // 35: protocol.HumansLooked
+	(*HumanWrote)(nil),                     // 36: protocol.HumanWrote
+	(*Vaults)(nil),                         // 37: protocol.Vaults
+	(*VaultOwner)(nil),                     // 38: protocol.VaultOwner
+	(*VaultOwners)(nil),                    // 39: protocol.VaultOwners
+	(*VaultFolderState)(nil),               // 40: protocol.VaultFolderState
+	(*VaultStates)(nil),                    // 41: protocol.VaultStates
+	(*ReachLine)(nil),                      // 42: protocol.ReachLine
+	(*ReachCompiled)(nil),                  // 43: protocol.ReachCompiled
+	(*ReachList)(nil),                      // 44: protocol.ReachList
+	(*RoleLine)(nil),                       // 45: protocol.RoleLine
+	(*RolesList)(nil),                      // 46: protocol.RolesList
+	(*NamespaceDefinition)(nil),            // 47: protocol.NamespaceDefinition
+	(*NamespaceRecord)(nil),                // 48: protocol.NamespaceRecord
+	(*Namespace)(nil),                      // 49: protocol.Namespace
+	(*NamespacesList)(nil),                 // 50: protocol.NamespacesList
+	(*StoredThing)(nil),                    // 51: protocol.StoredThing
+	(*SignumFollowed)(nil),                 // 52: protocol.SignumFollowed
+	(*ParityFollowed)(nil),                 // 53: protocol.ParityFollowed
+	(*ParityStorage)(nil),                  // 54: protocol.ParityStorage
+	nil,                                    // 55: protocol.JobUpdateMessage.MetadataEntry
+	nil,                                    // 56: protocol.RichSearchMatch.AttributesEntry
+	nil,                                    // 57: protocol.WatcherQueueStatusMessage.PerWatcherEntry
+	nil,                                    // 58: protocol.WatcherQueueStatusMessage.TargetElementsEntry
+	nil,                                    // 59: protocol.WatcherQueueStatusMessage.WatcherStatsEntry
+	nil,                                    // 60: protocol.Vault.SendsEntry
+	(*Attestation)(nil),                    // 61: protocol.Attestation
 }
 var file_plugin_grpc_protocol_server_proto_depIdxs = []int32{
 	1,  // 0: protocol.AsyncJob.progress:type_name -> protocol.AsyncJobProgress
 	2,  // 1: protocol.AsyncJob.pulse_state:type_name -> protocol.AsyncJobPulseState
 	3,  // 2: protocol.JobUpdateMessage.job:type_name -> protocol.AsyncJob
-	52, // 3: protocol.JobUpdateMessage.metadata:type_name -> protocol.JobUpdateMessage.MetadataEntry
-	53, // 4: protocol.RichSearchMatch.attributes:type_name -> protocol.RichSearchMatch.AttributesEntry
+	55, // 3: protocol.JobUpdateMessage.metadata:type_name -> protocol.JobUpdateMessage.MetadataEntry
+	56, // 4: protocol.RichSearchMatch.attributes:type_name -> protocol.RichSearchMatch.AttributesEntry
 	5,  // 5: protocol.RichSearchResultsMessage.matches:type_name -> protocol.RichSearchMatch
 	12, // 6: protocol.LLMStreamMessage.signal:type_name -> protocol.LLMTokenSignal
 	10, // 7: protocol.SamplerStageSignal.top_k:type_name -> protocol.LLMTokenCandidate
 	10, // 8: protocol.LLMTokenSignal.top_k:type_name -> protocol.LLMTokenCandidate
 	11, // 9: protocol.LLMTokenSignal.sampler_stages:type_name -> protocol.SamplerStageSignal
-	58, // 10: protocol.WatcherFire.attestation:type_name -> protocol.Attestation
+	61, // 10: protocol.WatcherFire.attestation:type_name -> protocol.Attestation
 	13, // 11: protocol.WatcherResponse.recent_fires:type_name -> protocol.WatcherFire
-	54, // 12: protocol.WatcherQueueStatusMessage.per_watcher:type_name -> protocol.WatcherQueueStatusMessage.PerWatcherEntry
-	55, // 13: protocol.WatcherQueueStatusMessage.target_elements:type_name -> protocol.WatcherQueueStatusMessage.TargetElementsEntry
-	56, // 14: protocol.WatcherQueueStatusMessage.watcher_stats:type_name -> protocol.WatcherQueueStatusMessage.WatcherStatsEntry
-	57, // 15: protocol.Vault.sends:type_name -> protocol.Vault.SendsEntry
+	57, // 12: protocol.WatcherQueueStatusMessage.per_watcher:type_name -> protocol.WatcherQueueStatusMessage.PerWatcherEntry
+	58, // 13: protocol.WatcherQueueStatusMessage.target_elements:type_name -> protocol.WatcherQueueStatusMessage.TargetElementsEntry
+	59, // 14: protocol.WatcherQueueStatusMessage.watcher_stats:type_name -> protocol.WatcherQueueStatusMessage.WatcherStatsEntry
+	60, // 15: protocol.Vault.sends:type_name -> protocol.Vault.SendsEntry
 	27, // 16: protocol.Memories.memories:type_name -> protocol.Memory
 	29, // 17: protocol.MemoryStores.stores:type_name -> protocol.MemoryStore
 	31, // 18: protocol.Collected.waiting:type_name -> protocol.CollectedSaid
 	32, // 19: protocol.CollectedAll.collected:type_name -> protocol.Collected
-	26, // 20: protocol.Vaults.vaults:type_name -> protocol.Vault
-	35, // 21: protocol.VaultOwners.owners:type_name -> protocol.VaultOwner
-	37, // 22: protocol.VaultStates.folders:type_name -> protocol.VaultFolderState
-	39, // 23: protocol.ReachList.lines:type_name -> protocol.ReachLine
-	40, // 24: protocol.ReachList.compiled:type_name -> protocol.ReachCompiled
-	42, // 25: protocol.RolesList.lines:type_name -> protocol.RoleLine
-	45, // 26: protocol.NamespaceDefinition.record:type_name -> protocol.NamespaceRecord
-	44, // 27: protocol.Namespace.definition:type_name -> protocol.NamespaceDefinition
-	46, // 28: protocol.NamespacesList.namespaces:type_name -> protocol.Namespace
-	49, // 29: protocol.ParityFollowed.signa:type_name -> protocol.SignumFollowed
-	48, // 30: protocol.ParityStorage.things:type_name -> protocol.StoredThing
-	19, // 31: protocol.WatcherQueueStatusMessage.WatcherStatsEntry.value:type_name -> protocol.WatcherBroadcastStats
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	35, // 20: protocol.HumansUnread.looked:type_name -> protocol.HumansLooked
+	36, // 21: protocol.HumansLooked.unread:type_name -> protocol.HumanWrote
+	26, // 22: protocol.Vaults.vaults:type_name -> protocol.Vault
+	38, // 23: protocol.VaultOwners.owners:type_name -> protocol.VaultOwner
+	40, // 24: protocol.VaultStates.folders:type_name -> protocol.VaultFolderState
+	42, // 25: protocol.ReachList.lines:type_name -> protocol.ReachLine
+	43, // 26: protocol.ReachList.compiled:type_name -> protocol.ReachCompiled
+	45, // 27: protocol.RolesList.lines:type_name -> protocol.RoleLine
+	48, // 28: protocol.NamespaceDefinition.record:type_name -> protocol.NamespaceRecord
+	47, // 29: protocol.Namespace.definition:type_name -> protocol.NamespaceDefinition
+	49, // 30: protocol.NamespacesList.namespaces:type_name -> protocol.Namespace
+	52, // 31: protocol.ParityFollowed.signa:type_name -> protocol.SignumFollowed
+	51, // 32: protocol.ParityStorage.things:type_name -> protocol.StoredThing
+	19, // 33: protocol.WatcherQueueStatusMessage.WatcherStatsEntry.value:type_name -> protocol.WatcherBroadcastStats
+	34, // [34:34] is the sub-list for method output_type
+	34, // [34:34] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_server_proto_init() }
@@ -4668,7 +4881,7 @@ func file_plugin_grpc_protocol_server_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_server_proto_rawDesc), len(file_plugin_grpc_protocol_server_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   58,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
