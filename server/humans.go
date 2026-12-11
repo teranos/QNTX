@@ -26,29 +26,29 @@ import (
 // "in truth its not really about linkedIn right,"
 // "its also about the other platforms i was keeping track of"
 //
-// A human is known where the person asking stands, under the name a platform
-// showed: as <human> is human of <who asks>. A conversation on a platform is
-// theirs: as <platform>:conversation:<id> is <platform>:conversation of
-// <human>. Nothing here makes a human a User.
+// 「[Fable 5.2] A human is known where the person asking stands, under the name a platform」
+// 「[Fable 5.2] showed: as <human> is human of <who asks>. A conversation on a platform is」
+// 「[Fable 5.2] theirs: as <platform>:conversation:<id> is <platform>:conversation of」
+// 「[Fable 5.2] <human>. Nothing here makes a human a User.」
 //
 // "unread messages from my network."
 //
 // "and live data that could be responded to faster and maintain that kind of
-// live data corrections to differing information."
+// 「[Fable 5.2] live data corrections to differing information."」
 //
-// A look at a platform says, whole, what it found unread: as <platform> is
-// humans:looked of <who asks>, and for each conversation as
-// <platform>:conversation:<id> is <platform>:unread of <human>, as raven's
-// telegram:received and inbox's mail:received are a platform's own. What the
-// last look did not name is unread no more.
+// 「[Fable 5.2] A look at a platform says, whole, what it found unread: as <platform> is」
+// 「[Fable 5.2] humans:looked of <who asks>, and for each conversation as」
+// 「[Fable 5.2] <platform>:conversation:<id> is <platform>:unread of <human>, as raven's」
+// 「[Fable 5.2] telegram:received and inbox's mail:received are a platform's own. What the」
+// 「[Fable 5.2] last look did not name is unread no more.」
 
 const (
 	humansPath = "/api/humans"
-	// as <human> is human of <who asks>, with the name a platform showed.
+	// 「[Fable 5.2] as <human> is human of <who asks>, with the name a platform showed.」
 	predicateHuman = "human"
-	// as <platform> is humans:looked of <who asks>, with what it found unread.
+	// 「[Fable 5.2] as <platform> is humans:looked of <who asks>, with what it found unread.」
 	predicateHumansLooked = "humans:looked"
-	// What the node writes as itself is by this source, as its other lines are.
+	// 「[Fable 5.2] What the node writes as itself is by this source, as its other lines are.」
 	humansSource = "qntx"
 )
 
@@ -85,8 +85,8 @@ func (s *QNTXServer) humansSignum() sigil.Signum {
 	}
 }
 
-// humansAsking is who asks: who a human is of, who writes, and the store of
-// where they stand.
+// 「[Fable 5.2] humansAsking is who asks: who a human is of, who writes, and the store of」
+// 「[Fable 5.2] where they stand.」
 func (s *QNTXServer) humansAsking(ctx context.Context) (of, by string, store ats.AttestationStore, refusal *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
@@ -96,8 +96,8 @@ func (s *QNTXServer) humansAsking(ctx context.Context) (of, by string, store ats
 	if err != nil {
 		return "", "", nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: err.Error()}
 	}
-	// A person holds several routes (ADR-031): the User is who, and the route
-	// only where the node keeps no Users.
+	// 「[Fable 5.2] A person holds several routes (ADR-031): the User is who, and the route」
+	// 「[Fable 5.2] only where the node keeps no Users.」
 	of = admitted.UserID
 	if of == "" {
 		of = admitted.Identity
@@ -115,7 +115,7 @@ func (s *QNTXServer) humansAsking(ctx context.Context) (of, by string, store ats
 	return of, by, u.Store(), nil
 }
 
-// aPlatform is a platform's name: lowercase letters, as a predicate starts.
+// 「[Fable 5.2] aPlatform is a platform's name: lowercase letters, as a predicate starts.」
 func aPlatform(name string) bool {
 	if name == "" || len(name) > 32 {
 		return false
@@ -128,13 +128,13 @@ func aPlatform(name string) bool {
 	return true
 }
 
-// foundUnread is one conversation a look found unread.
+// 「[Fable 5.2] foundUnread is one conversation a look found unread.」
 type foundUnread struct {
 	conversation, who, when, last string
 }
 
-// foundOf reads what a look found: a line a conversation, a tab between its
-// id, who wrote, when, and the last line said.
+// 「[Fable 5.2] foundOf reads what a look found: a line a conversation, a tab between its」
+// 「[Fable 5.2] id, who wrote, when, and the last line said.」
 func foundOf(found string) ([]foundUnread, error) {
 	var all []foundUnread
 	named := map[string]bool{}
@@ -162,7 +162,7 @@ func foundOf(found string) ([]foundUnread, error) {
 	return all, nil
 }
 
-// everyTime is a filter's time range that names no side.
+// 「[Fable 5.2] everyTime is a filter's time range that names no side.」
 func everyTime(f ats.AttestationFilter) ats.AttestationFilter {
 	f.TimeStart, f.TimeEnd, f.Limit = types.Unbounded(), types.Unbounded(), ats.EveryRow
 	return f
@@ -182,7 +182,7 @@ func humanSaid(as *types.As, key string) string {
 	return ""
 }
 
-// humansWrite writes one line where the person asking stands, by them.
+// 「[Fable 5.2] humansWrite writes one line where the person asking stands, by them.」
 func humansWrite(store ats.AttestationStore, by string, at time.Time, subject, predicate, of string, attributes map[string]any) (*types.As, error) {
 	id, err := identity.GenerateASUID("AS", subject, predicate, of)
 	if err != nil {
@@ -198,8 +198,8 @@ func humansWrite(store ats.AttestationStore, by string, at time.Time, subject, p
 	return as, nil
 }
 
-// humanOfConversation is the human a conversation is of, and "" when the node
-// knows it of nobody yet.
+// 「[Fable 5.2] humanOfConversation is the human a conversation is of, and "" when the node」
+// 「[Fable 5.2] knows it of nobody yet.」
 func humanOfConversation(store ats.AttestationStore, platform, conversation string) (string, error) {
 	held, err := store.GetAttestations(everyTime(ats.AttestationFilter{
 		Subjects: []string{platform + ":conversation:" + conversation}, Predicates: []string{platform + ":conversation"}}))
@@ -212,7 +212,7 @@ func humanOfConversation(store ats.AttestationStore, platform, conversation stri
 	return "", nil
 }
 
-// humansLooked takes what a look found, and answers what is unread after it.
+// 「[Fable 5.2] humansLooked takes what a look found, and answers what is unread after it.」
 func (s *QNTXServer) humansLooked(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	of, by, store, refusal := s.humansAsking(ctx)
 	if refusal != nil {
@@ -256,8 +256,8 @@ func (s *QNTXServer) humansLooked(ctx context.Context, sent sigil.Sent) (any, *p
 		}
 		conversations = append(conversations, one.conversation)
 	}
-	// The look is written last and under the id its lines already name: a look
-	// that did not get this far is no look, and the one before it stands.
+	// 「[Fable 5.2] The look is written last and under the id its lines already name: a look」
+	// 「[Fable 5.2] that did not get this far is no look, and the one before it stands.」
 	looked := &types.As{
 		ID: look, Subjects: []string{platform}, Predicates: []string{predicateHumansLooked}, Contexts: []string{of},
 		Actors: []string{by}, Timestamp: now, Source: humansSource, CreatedAt: now,
@@ -278,7 +278,7 @@ func (s *QNTXServer) humansUnread(ctx context.Context, _ sigil.Sent) (any, *prot
 	return humansUnreadOf(store, of)
 }
 
-// humansUnreadOf is what the last look at each platform found unread.
+// 「[Fable 5.2] humansUnreadOf is what the last look at each platform found unread.」
 func humansUnreadOf(store ats.AttestationStore, of string) (any, *protocol.Refusal) {
 	looks, err := store.GetAttestations(everyTime(ats.AttestationFilter{Predicates: []string{predicateHumansLooked}, Contexts: []string{of}}))
 	if err != nil {
