@@ -13,7 +13,7 @@ import (
 func quiet(string, ...any) {}
 
 // 「[Opus 5.5] A person's turn to an agent whose ground is building waits for the build to end,
-// and then reads what it came to.」
+// 「[Opus 5.5] and then reads what it came to.」」
 func TestATurnWaitsForTheGroundBuilding(t *testing.T) {
 	home := t.TempDir()
 	release := make(chan struct{})
