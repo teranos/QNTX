@@ -81,7 +81,14 @@ const elementAgentPath = "/api/elements/{element}"
 // elementPurpose is what an element agent's key and token are derived from the
 // node's for: the element, so each element is its own agent.
 func elementPurpose(element string) string {
-	return "agent:element:" + slug.Of(element)
+	return "agent:element:" + elementKey(element)
+}
+
+// 「[Opus 5.5] elementKey is the one name an element is kept by: its purpose, and the
+// directory its sessions are kept in. A room is the element room:<provider>/<id>, so a
+// "/" in an id is kept as %2f, and an id without one is kept as it always was.」
+func elementKey(element string) string {
+	return slug.Of(strings.ReplaceAll(element, "/", "%2F"))
 }
 
 // "And when chosen new then you get the choice between actually being the root agent of that element or the Phase 2 herdr-core one."
@@ -114,14 +121,17 @@ func asOf(sent sigil.Sent) (string, *protocol.Refusal) {
 }
 
 // elementOf is the element a call names. An element's session is kept under
-// the Node Agent's home by the element's id, so an id that is a path is not an element.
+// the Node Agent's home by its key (elementKey), one directory, so an id with a
+// part that would climb or name nothing is not an element.
 func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 	element := sent["element"]
 	if element == "" {
 		return "", &protocol.Refusal{Why: sigil.Missing, Param: "element", Says: "no element is named"}
 	}
-	if element != filepath.Base(element) || element == "." || element == ".." {
-		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: "an element is named by its id, and " + element + " is a path"}
+	for _, part := range strings.Split(element, "/") {
+		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
+			return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: "an element is named by its id, and " + element + " is a path"}
+		}
 	}
 	return element, nil
 }
@@ -136,7 +146,7 @@ func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol.Refusal) {
 	purpose := elementPurpose(element)
 	if as == elementAsHerdr {
-		purpose = "agent:element-herdr:" + slug.Of(element)
+		purpose = "agent:element-herdr:" + elementKey(element)
 	}
 	if held, ok := s.elementAgents.of(purpose); ok {
 		return held, nil
@@ -152,12 +162,12 @@ func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no key of its own: " + err.Error()}
 	}
 	agent.namespace, agent.called, agent.element = auth.NamespaceSystem, "the element "+element, element
-	agent.sessionDir = filepath.Join(elementsDir, slug.Of(element))
+	agent.sessionDir = filepath.Join(elementsDir, elementKey(element))
 	if as == elementAsHerdr {
 		if s.herdrCore == nil || !herdr.AgentsServing() {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no agents' herdr-core serves this node, so " + element + " has no agent run in it"}
 		}
-		agent.home = filepath.Join(herdr.AgentsHomes(), elementsDir, slug.Of(element))
+		agent.home = filepath.Join(herdr.AgentsHomes(), elementsDir, elementKey(element))
 		agent.called, agent.sessionDir = "the element "+element+" in herdr-core", ""
 	}
 	// The element's name is kept beside its sessions, so the node lists it after a restart (elements list).
@@ -229,7 +239,7 @@ func (s *QNTXServer) elementSessions(ctx context.Context, sent sigil.Sent) (any,
 		return nil, s.thereIsNoNodeAgent()
 	}
 	answer := &protocol.ElementSessions{Sessions: []*protocol.ElementSession{}}
-	kept, err := os.ReadFile(filepath.Join(s.nodeAgent.home, elementsDir, slug.Of(element), managedElementFile))
+	kept, err := os.ReadFile(filepath.Join(s.nodeAgent.home, elementsDir, elementKey(element), managedElementFile))
 	if os.IsNotExist(err) {
 		return answer, nil
 	}
@@ -278,7 +288,7 @@ func (s *QNTXServer) elementPickSession(ctx context.Context, sent sigil.Sent) (a
 	if s.nodeAgent == nil {
 		return nil, s.thereIsNoNodeAgent()
 	}
-	file := filepath.Join(s.nodeAgent.home, elementsDir, slug.Of(element), managedElementFile)
+	file := filepath.Join(s.nodeAgent.home, elementsDir, elementKey(element), managedElementFile)
 	kept, err := os.ReadFile(file)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: element + " runs at no Console, so it has no Session to pick: " + err.Error()}
