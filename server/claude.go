@@ -382,7 +382,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 		},
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
-				Binary: binary, Home: agent.home, Session: t.session, Resumes: t.resumes,
+				Binary: binary, Home: agent.home, Own: agent.sessionDir, Session: t.session, Resumes: t.resumes,
 				Says: t.says, Model: model, Effort: level, Token: plan,
 				System: agent.isSaidToBe(), Mode: mode, Allow: named.Allow, Env: t.env, In: sent["in"],
 				// "on a redeploy NODE agent would still be alive, which is the

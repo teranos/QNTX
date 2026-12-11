@@ -260,6 +260,40 @@ func TestAnMCPServerIsNamedWithoutItsSecret(t *testing.T) {
 	}
 }
 
+// 「[Opus 5.5] Two agents in one home each reach the node at their own door: the MCP config one
+// writes is its own, and leaves the other's as it was.」
+func TestAnAgentsMCPConfigIsItsOwn(t *testing.T) {
+	home := t.TempDir()
+	run := func(own, door string) string {
+		binary, ran := standIn(t, answered, 0, "")
+		said := Said{
+			Started: noted, Binary: binary, Home: home, Own: own, Session: "s-" + door, Says: "hello", Model: "m", Effort: "high", Mode: "dontAsk",
+			MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:" + door + "/mcp"}},
+		}
+		if _, err := said.Run(context.Background(), func(Message) {}); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		args := linesOf(t, filepath.Join(ran, "args"))
+		at := slices.Index(args, "--mcp-config")
+		if at < 0 {
+			t.Fatalf("it was not given its MCP servers: %v", args)
+		}
+		return args[at+1]
+	}
+	nodeAgents := run("", "42259")
+	elements := run(filepath.Join("elements", "chat:node"), "37445")
+	if nodeAgents == elements {
+		t.Fatalf("both agents were given %s", nodeAgents)
+	}
+	kept, err := os.ReadFile(nodeAgents)
+	if err != nil {
+		t.Fatalf("the Node Agent's MCP config did not read: %v", err)
+	}
+	if !strings.Contains(string(kept), "127.0.0.1:42259") || strings.Contains(string(kept), "37445") {
+		t.Errorf("the Node Agent's MCP config is not its own:\n%s", kept)
+	}
+}
+
 func TestALineLongerThanABufferIsStillRead(t *testing.T) {
 	long := strings.Repeat("x", 300_000)
 	stream := `{"type":"assistant","session_id":"s-1","message":{"content":[{"type":"text","text":"` + long + `"}]}}

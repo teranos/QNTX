@@ -59,6 +59,10 @@ type Said struct {
 	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
 	Agents bool
+	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
+	// element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn
+	// point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」
+	Own string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
@@ -379,9 +383,15 @@ func (s Said) writeMCP() (string, []string, error) {
 	if err != nil {
 		return "", nil, errors.Wrap(err, "the MCP servers did not marshal")
 	}
-	path := filepath.Join(s.Home, "mcp.json")
+	path := s.mcpConfig()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", nil, errors.Wrapf(err, "could not create %s", filepath.Dir(path))
+	}
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		return "", nil, errors.Wrapf(err, "could not write %s", path)
 	}
 	return path, bearers, nil
 }
+
+// mcpConfig is where the session's MCP servers are written: the agent's own.
+func (s Said) mcpConfig() string { return filepath.Join(s.Home, s.Own, "mcp.json") }
