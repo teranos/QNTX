@@ -202,7 +202,7 @@ func TestEachElementIsItsOwnAgentAndItsOwnConversation(t *testing.T) {
 	assert.Equal(t, []string{"the note is too wide", "still too wide"}, toldTo(t, s, "note-1"))
 }
 
-// The owner shook a room, room:switchai-py/<id>, and New chat answered that it is a path.
+// 「[Opus 5.5] The owner shook a room, room:switchai-py/<id>, and New chat answered that it is a path.」
 //
 // 「[Opus 5.5] A room is an element: its id is kept as one directory, and an id without a
 // "/" is kept as it always was.」
