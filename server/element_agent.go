@@ -85,7 +85,7 @@ func elementPurpose(element string) string {
 }
 
 // 「[Opus 5.5] elementKey is the one name an element is kept by: its purpose, and the
-// directory its sessions are kept in. A room is the element room:<provider>/<id>, so a
+// 「[Opus 5.5] directory its sessions are kept in. A room is the element room:<provider>/<id>, so a」
 // "/" in an id is kept as %2f, and an id without one is kept as it always was.」
 func elementKey(element string) string {
 	return slug.Of(strings.ReplaceAll(element, "/", "%2F"))
@@ -121,8 +121,8 @@ func asOf(sent sigil.Sent) (string, *protocol.Refusal) {
 }
 
 // elementOf is the element a call names. An element's session is kept under
-// the Node Agent's home by its key (elementKey), one directory, so an id with a
-// part that would climb or name nothing is not an element.
+// 「[Opus 5.5] the Node Agent's home by its key (elementKey), one directory, so an id with a」
+// 「[Opus 5.5] part that would climb or name nothing is not an element.」
 func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 	element := sent["element"]
 	if element == "" {
