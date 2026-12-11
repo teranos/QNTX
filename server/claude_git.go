@@ -30,9 +30,15 @@ func gitIdentityOf(did, nodeName, publicOrigin string) (name, email string) {
 // writeGitConfig writes the git configuration the agent's git reads as its
 // global one: its identity, and the node as where a credential for GitHub is
 // asked. qntx is this node's own binary, and node where it answers.
+//
+// 「[Opus 5.5] It is kept beside the agent's sessions, its own: an element's agent shares the
+// Node Agent's home, and one gitconfig there had each turn of chat:node point the Node
+// Agent's git at chat:node's door, which closes on every restart, and author its commits
+// as chat:node (2026-12-11).」
 func (a *rootAgent) writeGitConfig(name, email, qntx, node string) (string, error) {
-	if err := os.MkdirAll(a.home, 0o700); err != nil {
-		return "", errors.Wrapf(err, "could not create %s", a.home)
+	dir := filepath.Join(a.home, a.sessionDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", errors.Wrapf(err, "could not create %s", dir)
 	}
 	// git runs a helper that starts with ! through the shell.
 	helper := "!" + strconv.Quote(qntx) + " git credential --door --to " + strconv.Quote(node)
@@ -42,7 +48,7 @@ func (a *rootAgent) writeGitConfig(name, email, qntx, node string) (string, erro
 		"[credential \"https://github.com\"]\n" +
 		"\thelper = " + strconv.Quote(helper) + "\n" +
 		"\tuseHttpPath = true\n"
-	path := filepath.Join(a.home, "gitconfig")
+	path := filepath.Join(dir, "gitconfig")
 	return path, errors.Wrapf(os.WriteFile(path, []byte(config), 0o600), "could not write %s", path)
 }
 
