@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -408,8 +409,9 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 	}, nil
 }
 
-// readAgentSession reads the session in keeps, or the one a turn going is in.
-func (s *QNTXServer) readAgentSession(agent *rootAgent, in *inHarness) (any, *protocol.Refusal) {
+// 「[Opus 5.5] readAgentSession reads the session in keeps, or the one a turn going is in:」
+// 「[Opus 5.5] its newest last turns, or every turn when last is 0.」
+func (s *QNTXServer) readAgentSession(agent *rootAgent, in *inHarness, last int) (any, *protocol.Refusal) {
 	session, kept, err := agent.sessionIn(in.file)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
@@ -417,12 +419,13 @@ func (s *QNTXServer) readAgentSession(agent *rootAgent, in *inHarness) (any, *pr
 	if going := in.answering.Load(); going != nil {
 		session, kept = going.session, true
 	}
-	return s.sessionTranscript(agent, session, kept)
+	return s.sessionTranscript(agent, session, kept, last)
 }
 
-// sessionTranscript is session read whole from where the agent writes it
-// (sessionStoreOf), or empty before it was kept.
-func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes bool) (any, *protocol.Refusal) {
+// 「[Opus 5.5] sessionTranscript is session read from where the agent writes it」
+// 「[Opus 5.5] (sessionStoreOf), or empty before it was kept: its newest last turns, or」
+// 「[Opus 5.5] every turn when last is 0. Started, ended and spoken are the whole session's.」
+func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes bool, last int) (any, *protocol.Refusal) {
 	none := transcript{Subjects: []string{}, Turns: []transcriptTurn{}}
 	if !resumes {
 		return &protocol.SessionTranscript{Transcript: none.message()}, nil
@@ -439,5 +442,24 @@ func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes
 		none.Session = session
 		return &protocol.SessionTranscript{Transcript: none.message()}, nil
 	}
-	return &protocol.SessionTranscript{Transcript: read[0].message()}, nil
+	whole := read[0].message()
+	if last > 0 && last < len(whole.Turns) {
+		whole.Turns = whole.Turns[len(whole.Turns)-last:]
+	}
+	return &protocol.SessionTranscript{Transcript: whole}, nil
+}
+
+// 「[Opus 5.5] lastParam is how many of a session's newest turns a session sigil gives. A chat opens on」
+// 「[Opus 5.5] its newest turns: on the phone a session of 5000 turns was 4.6 MB, and took 20 s to come.」
+func lastParam() *protocol.Param {
+	return &protocol.Param{Name: "last", Kind: sigil.Count, Says: "How many of its newest turns to give. Not sent, it is every turn."}
+}
+
+// 「[Opus 5.5] newestAsked is the last a call sent, or 0 for every turn.」
+func newestAsked(sent sigil.Sent) int {
+	last, err := strconv.Atoi(sent["last"])
+	if err != nil || last < 0 {
+		return 0
+	}
+	return last
 }

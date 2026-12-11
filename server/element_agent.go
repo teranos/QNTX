@@ -328,7 +328,7 @@ func (s *QNTXServer) elementsSignum() sigil.Signum {
 				{
 					Name:   "session",
 					Does:   "The element's one conversation in the harness named, whole, as a transcript.",
-					Takes:  []*protocol.Param{element, harness},
+					Takes:  []*protocol.Param{element, harness, lastParam()},
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath + "/session"},
 				},
@@ -432,7 +432,7 @@ func (s *QNTXServer) elementSession(_ context.Context, sent sigil.Sent) (any, *p
 	if refused != nil {
 		return nil, refused
 	}
-	return s.readAgentSession(agent, agent.in(h))
+	return s.readAgentSession(agent, agent.in(h), newestAsked(sent))
 }
 
 // amOf is who one agent in h is and how the node runs it, and the session it is in.
