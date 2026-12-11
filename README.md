@@ -19,7 +19,7 @@ QNTX is built on [ATS](ats/README.md) — everything reaches signed attestations
 
 ## Ground Code
 
-- [ground](https://github.com/teranos/ground)
+- [ground](https://github.com/Ground-Institute/Ground-Code)
 
 ## Testing
 
