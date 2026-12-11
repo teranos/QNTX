@@ -12,10 +12,10 @@ import "C"
 import errors "github.com/teranos/sacred-error"
 
 // "DuckDB can report both itself from inside QNTX, through its duckdb_memory()
-// and current_setting('memory_limit'), but QNTX exposes neither today."
+// 「[Opus 5.5] and current_setting('memory_limit'), but QNTX exposes neither today."」
 // "Seems usefull"
 
-// MemorySaid is what one open DuckDB says of its memory.
+// 「[Opus 5.5] MemorySaid is what one open DuckDB says of its memory.」
 type MemorySaid struct {
 	Kind                  string `json:"kind"`
 	Of                    string `json:"of"`
@@ -25,7 +25,7 @@ type MemorySaid struct {
 	TemporaryStorageBytes int64  `json:"temporary_storage_bytes"`
 }
 
-// Memory is every DuckDB open in this process, each as it says its memory.
+// 「[Opus 5.5] Memory is every DuckDB open in this process, each as it says its memory.」
 func Memory() ([]MemorySaid, error) {
 	result := C.duckdb_memory_said()
 	defer C.duckdb_memory_result_free(result)
