@@ -130,9 +130,13 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// A session started before this node reaches the node it was started by:
 	// its MCP servers stopped answering when that node did, and Claude Code
 	// does not reach them again. It is ended between turns and resumed.
-	if live && term.CreatedMS < nodeStarted.UnixMilli() {
+	//
+	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
+	// said in: what is pasted sits unsent and nothing says when it is done (chat:node,
+	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
+	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
 		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
-			return false, errors.Wrapf(err, "the session %s, started before this node, was not ended to be resumed", name)
+			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
 		if err := gone(ctx, socket, name); err != nil {
 			return false, err
@@ -186,6 +190,10 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			return false, err
 		}
 		if term, err = ready(ctx, socket, name); err != nil {
+			// 「[Opus 5.5] One that never said it was ready is not left for the next turn.」
+			if kill := hcCall(context.WithoutCancel(ctx), socket, "terminal.kill", map[string]any{"terminal": name}, nil); kill != nil {
+				err = errors.WithSecondaryError(err, kill)
+			}
 			return false, err
 		}
 	}
