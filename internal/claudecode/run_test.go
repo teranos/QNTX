@@ -261,7 +261,7 @@ func TestAnMCPServerIsNamedWithoutItsSecret(t *testing.T) {
 }
 
 // 「[Opus 5.5] Two agents in one home each reach the node at their own door: the MCP config one
-// writes is its own, and leaves the other's as it was.」
+// 「[Opus 5.5] writes is its own, and leaves the other's as it was.」」
 func TestAnAgentsMCPConfigIsItsOwn(t *testing.T) {
 	home := t.TempDir()
 	run := func(own, door string) string {
