@@ -60,8 +60,8 @@ type Said struct {
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
 	Agents bool
 	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
-	// element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn
-	// point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」
+	// 「[Opus 5.5] element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn」
+	// 「[Opus 5.5] point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」」
 	Own string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
@@ -393,5 +393,5 @@ func (s Said) writeMCP() (string, []string, error) {
 	return path, bearers, nil
 }
 
-// mcpConfig is where the session's MCP servers are written: the agent's own.
+// 「[Opus 5.5] mcpConfig is where the session's MCP servers are written: the agent's own.」
 func (s Said) mcpConfig() string { return filepath.Join(s.Home, s.Own, "mcp.json") }
