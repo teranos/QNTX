@@ -136,7 +136,9 @@ func TestTheNodeAgentIsSaidNothingUntilItRunsUnderGround(t *testing.T) {
 	_, refused := saying(s, sigil.Sent{"says": "how long has the box been up?"})
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.Says, "is said nothing until it runs under ground")
-	assert.Contains(t, refused.Says, "its ground is not built")
+	// 「[Opus 5.5] The turn waited for the ground build it started, and says what that build came to.」
+	assert.Contains(t, refused.Says, "its ground build ended without it")
+	assert.Contains(t, refused.Says, "its last ground build failed")
 }
 
 // runningTheNodeAgent is a node whose am.toml names the Node Agent, holding a
