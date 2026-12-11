@@ -51,9 +51,9 @@ func (s *QNTXServer) nodeAgentRuns(harness string) (model, level string) {
 	root := s.deps.cfg.Agent.Root
 	switch harness {
 	case agentLineClaude:
-		return root.Claude.Model, effort.Floor(root.Claude.Effort)
+		return root.Claude.Model, effort.Node
 	case agentLinePi:
-		return root.Pi.Model, effort.Floor(root.Pi.Thinking)
+		return root.Pi.Model, effort.Node
 	case agentLineCodex:
 		return root.Codex.Model, ""
 	case agentLineAgy:

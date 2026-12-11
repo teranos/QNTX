@@ -44,7 +44,7 @@ const piAnswered = `{"type":"session","version":3,"id":"s-1","timestamp":"2026-1
 {"type":"agent_settled"}
 `
 
-var sonnetThroughTheGateway = appcfg.PiConfig{Model: "anthropic/claude-sonnet-4.6", Thinking: "low", Gateway: "openrouter-qntx"}
+var sonnetThroughTheGateway = appcfg.PiConfig{Model: "anthropic/claude-sonnet-4.6", Gateway: "openrouter-qntx"}
 
 // runningPiToo is the Node Agent of runningTheNodeAgent, with Pi named and a
 // stand-in for it held.
@@ -118,7 +118,7 @@ func TestWhatIsSaidToPiIsAnsweredByPi(t *testing.T) {
 	args := ranWith(t, ran, "0", "args")
 	assert.Equal(t, "json", after(args, "--mode"))
 	assert.Equal(t, "qntx/anthropic/claude-sonnet-4.6", after(args, "--model"))
-	assert.Equal(t, "medium", after(args, "--thinking"), "am.toml's low is run at medium: nothing on the node thinks below it")
+	assert.Equal(t, "high", after(args, "--thinking"), "the Node Agent thinks at the effort the node gives it")
 	assert.Equal(t, answer.GetSession(), after(args, "--session-id"))
 	assert.Contains(t, after(args, "--append-system-prompt"), s.nodeAgent.did)
 	assert.NotContains(t, args, "--no-builtin-tools", "the Node Agent runs Pi's own tools")

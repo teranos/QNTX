@@ -36,7 +36,7 @@ func (s *QNTXServer) piHarness() *harness {
 		am: func(is agentIn, _ *rootAgent, _ agentSpec) proto.Message {
 			pin := named()
 			return &protocol.PiAm{
-				Did: is.did, Model: pin.Model, Thinking: pin.Thinking, Gateway: pin.Gateway,
+				Did: is.did, Model: pin.Model, Thinking: effort.Node, Gateway: pin.Gateway,
 				Session: is.session, Answering: is.answering, Pi: is.path, PiVersion: pi.PinnedVersion, NotReady: is.notReady,
 			}
 		},
@@ -61,7 +61,7 @@ func piIsOff() *protocol.Refusal {
 
 // piPart is Pi's part of one turn of the Node Agent.
 func (s *QNTXServer) piPart(named appcfg.PiConfig, agent *rootAgent) aTurn {
-	return s.piTurn(named.Thinking, func(binary, session, says string, env []string) pi.Said {
+	return s.piTurn(effort.Node, func(binary, session, says string, env []string) pi.Said {
 		return s.piSaid(agent, named, binary, session, says, env)
 	})
 }
@@ -114,7 +114,7 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 func (s *QNTXServer) piSaid(agent *rootAgent, named appcfg.PiConfig, binary, session, says string, env []string) pi.Said {
 	said := pi.Said{
 		Binary: binary, Home: agent.home, Session: session, Says: says,
-		Model: piGatewayProvider + "/" + named.Model, Thinking: named.Thinking,
+		Model: piGatewayProvider + "/" + named.Model, Thinking: effort.Node,
 		System: agent.isSaidToBe(), Env: env, Tools: pi.PisOwnTools,
 	}
 	if reach := s.reachOf(agent); reach != "" {
