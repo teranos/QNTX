@@ -76,6 +76,19 @@ type agentSpec struct {
 	TokenRef string
 }
 
+// 「[Opus 5.5] The owner, after a ROOT SHAKE of chat:node answered at am.toml's effort low:」
+//
+// "Ban effort low for any ROOT SHAKE.  Low makes things impossible."
+//
+// 「[Opus 5.5] An element's agent, the one a ROOT SHAKE speaks to, never runs at low effort.
+// 「[Opus 5.5] None named, or low, is medium; a higher one stands.」」
+func shakenEffort(effort string) string {
+	if effort == "" || effort == "low" {
+		return "medium"
+	}
+	return effort
+}
+
 // specOf is how am.toml says the Node Agent runs in Claude Code.
 func specOf(root appcfg.ClaudeConfig) agentSpec {
 	return agentSpec{Model: root.Model, Effort: root.Effort, Mode: root.Mode, Allow: root.Allow, TokenRef: root.TokenRef}
@@ -319,9 +332,14 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			Says: "no permission mode was named, and none is set for " + agent.called + " (am.toml gives it under [agent.root.claude])"}
 	}
 
+	effort := named.Effort
+	if agent.element != "" {
+		effort = shakenEffort(effort)
+	}
+
 	var binary, plan string
 	return aTurn{
-		effort: named.Effort,
+		effort: effort,
 		ready: func(ctx context.Context, session string, kept bool) (bool, *protocol.Refusal) {
 			var err error
 			if binary, err = s.harnessHeldBy("claude").Path(ctx); err != nil {
@@ -371,7 +389,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
 				Binary: binary, Home: agent.home, Session: t.session, Resumes: t.resumes,
-				Says: t.says, Model: model, Effort: named.Effort, Token: plan,
+				Says: t.says, Model: model, Effort: effort, Token: plan,
 				System: agent.isSaidToBe(), Mode: mode, Allow: named.Allow, Env: t.env, In: sent["in"],
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
