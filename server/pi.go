@@ -6,6 +6,7 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -71,7 +72,7 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 	// A2A, and the binary is the plugin's own to name.
 	var backend a2apb.A2AServiceClient
 	return aTurn{
-		effort: thinking,
+		effort: effort.Floor(thinking),
 		ready: func(_ context.Context, _ string, kept bool) (bool, *protocol.Refusal) {
 			held, runs := s.harnessBackend(agentLinePi)
 			if !runs {
@@ -159,7 +160,7 @@ func (s *QNTXServer) namespacePiPart(held aPiAgentHeld) (aTurn, *protocol.Refusa
 	return s.piTurn(line.thinking, func(binary, session, says string, env []string) pi.Said {
 		return pi.Said{
 			Binary: binary, Home: agent.home, Session: session, Says: says,
-			Model: line.provider + "/" + line.model, Thinking: line.thinking,
+			Model: line.provider + "/" + line.model, Thinking: effort.Floor(line.thinking),
 			System: agent.isSaidToBe(), MCP: s.piMCP(agent, own.String()),
 			Env: append(env, variable+"="+key),
 			// Pi asks before no tool call and has no sandbox (ADR-048), so a

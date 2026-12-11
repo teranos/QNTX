@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/secretref"
@@ -74,19 +75,6 @@ type agentSpec struct {
 	// TokenRef is a reference to a Claude plan token, or empty for an agent on
 	// its own sign-in (claude login).
 	TokenRef string
-}
-
-// 「[Opus 5.5] The owner, after a ROOT SHAKE of chat:node answered at am.toml's effort low:」
-//
-// "Ban effort low for any ROOT SHAKE.  Low makes things impossible."
-//
-// 「[Opus 5.5] An element's agent, the one a ROOT SHAKE speaks to, never runs at low effort.
-// 「[Opus 5.5] None named, or low, is medium; a higher one stands.」」
-func shakenEffort(effort string) string {
-	if effort == "" || effort == "low" {
-		return "medium"
-	}
-	return effort
 }
 
 // specOf is how am.toml says the Node Agent runs in Claude Code.
@@ -264,7 +252,7 @@ func (s *QNTXServer) claudeHarness() *harness {
 		},
 		am: func(is agentIn, agent *rootAgent, spec agentSpec) proto.Message {
 			am := &protocol.ClaudeAm{
-				Did: is.did, Model: spec.Model, Effort: spec.Effort, PermissionMode: spec.Mode,
+				Did: is.did, Model: spec.Model, Effort: effort.Floor(spec.Effort), PermissionMode: spec.Mode,
 				PermissionModes: appcfg.PermissionModes, Models: []string{spec.Model}, Allow: spec.Allow,
 				Session: is.session, Answering: is.answering, ClaudeCode: is.path, NotReady: is.notReady,
 			}
@@ -332,14 +320,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			Says: "no permission mode was named, and none is set for " + agent.called + " (am.toml gives it under [agent.root.claude])"}
 	}
 
-	effort := named.Effort
-	if agent.element != "" {
-		effort = shakenEffort(effort)
-	}
+	level := effort.Floor(named.Effort)
 
 	var binary, plan string
 	return aTurn{
-		effort: effort,
+		effort: level,
 		ready: func(ctx context.Context, session string, kept bool) (bool, *protocol.Refusal) {
 			var err error
 			if binary, err = s.harnessHeldBy("claude").Path(ctx); err != nil {
@@ -389,7 +374,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
 				Binary: binary, Home: agent.home, Session: t.session, Resumes: t.resumes,
-				Says: t.says, Model: model, Effort: effort, Token: plan,
+				Says: t.says, Model: model, Effort: level, Token: plan,
 				System: agent.isSaidToBe(), Mode: mode, Allow: named.Allow, Env: t.env, In: sent["in"],
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).

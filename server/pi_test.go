@@ -118,7 +118,7 @@ func TestWhatIsSaidToPiIsAnsweredByPi(t *testing.T) {
 	args := ranWith(t, ran, "0", "args")
 	assert.Equal(t, "json", after(args, "--mode"))
 	assert.Equal(t, "qntx/anthropic/claude-sonnet-4.6", after(args, "--model"))
-	assert.Equal(t, "low", after(args, "--thinking"))
+	assert.Equal(t, "medium", after(args, "--thinking"), "am.toml's low is run at medium: nothing on the node thinks below it")
 	assert.Equal(t, answer.GetSession(), after(args, "--session-id"))
 	assert.Contains(t, after(args, "--append-system-prompt"), s.nodeAgent.did)
 	assert.NotContains(t, args, "--no-builtin-tools", "the Node Agent runs Pi's own tools")

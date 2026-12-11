@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/agentenv"
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -197,7 +198,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// over 131,072 bytes (MAX_ARG_STRLEN), and a turn that holds a room's
 	// digest, or a delivery of what was collected, is larger than that.
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 	if len(s.Allow) > 0 {
 		args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 	}

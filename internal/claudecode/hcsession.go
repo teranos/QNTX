@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
 )
@@ -142,7 +143,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		if err := onboarded(config, at); err != nil {
 			return false, err
 		}
-		args := []string{"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		args := []string{"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 		if len(s.Allow) > 0 {
 			args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 		}

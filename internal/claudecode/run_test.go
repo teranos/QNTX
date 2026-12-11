@@ -91,7 +91,7 @@ func TestSaidStartsASessionAndAnswers(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"--session-id", "s-1"},
 		{"--model", "claude-opus-5-5"},
-		{"--effort", "low"},
+		{"--effort", "medium"}, // said low: nothing on the node runs below medium
 		{"--output-format", "stream-json"},
 		{"--permission-mode", "dontAsk"},
 		{"--append-system-prompt", "You are the Node Agent."},

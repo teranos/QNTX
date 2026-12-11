@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/effort"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -172,8 +173,8 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	// the turns the node's last process left are read on.
 	in := agent.in(s.claudeHarness())
 	in.turn <- struct{}{}
-	effort := root.Claude.Effort
-	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, effort, since) })
+	level := effort.Floor(root.Claude.Effort)
+	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, level, since) })
 	return nil
 }
 
