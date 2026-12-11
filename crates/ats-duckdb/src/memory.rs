@@ -1,6 +1,6 @@
 //! "right, so we know its QNTX itself that is memory hungry for some reason"
 //! "DuckDB can report both itself from inside QNTX, through its duckdb_memory()
-//! and current_setting('memory_limit'), but QNTX exposes neither today."
+//! 「[Opus 5.5] and current_setting('memory_limit'), but QNTX exposes neither today."」
 //! "Seems usefull"
 //!
 //! 「[Opus 5.5] On q, 2026-12-11 18:58Z, qntx held about 750 MB outside Go's heap.」
@@ -16,20 +16,20 @@ use serde::Serialize;
 
 use crate::error::Result;
 
-/// What one open DuckDB says of its memory.
+/// 「[Opus 5.5] What one open DuckDB says of its memory.」
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Said {
-    /// What holds it: `attestations`, `schedules`, `watchers` or `held`.
+    /// 「[Opus 5.5] What holds it: `attestations`, `schedules`, `watchers` or `held`.」
     pub kind: String,
-    /// The namespace, or the held file's path.
+    /// 「[Opus 5.5] The namespace, or the held file's path.」
     pub of: String,
-    /// `current_setting('memory_limit')`, as DuckDB says it.
+    /// 「[Opus 5.5] `current_setting('memory_limit')`, as DuckDB says it.」
     pub memory_limit: String,
-    /// `current_setting('threads')`.
+    /// 「[Opus 5.5] `current_setting('threads')`.」
     pub threads: i64,
-    /// The sum of duckdb_memory()'s memory_usage_bytes.
+    /// 「[Opus 5.5] The sum of duckdb_memory()'s memory_usage_bytes.」
     pub memory_usage_bytes: i64,
-    /// The sum of duckdb_memory()'s temporary_storage_bytes.
+    /// 「[Opus 5.5] The sum of duckdb_memory()'s temporary_storage_bytes.」
     pub temporary_storage_bytes: i64,
 }
 
@@ -42,8 +42,8 @@ struct Open {
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static OPEN: Mutex<BTreeMap<u64, Open>> = Mutex::new(BTreeMap::new());
 
-/// A DuckDB's place among those said, for as long as what holds it lives.
-/// Dropped, the DuckDB is said no more.
+/// 「[Opus 5.5] A DuckDB's place among those said, for as long as what holds it lives.」
+/// 「[Opus 5.5] Dropped, the DuckDB is said no more.」
 pub struct Opened(u64);
 
 impl Drop for Opened {
@@ -53,8 +53,8 @@ impl Drop for Opened {
     }
 }
 
-/// The DuckDB `conn` is a connection to, said from now on as `kind` of `of`.
-/// The registry asks it through a connection of its own to the same database.
+/// 「[Opus 5.5] The DuckDB `conn` is a connection to, said from now on as `kind` of `of`.」
+/// 「[Opus 5.5] The registry asks it through a connection of its own to the same database.」
 pub(crate) fn opened(
     kind: &'static str,
     of: impl Into<String>,
@@ -102,7 +102,7 @@ fn ask(open: &Open) -> std::result::Result<Said, duckdb::Error> {
     })
 }
 
-/// Every DuckDB open now, each as it says its memory.
+/// 「[Opus 5.5] Every DuckDB open now, each as it says its memory.」
 pub fn said() -> Result<Vec<Said>> {
     let open = OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let mut all = Vec::with_capacity(open.len());
