@@ -12,10 +12,10 @@ import (
 )
 
 // "I wonder if there is a way to make non system non default namespaces chill
-// out sometimes if there isnt any activity for it, or make it share the process"
+// 「[Opus 5.5] out sometimes if there isnt any activity for it, or make it share the process"」
 
-// restingOpener opens every namespace with its own watchers and records, in
-// order, what was stopped and closed.
+// 「[Opus 5.5] restingOpener opens every namespace with its own watchers and records, in」
+// 「[Opus 5.5] order, what was stopped and closed.」
 type restingOpener struct {
 	mu   sync.Mutex
 	said []string
@@ -37,7 +37,7 @@ func (o *restingOpener) seen() []string {
 	return append([]string{}, o.said...)
 }
 
-// atClock is a node's clock a test moves by hand.
+// 「[Opus 5.5] atClock is a node's clock a test moves by hand.」
 type atClock struct{ at time.Time }
 
 func (c *atClock) now() time.Time { return c.at }
@@ -58,9 +58,9 @@ func resting(t *testing.T, names ...string) (*Held, *restingOpener, *atClock, *[
 	return held, opener, clock, &started
 }
 
-// A namespace nothing named for longer than idle rests: what it started is
-// stopped, then what it holds is closed. The next caller that names it opens
-// and starts it again.
+// 「[Opus 5.5] A namespace nothing named for longer than idle rests: what it started is」
+// 「[Opus 5.5] stopped, then what it holds is closed. The next caller that names it opens」
+// 「[Opus 5.5] and starts it again.」
 func TestAnIdleNamespaceRests(t *testing.T) {
 	held, opener, clock, started := resting(t, "clean")
 
@@ -80,8 +80,8 @@ func TestAnIdleNamespaceRests(t *testing.T) {
 	assert.Equal(t, []string{"clean", "clean"}, *started, "a rested namespace did not start again when named")
 }
 
-// Being named is activity: each door through which a namespace is reached
-// moves when it was last named.
+// 「[Opus 5.5] Being named is activity: each door through which a namespace is reached」
+// 「[Opus 5.5] moves when it was last named.」
 func TestNamingANamespaceKeepsItAwake(t *testing.T) {
 	held, opener, clock, _ := resting(t, "clean")
 
@@ -96,7 +96,7 @@ func TestNamingANamespaceKeepsItAwake(t *testing.T) {
 	assert.Empty(t, opener.seen())
 }
 
-// default and system are the node's own, and never rest.
+// 「[Opus 5.5] default and system are the node's own, and never rest.」
 func TestDefaultAndSystemNeverRest(t *testing.T) {
 	held, opener, clock, _ := resting(t, "clean")
 	held.SetDefault(mustMake(auth.NamespaceDefault, nothing{}, nil))
@@ -112,8 +112,8 @@ func TestDefaultAndSystemNeverRest(t *testing.T) {
 	assert.Empty(t, opener.seen())
 }
 
-// Switching a namespace off stops what it started too, so switching it on again
-// starts one of each rather than a second beside the first.
+// 「[Opus 5.5] Switching a namespace off stops what it started too, so switching it on again」
+// 「[Opus 5.5] starts one of each rather than a second beside the first.」
 func TestSwitchingOffStopsWhatANamespaceStarted(t *testing.T) {
 	held, opener, _, _ := resting(t, "clean")
 
@@ -124,8 +124,8 @@ func TestSwitchingOffStopsWhatANamespaceStarted(t *testing.T) {
 	assert.Equal(t, []string{"stopped clean", "closed clean"}, opener.seen())
 }
 
-// No idle is no rest: a node whose am.toml names none keeps every namespace
-// open, as it did before.
+// 「[Opus 5.5] No idle is no rest: a node whose am.toml names none keeps every namespace」
+// 「[Opus 5.5] open, as it did before.」
 func TestNoIdleIsNoRest(t *testing.T) {
 	held, opener, clock, _ := resting(t, "clean")
 
