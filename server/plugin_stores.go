@@ -12,12 +12,12 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// standingPlugin is what a plugin's token holds: the plugin, the namespace its
-// record names, and that namespace's store.
+// 「[Opus 5.5] standingPlugin is what a plugin's token holds: the plugin and the namespace」
+// 「[Opus 5.5] its record names. The namespace's store is reached at each call, so a」
+// 「[Opus 5.5] namespace that rested between two calls is opened again by the second.」
 type standingPlugin struct {
 	plugin    string
 	namespace string
-	store     ats.AttestationStore
 }
 
 // pluginToken mints a plugin the token that reaches the namespace its record
@@ -25,8 +25,7 @@ type standingPlugin struct {
 // that moved a plugin moves where it reads and writes.
 func (s *QNTXServer) pluginToken(plugin, namespace string) (string, error) {
 	// A namespace that is served is made with its store (namespaces.NewUniverse).
-	store, err := s.held.OfPlugin(namespace)
-	if err != nil {
+	if _, err := s.held.OfPlugin(namespace); err != nil {
 		return "", errors.Wrapf(err, "namespace %s is not served", namespace)
 	}
 	raw := make([]byte, 32)
@@ -37,7 +36,7 @@ func (s *QNTXServer) pluginToken(plugin, namespace string) (string, error) {
 	if before, held := s.pluginTokens.Load(plugin); held {
 		s.pluginStores.Delete(before.(string))
 	}
-	s.pluginStores.Store(token, standingPlugin{plugin: plugin, namespace: namespace, store: store})
+	s.pluginStores.Store(token, standingPlugin{plugin: plugin, namespace: namespace})
 	s.pluginTokens.Store(plugin, token)
 	return token, nil
 }
@@ -69,5 +68,14 @@ func (s *QNTXServer) storeOfPlugin(token string) (ats.AttestationStore, bool) {
 		return nil, false
 	}
 	p, ok := held.(standingPlugin)
-	return p.store, ok
+	if !ok {
+		return nil, false
+	}
+	store, err := s.held.OfPlugin(p.namespace)
+	if err != nil {
+		s.logger.Warnw("A plugin's namespace is not served to it now",
+			"plugin", p.plugin, "namespace", p.namespace, "error", err)
+		return nil, false
+	}
+	return store, true
 }
