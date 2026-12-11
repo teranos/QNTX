@@ -115,6 +115,6 @@ func (standingSubsystem) Start(u *namespaces.Universe) error {
 	// One per namespace, so a built-in knows which namespace's store to read.
 	here := *s.standing
 	here.namespace = u.Name()
-	storage.RegisterObserver(u.Name(), &here)
+	s.keepStanding(u.Name(), &here)
 	return nil
 }
