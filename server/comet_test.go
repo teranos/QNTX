@@ -35,4 +35,7 @@ func TestTheCometRouteAnswersInTheNodesJSON(t *testing.T) {
 	s.HandleComet(none, httptest.NewRequest(http.MethodGet, "/comet/abcd-nl/other/x86_64-linux/7", nil))
 	assert.Equal(t, http.StatusNotFound, none.Code)
 	assert.Contains(t, none.Body.String(), `"error":"no comet of abcd-nl/other/x86_64-linux/7 is kept`)
+	// 「[Opus 5.5] Ground asks on every pass: a comet not kept is answered, and made into no kept Error.」
+	assert.Empty(t, none.Header().Get("X-QNTX-Error-Id"))
+	assert.Equal(t, "600", none.Header().Get("Retry-After"))
 }
