@@ -309,7 +309,9 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/errors_kept.go"
+      "server/errors_kept.go",
+      "server/phones_insights.go",
+      "server/sentry_refusal_kept.go"
     ]
   },
   {
@@ -319,7 +321,8 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/errors_sentry.go"
+      "server/errors_sentry.go",
+      "server/sentry_refusal_kept.go"
     ]
   },
   {
