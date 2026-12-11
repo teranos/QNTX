@@ -5,7 +5,7 @@
 //
 // 「[Opus 5.5] A harness that speaks ACP is a binary and its arguments: Run starts it, signs in, starts or continues」
 // 「[Opus 5.5] its session, sets the session's options, says one thing, and hands each update the agent sends to the」
-// 「[Opus 5.5] caller. Every message is written and read by libACP (github.com/teranos/ground, libacp/), linked with」
+// 「[Opus 5.5] caller. Every message is written and read by libACP (github.com/Ground-Institute/Ground-Code, libacp/), linked with」
 // 「[Opus 5.5] the build tag libacp; without it Run refuses.」
 package acp
 
