@@ -98,3 +98,11 @@ func ClearObservers() {
 	defer observerMu.Unlock()
 	observers = nil
 }
+
+// Observing is how many observers a namespace has now. A namespace started
+// again holds one of each, not one more beside the one before.
+func Observing(namespace string) int {
+	observerMu.RLock()
+	defer observerMu.RUnlock()
+	return len(observers[namespace])
+}
