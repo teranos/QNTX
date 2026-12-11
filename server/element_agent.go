@@ -184,7 +184,14 @@ func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no door to the node: " + err.Error()}
 		}
 	}
-	return s.elementAgents.hold(purpose, agent), nil
+	held := s.elementAgents.hold(purpose, agent)
+	// 「[Opus 5.5] One run in herdr-core has a home, and a ground, of its own: built once it is held, as a
+	// 「[Opus 5.5] namespace's agent's is, so a build a restart ended starts again when the room opens, not at the」
+	// 「[Opus 5.5] next thing a person says.」」
+	if as == elementAsHerdr && s.underGround.add(held.home) {
+		s.groundAgent(held.home)
+	}
+	return held, nil
 }
 
 // elementNameFile is where an element agent's name is kept, beside its sessions.
