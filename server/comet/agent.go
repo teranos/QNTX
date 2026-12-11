@@ -204,7 +204,7 @@ func AgentPath(home, path string) string { return filepath.Dir(AgentGround(home)
 // agentBuilds is what each agent's last ground build came to, by its home, until one stands.
 var agentBuilds sync.Map
 
-// agentBuildsEnd is, by an agent's home, what closes when the ground build going for it ends.
+// 「[Opus 5.5] agentBuildsEnd is, by an agent's home, what closes when the ground build going for it ends.」
 var agentBuildsEnd sync.Map
 
 // GroundAgent builds the agent's ground apart from whoever asked, keeps what it loads from as keep
@@ -223,7 +223,7 @@ func (b Builder) GroundAgent(ctx context.Context, home, url string, keep func(ho
 	}, log)
 }
 
-// buildAgentApart runs build for the agent in home apart from whoever asked, and keeps what it came to.
+// 「[Opus 5.5] buildAgentApart runs build for the agent in home apart from whoever asked, and keeps what it came to.」
 func buildAgentApart(home string, build func() error, log func(msg string, keysAndValues ...any)) {
 	agentBuilds.Store(home, "its ground is building since "+time.Now().UTC().Format(time.RFC3339))
 	end := make(chan struct{})
@@ -240,12 +240,12 @@ func buildAgentApart(home string, build func() error, log func(msg string, keysA
 	})
 }
 
-// BuildEnded waits for the ground build going for the agent in home to end, and returns at once
-// when none is going. A caller that leaves first is said.
+// 「[Opus 5.5] BuildEnded waits for the ground build going for the agent in home to end, and returns at once」
+// 「[Opus 5.5] when none is going. A caller that leaves first is said.」
 //
 // 「[Opus 5.5] A person's turn to an agent whose ground was building was refused with a 500, and
-// what they said was lost; their turn waits for the build instead, as it waits for an answer
-// (2026-12-11).」
+// 「[Opus 5.5] what they said was lost; their turn waits for the build instead, as it waits for an answer」
+// 「[Opus 5.5] (2026-12-11).」」
 func BuildEnded(ctx context.Context, home string) error {
 	end, going := agentBuildsEnd.Load(home)
 	if !going {
