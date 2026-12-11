@@ -76,12 +76,12 @@ type agentSpec struct {
 	TokenRef string
 }
 
-// The owner, after a ROOT SHAKE of chat:node answered at am.toml's effort low:
+// 「[Opus 5.5] The owner, after a ROOT SHAKE of chat:node answered at am.toml's effort low:」
 //
 // "Ban effort low for any ROOT SHAKE.  Low makes things impossible."
 //
 // 「[Opus 5.5] An element's agent, the one a ROOT SHAKE speaks to, never runs at low effort.
-// None named, or low, is medium; a higher one stands.」
+// 「[Opus 5.5] None named, or low, is medium; a higher one stands.」」
 func shakenEffort(effort string) string {
 	if effort == "" || effort == "low" {
 		return "medium"
