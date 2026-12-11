@@ -64,8 +64,8 @@ func TestPrivateMuxServesProfiling(t *testing.T) {
 	}
 }
 
-// The private mux answers the open DuckDBs' memory. A build that links no
-// DuckDB says so rather than answering an empty list as if none were open.
+// 「[Opus 5.5] The private mux answers the open DuckDBs' memory. A build that links no」
+// 「[Opus 5.5] DuckDB says so rather than answering an empty list as if none were open.」
 func TestPrivateMuxServesDuckdbMemory(t *testing.T) {
 	w := httptest.NewRecorder()
 	pprofMux().ServeHTTP(w, httptest.NewRequest(http.MethodGet, duckdbMemoryPath, nil))
