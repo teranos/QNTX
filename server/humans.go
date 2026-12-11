@@ -86,7 +86,7 @@ func (s *QNTXServer) humansSignum() sigil.Signum {
 }
 
 // 「[Fable 5.2] humansAsking is who asks: who a human is of, who writes, and the store of」
-// 「[Fable 5.2] where they stand.」
+// 「[Opus 5.5] where they stand.」
 func (s *QNTXServer) humansAsking(ctx context.Context) (of, by string, store ats.AttestationStore, refusal *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
