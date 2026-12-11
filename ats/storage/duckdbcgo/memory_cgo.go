@@ -11,8 +11,7 @@ import "C"
 
 import errors "github.com/teranos/sacred-error"
 
-// "DuckDB can report both itself from inside QNTX, through its duckdb_memory()
-// 「[Opus 5.5] and current_setting('memory_limit'), but QNTX exposes neither today."」
+// "DuckDB can report both itself from inside QNTX, through its duckdb_memory() and current_setting('memory_limit'), but QNTX exposes neither today."
 // "Seems usefull"
 
 // 「[Opus 5.5] MemorySaid is what one open DuckDB says of its memory.」

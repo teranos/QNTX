@@ -1,6 +1,5 @@
 //! "right, so we know its QNTX itself that is memory hungry for some reason"
-//! "DuckDB can report both itself from inside QNTX, through its duckdb_memory()
-//! 「[Opus 5.5] and current_setting('memory_limit'), but QNTX exposes neither today."」
+//! "DuckDB can report both itself from inside QNTX, through its duckdb_memory() and current_setting('memory_limit'), but QNTX exposes neither today."
 //! "Seems usefull"
 //!
 //! 「[Opus 5.5] On q, 2026-12-11 18:58Z, qntx held about 750 MB outside Go's heap.」

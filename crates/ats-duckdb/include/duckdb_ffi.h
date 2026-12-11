@@ -445,9 +445,11 @@ typedef struct {
 SchemaResultC duckdb_schema_tables(void);
 void duckdb_schema_result_free(SchemaResultC result);
 
-/* Memory: every DuckDB open in this process, each as it says its memory
+/*
+ * 「[Opus 5.5] Memory: every DuckDB open in this process, each as it says its memory」
  * 「[Opus 5.5] (crates/ats-duckdb/src/memory.rs), as a JSON array. Free with」
- * 「[Opus 5.5] duckdb_memory_result_free. */」
+ * 「[Opus 5.5] duckdb_memory_result_free.」
+ */
 typedef struct {
     bool  success;
     char *error_msg;
