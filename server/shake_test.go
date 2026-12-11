@@ -202,11 +202,26 @@ func TestEachElementIsItsOwnAgentAndItsOwnConversation(t *testing.T) {
 	assert.Equal(t, []string{"the note is too wide", "still too wide"}, toldTo(t, s, "note-1"))
 }
 
+// 「[Opus 5.5] The owner shook a room, room:switchai-py/<id>, and New chat answered that it is a path.」
+//
+// 「[Opus 5.5] A room is an element: its id is kept as one directory, and an id without a
+// "/" is kept as it always was.」
+func TestARoomIsAnElement(t *testing.T) {
+	room := "room:switchai-py/3479956d-6183-43f2-801e-30b957512f36"
+	element, refused := elementOf(sigil.Sent{"element": room})
+	require.Nil(t, refused)
+	assert.Equal(t, room, element)
+	key := elementKey(room)
+	assert.Equal(t, key, filepath.Base(key), "kept as one directory")
+	assert.Equal(t, "room:switchai-py%2f3479956d-6183-43f2-801e-30b957512f36", key)
+	assert.Equal(t, "note-1", elementKey("Note-1"), "an id without a / keeps its key")
+}
+
 // An element's agent is kept under the node's agents by the element's id, so
 // an id that is a path is not an element.
 func TestAnElementIsNoPath(t *testing.T) {
 	s, ran := runningElementAgents(t)
-	for _, element := range []string{"../root", "a/b", ".", ".."} {
+	for _, element := range []string{"../root", "a/../b", "/root", "a//b", "a/", ".", ".."} {
 		_, refused := sayingTo(s, element, sigil.Sent{"says": "hello"})
 		require.NotNil(t, refused, element)
 		assert.Equal(t, sigil.Invalid, refused.GetWhy(), element)
