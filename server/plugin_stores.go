@@ -12,9 +12,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// standingPlugin is what a plugin's token holds: the plugin and the namespace
-// its record names. The namespace's store is reached at each call, so a
-// namespace that rested between two calls is opened again by the second.
+// 「[Opus 5.5] standingPlugin is what a plugin's token holds: the plugin and the namespace」
+// 「[Opus 5.5] its record names. The namespace's store is reached at each call, so a」
+// 「[Opus 5.5] namespace that rested between two calls is opened again by the second.」
 type standingPlugin struct {
 	plugin    string
 	namespace string

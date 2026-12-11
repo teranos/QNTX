@@ -99,8 +99,8 @@ func ClearObservers() {
 	observers = nil
 }
 
-// Observing is how many observers a namespace has now. A namespace started
-// again holds one of each, not one more beside the one before.
+// 「[Opus 5.5] Observing is how many observers a namespace has now. A namespace started」
+// 「[Opus 5.5] again holds one of each, not one more beside the one before.」
 func Observing(namespace string) int {
 	observerMu.RLock()
 	defer observerMu.RUnlock()

@@ -88,11 +88,11 @@ type Held struct {
 	// what a namespace then runs for itself is the server's, so it is handed in
 	// rather than known here.
 	starting func(*Universe)
-	// stopping is what stops what starting started, as a namespace closes.
+	// 「[Opus 5.5] stopping is what stops what starting started, as a namespace closes.」
 	stopping func(*Universe)
-	// named is when each open namespace was last named at a door, by slug.
+	// 「[Opus 5.5] named is when each open namespace was last named at a door, by slug.」
 	named map[string]time.Time
-	// clock is the node's clock; nil is time.Now.
+	// 「[Opus 5.5] clock is the node's clock; nil is time.Now.」
 	clock func() time.Time
 }
 
@@ -103,8 +103,8 @@ func (h *Held) now() time.Time {
 	return h.clock()
 }
 
-// SetStopping names what stops what a namespace started, called as it closes:
-// switched off, ended, or resting. Never while the lock is held.
+// 「[Opus 5.5] SetStopping names what stops what a namespace started, called as it closes:」
+// 「[Opus 5.5] switched off, ended, or resting. Never while the lock is held.」
 func (h *Held) SetStopping(stopping func(*Universe)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -113,10 +113,10 @@ func (h *Held) SetStopping(stopping func(*Universe)) {
 
 // "I wonder if there is a way to make non system non default namespaces chill out sometimes if there isnt any activity for it"
 
-// Rest closes every namespace no door named for longer than idle, and says
-// which. default and system are not among the ones opened here, so they never
-// rest. A rested namespace is opened and started again by the next caller that
-// names it. Zero idle rests none.
+// 「[Opus 5.5] Rest closes every namespace no door named for longer than idle, and says」
+// 「[Opus 5.5] which. default and system are not among the ones opened here, so they never」
+// 「[Opus 5.5] rest. A rested namespace is opened and started again by the next caller that」
+// 「[Opus 5.5] names it. Zero idle rests none.」
 func (h *Held) Rest(idle time.Duration) []string {
 	if h == nil || idle <= 0 {
 		return nil
@@ -576,7 +576,7 @@ func openOne(known storage.Namespaces, opener Opener, namespace string) (*Univer
 	return u, nil
 }
 
-// markNamed is a namespace named at a door now. Called with the lock held.
+// 「[Opus 5.5] markNamed is a namespace named at a door now. Called with the lock held.」
 func (h *Held) markNamed(key string) {
 	if h.named == nil {
 		h.named = map[string]time.Time{}

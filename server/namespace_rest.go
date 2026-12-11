@@ -10,8 +10,8 @@ import (
 // "I wonder if there is a way to make non system non default namespaces chill out sometimes if there isnt any activity for it, or make it share the process"
 // "yes"
 
-// keepStanding registers a namespace's standing observer, taking off the one a
-// start before registered, so a namespace started again watches once.
+// 「[Opus 5.5] keepStanding registers a namespace's standing observer, taking off the one a」
+// 「[Opus 5.5] start before registered, so a namespace started again watches once.」
 func (s *QNTXServer) keepStanding(namespace string, here *standingObserver) {
 	s.standingInMu.Lock()
 	before := s.standingIn[namespace]
@@ -26,9 +26,9 @@ func (s *QNTXServer) keepStanding(namespace string, here *standingObserver) {
 	storage.RegisterObserver(namespace, here)
 }
 
-// stopNamespace stops what startNamespace started: its watcher engine and its
-// standing observer. Called as a namespace closes, before what it holds is
-// closed, so nothing it started reads a store that is gone.
+// 「[Opus 5.5] stopNamespace stops what startNamespace started: its watcher engine and its」
+// 「[Opus 5.5] standing observer. Called as a namespace closes, before what it holds is」
+// 「[Opus 5.5] closed, so nothing it started reads a store that is gone.」
 func (s *QNTXServer) stopNamespace(u *namespaces.Universe) {
 	if u == nil {
 		return
@@ -52,9 +52,9 @@ func (s *QNTXServer) stopNamespace(u *namespaces.Universe) {
 	s.logger.Infow("A namespace stopped", "namespace", name)
 }
 
-// restIdleNamespaces closes, once a minute, each namespace no door named for
-// longer than idle, until the node stops. The next caller that names one
-// opens and starts it again.
+// 「[Opus 5.5] restIdleNamespaces closes, once a minute, each namespace no door named for」
+// 「[Opus 5.5] longer than idle, until the node stops. The next caller that names one」
+// 「[Opus 5.5] opens and starts it again.」
 func (s *QNTXServer) restIdleNamespaces(idle time.Duration) {
 	every := time.Minute
 	if idle < every {
@@ -74,8 +74,8 @@ func (s *QNTXServer) restIdleNamespaces(idle time.Duration) {
 	}
 }
 
-// startResting reads server.namespace_idle and, when it names a duration,
-// rests the namespaces idle for that long. Unset, every namespace stays open.
+// 「[Opus 5.5] startResting reads server.namespace_idle and, when it names a duration,」
+// 「[Opus 5.5] rests the namespaces idle for that long. Unset, every namespace stays open.」
 func (s *QNTXServer) startResting(said string) {
 	if said == "" {
 		s.logger.Infow("Namespaces do not rest: server.namespace_idle is not set")

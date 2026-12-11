@@ -15,13 +15,13 @@ import (
 	"go.uber.org/zap"
 )
 
-// restingStore and restingWatchers stand in for what a namespace holds: this
-// test is about what it starts and stops.
+// 「[Opus 5.5] restingStore and restingWatchers stand in for what a namespace holds: this」
+// 「[Opus 5.5] test is about what it starts and stops.」
 type restingStore struct{ ats.AttestationStore }
 type restingWatchers struct{ storage.Watchers }
 
-// A namespace that rests and is named again starts again. It watches once, not
-// once more for each time it started, and stopping it leaves nothing watching.
+// 「[Opus 5.5] A namespace that rests and is named again starts again. It watches once, not」
+// 「[Opus 5.5] once more for each time it started, and stopping it leaves nothing watching.」
 func TestANamespaceStartedAgainWatchesOnceAndStoppedWatchesNot(t *testing.T) {
 	const ns = "rests-and-wakes"
 	s := &QNTXServer{logger: zap.NewNop().Sugar()}
