@@ -369,7 +369,7 @@ pub struct DuckdbStore {
     /// prefix, so a store reaches its own namespace and no other.
     prefix: String,
     conn: duckdb::Connection,
-    /// This DuckDB's place among those that say their memory (crate::memory).
+    /// 「[Opus 5.5] This DuckDB's place among those that say their memory (crate::memory).」
     _said: memory::Opened,
     /// The location's own client, which is what issues the deletes compaction
     /// ends with. DuckDB's httpfs reads and writes objects.
