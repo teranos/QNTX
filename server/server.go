@@ -57,6 +57,7 @@ type QNTXServer struct {
 	nodeDID               *nodedid.Handler    // node's decentralized identity
 	harnessBinaries       harnessesHeld       // Each harness the Node Agent runs in, as this node holds its binary, by the harness's name (ADR-048)
 	nodeAgent             *rootAgent          // The Node Agent this node runs; nil when am.toml names none (ADR-048)
+	approvals             approvalsHeld       // 「[Opus 5.5] Every approval line folded: read once, and kept by each line written (approvals.go)」
 	taskEnds              sync.Mutex          // A Task of the Node Agent ends once: by its turn, a restart or a cancel, whichever is first
 	taskStreams           sync.Map            // Each Task whose turn this process runs, by id, to the stream the turn prints to
 	a2aGRPC               http.HandlerFunc    // The node's A2A binding over gRPC (a2a_grpc.go)

@@ -121,20 +121,27 @@ func linesOf(s *QNTXServer, subject, kept string) ([]*types.As, error) {
 
 // nodeRecord writes one line about the node.
 func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attributes map[string]any) error {
+	_, err := r.nodeRecordWritten(actor, subject, predicate, context, attributes)
+	return err
+}
+
+// 「[Opus 5.5] nodeRecordWritten writes one line about the node, and gives the line as it was written.」
+func (r NodeRecords) nodeRecordWritten(actor, subject, predicate, context string, attributes map[string]any) (*types.As, error) {
 	store := r.s.held.TheNodesOwnRecords()
 	id, err := identity.GenerateASUIDWithRetry("AS", subject, predicate, context, store.AttestationExists)
 	if err != nil {
-		return errors.Wrapf(err, "failed to name the %s line about %s", subject, predicate)
+		return nil, errors.Wrapf(err, "failed to name the %s line about %s", subject, predicate)
 	}
 	at := time.Now()
-	if err := store.CreateAttestation(&types.As{
+	written := &types.As{
 		ID: id, Subjects: []string{subject}, Predicates: []string{predicate}, Contexts: []string{context},
 		Actors: []string{actor}, Timestamp: at, CreatedAt: at, Source: pluginSource, Attributes: attributes,
-	}); err != nil {
-		return errors.Wrapf(err, "the %s line about %s was not written", subject, predicate)
+	}
+	if err := store.CreateAttestation(written); err != nil {
+		return nil, errors.Wrapf(err, "the %s line about %s was not written", subject, predicate)
 	}
 	measure.Count(measure.AttestationsWritten, 1)
-	return nil
+	return written, nil
 }
 
 // GitHub is the node's GitHub. On until somebody switches it off; the runner
