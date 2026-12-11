@@ -342,7 +342,12 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 					reach := s.groundReach(agent.home)
 					s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 				}
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050), which is being built: " + err.Error()}
+				if waited := comet.BuildEnded(ctx, agent.home); waited != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050): " + waited.Error() + ": " + err.Error()}
+				}
+				if err := comet.Under(agent.home); err != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050), and its ground build ended without it: " + err.Error()}
+				}
 			}
 			// A repository the agent cloned since its last turn is trusted before a ritual starts in it.
 			if err := comet.AgentTrust(agent.home); err != nil {
