@@ -1,17 +1,17 @@
-// Package effort holds the one floor every model this node starts runs at.
+// 「[Opus 5.5] Package effort holds the one floor every model this node starts runs at.」
 //
-// The owner, after a ROOT SHAKE answered at am.toml's effort low:
+// 「[Opus 5.5] The owner, after a ROOT SHAKE answered at am.toml's effort low:」
 //
 // "No, I just don't want to see effort low ever, it's a serious liability. What it produces is entirely untrustworthy"
 package effort
 
-// Least is the least effort anything on this node runs at.
+// 「[Opus 5.5] Least is the least effort anything on this node runs at.」
 const Least = "medium"
 
 // 「[Opus 5.5] below is every level under Least, in Claude Code's --effort and Pi's --thinking.」
 var below = map[string]bool{"": true, "off": true, "minimal": true, "low": true}
 
-// Floor is the level a turn runs at: one under Least, or none, is Least; one above it stands.
+// 「[Opus 5.5] Floor is the level a turn runs at: one under Least, or none, is Least; one above it stands.」
 func Floor(level string) string {
 	if below[level] {
 		return Least
@@ -19,7 +19,7 @@ func Floor(level string) string {
 	return level
 }
 
-// Low reports whether a level is under Least, for what refuses to set it.
+// 「[Opus 5.5] Low reports whether a level is under Least, for what refuses to set it.」
 func Low(level string) bool {
 	return level != "" && below[level]
 }
