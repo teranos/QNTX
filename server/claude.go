@@ -254,10 +254,10 @@ func (s *QNTXServer) claudeHarness() *harness {
 				PermissionModes: appcfg.PermissionModes, Models: []string{spec.Model}, Allow: spec.Allow,
 				Session: is.session, Answering: is.answering, ClaudeCode: is.path, NotReady: is.notReady,
 			}
-			// Asked of Claude Code itself, when the node holds one and the agent
-			// runs on its own sign-in. With a plan token named a turn never asks
-			// (part), so am does not either: a chat following a turn asks am
-			// every two seconds, and each ask started a Claude Code of its own.
+			// 「[Opus 5.5] Asked of Claude Code itself, when the node holds one and the agent」
+			// 「[Opus 5.5] runs on its own sign-in. With a plan token named a turn never asks」
+			// 「[Opus 5.5] (part), so am does not either: a chat following a turn asks am」
+			// 「[Opus 5.5] every two seconds, and each ask started a Claude Code of its own.」
 			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil && spec.TokenRef == "" {
 				if status, err := s.claudeStatus(s.ctx, binary, agent.home); err == nil {
 					am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
