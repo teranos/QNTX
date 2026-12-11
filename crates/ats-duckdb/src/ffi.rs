@@ -2179,8 +2179,8 @@ impl FfiResult for MemoryResultC {
     }
 }
 
-/// Every DuckDB open in this process, each as it says its memory
-/// (crate::memory), as a JSON array. Caller frees with `duckdb_memory_result_free`.
+/// 「[Opus 5.5] Every DuckDB open in this process, each as it says its memory」
+/// 「[Opus 5.5] (crate::memory), as a JSON array. Caller frees with `duckdb_memory_result_free`.」
 #[no_mangle]
 pub extern "C" fn duckdb_memory_said() -> MemoryResultC {
     qntx_ffi_common::guarded_result("duckdb_memory_said", || {
