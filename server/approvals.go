@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/teranos/QNTX/ats"
@@ -132,12 +133,6 @@ func headOf(words []string) (string, bool) {
 
 // approvalLines is every approval line the node holds, oldest first.
 func (s *QNTXServer) approvalLines() ([]*types.As, error) {
-	return s.approvalLinesOf(watcher.ApprovalPredicates, nil)
-}
-
-// approvalLinesOf is the approval lines of these kinds, about these subjects
-// (every subject when none are named), oldest first.
-func (s *QNTXServer) approvalLinesOf(predicates, subjects []string) ([]*types.As, error) {
 	// Read where the node's own records are written: system, or default on a
 	// backend with none.
 	where := auth.NamespaceDefault
@@ -151,123 +146,147 @@ func (s *QNTXServer) approvalLinesOf(predicates, subjects []string) ([]*types.As
 	// One read per line kind: a filter naming several predicates reads as all
 	// of them at once, which no line is.
 	var lines []*types.As
-	// And one read per subject, for the same reason: a pull request is one
-	// subject, and no line is about several.
-	about := [][]string{nil}
-	if len(subjects) > 0 {
-		about = about[:0]
-		for _, subject := range subjects {
-			about = append(about, []string{subject})
+	for _, predicate := range watcher.ApprovalPredicates {
+		found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Limit: ats.EveryRow})
+		if err != nil {
+			return nil, errors.Wrapf(err, "failed to read the %s lines in %s", predicate, where)
 		}
-	}
-	for _, predicate := range predicates {
-		for _, subject := range about {
-			found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Subjects: subject, Limit: ats.EveryRow})
-			if err != nil {
-				return nil, errors.Wrapf(err, "failed to read the %s lines in %s", predicate, where)
-			}
-			lines = append(lines, found...)
-		}
+		lines = append(lines, found...)
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Timestamp.Before(lines[j].Timestamp) })
 	return lines, nil
 }
 
-// foldApprovals reads the lines into one state per pull request. A line about
-// a head the newest ask is not at is history and is not read.
+// foldApprovals reads the lines into one state per pull request.
 func foldApprovals(lines []*types.As) map[string]*approvalState {
 	states := map[string]*approvalState{}
 	for _, as := range lines {
-		subject, named := headOf(as.Subjects)
-		predicate, said := headOf(as.Predicates)
-		if !named || !said {
-			continue
-		}
-		sha := attrString(as.Attributes, "sha")
-		if predicate == watcher.ApprovalAsked {
-			states[subject] = &approvalState{
-				subject: subject, repo: attrString(as.Attributes, "repo"), pull: attrInt(as.Attributes, "pull"),
-				sha: sha, base: attrString(as.Attributes, "base"), title: attrString(as.Attributes, "title"),
-				link: attrString(as.Attributes, "link"), askedAt: as.Timestamp, movedAt: as.Timestamp,
-			}
-			continue
-		}
-		st, asked := states[subject]
-		if !asked || st.sha != sha {
-			continue
-		}
-		switch predicate {
-		case watcher.ApprovalChecked:
-			check := approvalCheck{name: attrString(as.Attributes, "name"), state: attrString(as.Attributes, "state"), link: attrString(as.Attributes, "link")}
-			// It moved when a check came to another state: the same state said again moves nothing.
-			if i := slices.IndexFunc(st.checks, func(c approvalCheck) bool { return c.name == check.name }); i >= 0 {
-				if st.checks[i].state != check.state {
-					st.movedAt = as.Timestamp
-				}
-				st.checks[i] = check
-			} else {
-				st.movedAt = as.Timestamp
-				st.checks = append(st.checks, check)
-			}
-		case watcher.ApprovalAnswered:
-			by, somebody := headOf(as.Actors)
-			if !somebody {
-				continue
-			}
-			st.option, st.said, st.answeredBy = attrString(as.Attributes, "option"), attrString(as.Attributes, "said"), by
-		case watcher.ApprovalMerged, watcher.ApprovalClosed:
-			st.over = true
-		case watcher.ApprovalFailed:
-			// A refused merge changes nothing: what stands still stands, and
-			// the human presses again or not.
-		}
+		foldApproval(states, as)
 	}
 	return states
 }
 
+// foldApproval reads one line, the newest yet, into the states. A line about a
+// head the newest ask is not at is history and is not read.
+func foldApproval(states map[string]*approvalState, as *types.As) {
+	subject, named := headOf(as.Subjects)
+	predicate, said := headOf(as.Predicates)
+	if !named || !said {
+		return
+	}
+	sha := attrString(as.Attributes, "sha")
+	if predicate == watcher.ApprovalAsked {
+		states[subject] = &approvalState{
+			subject: subject, repo: attrString(as.Attributes, "repo"), pull: attrInt(as.Attributes, "pull"),
+			sha: sha, base: attrString(as.Attributes, "base"), title: attrString(as.Attributes, "title"),
+			link: attrString(as.Attributes, "link"), askedAt: as.Timestamp, movedAt: as.Timestamp,
+		}
+		return
+	}
+	st, asked := states[subject]
+	if !asked || st.sha != sha {
+		return
+	}
+	switch predicate {
+	case watcher.ApprovalChecked:
+		check := approvalCheck{name: attrString(as.Attributes, "name"), state: attrString(as.Attributes, "state"), link: attrString(as.Attributes, "link")}
+		// It moved when a check came to another state: the same state said again moves nothing.
+		if i := slices.IndexFunc(st.checks, func(c approvalCheck) bool { return c.name == check.name }); i >= 0 {
+			if st.checks[i].state != check.state {
+				st.movedAt = as.Timestamp
+			}
+			st.checks[i] = check
+		} else {
+			st.movedAt = as.Timestamp
+			st.checks = append(st.checks, check)
+		}
+	case watcher.ApprovalAnswered:
+		by, somebody := headOf(as.Actors)
+		if !somebody {
+			return
+		}
+		st.option, st.said, st.answeredBy = attrString(as.Attributes, "option"), attrString(as.Attributes, "said"), by
+	case watcher.ApprovalMerged, watcher.ApprovalClosed:
+		st.over = true
+	case watcher.ApprovalFailed:
+		// A refused merge changes nothing: what stands still stands, and
+		// the human presses again or not.
+	}
+}
+
+// 「[Opus 5.5] approvalsHeld is every approval line folded: read from the store once, and kept by each line」
+// 「[Opus 5.5] the node writes after (approvalLine, the one writer of them). Each check_run GitHub delivered」
+// 「[Opus 5.5] read the 7,141 asks on q to find the pull requests at its head, and the phone read all 38,690」
+// 「[Opus 5.5] lines: those reads held every read connection of system, and a chat waited 12.8 s on them for」
+// 「[Opus 5.5] its transcript (2026-12-11).」
+type approvalsHeld struct {
+	// 「[Opus 5.5] One line written and folded at a time, and the first read: lines fold in the order they」
+	// 「[Opus 5.5] are written, and none written while the store is read is folded twice or not at all.」
+	writing sync.Mutex
+	mu      sync.Mutex
+	states  map[string]*approvalState // nil until read
+	reads   int                       // how often the store was read for them
+}
+
+// 「[Opus 5.5] approvalsWhere is each approval the test holds for, as a copy: what a caller holds does not」
+// 「[Opus 5.5] move under it as lines are written.」
+func (s *QNTXServer) approvalsWhere(test func(*approvalState) bool) ([]*approvalState, error) {
+	if err := s.approvalsRead(); err != nil {
+		return nil, err
+	}
+	s.approvals.mu.Lock()
+	defer s.approvals.mu.Unlock()
+	var found []*approvalState
+	for _, st := range s.approvals.states {
+		if test(st) {
+			held := *st
+			held.checks = slices.Clone(st.checks)
+			found = append(found, &held)
+		}
+	}
+	return found, nil
+}
+
+// 「[Opus 5.5] approvalsRead reads every approval line into the fold, the first time it is asked for.」
+func (s *QNTXServer) approvalsRead() error {
+	s.approvals.mu.Lock()
+	read := s.approvals.states != nil
+	s.approvals.mu.Unlock()
+	if read {
+		return nil
+	}
+	s.approvals.writing.Lock()
+	defer s.approvals.writing.Unlock()
+	s.approvals.mu.Lock()
+	read = s.approvals.states != nil
+	s.approvals.mu.Unlock()
+	if read {
+		return nil
+	}
+	lines, err := s.approvalLines()
+	if err != nil {
+		return err
+	}
+	states := foldApprovals(lines)
+	s.approvals.mu.Lock()
+	s.approvals.states = states
+	s.approvals.reads++
+	s.approvals.mu.Unlock()
+	return nil
+}
+
 // openApprovalsAt is every pull request of repo still waiting on somebody
-// whose newest ask is at sha. A check run is about one head: it reads the asks,
-// and every line only of the pull requests asked at that head, not every line
-// the node holds. On q those were 23,000 lines, read and decoded whole for each
-// check_run GitHub delivered, until the node ran out of memory (2026-11-23).
+// whose newest ask is at sha. A check run is about one head, and touches the
+// pull requests asked at it.
 func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error) {
-	asks, err := s.approvalLinesOf([]string{watcher.ApprovalAsked}, nil)
-	if err != nil {
-		return nil, err
-	}
-	var subjects []string
-	for subject, st := range foldApprovals(asks) {
-		if st.repo == repo && st.sha == sha {
-			subjects = append(subjects, subject)
-		}
-	}
-	if len(subjects) == 0 {
-		return nil, nil
-	}
-	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects)
-	if err != nil {
-		return nil, err
-	}
-	var open []*approvalState
-	for _, st := range foldApprovals(lines) {
-		if !st.over && st.repo == repo && st.sha == sha {
-			open = append(open, st)
-		}
-	}
-	return open, nil
+	return s.approvalsWhere(func(st *approvalState) bool { return !st.over && st.repo == repo && st.sha == sha })
 }
 
 // openApprovals is every pull request still waiting on somebody, newest first.
 func (s *QNTXServer) openApprovals() ([]*approvalState, error) {
-	lines, err := s.approvalLines()
+	open, err := s.approvalsWhere(func(st *approvalState) bool { return !st.over })
 	if err != nil {
 		return nil, err
-	}
-	var open []*approvalState
-	for _, st := range foldApprovals(lines) {
-		if !st.over {
-			open = append(open, st)
-		}
 	}
 	sort.Slice(open, func(i, j int) bool { return open[i].askedAt.After(open[j].askedAt) })
 	return open, nil
@@ -284,9 +303,24 @@ func (a *approvalState) proto() *protocol.Approval {
 	}
 }
 
-// approvalLine writes one line about a pull request, by whoever it is by.
+// approvalLine writes one line about a pull request, by whoever it is by, and
+// folds it into the approvals held once they were read.
 func (s *QNTXServer) approvalLine(by, subject, predicate, repo string, attributes map[string]any) error {
-	return s.nodeRecords().nodeRecord(by, subject, predicate, repo, attributes)
+	s.approvals.writing.Lock()
+	defer s.approvals.writing.Unlock()
+	written, err := s.nodeRecords().nodeRecordWritten(by, subject, predicate, repo, attributes)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(watcher.ApprovalPredicates, predicate) {
+		return nil
+	}
+	s.approvals.mu.Lock()
+	defer s.approvals.mu.Unlock()
+	if s.approvals.states != nil {
+		foldApproval(s.approvals.states, written)
+	}
+	return nil
 }
 
 func (s *QNTXServer) approvalsSignum() sigil.Signum {

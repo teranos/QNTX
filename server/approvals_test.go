@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -370,4 +371,41 @@ func TestACheckRunTouchesOnlyThePullRequestsAtItsHead(t *testing.T) {
 	// Closed, a pull request at that head is touched no more.
 	delivered(t, s, "pull_request", pullRequest("closed", 30, "c0ffee1", ""))
 	assert.Empty(t, delivered(t, s, "check_run", checkRun("Browser", "c0ffee1", "completed", "success")))
+}
+
+// 「[Opus 5.5] The approvals are read from the store once, and each line written after is folded in: what the」
+// 「[Opus 5.5] node holds is what it would read anew. Each check_run read 7,141 asks, and the phone 38,690 lines,」
+// 「[Opus 5.5] until a chat waited 12.8 s for its transcript behind those reads (2026-12-11).」
+func TestTheApprovalsAreReadOnceAndKeptByWhatIsWritten(t *testing.T) {
+	s, _ := approvingServer(t)
+	delivered(t, s, "pull_request", pullRequest("opened", 29, "abe92a9", ""))
+	assert.Len(t, listed(t, s), 1)
+
+	delivered(t, s, "pull_request", pullRequest("opened", 30, "c0ffee1", ""))
+	delivered(t, s, "check_run", checkRun("TypeScript", "c0ffee1", "in_progress", ""))
+	checksPass(t, s, "c0ffee1")
+	delivered(t, s, "pull_request", pullRequest("synchronize", 29, "b0a7ed2", ""))
+	delivered(t, s, "check_run", checkRun("TypeScript", "b0a7ed2", "completed", "failure"))
+	code, _ := press(s, asRoot(), "teranos/elements#30", "c0ffee1", optionDontMerge, saysCancel)
+	require.Equal(t, http.StatusOK, code)
+	delivered(t, s, "pull_request", pullRequest("opened", 31, "d15c0", ""))
+	delivered(t, s, "pull_request", pullRequest("closed", 31, "d15c0", ""))
+
+	held, err := s.approvalsWhere(func(*approvalState) bool { return true })
+	require.NoError(t, err)
+	lines, err := s.approvalLines()
+	require.NoError(t, err)
+	read := foldApprovals(lines)
+	require.Len(t, held, len(read))
+	for _, st := range held {
+		anew, ok := read[st.subject]
+		require.True(t, ok, st.subject)
+		assert.Equal(t, anew.sha, st.sha, st.subject)
+		assert.Equal(t, anew.checks, st.checks, st.subject)
+		assert.Equal(t, anew.over, st.over, st.subject)
+		assert.Equal(t, [3]string{anew.option, anew.said, anew.answeredBy}, [3]string{st.option, st.said, st.answeredBy}, st.subject)
+		assert.WithinDuration(t, anew.askedAt, st.askedAt, time.Millisecond, st.subject)
+		assert.WithinDuration(t, anew.movedAt, st.movedAt, time.Millisecond, st.subject)
+	}
+	assert.Equal(t, 1, s.approvals.reads, "the store is read for the approvals once")
 }
