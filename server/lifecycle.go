@@ -350,6 +350,8 @@ waiting:
 	s.flushIssues()
 	// 「[Opus 5.5] The last of the errors the node answered with is written now too.」
 	s.flushErrors()
+	// 「[Opus 5.5] And the last of the spans the node ended.」
+	s.flushSpans()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
 	s.setState(ServerStateStopped)
