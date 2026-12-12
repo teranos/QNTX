@@ -130,11 +130,6 @@ func headOf(words []string) (string, bool) {
 	return "", false
 }
 
-// approvalLines is every approval line the node holds, oldest first.
-func (s *QNTXServer) approvalLines() ([]*types.As, error) {
-	return s.approvalLinesOf(watcher.ApprovalPredicates, nil, nil)
-}
-
 // approvalLinesOf is the approval lines of these kinds, about these subjects
 // (every subject when none are named), in these repositories (every one when
 // none are named), oldest first. A line's context is its repository.
@@ -262,7 +257,28 @@ func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error)
 
 // openApprovals is every pull request still waiting on somebody, newest first.
 func (s *QNTXServer) openApprovals() ([]*approvalState, error) {
-	lines, err := s.approvalLines()
+	return s.openApprovalsIn(nil)
+}
+
+// openApprovalsIn is every pull request of these repositories (every one when
+// none are named) still waiting on somebody, newest first.
+func (s *QNTXServer) openApprovalsIn(repos []string) ([]*approvalState, error) {
+	// "opportunistically implement sure performance optimizations"
+	// 「[Opus 5.5] Whether a pull request is over is its asks, merges and closes alone: the checks and answers, most of every line, are read only of the ones still open.」
+	ends, err := s.approvalLinesOf([]string{watcher.ApprovalAsked, watcher.ApprovalMerged, watcher.ApprovalClosed}, nil, repos)
+	if err != nil {
+		return nil, err
+	}
+	var subjects []string
+	for subject, st := range foldApprovals(ends) {
+		if !st.over {
+			subjects = append(subjects, subject)
+		}
+	}
+	if len(subjects) == 0 {
+		return nil, nil
+	}
+	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects, repos)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +511,7 @@ func concludedWell(conclusion string) bool {
 // Each is asked of GitHub again: the run that concluded may not have been the
 // last. One that cannot be merged is said, and the others are still tried.
 func (s *QNTXServer) mergeWhatWaits(ctx context.Context, repo string) ([]string, error) {
-	open, err := s.openApprovals()
+	open, err := s.openApprovalsIn([]string{repo})
 	if err != nil {
 		return nil, err
 	}
