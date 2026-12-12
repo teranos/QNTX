@@ -1,7 +1,7 @@
-# The Built workflow. .github/workflows/built.yml is emitted from this and is
-# never edited by hand:
+# 「[Fable 5.2] The Built workflow. .github/workflows/built.yml is emitted from this and is」
+# 「[Fable 5.2] never edited by hand:」
 #
-#   nix eval --json --file ci/built.nix | jq . > .github/workflows/built.yml
+#   「[Fable 5.2] nix eval --json --file ci/built.nix | jq . > .github/workflows/built.yml」
 #
 # "No more custom scripts"
 # "Mycelia own's all of it, entirely, is it's stronger form, and resource aware."
