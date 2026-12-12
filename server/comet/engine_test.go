@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,10 +16,11 @@ import (
 
 // engineMaker is a node whose make leaves each binary its goal builds, and says which goals it ran.
 type engineMaker struct {
-	builds string
-	failOn string
-	mu     sync.Mutex
-	goals  []string
+	builds   string
+	failOn   string
+	failOnce bool
+	mu       sync.Mutex
+	goals    []string
 }
 
 func (e *engineMaker) Latest(context.Context, Source) (string, error) { return "0123456789abcdef", nil }
@@ -34,8 +36,12 @@ func (e *engineMaker) Run(_ context.Context, dir string, _ []string, name string
 	goal := args[len(args)-1]
 	e.mu.Lock()
 	e.goals = append(e.goals, goal)
+	fails := goal == e.failOn
+	if fails && e.failOnce {
+		e.failOn = ""
+	}
 	e.mu.Unlock()
-	if goal == e.failOn {
+	if fails {
 		return errors.Newf("make %s was stopped", goal)
 	}
 	built := goal
@@ -86,4 +92,22 @@ func TestAnEngineBuildGoesOnFromWhatItKept(t *testing.T) {
 	assert.Equal(t, []string{"build", "ground_hook", "ground_sky", "ground_sky", "ground_drive"}, node.ran())
 	_, err := os.Stat(filepath.Join(node.builds, "comet-agents", "0123456"))
 	assert.NoError(t, err)
+}
+
+// 「[Opus 5.5] A ground build that failed is tried again without anyone saying anything, and the」
+// 「[Opus 5.5] agent runs under ground once it is built: the try after builds only what is missing.」
+func TestAFailedGroundBuildIsTriedAgain(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	pause := agentBuildPause
+	agentBuildPause = 10 * time.Millisecond
+	t.Cleanup(func() { agentBuildPause = pause })
+	node := &engineMaker{builds: t.TempDir(), failOn: "ground_drive", failOnce: true}
+	home := t.TempDir()
+
+	Builder{Node: node, NixBin: "/nix/bin"}.GroundAgent(context.Background(), home, "http://127.0.0.1:8772",
+		func(string) error { return nil }, func(string, ...any) {})
+	require.NoError(t, BuildEnded(context.Background(), home))
+
+	assert.Equal(t, []string{"build", "ground_hook", "ground_sky", "ground_drive", "ground_drive"}, node.ran())
+	assert.NoError(t, Under(home))
 }
