@@ -8,7 +8,7 @@ package effort
 // 「[Opus 5.5] Least is the least effort anything on this node runs at.」
 const Least = "medium"
 
-// The owner, after setting the Node Agent's own session with /effort high:
+// 「[Fable 5.2, Opus 5.5] The owner, after setting the Node Agent's own session with /effort high:」
 //
 // "No wonder things felt bad and you stopping so frequently. I put you on high"
 //
