@@ -12,6 +12,7 @@ import "plugin/grpc/protocol/github_pulls_comments.proto";
 import "plugin/grpc/protocol/github_pulls_pulls.proto";
 import "plugin/grpc/protocol/github_actions_workflows.proto";
 import "plugin/grpc/protocol/github_actions_workflow_jobs.proto";
+import "plugin/grpc/protocol/github_actions_self_hosted_runners.proto";
 import "plugin/grpc/protocol/github_actions_artifacts.proto";
 import "plugin/grpc/protocol/github_actions_workflow_runs.proto";
 import "plugin/grpc/protocol/github_checks_runs.proto";
@@ -158,6 +159,9 @@ service GitHubService {
   rpc ListJobsForAWorkflowRunAttempt(GitHubListJobsForAWorkflowRunAttemptRequest) returns (GitHubListJobsForAWorkflowRunAttemptResponse);
   // https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2026-03-10#list-jobs-for-a-workflow-run
   rpc ListJobsForAWorkflowRun(GitHubListJobsForAWorkflowRunRequest) returns (GitHubListJobsForAWorkflowRunAttemptResponse);
+
+  // https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10#create-configuration-for-a-just-in-time-runner-for-a-repository
+  rpc CreateConfigurationForAJustInTimeRunnerForARepository(GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest) returns (GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse);
 
   // https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#list-artifacts-for-a-repository
   rpc ListArtifactsForARepository(GitHubListArtifactsForARepositoryRequest) returns (GitHubListArtifactsForARepositoryResponse);

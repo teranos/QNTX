@@ -128,6 +128,8 @@ var githubRoutes = map[string]githubRoute{
 	"ListJobsForAWorkflowRunAttempt": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs", query: []string{"per_page", "page"}, body: noBody{}},
 	// https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2026-03-10#list-jobs-for-a-workflow-run
 	"ListJobsForAWorkflowRun": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/runs/{run_id}/jobs", query: []string{"filter", "per_page", "page"}, body: noBody{}},
+	// https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10#create-configuration-for-a-just-in-time-runner-for-a-repository
+	"CreateConfigurationForAJustInTimeRunnerForARepository": {method: http.MethodPost, path: "/repos/{owner}/{repo}/actions/runners/generate-jitconfig", body: jsonBody{"name", "runner_group_id", "labels", "work_folder"}},
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#list-artifacts-for-a-repository
 	"ListArtifactsForARepository": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/artifacts", query: []string{"per_page", "page", "name"}, body: noBody{}},
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#get-an-artifact
@@ -630,6 +632,10 @@ func (s *GitHubServer) ListJobsForAWorkflowRunAttempt(ctx context.Context, req *
 
 func (s *GitHubServer) ListJobsForAWorkflowRun(ctx context.Context, req *protocol.GitHubListJobsForAWorkflowRunRequest) (*protocol.GitHubListJobsForAWorkflowRunAttemptResponse, error) {
 	return githubAnswer(s, ctx, "ListJobsForAWorkflowRun", req, &protocol.GitHubListJobsForAWorkflowRunAttemptResponse{})
+}
+
+func (s *GitHubServer) CreateConfigurationForAJustInTimeRunnerForARepository(ctx context.Context, req *protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest) (*protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error) {
+	return githubAnswer(s, ctx, "CreateConfigurationForAJustInTimeRunnerForARepository", req, &protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse{})
 }
 
 func (s *GitHubServer) ListArtifactsForARepository(ctx context.Context, req *protocol.GitHubListArtifactsForARepositoryRequest) (*protocol.GitHubListArtifactsForARepositoryResponse, error) {
