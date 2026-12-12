@@ -94,7 +94,7 @@ func TestEnsureExtractsTheExecutableAndPassesTheLicences(t *testing.T) {
 	}
 }
 
-// A Mac's archive holds the executable twice: alone, and as Herdr Core.app.
+// 「[Opus 5.5, Fable 5.2] A Mac's archive holds the executable twice: alone, and as Herdr Core.app.」
 func TestEnsurePassesTheAppAMacsArchiveHolds(t *testing.T) {
 	p := pinFor(t, archive(t, map[string]string{"herdr-core": "alone", "Herdr Core.app/": "", "Herdr Core.app/Contents/MacOS/herdr-core": "in the app", "LICENSE": "apache"}))
 	dir := t.TempDir()
