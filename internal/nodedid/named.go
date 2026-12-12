@@ -5,9 +5,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// Named settles the node's name and its default namespace's in s, and says the
-// default to the node (access.NameDefault), as ADR-061 and ADR-026 say. It runs
-// before any store is opened under the default's name.
+// 「[Opus 5.5] Named settles the node's name and its default namespace's in s, and says the」
+// 「[Opus 5.5] default to the node (access.NameDefault), as ADR-061 and ADR-026 say. It runs」
+// 「[Opus 5.5] before any store is opened under the default's name.」
 func Named(s IdentityStore, name string) (*Identity, error) {
 	if name == "" {
 		return nil, errors.New("node.name is not said: a node is named once, when it is made, and this one would be named nothing")
