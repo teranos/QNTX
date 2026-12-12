@@ -4,6 +4,7 @@ package server
 
 import (
 	"sync"
+	"time"
 
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
 	appcfg "github.com/teranos/QNTX/internal/config"
@@ -28,31 +29,49 @@ type etcdBacklogKeys struct {
 	keys     *etcdcgo.Keys
 }
 
-func (e *etcdBacklogKeys) swap(unchanged map[string]int64, put map[string][]byte, del []string) (bool, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+// 「[Fable 5.2] opened is the keys, opened when first asked.」
+func (e *etcdBacklogKeys) opened() (*etcdcgo.Keys, error) {
 	if e.keys == nil {
 		keys, err := openEtcdKeys(e.endpoint, backlogPrefix)
 		if err != nil {
-			return false, errors.Wrapf(err, "the backlog in etcd at %s was not opened", e.endpoint)
+			return nil, errors.Wrapf(err, "the backlog in etcd at %s was not opened", e.endpoint)
 		}
 		e.keys = keys
 	}
-	swapped, err := e.keys.Swap(unchanged, put, del)
+	return e.keys, nil
+}
+
+// 「[Fable 5.2] failed lets go of the keys after what etcd did not take.」
+func (e *etcdBacklogKeys) failed(err error) error {
+	e.keys.Close()
+	e.keys = nil
+	return errors.Wrapf(err, "the backlog in etcd at %s", e.endpoint)
+}
+
+func (e *etcdBacklogKeys) Held(key string) ([]byte, int64, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	keys, err := e.opened()
 	if err != nil {
-		e.keys.Close()
-		e.keys = nil
-		return false, errors.Wrapf(err, "the backlog in etcd at %s", e.endpoint)
+		return nil, 0, err
 	}
-	return swapped, nil
+	read, err := keys.Read(key)
+	if err != nil {
+		return nil, 0, e.failed(err)
+	}
+	return read[key].Value, read[key].Revision, nil
 }
 
-// 「[Fable 5.2] Put only while etcd does not hold the key: revision 0.」
-func (e *etcdBacklogKeys) Place(key string, item []byte) (bool, error) {
-	return e.swap(map[string]int64{key: 0}, map[string][]byte{key: item}, nil)
-}
-
-func (e *etcdBacklogKeys) Take(key string) error {
-	_, err := e.swap(map[string]int64{}, map[string][]byte{}, []string{key})
-	return err
+func (e *etcdBacklogKeys) Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	keys, err := e.opened()
+	if err != nil {
+		return false, err
+	}
+	put, err := keys.SwapFor(map[string]int64{key: revision}, map[string][]byte{key: value}, nil, int64(goesAfter/time.Second))
+	if err != nil {
+		return false, e.failed(err)
+	}
+	return put, nil
 }

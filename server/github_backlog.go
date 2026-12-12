@@ -8,15 +8,28 @@ package server
 // 「[Fable 5.2] ROOT turned the backlog on, the node places that job in etcd as a key,」
 // 「[Fable 5.2] /backlog/github-job/<the job's id>, its value the job on one line: what mycelia」
 // 「[Fable 5.2] picks up (Ground-Institute/mycelia backlog.d). A key that stands is not written」
-// 「[Fable 5.2] over. When GitHub says the job is in progress or completed, a machine has it or」
-// 「[Fable 5.2] nobody will, and the key is taken out.」
+// 「[Fable 5.2] over.」
+//
+// "does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
+// "we say it's GitHub's conclusion"
+// 「[Fable 5.2] The key stays, and says more a line at a time. Its first line is the job. The」
+// 「[Fable 5.2] machine that tries it adds its own line. When GitHub says the job completed, the」
+// 「[Fable 5.2] node adds the last: done, and GitHub's conclusion.」
+//
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// "(certain value being; whatever this is, it is absolutely done and we have the outcome.) ?"
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// 「[Fable 5.2] Nobody takes a key out: etcd deletes it itself. Each put is under a lease, so a」
+// 「[Fable 5.2] key goes three hours after it last changed, and an hour after it was concluded.」
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -33,14 +46,24 @@ const (
 	backlogItemBytes = 1024
 	// 「[Fable 5.2] selfHosted is GitHub's own label on a job that asks for a machine of ours.」
 	selfHosted = "self-hosted"
+	// "and/or also evict if it's key value hasn't been changed since like three hours?"
+	backlogUnchangedFor = 3 * time.Hour
+	// "evict in like an hour after it's key is set to certain value"
+	backlogConcludedFor = time.Hour
+	// 「[Fable 5.2] backlogDone starts the line that says the outcome: after it, GitHub's conclusion.」
+	backlogDone = "done "
+	// 「[Fable 5.2] backlogConcludeTries is how often a conclusion is put again when another wrote」
+	// 「[Fable 5.2] the key between its reading and its put: a machine saying it tries it.」
+	backlogConcludeTries = 4
 )
 
-// 「[Fable 5.2] backlogKeeper is the keys work waits at. Place puts item at key unless the key」
-// 「[Fable 5.2] stands, and says whether it put it. Take takes key out; one not there is none」
-// 「[Fable 5.2] to take.」
+// 「[Fable 5.2] backlogKeeper is the keys work waits at. Held is what key holds and the revision」
+// 「[Fable 5.2] it was last put at, 0 for a key not there. Put puts value at key only while the」
+// 「[Fable 5.2] key is at revision, to be deleted by etcd after goesAfter unless put again, and」
+// 「[Fable 5.2] says whether it put it.」
 type backlogKeeper interface {
-	Place(key string, item []byte) (bool, error)
-	Take(key string) error
+	Held(key string) (value []byte, revision int64, err error)
+	Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error)
 }
 
 // TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.
@@ -54,6 +77,7 @@ type gitHubWorkflowJob struct {
 		WorkflowName string   `json:"workflow_name"`
 		HeadSHA      string   `json:"head_sha"`
 		Labels       []string `json:"labels"`
+		Conclusion   string   `json:"conclusion"`
 	} `json:"workflow_job"`
 }
 
@@ -117,7 +141,8 @@ func (g *gitHub) backlogOf(event string, body []byte) (string, int, error) {
 	if !slices.Contains(job.WorkflowJob.Labels, selfHosted) {
 		return "", 0, nil
 	}
-	if job.Action != "queued" && job.Action != "in_progress" && job.Action != "completed" {
+	// 「[Fable 5.2] In progress says a runner has the job, and no outcome: the key is left as it is.」
+	if job.Action != "queued" && job.Action != "completed" {
 		return "", 0, nil
 	}
 	keys := g.host.backlogKeys()
@@ -126,12 +151,19 @@ func (g *gitHub) backlogOf(event string, body []byte) (string, int, error) {
 	}
 	key := backlogKey(job)
 	logger := g.host.log().Named("backlog")
-	if job.Action != "queued" {
-		if err := keys.Take(key); err != nil {
-			return "", http.StatusServiceUnavailable, errors.Wrapf(err, "%s was not taken out of etcd", key)
+	if job.Action == "completed" {
+		conclusion := job.WorkflowJob.Conclusion
+		if !concluded(conclusion) {
+			// 「[Fable 5.2] Sent again it would read the same: said, and answered as taken.」
+			logger.Errorw("A job completed and GitHub's conclusion is no word to put on its key", "key", key, "conclusion", conclusion)
+			return "error: the job completed with the conclusion " + strconv.Quote(conclusion), 0, nil
 		}
-		logger.Infow("A job is no longer waiting, and its key is taken out", "key", key, "action", job.Action, "job", job.WorkflowJob.HTMLURL)
-		return "taken out " + key, 0, nil
+		said, err := backlogConclude(keys, key, conclusion)
+		if err != nil {
+			return "", http.StatusServiceUnavailable, errors.Wrapf(err, "%s was not concluded in etcd", key)
+		}
+		logger.Infow("A job completed", "key", key, "conclusion", conclusion, "backlog", said, "job", job.WorkflowJob.HTMLURL)
+		return said + " " + key, 0, nil
 	}
 	item, err := backlogItem(job)
 	if err != nil {
@@ -139,7 +171,8 @@ func (g *gitHub) backlogOf(event string, body []byte) (string, int, error) {
 		logger.Errorw("A job waits for a machine and is no item mycelia takes", "key", key, "error", err)
 		return "error: " + err.Error(), 0, nil
 	}
-	placed, err := keys.Place(key, item)
+	// 「[Fable 5.2] Put only while etcd does not hold the key: revision 0.」
+	placed, err := keys.Put(key, 0, item, backlogUnchangedFor)
 	if err != nil {
 		return "", http.StatusServiceUnavailable, errors.Wrapf(err, "%s was not placed in etcd", key)
 	}
@@ -149,6 +182,50 @@ func (g *gitHub) backlogOf(event string, body []byte) (string, int, error) {
 	}
 	logger.Infow("A job waits for a machine and is placed in etcd", "key", key, "job", job.WorkflowJob.HTMLURL, "labels", job.WorkflowJob.Labels)
 	return "placed " + key, 0, nil
+}
+
+// 「[Fable 5.2] concluded is whether GitHub's conclusion is a word of its own kind: a-z and '_',」
+// 「[Fable 5.2] as success, failure, cancelled, timed_out. It goes on a line of the key.」
+func concluded(conclusion string) bool {
+	if conclusion == "" || len(conclusion) > 64 {
+		return false
+	}
+	for _, c := range []byte(conclusion) {
+		if (c < 'a' || c > 'z') && c != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// "we say it's GitHub's conclusion"
+// 「[Fable 5.2] backlogConclude adds the outcome to what key holds, as its last line, and says」
+// 「[Fable 5.2] what it did: "concluded", "stands" for a key that says an outcome already, and」
+// 「[Fable 5.2] "gone" for a key not there, which etcd deleted or nobody placed. What the key」
+// 「[Fable 5.2] held is kept: the job, and the machine that tried it. A key another wrote」
+// 「[Fable 5.2] between the reading and the put is read again.」
+func backlogConclude(keys backlogKeeper, key, conclusion string) (string, error) {
+	for range backlogConcludeTries {
+		held, revision, err := keys.Held(key)
+		if err != nil {
+			return "", err
+		}
+		if revision == 0 {
+			return "gone", nil
+		}
+		if bytes.Contains(held, []byte("\n"+backlogDone)) {
+			return "stands", nil
+		}
+		with := append(bytes.TrimRight(held, "\n"), []byte("\n"+backlogDone+conclusion)...)
+		put, err := keys.Put(key, revision, with, backlogConcludedFor)
+		if err != nil {
+			return "", err
+		}
+		if put {
+			return "concluded", nil
+		}
+	}
+	return "", errors.Newf("%s changed under each of %d tries to conclude it", key, backlogConcludeTries)
 }
 
 func githubBacklogSigil() *protocol.Sigil {
