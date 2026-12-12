@@ -32,7 +32,7 @@ func tookBy(took map[string]int, asked *[]map[string]any) sentryTool {
 // 「[Opus 5.5] dayServer is a node whose island errors go to qntx-island, with a Sentry MCP server that says took.」
 func dayServer(t *testing.T, now *time.Time, took map[string]int) (*QNTXServer, *[]map[string]any) {
 	s := keptServer(t, func() time.Time { return *now })
-	s.sentryConfig.Projects = map[string]string{"island": "https://key@example.ingest.sentry.io/2"}
+	s.sentryConfig.Projects = map[string]string{"island": "https://o0.ingest.sentry.io/2"}
 	asked := &[]map[string]any{}
 	s.sentryCall = tookBy(took, asked)
 	return s, asked
@@ -199,7 +199,7 @@ func TestSentryAskedAtStartKeepsToItsProjectsDay(t *testing.T) {
 func TestASourceSentElsewhereIsNotCountedAgainstTheNodesProject(t *testing.T) {
 	now := time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC)
 	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 0})
-	s.sentryConfig.Projects["other"] = "https://key@example.ingest.sentry.io/9"
+	s.sentryConfig.Projects["other"] = "https://o0.ingest.sentry.io/9"
 	assert.Equal(t, "", s.projectOf("other"))
 	assert.Equal(t, "qntx-island", s.projectOf("island"))
 	assert.Equal(t, "qntx-go", s.projectOf("page"), "page has no DSN of its own here")
