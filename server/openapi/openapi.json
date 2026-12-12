@@ -1138,6 +1138,14 @@
         "ANYONE"
       ]
     },
+    "/ix/linkedin": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER",
+        "TOKEN",
+        "ATTESTOR"
+      ]
+    },
     "/ix/otel/": {
       "x-qntx-reach": [
         "ROOT",
