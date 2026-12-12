@@ -66,9 +66,9 @@ func TestANameReboundToLoopbackIsNotLetThrough(t *testing.T) {
 
 // "i want the strructutural forever solution and not have to think about it"
 //
-// On l the primary had not said who the roots are when the Node Agent was
-// named. It is named all the same, told at its door that the node knows no
-// ROOT yet, and let through once the node hears one.
+// 「[Opus 5.5, Fable 5.2] On l the primary had not said who the roots are when the Node Agent was」
+// 「[Opus 5.5, Fable 5.2] named. It is named all the same, told at its door that the node knows no」
+// 「[Opus 5.5, Fable 5.2] ROOT yet, and let through once the node hears one.」
 func TestTheNodeAgentIsLetThroughOnceTheNodeHearsItsRoot(t *testing.T) {
 	_, db := createTestStore(t)
 	tokens, _, err := auth.OpenTokenTable(db, nil)
