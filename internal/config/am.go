@@ -112,7 +112,7 @@ func (c ClaudeConfig) Named() bool {
 	return c.Model != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
 }
 
-// The owner, after effort low was banned from the node:
+// 「[Fable 5.2, Opus 5.5] The owner, after effort low was banned from the node:」
 //
 // "Remove the ability to set it via am.toml"
 //
