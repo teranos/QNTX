@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -29,11 +30,29 @@ func (e *engineMaker) Fetch(context.Context, Source, string, string) error { ret
 
 func (e *engineMaker) BuildsDir() (string, error) { return e.builds, nil }
 
-func (e *engineMaker) Run(_ context.Context, dir string, _ []string, name string, args ...string) error {
-	if name != "nice" || !slices.Contains(args, "make") {
-		return nil
+// unitGoal is the make goal a systemd-run of stepApart runs, and the file it touches once it is done.
+func unitGoal(name string, args []string) (goal, done string, ok bool) {
+	if name != "systemd-run" || len(args) == 0 {
+		return "", "", false
 	}
-	goal := args[len(args)-1]
+	script := args[len(args)-1]
+	at := strings.Index(script, "'make' '")
+	touched := strings.LastIndex(script, "&& touch '")
+	if at < 0 || touched < 0 {
+		return "", "", false
+	}
+	rest := script[at+len("'make' '"):]
+	return rest[:strings.Index(rest, "'")], strings.TrimSuffix(script[touched+len("&& touch '"):], "'"), true
+}
+
+func (e *engineMaker) Run(_ context.Context, dir string, _ []string, name string, args ...string) error {
+	goal, done, inUnit := unitGoal(name, args)
+	if !inUnit {
+		if name != "nice" || !slices.Contains(args, "make") {
+			return nil
+		}
+		goal = args[len(args)-1]
+	}
 	e.mu.Lock()
 	e.goals = append(e.goals, goal)
 	fails := goal == e.failOn
@@ -48,7 +67,13 @@ func (e *engineMaker) Run(_ context.Context, dir string, _ []string, name string
 	if goal == "build" {
 		built = "ground"
 	}
-	return os.WriteFile(filepath.Join(dir, built), []byte("the engine's "+built), 0o755)
+	if err := os.WriteFile(filepath.Join(dir, built), []byte("the engine's "+built), 0o755); err != nil {
+		return err
+	}
+	if inUnit {
+		return os.WriteFile(done, nil, 0o644)
+	}
+	return nil
 }
 
 func (e *engineMaker) ran() []string {
@@ -92,6 +117,26 @@ func TestAnEngineBuildGoesOnFromWhatItKept(t *testing.T) {
 	assert.Equal(t, []string{"build", "ground_hook", "ground_sky", "ground_sky", "ground_drive"}, node.ran())
 	_, err := os.Stat(filepath.Join(node.builds, "comet-agents", "0123456"))
 	assert.NoError(t, err)
+}
+
+// 「[Opus 5.5] A compile that went on in its unit after the node stopped, and finished, is kept by the」
+// 「[Opus 5.5] next node and not compiled again.」
+func TestACompileTheNodesRestartLeftIsKept(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	node := &engineMaker{builds: t.TempDir()}
+	src := filepath.Join(node.builds, "comet-agents-work", "ground")
+	require.NoError(t, os.MkdirAll(src, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(src, ".version"), []byte(Version("0123456789abcdef", "agent")), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "ground_drive"), []byte("compiled while the node was down"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(src, "ground_drive.done"), nil, 0o644))
+	home := t.TempDir()
+
+	require.NoError(t, Builder{Node: node, NixBin: "/nix/bin"}.BuildAgent(context.Background(), home, "http://127.0.0.1:8772"))
+
+	assert.Equal(t, []string{"build", "ground_hook", "ground_sky"}, node.ran())
+	kept, err := os.ReadFile(filepath.Join(home, "bin", "ground_drive"))
+	require.NoError(t, err)
+	assert.Equal(t, "compiled while the node was down", string(kept))
 }
 
 // 「[Opus 5.5] A ground build that failed is tried again without anyone saying anything, and the」

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	errors "github.com/teranos/sacred-error"
 )
@@ -197,7 +198,12 @@ func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sa
 	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {
 		return "", nil, errors.Wrapf(err, "failed to make the comet's temp directory in %s", work)
 	}
-	return src, []string{"PATH=" + b.NixBin + ":" + os.Getenv("PATH"), "TMPDIR=" + filepath.Join(work, "tmp")}, nil
+	return src, b.envIn(work), nil
+}
+
+// envIn is the environment a build's steps in work run in.
+func (b Builder) envIn(work string) []string {
+	return []string{"PATH=" + b.NixBin + ":" + os.Getenv("PATH"), "TMPDIR=" + filepath.Join(work, "tmp")}
 }
 
 // engineBinaries are the binaries of ground's engine an agent runs under.
@@ -228,36 +234,95 @@ func (b Builder) agentsEngine(ctx context.Context, builds string) (string, error
 		return engine, nil
 	}
 	work := filepath.Join(builds, "comet-agents-work")
-	if err := os.RemoveAll(work); err != nil {
-		return "", errors.Wrapf(err, "the last build of the agents' engine in %s was not cleared", work)
-	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		return "", errors.Wrapf(err, "failed to make %s to build the agents' engine in", work)
-	}
-	src, env, err := b.prepare(ctx, work, nil, "agent")
-	if err != nil {
+	src := filepath.Join(work, "ground")
+	// 「[Opus 5.5] A compile a node's restart left running goes on in its own unit: it is waited for,」
+	// 「[Opus 5.5] and the ground it compiled in is built on from what it finished.」
+	if err := engineUnitEnded(ctx); err != nil {
 		return "", err
 	}
-	// Ground may have moved since its latest was read: the engine is kept under the rev it was built from.
-	built, err := builtRev(src)
-	if err != nil {
-		return "", err
-	}
-	if built != short(rev) {
+	env := b.envIn(work)
+	if built, err := builtRev(src); err != nil || built != short(rev) {
+		if err := os.RemoveAll(work); err != nil {
+			return "", errors.Wrapf(err, "the last build of the agents' engine in %s was not cleared", work)
+		}
+		if err := os.MkdirAll(work, 0o755); err != nil {
+			return "", errors.Wrapf(err, "failed to make %s to build the agents' engine in", work)
+		}
+		if src, env, err = b.prepare(ctx, work, nil, "agent"); err != nil {
+			return "", err
+		}
+		// Ground may have moved since its latest was read: the engine is kept under the rev it was built from.
+		if built, err = builtRev(src); err != nil {
+			return "", err
+		}
 		engine = filepath.Join(builds, "comet-agents", built)
 	}
 	for _, name := range engineBinaries {
 		if _, err := os.Stat(filepath.Join(engine, name)); err == nil {
 			continue
 		}
-		if err := b.step(ctx, src, env, b.inGround(src, "make", goalOf(name))); err != nil {
-			return "", err
+		if _, err := os.Stat(filepath.Join(src, name+".done")); err != nil {
+			if err := b.stepApart(ctx, src, env, name); err != nil {
+				return "", err
+			}
 		}
 		if err := keepBuilt(src, name, filepath.Join(engine, name)); err != nil {
 			return "", err
 		}
 	}
 	return engine, nil
+}
+
+// engineUnit is the systemd unit the agents' engine compiles in, and engineUnitLoaded where systemd
+// keeps it while it is loaded.
+var (
+	engineUnit       = "qntx-agents-engine"
+	engineUnitLoaded = "/run/systemd/transient/qntx-agents-engine.service"
+	engineUnitPoll   = 5 * time.Second
+)
+
+// 「[Opus 5.5] stepApart compiles the engine's binary name in src in a unit of its own, so a node that」
+// 「[Opus 5.5] stops does not take it along (q restarted four times between 16:08 and 16:27 UTC on」
+// 「[Opus 5.5] 2026-12-12, each in the middle of ground_drive). name.done beside it says it finished.」
+func (b Builder) stepApart(ctx context.Context, src string, env []string, name string) error {
+	done := filepath.Join(src, name+".done")
+	args := []string{"--unit=" + engineUnit, "--collect", "--wait", "--quiet", "--working-directory=" + src,
+		"--setenv=HOME=" + os.Getenv("HOME")}
+	for _, each := range env {
+		args = append(args, "--setenv="+each)
+	}
+	command := append([]string{"nice", "-n", "19", filepath.Join(b.NixBin, "nix")}, b.inGround(src, "make", goalOf(name))...)
+	quoted := make([]string, len(command))
+	for i, word := range command {
+		quoted[i] = shellQuoted(word)
+	}
+	args = append(args, "/bin/sh", "-c", strings.Join(quoted, " ")+" && touch "+shellQuoted(done))
+	if err := b.Node.Run(ctx, src, nil, "systemd-run", args...); err != nil {
+		return errors.Wrapf(err, "the engine's %s did not build: what it said is in journalctl -u %s", name, engineUnit)
+	}
+	if _, err := os.Stat(done); err != nil {
+		return errors.Wrapf(err, "the engine's %s did not say it was built", name)
+	}
+	return nil
+}
+
+// engineUnitEnded waits for an engine compile still going in its unit to end.
+func engineUnitEnded(ctx context.Context) error {
+	for {
+		if _, err := os.Stat(engineUnitLoaded); err != nil {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Wrap(ctx.Err(), "the node stopped while the agents' engine was compiling")
+		case <-time.After(engineUnitPoll):
+		}
+	}
+}
+
+// shellQuoted is word as sh reads it back whole.
+func shellQuoted(word string) string {
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
 // builtRev is the short rev of ground prepare unpacked in src, as its version names it.
