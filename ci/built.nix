@@ -181,7 +181,14 @@ in
         uses = "actions/setup-go@v5";
         "with".go-version-file = "go.mod";
       }
-      (step "Install Nix")
+      {
+        name = "Install Nix";
+        # 「[Opus 5.5] v30, as darwin-cache runs nix on macos-latest: v26 failed to install there.」
+        uses = "cachix/install-nix-action@v30";
+        "with".extra_nix_config = ''
+          experimental-features = nix-command flakes
+        '';
+      }
       (step "Setup Cachix")
       {
         # 「[Opus 5.5] The Rust libraries and ats.wasm as QNTX's flake builds them for aarch64-darwin,」
