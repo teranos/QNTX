@@ -95,3 +95,44 @@ func TestANameIsPresentUntilItsHolderLeaves(t *testing.T) {
 		t.Fatalf("after leaving, held %q, %v", held, err)
 	}
 }
+
+// "--> work get's placed into etcd"
+// "<-- work get's picked up by Mycelia"
+// 「[Fable 5.2] The two swaps the node's backlog makes (server/github_backlog_etcd.go): a key」
+// 「[Fable 5.2] is put only while etcd does not hold it, so one that stands is not written」
+// 「[Fable 5.2] over; and a key is taken out whatever it holds, one not there being none to take.」
+func TestAKeyIsPlacedOnlyWhileAbsentAndTakenOutWhateverItHolds(t *testing.T) {
+	prefix := fmt.Sprintf("/keys-go/%d_%d/", os.Getpid(), time.Now().UnixNano())
+	keys, err := OpenKeys(endpoint(t), prefix)
+	if err != nil {
+		t.Fatalf("OpenKeys at %s: %v", prefix, err)
+	}
+	t.Cleanup(keys.Close)
+	key := prefix + "github-job/7"
+
+	placed, err := keys.Swap(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"first"}`)}, nil)
+	if err != nil || !placed {
+		t.Fatalf("a key etcd does not hold was not placed: %v, %v", placed, err)
+	}
+	placed, err = keys.Swap(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"second"}`)}, nil)
+	if err != nil || placed {
+		t.Fatalf("a key that stands was placed again: %v, %v", placed, err)
+	}
+	read, err := keys.Read(key)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if got := string(read[key].Value); got != `{"name":"first"}` {
+		t.Fatalf("the key holds %q, want what was placed first", got)
+	}
+
+	for _, when := range []string{"while it stands", "once it is gone"} {
+		taken, err := keys.Swap(map[string]int64{}, map[string][]byte{}, []string{key})
+		if err != nil || !taken {
+			t.Fatalf("taken out %s: %v, %v", when, taken, err)
+		}
+		if read, err = keys.Read(key); err != nil || len(read) != 0 {
+			t.Fatalf("after it was taken out %s the key reads %v, %v", when, read, err)
+		}
+	}
+}

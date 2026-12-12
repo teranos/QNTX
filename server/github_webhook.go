@@ -175,6 +175,15 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if event != "push" {
+		// "--> work get's placed into etcd"
+		// 「[Fable 5.2] A job that waits for a machine is placed before the rest of the delivery」
+		// 「[Fable 5.2] is read: one etcd did not take is answered as not taken at all.」
+		waiting, status, err := g.backlogOf(event, body)
+		if err != nil {
+			g.host.log().Errorw("A delivery did not reach the backlog", "event", event, "error", err)
+			writeError(w, status, err.Error())
+			return
+		}
 		// A pull request, its checks and main's CI are what approvals read
 		// (ADR-052). Every other event is taken and nothing is done with it.
 		touched, err := g.host.approvalsFromGitHub(r.Context(), event, body)
@@ -189,6 +198,9 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		fixed := g.fixturesOf(r.Context(), event, body)
 		answer := map[string]any{"approvals": touched, "plugins": followed, "fixtures": fixed}
+		if waiting != "" {
+			answer["backlog"] = waiting
+		}
 		g.deliveredInto(answer, r.Context(), event, body)
 		respond(w, g.host.log(), http.StatusOK, answer)
 		return
