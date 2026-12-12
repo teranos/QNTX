@@ -143,7 +143,7 @@ func TestGitHubAOneJobRunnerIsAskedForWithTheLabelsTheJobAsksFor(t *testing.T) {
 	got := (*seen)[0]
 	assert.Equal(t, http.MethodPost, got.Method)
 	assert.Equal(t, "/repos/teranos/pyre/actions/runners/generate-jitconfig", got.Path)
-	// work_folder, not set, is not sent: GitHub's own default stands.
+	// 「[Fable 5.2] work_folder, not set, is not sent: GitHub's own default stands.」
 	assert.JSONEq(t, `{"name":"picked-7001","runner_group_id":1,"labels":["self-hosted","linux"]}`, got.Body)
 
 	assert.Equal(t, "abc123", resp.GetEncodedJitConfig())
