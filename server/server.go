@@ -168,6 +168,10 @@ type QNTXServer struct {
 	// naming is held from reading who holds a name to writing down who now
 	// does (i name), so two agents asking for one name at once do not both get it.
 	naming sync.Mutex
+	// 「[Fable 5.2] humansLooking is held from reading whose a conversation is to writing down」
+	// 「[Fable 5.2] whose it now is (humans looked), so two looks at once make one human of one」
+	// 「[Fable 5.2] conversation.」
+	humansLooking sync.Mutex
 	// "AND LAYE OWNS IDENTITY"
 	// names is laye's etcd, where names are kept when am.toml names one; nil
 	// keeps them as the node's own lines. seeding brings those lines into it
