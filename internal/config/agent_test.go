@@ -144,7 +144,7 @@ token  = "sk-ant-oat01-a-literal"
 }
 
 // 「[Fable 5.2, Opus 5.5] Nothing stands in for the model: an agent named without one is refused,」
-// 「[Fable 5.2, Opus 5.5] saying so.」
+// 「[] saying so.」
 func TestNodeAgentNamedWithoutModelIsRefused(t *testing.T) {
 	cfg, err := LoadFromFile(writeConfig(t, "[agent.root.claude]\npermission_mode = \"dontAsk\"\n"))
 	if err != nil {
