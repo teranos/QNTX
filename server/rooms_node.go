@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -46,13 +47,13 @@ func (s *QNTXServer) nodeAgentIn(name string) (*harness, bool) {
 
 // nodeAgentRuns is the model and effort the Node Agent runs at in harness, as
 // am.toml names them; a harness with no effort of its own says none.
-func (s *QNTXServer) nodeAgentRuns(harness string) (model, effort string) {
+func (s *QNTXServer) nodeAgentRuns(harness string) (model, level string) {
 	root := s.deps.cfg.Agent.Root
 	switch harness {
 	case agentLineClaude:
-		return root.Claude.Model, root.Claude.Effort
+		return root.Claude.Model, effort.Node
 	case agentLinePi:
-		return root.Pi.Model, root.Pi.Thinking
+		return root.Pi.Model, effort.Node
 	case agentLineCodex:
 		return root.Codex.Model, ""
 	case agentLineAgy:

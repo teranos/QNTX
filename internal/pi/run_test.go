@@ -105,7 +105,7 @@ func TestSaidRunsPiAndReadsItsAnswer(t *testing.T) {
 	args := linesOf(t, filepath.Join(ran, "args"))
 	for flag, want := range map[string]string{
 		"--mode": "json", "--session-id": "s-1", "--model": "qntx/anthropic/claude-sonnet-4.6",
-		"--thinking": "low", "--append-system-prompt": "You are the Node Agent.",
+		"--thinking": "medium", "--append-system-prompt": "You are the Node Agent.",
 		"--session-dir": filepath.Join(home, "pi", "sessions"),
 	} {
 		if got := after(args, flag); got != want {
