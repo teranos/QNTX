@@ -52,6 +52,17 @@ func (s *QNTXServer) dbFile() string { return s.dbPath }
 
 func (s *QNTXServer) serves(namespace string) (string, error) { return s.held.Serves(namespace) }
 
+// 「[Fable 5.2] backlogKeys is where work waits in etcd, opened by the first that asks; a」
+// 「[Fable 5.2] test's stand-in when one was set.」
+func (s *QNTXServer) backlogKeys() backlogKeeper {
+	s.backlogOnce.Do(func() {
+		if s.backlogKept == nil {
+			s.backlogKept = s.backlogKeysOfNode()
+		}
+	})
+	return s.backlogKept
+}
+
 // fillBuilds adds what the node built and took of its plugins to GitHub's status.
 func (s *QNTXServer) fillBuilds(status *protocol.GitHubStatus) {
 	status.Builds = map[string]*protocol.PluginBuild{}

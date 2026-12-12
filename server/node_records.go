@@ -41,6 +41,10 @@ type GitHubSettings struct {
 	RunnerEnabled bool   `json:"runner_enabled"`
 	// WebhookPath is where the App's webhook URL points on the node.
 	WebhookPath string `json:"webhook_path"`
+	// "--> work get's placed into etcd"
+	// 「[Fable 5.2] Backlog is ROOT's line that this node places each job GitHub says waits for」
+	// 「[Fable 5.2] a machine into etcd (github_backlog.go). Off until ROOT turns it on.」
+	Backlog bool `json:"backlog"`
 }
 
 // NodeRecords reads and writes the GITHUB lines.
@@ -161,6 +165,9 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 	if path, ok := as.Attributes["webhook_path"].(string); ok && path != "" {
 		settings.WebhookPath = path
 	}
+	if on, ok := as.Attributes["backlog"].(bool); ok {
+		settings.Backlog = on
+	}
 	return settings, nil
 }
 
@@ -195,6 +202,7 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"runner_path":    settings.RunnerPath,
 		"runner_enabled": settings.RunnerEnabled,
 		"webhook_path":   settings.WebhookPath,
+		"backlog":        settings.Backlog,
 	})
 }
 

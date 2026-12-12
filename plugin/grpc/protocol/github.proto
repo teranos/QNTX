@@ -580,6 +580,15 @@ message GitHubStatus {
   repeated TakenBuild artifacts = 9;
   // What of a workflow run's build was not installed, and why, oldest first.
   repeated string artifact_faults = 10;
+  // Whether this node places each job GitHub says waits for a machine into
+  // etcd, under /backlog/.
+  bool backlog = 11;
+}
+
+// GitHubBacklog is what github backlog answers.
+message GitHubBacklog {
+  // Whether this node places waiting jobs into etcd now.
+  bool enabled = 1;
 }
 
 // GitHubFrom is what github from answers: which GitHub a namespace spends now.
