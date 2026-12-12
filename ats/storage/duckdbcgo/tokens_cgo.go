@@ -27,7 +27,7 @@ import (
 // Defined once in server/auth, where Caller carries a namespace.
 const NamespaceSystem = access.NamespaceSystem
 
-// NamespaceDefault is this node's default namespace, named once (access.NameDefault).
+// 「[Opus 5.5] NamespaceDefault is this node's default namespace, named once (access.NameDefault).」
 var NamespaceDefault = access.NamespaceDefault
 
 // TokenStore is the parquet-backend implementation of auth.TokenStore.
