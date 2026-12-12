@@ -1,0 +1,188 @@
+package server
+
+// "what i want is for qntx to be better owner of timing based metrics as well, spans"
+// "and call them spans"
+// "just make it so we also keep spans for some time in qntx"
+// "just like how we keep errors"
+//
+// 「[Opus 5.5] Every span the node ends and does not call routine is written to spans_kept every」
+// 「[Opus 5.5] minute, as errors are to errors_kept. A row goes spansKeptFor after its span ended,」
+// 「[Opus 5.5] or when ROOT deletes it.」
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/teranos/QNTX/internal/otlp"
+	errors "github.com/teranos/sacred-error"
+)
+
+const (
+	spansKeptEvery = time.Minute
+	spansKeptFor   = 7 * 24 * time.Hour
+	// 「[Opus 5.5] spansListed is how many rows one read answers, the latest ended first.」
+	spansListed = 500
+	spansPath   = "/api/spans"
+)
+
+// 「[Opus 5.5] keepSpansKept writes what ended every spansKeptEvery. The last write is flushSpans', as the node stops.」
+func (s *QNTXServer) keepSpansKept() {
+	if s.nodeDB == nil {
+		return
+	}
+	s.wg.Go("spans.kept", func() {
+		ticker := time.NewTicker(spansKeptEvery)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+				s.writeSpansOnce(s.ctx, time.Now())
+			}
+		}
+	})
+}
+
+// 「[Opus 5.5] flushSpans is the last write, as the node stops.」
+func (s *QNTXServer) flushSpans() {
+	if s.nodeDB == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.writeSpansOnce(ctx, time.Now())
+}
+
+// 「[Opus 5.5] writeSpansOnce writes what ended, and takes away what ended spansKeptFor before now.」
+func (s *QNTXServer) writeSpansOnce(ctx context.Context, now time.Time) {
+	s.spansWrite.Lock()
+	defer s.spansWrite.Unlock()
+	taken, missed := otlp.TakeKept()
+	if missed > 0 {
+		s.logger.Named("spans").Warnw("Spans past what one write holds were not kept", "missed", missed)
+	}
+	if err := writeSpans(ctx, s.nodeDB, taken); err != nil {
+		// 「[Opus 5.5] Not given back: a span is one moment, and the next minute has its own.」
+		s.logger.Named("spans").Warnw("The spans the node ended were not written to spans_kept", "spans", len(taken), "error", err)
+	}
+	gone := now.Add(-spansKeptFor).UTC().Format(keptTime)
+	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM spans_kept WHERE ended < ?`, gone); err != nil {
+		s.logger.Named("spans").Warnw("Spans that ended before "+gone+" were not taken away", "error", err)
+	}
+}
+
+func writeSpans(ctx context.Context, db *sql.DB, taken []otlp.Ended) error {
+	if len(taken) == 0 {
+		return nil
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return errors.Wrapf(err, "failed to begin writing %d spans to spans_kept", len(taken))
+	}
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT OR IGNORE INTO spans_kept (trace_id, span_id, parent_span_id, name, kind, started, ended, took_ns, status, status_message, attributes)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return errors.Wrap(err, "failed to prepare the spans_kept insert")
+	}
+	defer stmt.Close()
+	for _, span := range taken {
+		attributes, err := json.Marshal(span.Attributes)
+		if err != nil {
+			return errors.Wrapf(err, "the attributes of span %s did not marshal", span.SpanID)
+		}
+		if _, err := stmt.ExecContext(ctx, span.TraceID, span.SpanID, span.ParentSpanID, span.Name, span.Kind,
+			span.Started.UTC().Format(keptTime), span.Ended.UTC().Format(keptTime), span.Ended.Sub(span.Started).Nanoseconds(),
+			span.Status, span.StatusMessage, string(attributes)); err != nil {
+			return errors.Wrapf(err, "failed to write span %s of trace %s to spans_kept", span.SpanID, span.TraceID)
+		}
+	}
+	return errors.Wrapf(tx.Commit(), "failed to commit %d spans to spans_kept", len(taken))
+}
+
+// 「[Opus 5.5] spanKept is one row as it is read.」
+type spanKept struct {
+	TraceID       string          `json:"trace_id"`
+	SpanID        string          `json:"span_id"`
+	ParentSpanID  string          `json:"parent_span_id"`
+	Name          string          `json:"name"`
+	Kind          string          `json:"kind"`
+	Started       string          `json:"started"`
+	Ended         string          `json:"ended"`
+	TookNs        int64           `json:"took_ns"`
+	Status        string          `json:"status"`
+	StatusMessage string          `json:"status_message"`
+	Attributes    json.RawMessage `json:"attributes"`
+}
+
+// 「[Opus 5.5] HandleSpans answers /api/spans: GET reads the rows, the latest ended first, or every」
+// 「[Opus 5.5] span of one trace with ?trace=; DELETE empties the table.」
+func (s *QNTXServer) HandleSpans(w http.ResponseWriter, r *http.Request) {
+	if s.nodeDB == nil {
+		writeError(w, http.StatusServiceUnavailable, "this node keeps no spans: it has no database of its own")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		s.listSpans(w, r)
+	case http.MethodDelete:
+		s.deleteSpans(w, r)
+	default:
+		writeError(w, http.StatusMethodNotAllowed, spansPath+" answers GET and DELETE")
+	}
+}
+
+func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
+	query := `SELECT trace_id, span_id, parent_span_id, name, kind, started, ended, took_ns, status, status_message, attributes
+		FROM spans_kept ORDER BY ended DESC LIMIT ?`
+	args := []any{spansListed}
+	if trace := r.URL.Query().Get("trace"); trace != "" {
+		query = `SELECT trace_id, span_id, parent_span_id, name, kind, started, ended, took_ns, status, status_message, attributes
+			FROM spans_kept WHERE trace_id = ? ORDER BY started LIMIT ?`
+		args = []any{trace, spansListed}
+	}
+	rows, err := s.nodeDB.QueryContext(r.Context(), query, args...)
+	if err != nil {
+		writeWrappedError(w, s.logger, err, "failed to read spans_kept", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	kept := []spanKept{}
+	for rows.Next() {
+		var row spanKept
+		var attributes string
+		if err := rows.Scan(&row.TraceID, &row.SpanID, &row.ParentSpanID, &row.Name, &row.Kind, &row.Started, &row.Ended,
+			&row.TookNs, &row.Status, &row.StatusMessage, &attributes); err != nil {
+			writeWrappedError(w, s.logger, err, "failed to read a row of spans_kept", http.StatusInternalServerError)
+			return
+		}
+		row.Attributes = json.RawMessage(attributes)
+		kept = append(kept, row)
+	}
+	if err := rows.Err(); err != nil {
+		writeWrappedError(w, s.logger, err, "failed to read every row of spans_kept", http.StatusInternalServerError)
+		return
+	}
+	respond(w, s.logger, http.StatusOK, map[string]any{"spans": kept, "count": len(kept)})
+}
+
+func (s *QNTXServer) deleteSpans(w http.ResponseWriter, r *http.Request) {
+	s.spansWrite.Lock()
+	defer s.spansWrite.Unlock()
+	gone, err := s.nodeDB.ExecContext(r.Context(), `DELETE FROM spans_kept`)
+	if err != nil {
+		writeWrappedError(w, s.logger, err, "failed to delete from spans_kept", http.StatusInternalServerError)
+		return
+	}
+	n, err := gone.RowsAffected()
+	if err != nil {
+		writeWrappedError(w, s.logger, err, "failed to count what was deleted from spans_kept", http.StatusInternalServerError)
+		return
+	}
+	respond(w, s.logger, http.StatusOK, map[string]any{"deleted": n})
+}
