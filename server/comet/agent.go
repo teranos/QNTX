@@ -72,8 +72,9 @@ func AgentSky(home string) string { return filepath.Join(home, "bin", "ground_sk
 // AgentDrive is where the driver of a ritual the agent performs is kept: beside the ground that started it.
 func AgentDrive(home string) string { return filepath.Join(home, "bin", "ground_drive") }
 
-// BuildAgent builds the ground an agent runs under, for the node's own platform, and keeps it in
-// the agent's home: the agent's comet is the box's own (ADR-050, The ROOT agent).
+// BuildAgent keeps the ground an agent runs under in its home, for the node's own platform: the
+// agents' one engine (agentsEngine), and the sand of its rituals when it has any. The agent's
+// comet is the box's own (ADR-050, The ROOT agent).
 func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	building.Lock()
 	defer building.Unlock()
@@ -90,18 +91,14 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err != nil {
 		return err
 	}
-	work := filepath.Join(builds, "comet-agent-"+filepath.Base(home))
-	if err := os.RemoveAll(work); err != nil {
-		return errors.Wrapf(err, "the last build of the ground of the agent in %s was not cleared", home)
-	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		return errors.Wrapf(err, "failed to make %s to build the agent's ground in", work)
-	}
-	kept := map[string]string{"ground": AgentGround(home), "ground_hook": AgentHook(home),
-		"ground_sky": AgentSky(home), "ground_drive": AgentDrive(home)}
-	src, env, err := b.ground(ctx, work, sand, "agent:"+filepath.Base(home), kept)
+	engine, err := b.agentsEngine(ctx, builds)
 	if err != nil {
 		return err
+	}
+	for _, name := range engineBinaries {
+		if err := keepBuilt(engine, name, filepath.Join(home, "bin", name)); err != nil {
+			return err
+		}
 	}
 	held, err := AgentLocalSand(native)
 	if err != nil {
@@ -121,6 +118,17 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	// The engine is built from ground's floor alone (ground dub.json -d-version=Floor): the rituals
 	// reach it as the sand it holds beside it (ground source/sand/load.d holdLanded).
+	work := filepath.Join(builds, "comet-agent-"+filepath.Base(home))
+	if err := os.RemoveAll(work); err != nil {
+		return errors.Wrapf(err, "the last build of the sand of the agent in %s was not cleared", home)
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
+	}
+	src, env, err := b.prepare(ctx, work, sand, "agent:"+filepath.Base(home))
+	if err != nil {
+		return err
+	}
 	if _, err := b.sandIn(ctx, src, env, native); err != nil {
 		return errors.Wrap(err, "the sand that declares the agent's rituals did not build")
 	}
