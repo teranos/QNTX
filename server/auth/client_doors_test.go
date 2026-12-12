@@ -45,7 +45,7 @@ func TestAClientIsAnsweredByItsDID(t *testing.T) {
 // answers to nobody here.
 func TestOnlyAClientAnswers(t *testing.T) {
 	h, store := grantHandler(t)
-	_, _, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault}})
+	_, _, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault()}})
 	require.NoError(t, err)
 	listed, err := store.List()
 	require.NoError(t, err)
@@ -78,7 +78,7 @@ func TestAnExpiredClientDoesNotAnswer(t *testing.T) {
 	past := time.Now().Add(-time.Minute)
 	_, _, err := store.Create(NewToken{
 		Label: "app", MintedBy: mastodonAccount, Level: LevelOAuth, ExpiresAt: &past,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: appReturn,
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: appReturn,
 	})
 	require.NoError(t, err)
 	listed, err := store.List()

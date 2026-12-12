@@ -40,7 +40,7 @@ func authorizingHandler(t *testing.T) (*Handler, *memTokenStore, string) {
 	h.tokens = store
 	_, _, err := store.Create(NewToken{
 		Label: "app", MintedBy: mastodonAccount, Level: LevelOAuth,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: appReturn,
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: appReturn,
 	})
 	require.NoError(t, err)
 	listed, err := store.List()
@@ -125,7 +125,7 @@ func TestTheCodeCarriesWhoSaidYes(t *testing.T) {
 		carried, ok := parked.request.GetSession().(*TokenSession)
 		require.True(t, ok, "the code's session is %T", parked.request.GetSession())
 		assert.Equal(t, mastodonAccount, carried.MintedBy)
-		assert.Equal(t, []string{NamespaceDefault}, carried.Namespaces)
+		assert.Equal(t, []string{NamespaceDefault()}, carried.Namespaces)
 		assert.Equal(t, did, parked.request.GetClient().GetID())
 		assert.False(t, parked.spent)
 	}

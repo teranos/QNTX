@@ -132,7 +132,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// does not reach them again. It is ended between turns and resumed.
 	//
 	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
-	// said in: what is pasted sits unsent and nothing says when it is done (chat:node,
+	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
 	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
 	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
 		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {

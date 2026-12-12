@@ -70,7 +70,7 @@ func TestADoorMayOfferWhatTheNodeCannot(t *testing.T) {
 		},
 	})
 
-	_, ok := h.providerAt(NamespaceDefault, "google")
+	_, ok := h.providerAt(NamespaceDefault(), "google")
 	assert.False(t, ok, "the node offers Google while holding no client for it")
 
 	p, ok := h.providerAt("garden", "google")
@@ -115,7 +115,7 @@ func TestDefaultAlreadyHasItsDoor(t *testing.T) {
 	h := handlerWithDoors(t)
 
 	err := h.SetDoors([]Door{
-		{Namespace: NamespaceDefault, RPID: "other.test", Origins: []string{"https://other.test"}},
+		{Namespace: NamespaceDefault(), RPID: "other.test", Origins: []string{"https://other.test"}},
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "auth.rp_id is already the door")

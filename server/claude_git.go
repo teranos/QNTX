@@ -32,8 +32,8 @@ func gitIdentityOf(did, nodeName, publicOrigin string) (name, email string) {
 // asked. qntx is this node's own binary, and node where it answers.
 //
 // 「[Opus 5.5] It is kept beside the agent's sessions, its own: an element's agent shares the
-// Node Agent's home, and one gitconfig there had each turn of chat:node point the Node
-// Agent's git at chat:node's door, which closes on every restart, and author its commits
+// 「[Fable 5.2, Opus 5.5] Node Agent's home, and one gitconfig there had each turn of chat:node point the Node」
+// 「[Fable 5.2, Opus 5.5] Agent's git at chat:node's door, which closes on every restart, and author its commits」
 // as chat:node (2026-12-11).」
 func (a *rootAgent) writeGitConfig(name, email, qntx, node string) (string, error) {
 	dir := filepath.Join(a.home, a.sessionDir)

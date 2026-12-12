@@ -63,12 +63,17 @@ fn ns_file(location: &str, name: &str) -> String {
 pub struct NamespaceStore {
     location: String,
     objects: Objects,
+    /// The node's default namespace, as the node named it (ADR-026).
+    default: String,
 }
 
 impl NamespaceStore {
-    /// Open management for the location holding the namespaces.
-    pub fn open(location: impl Into<String>) -> Result<Self> {
+    /// Open management for the location holding the namespaces. The argument
+    /// `default` is the node's default namespace, as the node named it (ADR-026).
+    pub fn open(location: impl Into<String>, default: impl Into<String>) -> Result<Self> {
         let location = location.into();
+        let default = default.into();
+        check_name(&default)?;
         if location.contains('\'') {
             return Err(DuckdbError::BadName {
                 which: Name::Location,
@@ -80,6 +85,7 @@ impl NamespaceStore {
         Ok(Self {
             objects: Objects::open(&location)?,
             location,
+            default,
         })
     }
 
@@ -211,7 +217,7 @@ impl NamespaceStore {
         check_name(name)?;
         // Disabled refuses reads (ADR-027), so a disabled system is a node that
         // cannot read who anybody is.
-        if name == namespace::SYSTEM || name == namespace::DEFAULT {
+        if name == namespace::SYSTEM || name == self.default {
             return Err(DuckdbError::BadName {
                 which: Name::NamespaceName,
                 value: name.to_string(),
@@ -314,7 +320,7 @@ impl NamespaceStore {
     /// nuked and why the level that reaches it is ROOT's — the one you want on
     /// dev and not on prod (ADR-027).
     pub fn nuke(&self) -> Result<usize> {
-        let prefix = namespace::prefix(&self.location, namespace::DEFAULT, namespace::ATTESTATIONS);
+        let prefix = namespace::prefix(&self.location, &self.default, namespace::ATTESTATIONS);
         let mut held = self.objects.list(Object::Attestations, &prefix)?;
         held.sort();
 
@@ -341,7 +347,7 @@ impl NamespaceStore {
     /// Nothing here touches them yet.
     pub fn delete(&self, name: &str) -> Result<()> {
         check_name(name)?;
-        if name == namespace::SYSTEM || name == namespace::DEFAULT {
+        if name == namespace::SYSTEM || name == self.default {
             return Err(DuckdbError::BadName {
                 which: Name::NamespaceName,
                 value: name.to_string(),
@@ -362,7 +368,7 @@ impl NamespaceStore {
         // What it holds goes to default before what is left goes. A delete that
         // ends the namespace and its attestations together would be the one
         // place a press makes data leave.
-        self.drain(name, namespace::DEFAULT)?;
+        self.drain(name, &self.default.clone())?;
 
         // Everything under the namespace, the definition last. A run that dies
         // partway leaves a namespace that still says what it is, so the next
@@ -473,6 +479,9 @@ fn definition_of(base: &str, path: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// A node's default, as one made now names it (ADR-026).
+    const DEFAULT: &str = "default-t";
+
     fn defined() -> Definition {
         Definition {
             owner: "google:104729".to_string(),
@@ -484,7 +493,7 @@ mod tests {
 
     fn park() -> (tempfile::TempDir, NamespaceStore) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store = NamespaceStore::open(format!("file://{}", dir.path().display())).expect("open");
+        let store = NamespaceStore::open(format!("file://{}", dir.path().display()), DEFAULT).expect("open");
         (dir, store)
     }
 
@@ -503,7 +512,7 @@ mod tests {
         #[test]
         fn an_unreadable_location_is_an_error_not_an_empty_park() {
             let store =
-                NamespaceStore::open("s3://qntx-no-such-park-here/attestations").expect("open");
+                NamespaceStore::open("s3://qntx-no-such-park-here/attestations", DEFAULT).expect("open");
             assert!(store.list().is_err());
         }
 
@@ -845,7 +854,7 @@ mod tests {
         #[test]
         fn the_node_cannot_be_switched_off() {
             let (_dir, store) = park();
-            for name in [namespace::SYSTEM, namespace::DEFAULT] {
+            for name in [namespace::SYSTEM, DEFAULT] {
                 store.create(name, &defined()).expect("create");
                 assert!(store.set_enabled(name, false).is_err(), "{name} went off");
                 let after = store.definition(name).expect("definition").expect("some");
@@ -869,11 +878,11 @@ mod tests {
             flushed(&dir, "pond", "1-a.parquet", b"first");
             flushed(&dir, "pond", "2-b.parquet", b"second");
 
-            assert_eq!(store.drain("pond", namespace::DEFAULT).expect("drain"), 2);
+            assert_eq!(store.drain("pond", DEFAULT).expect("drain"), 2);
 
             assert_eq!(held(&dir, "pond"), Vec::<String>::new());
             assert_eq!(
-                held(&dir, namespace::DEFAULT),
+                held(&dir, DEFAULT),
                 vec!["1-a.parquet", "2-b.parquet"]
             );
             let landed = dir.path().join("default/attestations/1-a.parquet");
@@ -889,7 +898,7 @@ mod tests {
             std::fs::create_dir_all(&watchers).expect("mkdir");
             std::fs::write(watchers.join("ax-1.json"), b"{}").expect("write");
 
-            store.drain("pond", namespace::DEFAULT).expect("drain");
+            store.drain("pond", DEFAULT).expect("drain");
 
             assert!(watchers.join("ax-1.json").exists());
             assert!(!dir.path().join("default/watchers").exists());
@@ -918,7 +927,7 @@ mod tests {
             store.delete("pond").expect("delete");
 
             assert_eq!(store.definition("pond").expect("definition"), None);
-            assert_eq!(held(&dir, namespace::DEFAULT), vec!["1-a.parquet"]);
+            assert_eq!(held(&dir, DEFAULT), vec!["1-a.parquet"]);
             assert!(!store.list().expect("list").iter().any(|n| n.name == "pond"));
         }
 
@@ -928,16 +937,16 @@ mod tests {
         fn nuking_empties_default_and_leaves_it_there() {
             let (dir, store) = park();
             store
-                .create(namespace::DEFAULT, &defined())
+                .create(DEFAULT, &defined())
                 .expect("create");
-            flushed(&dir, namespace::DEFAULT, "1-a.parquet", b"first");
-            flushed(&dir, namespace::DEFAULT, "2-b.parquet", b"second");
+            flushed(&dir, DEFAULT, "1-a.parquet", b"first");
+            flushed(&dir, DEFAULT, "2-b.parquet", b"second");
 
             assert_eq!(store.nuke().expect("nuke"), 2);
 
-            assert_eq!(held(&dir, namespace::DEFAULT), Vec::<String>::new());
+            assert_eq!(held(&dir, DEFAULT), Vec::<String>::new());
             assert_eq!(
-                store.definition(namespace::DEFAULT).expect("definition"),
+                store.definition(DEFAULT).expect("definition"),
                 Some(defined()),
                 "default stopped being defined by being emptied"
             );
@@ -950,19 +959,19 @@ mod tests {
             let (dir, store) = park();
             store.create("pond", &defined()).expect("create");
             flushed(&dir, "pond", "1-a.parquet", b"first");
-            flushed(&dir, namespace::DEFAULT, "2-b.parquet", b"second");
+            flushed(&dir, DEFAULT, "2-b.parquet", b"second");
 
             store.nuke().expect("nuke");
 
             assert_eq!(held(&dir, "pond"), vec!["1-a.parquet"]);
-            assert_eq!(held(&dir, namespace::DEFAULT), Vec::<String>::new());
+            assert_eq!(held(&dir, DEFAULT), Vec::<String>::new());
         }
 
         // One is the node, the other is where a caller who names none acts.
         #[test]
         fn the_two_the_node_keeps_cannot_be_deleted() {
             let (_dir, store) = park();
-            for name in [namespace::SYSTEM, namespace::DEFAULT] {
+            for name in [namespace::SYSTEM, DEFAULT] {
                 store.create(name, &defined()).expect("create");
                 assert!(store.delete(name).is_err(), "{name} was deleted");
                 assert!(store.definition(name).expect("definition").is_some());
