@@ -152,9 +152,11 @@ in
   };
 
   # "Memory contention on this machine remains to be a big blocking issue"
+  # "the general tendency or move, is to go from homebrew to homemanager"
   # 「[Opus 5.5] QNTX for an arm64 Mac as the Mac built it for itself: the Rust libraries static,」
   # 「[Opus 5.5] ats.wasm for wazero, and qntx and qntx-claude-plugin built with rustsqlite,」
-  # 「[Opus 5.5] qntxwasm and rustetcd. It asks only what every Mac holds (/usr/lib, /System).」
+  # 「[Opus 5.5] qntxwasm and rustetcd, by the Go go.mod names and the Mac's own linker. It asks」
+  # 「[Opus 5.5] only what every Mac holds (/usr/lib, /System).」
   jobs.tree-macos = {
     name = "QNTX, as a tree a Mac is put";
     "if" = "!(${closed}) && ${ours}";
@@ -179,19 +181,18 @@ in
         uses = "actions/setup-go@v5";
         "with".go-version-file = "go.mod";
       }
+      (step "Install Nix")
+      (step "Setup Cachix")
       {
+        # 「[Opus 5.5] The Rust libraries and ats.wasm as QNTX's flake builds them for aarch64-darwin,」
+        # 「[Opus 5.5] from cachix where Branch Latest's darwin-cache put them; nothing of Homebrew.」
         name = "The Rust libraries, static, and ats.wasm";
         run = ''
-          rustup target add wasm32-unknown-unknown
-          # 「[Opus 5.5] etcd-client compiles etcd's proto files: "Could not find `protoc`".」
-          brew install protobuf
-          cargo build --release --package ats-sqlite --features ffi --lib
-          cargo build --release --package ats-etcd --features ffi --lib
-          cargo build --release --target wasm32-unknown-unknown --package ats-wasm
-          cp target/wasm32-unknown-unknown/release/ats_wasm.wasm ats/wasm/ats.wasm
-          # 「[Opus 5.5] The linker takes a .dylib over the .a beside it, at this runner's path.」
-          rm -f target/release/libats_sqlite.dylib target/release/deps/libats_sqlite.dylib
-          rm -f target/release/libats_etcd.dylib target/release/deps/libats_etcd.dylib
+          FFI=$(nix build .#ats-ffi --print-out-paths --no-link --print-build-logs)
+          WASM=$(nix build .#ats-wasm --print-out-paths --no-link --print-build-logs)
+          mkdir -p target/release
+          cp "$FFI/lib/libats_sqlite.a" "$FFI/lib/libats_etcd.a" target/release/
+          cp "$WASM/lib/ats.wasm" ats/wasm/ats.wasm
         '';
       }
       {
