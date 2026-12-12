@@ -205,3 +205,46 @@ func TestASourceSentElsewhereIsNotCountedAgainstTheNodesProject(t *testing.T) {
 	assert.Equal(t, "qntx-go", s.projectOf("page"), "page has no DSN of its own here")
 	assert.Equal(t, "qntx-go", s.projectOf("qntx"))
 }
+
+// 「[Opus 5.5] CodeRabbit on #2015: +10 counts each before it sends it. One whose count fails is not sent and stays」
+// 「[Opus 5.5] held; one Sentry does not take has its count taken back. What the answer says was sent, was counted.」
+func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
+	now := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-island": 100})
+	ctx := context.Background()
+	for n := range 3 {
+		now = now.Add(time.Second)
+		key := "island-" + strconv.Itoa(n)
+		taken := map[string]*errorSeen{key: failedOf("island", n)}
+		require.NoError(t, writeErrors(ctx, s.nodeDB, taken))
+		s.offerToSentry(ctx, taken, func(errors.Error) bool { return true })
+	}
+	// 「[Opus 5.5] The count of island-2 fails: the database refuses it.」
+	_, err := s.nodeDB.Exec(`CREATE TEMP TRIGGER refuse_island_2 BEFORE UPDATE OF sent ON errors_to_sentry
+		WHEN NEW.key = 'island-2' BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
+
+	var shown []string
+	showToSentry = func(made errors.Error) bool {
+		shown = append(shown, made.Title())
+		return made.Title() != "failed 1"
+	}
+	t.Cleanup(func() { showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) } })
+	raised, err := s.raiseDay(ctx, "qntx-island", now)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"failed 1", "failed 0"}, shown, "island-2 was not counted, so it was not sent")
+	assert.Equal(t, []string{"island-0"}, raised.Sent, "failed 1 Sentry did not take")
+
+	sent := map[string]int{}
+	rows, err := s.nodeDB.Query(`SELECT key, sent FROM errors_to_sentry WHERE source = 'island'`)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var one int
+		require.NoError(t, rows.Scan(&key, &one))
+		sent[key] = one
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, map[string]int{"island-0": 1, "island-1": 0, "island-2": 0}, sent)
+}

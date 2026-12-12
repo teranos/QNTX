@@ -280,13 +280,21 @@ func (s *QNTXServer) raiseDay(ctx context.Context, project string, now time.Time
 		return dayRaised{}, errors.Wrapf(err, "failed to raise the cap of %s on %s", project, day)
 	}
 	raised := dayRaised{Project: project, Day: day, PerDay: s.perDayOf(ctx, project, day), Sent: []string{}}
+	// 「[Opus 5.5] CodeRabbit on #2015: each is counted against its day before it is sent. Not counted, it is not」
+	// 「[Opus 5.5] sent, and stays held for the next +10; not sent, its count is taken back. Where that fails it」
+	// 「[Opus 5.5] stays counted though it did not go: the day is never under what Sentry was sent.」
 	for _, one := range latest {
-		if !showToSentry(one.made) {
-			continue
-		}
 		if _, err := s.nodeDB.ExecContext(ctx,
 			`UPDATE errors_to_sentry SET sent = 1 WHERE key = ? AND day = ?`, one.key, day); err != nil {
-			s.logger.Named("errors").Warnw("An error +10 sent was not counted against its day", "key", one.key, "error", err)
+			s.logger.Named("errors").Warnw("An error +10 would send was not counted against its day, and is not sent", "key", one.key, "error", err)
+			continue
+		}
+		if !showToSentry(one.made) {
+			if _, err := s.nodeDB.ExecContext(ctx,
+				`UPDATE errors_to_sentry SET sent = 0 WHERE key = ? AND day = ?`, one.key, day); err != nil {
+				s.logger.Named("errors").Warnw("An error +10 did not send stays counted against its day", "key", one.key, "error", err)
+			}
+			continue
 		}
 		raised.Sent = append(raised.Sent, one.key)
 	}
