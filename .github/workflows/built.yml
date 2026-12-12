@@ -150,7 +150,7 @@
         },
         {
           "name": "The Rust libraries, static, and ats.wasm",
-          "run": "rustup target add wasm32-unknown-unknown\ncargo build --release --package ats-sqlite --features ffi --lib\ncargo build --release --package ats-etcd --features ffi --lib\ncargo build --release --target wasm32-unknown-unknown --package ats-wasm\ncp target/wasm32-unknown-unknown/release/ats_wasm.wasm ats/wasm/ats.wasm\n# 「[Opus 5.5] The linker takes a .dylib over the .a beside it, at this runner's path.」\nrm -f target/release/libats_sqlite.dylib target/release/deps/libats_sqlite.dylib\nrm -f target/release/libats_etcd.dylib target/release/deps/libats_etcd.dylib\n"
+          "run": "rustup target add wasm32-unknown-unknown\n# 「[Opus 5.5] etcd-client compiles etcd's proto files: \"Could not find `protoc`\".」\nbrew install protobuf\ncargo build --release --package ats-sqlite --features ffi --lib\ncargo build --release --package ats-etcd --features ffi --lib\ncargo build --release --target wasm32-unknown-unknown --package ats-wasm\ncp target/wasm32-unknown-unknown/release/ats_wasm.wasm ats/wasm/ats.wasm\n# 「[Opus 5.5] The linker takes a .dylib over the .a beside it, at this runner's path.」\nrm -f target/release/libats_sqlite.dylib target/release/deps/libats_sqlite.dylib\nrm -f target/release/libats_etcd.dylib target/release/deps/libats_etcd.dylib\n"
         },
         {
           "name": "The tree",

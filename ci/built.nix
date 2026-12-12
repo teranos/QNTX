@@ -183,6 +183,8 @@ in
         name = "The Rust libraries, static, and ats.wasm";
         run = ''
           rustup target add wasm32-unknown-unknown
+          # 「[Opus 5.5] etcd-client compiles etcd's proto files: "Could not find `protoc`".」
+          brew install protobuf
           cargo build --release --package ats-sqlite --features ffi --lib
           cargo build --release --package ats-etcd --features ffi --lib
           cargo build --release --target wasm32-unknown-unknown --package ats-wasm
