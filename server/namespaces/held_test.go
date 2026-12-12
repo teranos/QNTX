@@ -469,3 +469,19 @@ func TestAnEndedNamespaceReachesTheBackend(t *testing.T) {
 	require.NoError(t, held.Ended("pond"))
 	assert.Equal(t, []string{"pond"}, opener.ended)
 }
+
+// A sqlite node keeps no system: what the node knows of itself is written and
+// read in its default, where TheNodesOwnRecords keeps it (ADR-027).
+func TestANodeWithoutSystemWritesAndReadsWhatItKnowsOfItselfInDefault(t *testing.T) {
+	held := &Held{}
+	dflt := mustMake("default", nothing{}, nil)
+	held.SetDefault(dflt)
+
+	written, err := held.WriteWhatTheNodeKnowsOfItself()
+	require.NoError(t, err, "a node without system had nowhere to write what it knows of itself")
+	assert.Equal(t, dflt.Store(), written)
+
+	read, err := held.Read(auth.NamespaceSystem)
+	require.NoError(t, err, "a node without system had nowhere to read what it wrote of itself")
+	assert.Equal(t, dflt.Store(), read)
+}

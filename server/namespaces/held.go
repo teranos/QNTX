@@ -317,6 +317,13 @@ func (h *Held) ReadTheNodesOwnRecords() Reading {
 // write there, which is most of what the audit in ADR-027 had to check by
 // hand.
 func (h *Held) Read(namespace string) (Reading, error) {
+	// What the node wrote about itself is read where it was written: on a
+	// backend that keeps no system, that is default (ReadTheNodesOwnRecords).
+	if namespace == auth.NamespaceSystem && !h.KeepsSystem() {
+		if reading := h.ReadTheNodesOwnRecords(); reading != nil {
+			return reading, nil
+		}
+	}
 	u, err := h.universeIn(namespace)
 	if err != nil {
 		return nil, err
@@ -411,6 +418,13 @@ func (h *Held) OfStandingRow(namespace string) (ats.AttestationStore, error) {
 // their own namespace does not thereby see system. So this door asks for no
 // admission, and takes its name from what it is for (ADR-027).
 func (h *Held) WriteWhatTheNodeKnowsOfItself() (ats.AttestationStore, error) {
+	// A backend that keeps no system writes it where TheNodesOwnRecords does:
+	// worth more in the wrong namespace than not written at all (ADR-027).
+	if !h.KeepsSystem() {
+		if store := h.TheNodesOwnRecords(); store != nil {
+			return store, nil
+		}
+	}
 	u, err := h.universeIn(auth.NamespaceSystem)
 	if err != nil {
 		return nil, err
