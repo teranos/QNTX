@@ -45,23 +45,44 @@ func (h *Handler) NamespaceAgentGrant(did, label, mintedBy, namespace string) (G
 // NodeAgentGrant is the Node Agent (ADR-048): ROOT's kind, which minting hands
 // to nobody; the node runs it as itself.
 func (h *Handler) NodeAgentGrant(did string) (Grant, error) {
-	return h.rootsAgent(did, NodeAgentLabel, "the Node Agent")
+	return h.rootsAgent(did, NodeAgentLabel)
 }
 
 // ElementAgentGrant is an element agent (ADR-054): ROOT's kind, as the Node
 // Agent is, since the element is ROOT's to shake.
 func (h *Handler) ElementAgentGrant(did, element string) (Grant, error) {
-	return h.rootsAgent(did, ElementAgentLabel+":"+element, "the element "+element)
+	return h.rootsAgent(did, ElementAgentLabel+":"+element)
 }
 
-// rootsAgent is an agent that is ROOT's, labelled label and called as a sentence names it.
-func (h *Handler) rootsAgent(did, label, called string) (Grant, error) {
-	// Every entry reaches the one User that is ROOT (ADR-031).
+// "i want the strructutural forever solution and not have to think about it"
+//
+// 「[Fable 5.2] On l the Node Agent was named four seconds after the primary did not say who」
+// 「[Fable 5.2] the roots are, and so was not named at all, at every start of 2026-12-12. An」
+// 「[Fable 5.2] agent that is ROOT's is named whether or not the node knows its ROOT yet. Who」
+// 「[Fable 5.2] it speaks for is asked each time something arrives at its door (ForRootNow).」
+
+// rootsAgent is an agent that is ROOT's, labelled label. It speaks for the
+// ROOT the node knows now, and for nobody on a node that knows none yet.
+func (h *Handler) rootsAgent(did, label string) (Grant, error) {
+	return h.ForRootNow(Grant{DID: did, Label: label, Level: LevelRoot})
+}
+
+// ForRootNow is grant speaking for who ROOT is now, when grant is of an agent
+// that is ROOT's. Every entry reaches the one User that is ROOT (ADR-031). With
+// no ROOT known it speaks for nobody, and the gate admits nobody's agent
+// nowhere. Any other grant is itself.
+func (h *Handler) ForRootNow(grant Grant) (Grant, error) {
+	if grant.Level != LevelRoot {
+		return grant, nil
+	}
 	roots := h.identities.roots()
 	if len(roots) == 0 {
-		return Grant{}, errors.Newf("auth.root_identities names nobody, so there is no ROOT for %s to speak for", called)
+		return Grant{DID: grant.DID, Label: grant.Label, Level: LevelRoot}, nil
 	}
-	return h.agentGrant(Grant{DID: did, Label: label, MintedBy: roots[0], Level: LevelRoot})
+	if grant.MintedBy == roots[0] {
+		return grant, nil
+	}
+	return h.agentGrant(Grant{DID: grant.DID, Label: grant.Label, MintedBy: roots[0], Level: LevelRoot})
 }
 
 // SwitchedOff is whether ROOT switched off the agent whose DID this is: a
