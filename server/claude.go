@@ -77,8 +77,8 @@ type agentSpec struct {
 	TokenRef string
 }
 
-// specOf is how am.toml says the Node Agent runs in Claude Code, at the effort
-// the node gives it.
+// 「[Fable 5.2, Opus 5.5] specOf is how am.toml says the Node Agent runs in Claude Code, at the effort」
+// 「[Fable 5.2, Opus 5.5] the node gives it.」
 func specOf(root appcfg.ClaudeConfig) agentSpec {
 	return agentSpec{Model: root.Model, Effort: effort.Node, Mode: root.Mode, Allow: root.Allow, TokenRef: root.TokenRef}
 }
