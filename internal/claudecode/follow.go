@@ -91,7 +91,7 @@ func Interrupt(home, name string) error {
 	} else if said {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := hcCall(ctx, turn.Socket, "terminal.interrupt", map[string]any{"terminal": turn.Terminal}, nil); err != nil {
+		if err := turn.core().Call(ctx, "terminal.interrupt", map[string]any{"terminal": turn.Terminal}, nil); err != nil {
 			return errors.Wrapf(err, "the turn in session %s in herdr-core was not interrupted", turn.Terminal)
 		}
 		return nil
