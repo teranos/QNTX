@@ -114,6 +114,26 @@ func TestGitAsksTheHelperTheNodeConfigured(t *testing.T) {
 	assert.Contains(t, string(asked), "path=teranos/QNTX.git\n")
 }
 
+// 「[Opus 5.5] An element's agent shares the Node Agent's home, and keeps a git of its own
+// there: writing its door and its name leaves the Node Agent's as they were.」
+func TestAnElementsGitIsNotTheNodeAgents(t *testing.T) {
+	home := t.TempDir()
+	node := &rootAgent{home: home}
+	element := &rootAgent{home: home, sessionDir: filepath.Join(elementsDir, elementKey("chat:node"))}
+
+	nodeConfig, err := node.writeGitConfig("QNTX Node Agent", "z6MkNode@localhost", "/bin/qntx", "http://127.0.0.1:42259")
+	require.NoError(t, err)
+	elementConfig, err := element.writeGitConfig("QNTX Node Agent", "z6MkElement@localhost", "/bin/qntx", "http://127.0.0.1:38709")
+	require.NoError(t, err)
+
+	assert.NotEqual(t, nodeConfig, elementConfig)
+	kept, err := os.ReadFile(nodeConfig)
+	require.NoError(t, err)
+	assert.Contains(t, string(kept), "127.0.0.1:42259")
+	assert.Contains(t, string(kept), "z6MkNode@localhost")
+	assert.NotContains(t, string(kept), "z6MkElement")
+}
+
 // The address is its DID at the host the node answers on, and its name says
 // which node's Node Agent it is when the node has a name.
 func TestAnAgentsGitIdentityIsItsDIDAtItsNode(t *testing.T) {

@@ -80,6 +80,10 @@ REACH is '/github/'                                                       of ANY
 # 「[Opus 5.5] ix/otel takes OpenTelemetry in as attestations: who reaches it is who writes」
 # 「[Opus 5.5] attestations, and a token's spans land where it acts, under its WRITE lines.」
 REACH is '/ix/otel/'                                                      of ROOT SUPER TOKEN ATTESTOR
+# "the role of the ingest should just be to have the data in a way we can work with it, and have no opinion on it besides making it workable."
+# 「[Fable 5.2] ix/linkedin takes a person's LinkedIn export in as attestations, where its sender」
+# 「[Fable 5.2] acts: who reaches it is who writes attestations.」
+REACH is '/ix/linkedin'                                                   of ROOT SUPER TOKEN ATTESTOR
 # "so what if that dsn is our own node, and it forwards?"
 # 「[Opus 5.5] ix/sentry is the node as a DSN: a sender is the DSN's key, as Sentry's is, so」
 # 「[Opus 5.5] a browser, a phone and a peer send without signing. Each sender holds its share.」

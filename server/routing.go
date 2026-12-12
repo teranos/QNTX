@@ -63,6 +63,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(ixOtelPrefix, s.HandleIxOtel)
 	// 「[Opus 5.5] ix/sentry: the node as a DSN, each event counted in errors_kept as an Error of its sender.」
 	s.answer(ixSentryPrefix, s.HandleIxSentry)
+	// 「[Fable 5.2] ix/linkedin: the export LinkedIn gives a person of their own data, each record of each file kept as it is.」
+	s.answer(ixLinkedinPath, s.HandleIxLinkedin)
 
 	// What git's credential helper asks when an agent pushes (ADR-048).
 	s.answer(githubCredentialPath, s.HandleGitHubCredential)

@@ -32,6 +32,8 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/internal/slug"
@@ -63,6 +65,11 @@ func agentPurpose(namespace, model string) string {
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
+	}
+	// 「[Opus 5.5] Once the agents' core serves, a namespace's agent lives where」
+	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's.」
+	if s.herdrCore != nil && herdr.AgentsServing() {
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
 	}
 	return filepath.Join(s.agentsDir, slug.Of(namespace), slug.Of(model)), nil
 }
@@ -446,7 +453,7 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 					Takes: with(
 						harness,
 						&protocol.Param{Name: "model", Required: true, Says: "The model it is: Claude's full name in Claude Code, the provider model id in Pi or Codex."},
-						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: low, medium, high, xhigh or max."},
+						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: medium, high, xhigh or max."},
 						&protocol.Param{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: "In Claude Code, the permission mode it runs in when whoever speaks names none."},
 						&protocol.Param{Name: "allow", Says: "In Claude Code, the tools it may use without being asked, by Claude Code's own names, comma-separated."},
 						&protocol.Param{Name: "sandbox", OneOf: appcfg.CodexSandboxes, Says: "In Codex, the explicitly selected sandbox."},
@@ -516,15 +523,18 @@ func (s *QNTXServer) agentsSet(ctx context.Context, sent sigil.Sent) (any, *prot
 
 // setClaudeAgent opts the namespace into its agent in Claude Code.
 func (s *QNTXServer) setClaudeAgent(ctx context.Context, sent sigil.Sent, admitted auth.Admission, namespace, model string) (any, *protocol.Refusal) {
-	effort, err := named.TextOf("effort", strings.TrimSpace(sent["effort"]))
+	level, err := named.TextOf("effort", strings.TrimSpace(sent["effort"]))
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "effort", Says: err.Error() + ": an agent in Claude Code runs at the effort named"}
+	}
+	if effort.Low(level.String()) {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "effort", Says: "nothing on this node runs below effort " + effort.Least + ": " + level.String() + " is not run"}
 	}
 	mode, err := named.TextOf("permission_mode", sent["permission_mode"])
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "permission_mode", Says: err.Error() + ": an agent in Claude Code runs in the permission mode named"}
 	}
-	spec := agentSpec{Model: model, Effort: effort.String(), Mode: mode.String(), Allow: []string{}}
+	spec := agentSpec{Model: model, Effort: level.String(), Mode: mode.String(), Allow: []string{}}
 	for _, tool := range strings.Split(sent["allow"], ",") {
 		if tool = strings.TrimSpace(tool); tool != "" {
 			spec.Allow = append(spec.Allow, tool)
@@ -543,6 +553,9 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	thinking, err := named.TextOf("thinking", sent["thinking"])
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "thinking", Says: err.Error() + ": an agent in Pi runs at the thinking level named"}
+	}
+	if effort.Low(thinking.String()) {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "thinking", Says: "nothing on this node thinks below " + effort.Least + ": " + thinking.String() + " is not run"}
 	}
 	provider, err := named.TextOf("provider", sent["provider"])
 	if err != nil {
@@ -669,7 +682,7 @@ func (s *QNTXServer) namespacePiHarness(held aPiAgentHeld) *harness {
 	line := held.line
 	h.am = func(is agentIn, _ *rootAgent, _ agentSpec) proto.Message {
 		return &protocol.PiAm{
-			Did: is.did, Model: line.model, Thinking: line.thinking, Provider: line.provider,
+			Did: is.did, Model: line.model, Thinking: effort.Floor(line.thinking), Provider: line.provider,
 			Session: is.session, Answering: is.answering, Pi: is.path, PiVersion: pi.PinnedVersion, NotReady: is.notReady,
 		}
 	}

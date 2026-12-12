@@ -47,11 +47,11 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		ran, started, err := herdr.KeepAgents(ctx, filepath.Join(dir, "current", "herdr-core"))
 		switch {
 		case err != nil:
-			logger.Errorw("the agents' herdr-core does not serve", "user", herdr.AgentsUser, "unit", herdr.AgentsUnit, "error", err)
+			logger.Errorw("the agents' herdr-core does not serve", "user", herdr.CoreUser, "unit", herdr.AgentsUnit, "error", err)
 		case started:
-			logger.Infow("the agents' herdr-core was started", "user", herdr.AgentsUser, "unit", herdr.AgentsUnit, "socket", herdr.AgentsSocket())
+			logger.Infow("the agents' herdr-core was started", "user", herdr.CoreUser, "agents", herdr.AgentsUser, "unit", herdr.AgentsUnit, "socket", herdr.AgentsSocket())
 		case ran:
-			logger.Infow("the agents' herdr-core serves", "user", herdr.AgentsUser, "socket", herdr.AgentsSocket())
+			logger.Infow("the agents' herdr-core serves", "user", herdr.CoreUser, "agents", herdr.AgentsUser, "socket", herdr.AgentsSocket())
 		}
 	})
 	return held
