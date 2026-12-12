@@ -13,7 +13,7 @@ import (
 // Claude Code is fetched as built for a generic Linux, naming /lib64/ld-linux-x86-64.so.2.
 // NixOS has none there; patched to another loader, its embedded payload faults.
 
-// nixLD is the loader nix-ld runs an ELF through, beside the libraries it gives it.
+// 「[Opus 5.5] nixLD is the loader nix-ld runs an ELF through, beside the libraries it gives it.」
 var nixLD = "/run/current-system/sw/share/nix-ld/lib/ld.so"
 
 // Invocation runs binary as fetched where the loader it names is there, and
