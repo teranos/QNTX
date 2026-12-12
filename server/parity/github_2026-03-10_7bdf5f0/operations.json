@@ -184,6 +184,10 @@
     "path": "/repos/{owner}/{repo}/actions/jobs/{job_id}/rerun"
   },
   {
+    "method": "post",
+    "path": "/repos/{owner}/{repo}/actions/runners/generate-jitconfig"
+  },
+  {
     "method": "get",
     "path": "/repos/{owner}/{repo}/actions/runs"
   },
