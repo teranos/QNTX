@@ -103,7 +103,7 @@ and each door is a different promise about what stands behind the write.
   `mayGrantEvery` and `MayGrantRoles` in the handler.
 - `WriteAsPublic` is the one door for input no admission stands behind — a
   stand's arrivals off the `ANYONE` route at `/s/` (ADR-035). It refuses
-  `system` and the node's default ([ADR-026](ADR-026-Namespaces.md)) before there is a store to write to, so a second
+  「[Opus 5.5] `system` and the node's default ([ADR-026](ADR-026-Namespaces.md)) before there is a store to write to, so a second」
   public writer cannot be added without that refusal.
 
 `server/store_writers_test.go` reads the package and fails on a function that
