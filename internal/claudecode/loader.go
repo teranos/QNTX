@@ -13,6 +13,9 @@ import (
 // Claude Code is fetched as built for a generic Linux, naming /lib64/ld-linux-x86-64.so.2.
 // NixOS has none there; patched to another loader, its embedded payload faults.
 
+// nixLD is the loader nix-ld runs an ELF through, beside the libraries it gives it.
+var nixLD = "/run/current-system/sw/share/nix-ld/lib/ld.so"
+
 // Invocation runs binary as fetched where the loader it names is there, and
 // through the loader this node runs on, handed binary, where it is not.
 func Invocation(binary string, args []string) (string, []string, error) {
@@ -39,6 +42,20 @@ func Invocation(binary string, args []string) (string, []string, error) {
 		}
 	} else if !os.IsNotExist(statErr) {
 		return "", []string{}, errors.Wrapf(statErr, "whether %s, the loader %s names, is on this machine did not read", wants, binary)
+	}
+	// 「[Opus 5.5] With nix-ld, NixOS's generic loader is nix-ld, which is no shared object but」
+	// 「[Opus 5.5] runs the ELF through the loader it keeps: on T, whose QNTX names that same」
+	// 「[Opus 5.5] generic loader, this node ran on no other. That loader is run as nix-ld runs it.」
+	if _, statErr := os.Stat(nixLD); statErr == nil {
+		loads, err := isLoader(nixLD)
+		if err != nil {
+			return "", []string{}, err
+		}
+		if loads {
+			return nixLD, append([]string{"--library-path", filepath.Dir(nixLD), binary}, args...), nil
+		}
+	} else if !os.IsNotExist(statErr) {
+		return "", []string{}, errors.Wrapf(statErr, "whether %s, the loader nix-ld runs through, is on this machine did not read", nixLD)
 	}
 	self, err := os.Executable()
 	if err != nil {

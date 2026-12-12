@@ -206,7 +206,7 @@ func (b Builder) envIn(work string) []string {
 	return []string{"PATH=" + b.NixBin + ":" + os.Getenv("PATH"), "TMPDIR=" + filepath.Join(work, "tmp")}
 }
 
-// engineBinaries are the binaries of ground's engine an agent runs under.
+// 「[Opus 5.5] engineBinaries are the binaries of ground's engine an agent runs under.」
 var engineBinaries = []string{"ground", "ground_hook", "ground_sky", "ground_drive"}
 
 // 「[Opus 5.5] The owner, on each agent compiling its own ground for half an hour on q:」
@@ -325,7 +325,7 @@ func shellQuoted(word string) string {
 	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
-// builtRev is the short rev of ground prepare unpacked in src, as its version names it.
+// 「[Opus 5.5] builtRev is the short rev of ground prepare unpacked in src, as its version names it.」
 func builtRev(src string) (string, error) {
 	version, err := os.ReadFile(filepath.Join(src, ".version"))
 	if err != nil {
