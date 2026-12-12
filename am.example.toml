@@ -156,10 +156,10 @@ name = "the-node"
 # "QNTX can distribute error sentry projects because everything gets sent there anyways"
 # 「[Opus 5.5] The project of each source's errors. A source not here goes to dsn.」
 # 「[Opus 5.5] Default: none」
-# [sentry.projects]
-# island = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-island>"
-# page   = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-app>"
-# laye   = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"
+# 「[Opus 5.5] [sentry.projects]」
+# 「[Opus 5.5] island = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-island>"」
+# 「[Opus 5.5] page   = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-app>"」
+# 「[Opus 5.5] laye   = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"」
 
 # "Set daily limit of 100 errors for the island per day owned by QNTX"
 # "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
@@ -167,8 +167,8 @@ name = "the-node"
 # 「[Opus 5.5] took. Past it the node sends that project nothing, and ROOT's phone is shown the project's day」
 # 「[Opus 5.5] full, with +10 to raise it for that day. 0 is no cap of its own.」
 # 「[Opus 5.5] Default: qntx-island, qntx-app and qntx-go 100 each」
-# [sentry.per_day]
-# qntx-island = 100
+# 「[Opus 5.5] [sentry.per_day]」
+# 「[Opus 5.5] qntx-island = 100」
 
 # ════════════════════════════════════════════════════════════════
 # Mail (ADR-041, ADR-042)
