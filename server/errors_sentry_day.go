@@ -53,11 +53,13 @@ func (s *QNTXServer) nodeProject() string {
 
 // 「[Opus 5.5] projectOf is the project an error of source goes to: its own where [sentry.projects] gives it one,」
 // 「[Opus 5.5] the node's otherwise, as sacred-error routes it (Reporting.Projects).」
+// 「[Opus 5.5] CodeRabbit on #2015: a source [sentry.projects] gives a DSN that names no project here goes to a」
+// 「[Opus 5.5] project the node does not know: "", with no cap, counted against no project's day.」
 func (s *QNTXServer) projectOf(source string) string {
-	if project, named := sentryProjectOfSource[source]; named && s.sentryConfig.Projects[source] != "" {
-		return project
+	if s.sentryConfig.Projects[source] == "" {
+		return s.nodeProject()
 	}
-	return s.nodeProject()
+	return sentryProjectOfSource[source]
 }
 
 // 「[Opus 5.5] tookRead is what Sentry said a project took on a day, when it was asked, and what the node had」

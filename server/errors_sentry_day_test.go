@@ -163,3 +163,45 @@ func TestAProjectWithNoCapIsNotRaised(t *testing.T) {
 	_, err := s.raiseDay(context.Background(), "nobody", now)
 	require.Error(t, err)
 }
+
+// 「[Opus 5.5] CodeRabbit on #2015: Sentry asked at start is asked with the latest error kept, a real send: its」
+// 「[Opus 5.5] project full today, it is not asked; with room, the send is counted against that project.」
+func TestSentryAskedAtStartKeepsToItsProjectsDay(t *testing.T) {
+	now := time.Now().UTC()
+	took := map[string]int{"qntx-island": 100}
+	s, _ := dayServer(t, &now, took)
+	ctx := context.Background()
+	s.errorsSeen.count(failedOf("island", 1).made, "one.go:1")
+	s.writeErrorsOnce(ctx)
+
+	var asked []string
+	ask := func(made errors.Error) bool { asked = append(asked, made.Title()); return true }
+	s.askSentry(ctx, ask)
+	assert.Empty(t, asked, "qntx-island took 100 of 100 today")
+
+	took["qntx-island"] = 40
+	s.sentryTookRead = nil
+	s.askSentry(ctx, ask)
+	assert.Equal(t, []string{"failed 1"}, asked)
+	var source string
+	require.NoError(t, s.nodeDB.QueryRowContext(ctx, `SELECT source FROM errors_to_sentry WHERE sent = 1`).Scan(&source))
+	assert.Equal(t, "island", source)
+	sent, err := s.nodeSentToday(ctx, "qntx-island", now.Format(time.DateOnly))
+	require.NoError(t, err)
+	assert.Equal(t, 1, sent)
+	sent, err = s.nodeSentToday(ctx, "qntx-go", now.Format(time.DateOnly))
+	require.NoError(t, err)
+	assert.Equal(t, 0, sent)
+}
+
+// 「[Opus 5.5] CodeRabbit on #2015: a source [sentry.projects] sends elsewhere, with no project named here, is」
+// 「[Opus 5.5] counted against no project: not qntx-go's day, and is held by no cap.」
+func TestASourceSentElsewhereIsNotCountedAgainstTheNodesProject(t *testing.T) {
+	now := time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 0})
+	s.sentryConfig.Projects["other"] = "https://key@example.ingest.sentry.io/9"
+	assert.Equal(t, "", s.projectOf("other"))
+	assert.Equal(t, "qntx-island", s.projectOf("island"))
+	assert.Equal(t, "qntx-go", s.projectOf("page"), "page has no DSN of its own here")
+	assert.Equal(t, "qntx-go", s.projectOf("qntx"))
+}

@@ -155,6 +155,9 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 		// 「[Opus 5.5] Past its project's cap of the day, an error is held back (errors_sentry_day.go).」
 		project := s.projectOf(source)
 		today, read := dayOf[project]
+		if project == "" {
+			today, read = dayFull{}, true
+		}
 		if !read {
 			today, err = s.projectDay(ctx, project, now)
 			if err != nil {
