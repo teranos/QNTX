@@ -83,6 +83,11 @@ type waitsShown struct {
 	// "Don't we have room for a third one if you used space more efficiently?"
 	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
 	shows []json.RawMessage
+	// "One row per violating project and a link to the App and an element for it in Web"
+	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
+	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
+	rows []string
+	link string
 	// "Alert on new."
 	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
 	alerts []insight

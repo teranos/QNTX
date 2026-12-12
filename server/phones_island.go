@@ -109,6 +109,12 @@ func (i islandShown) MarshalJSON() ([]byte, error) {
 	if len(i.Shown.shows) > 0 {
 		state["shows"] = i.Shown.shows
 	}
+	if len(i.Shown.rows) > 0 {
+		state["rows"] = i.Shown.rows
+	}
+	if i.Shown.link != "" {
+		state["link"] = i.Shown.link
+	}
 	return json.Marshal(state)
 }
 
