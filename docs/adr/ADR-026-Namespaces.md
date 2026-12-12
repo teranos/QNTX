@@ -16,7 +16,7 @@ proves you have access to that identity.
 
 "A namespace is created disabled and can be enabled by one of it's owners."
 
-### The default is named after its node
+### 「[Opus 5.5] The default is named after its node」
 
 「[Opus 5.5] q's am.toml already declares l serving `default`. A primary refuses a second peer serving it ("a namespace lives at one"), so q would not start with T serving `default` too.」
 
