@@ -97,7 +97,7 @@
   "protocol.ClaudeAm.permission_mode": "The permission mode it runs in when whoever speaks names none.",
   "protocol.ClaudeAm.permission_modes": "Every permission mode Claude Code has.",
   "protocol.ClaudeAm.session": "The session it continues, or empty before anything was said to it.",
-  "protocol.ClaudeAm.signed_in": "Whether Claude Code says it is signed in, by claude login.",
+  "protocol.ClaudeAm.signed_in": "「[Opus 5.5] Whether Claude Code says it is signed in, by claude login. Not asked, and」 「[Opus 5.5] so false, when am.toml names a plan token: the turn runs on the token.」",
   "protocol.ClaudeSaid": "ClaudeSaid is what claude say answers.",
   "protocol.ClaudeSaid.answer": "「[Opus 5.5] What it answered.」",
   "protocol.ClaudeSaid.claude_code": "The Claude Code that ran.",

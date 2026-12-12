@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
 )
@@ -105,8 +106,14 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		return false, errors.Wrap(err, "whose herdr-core the session is in did not read")
 	}
 	socket := herdr.Socket(home)
+	if s.Agents {
+		socket = herdr.AgentsSocket()
+		if !herdr.Serving(socket) {
+			return false, errors.Newf("the agents' herdr-core does not listen at %s", socket)
+		}
+	}
 	// 「[Opus 5.5] A core that stopped since the node started one is started again, as the node starts it.」
-	if !herdr.Serving(socket) {
+	if !s.Agents && !herdr.Serving(socket) {
 		current := filepath.Join(filepath.Dir(filepath.Dir(s.Herdr)), "current", "herdr-core")
 		if err := herdr.Quiet(home); err != nil {
 			return false, err
@@ -123,9 +130,13 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// A session started before this node reaches the node it was started by:
 	// its MCP servers stopped answering when that node did, and Claude Code
 	// does not reach them again. It is ended between turns and resumed.
-	if live && term.CreatedMS < nodeStarted.UnixMilli() {
+	//
+	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
+	// said in: what is pasted sits unsent and nothing says when it is done (chat:node,
+	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
+	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
 		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
-			return false, errors.Wrapf(err, "the session %s, started before this node, was not ended to be resumed", name)
+			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
 		if err := gone(ctx, socket, name); err != nil {
 			return false, err
@@ -136,7 +147,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		if err := onboarded(config, at); err != nil {
 			return false, err
 		}
-		args := []string{"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		args := []string{"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 		if len(s.Allow) > 0 {
 			args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 		}
@@ -149,11 +160,23 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			args = append(args, "--append-system-prompt", s.System)
 		}
 		if len(s.MCP) > 0 {
-			args = append(args, "--mcp-config", filepath.Join(s.Home, "mcp.json"), "--strict-mcp-config")
+			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
-		binary, argv, err := Invocation(s.Binary, args)
-		if err != nil {
-			return false, err
+		var command []string
+		if s.Agents {
+			if err := herdr.PlaceClaude(s.Binary); err != nil {
+				return false, err
+			}
+			if err := herdr.GiveToAgents(s.Home); err != nil {
+				return false, err
+			}
+			command = herdr.AsAgents(args)
+		} else {
+			binary, argv, err := Invocation(s.Binary, args)
+			if err != nil {
+				return false, err
+			}
+			command = append([]string{binary}, argv...)
 		}
 		environment := map[string]string{}
 		for _, kv := range env {
@@ -161,12 +184,16 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				environment[key] = value
 			}
 		}
-		run := map[string]any{"argv": append([]string{binary}, argv...), "cwd": at, "env": environment, "name": name,
+		run := map[string]any{"argv": command, "cwd": at, "env": environment, "name": name,
 			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
 		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
 		if term, err = ready(ctx, socket, name); err != nil {
+			// 「[Opus 5.5] One that never said it was ready is not left for the next turn.」
+			if kill := hcCall(context.WithoutCancel(ctx), socket, "terminal.kill", map[string]any{"terminal": name}, nil); kill != nil {
+				err = errors.WithSecondaryError(err, kill)
+			}
 			return false, err
 		}
 	}

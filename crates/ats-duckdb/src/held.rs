@@ -13,6 +13,7 @@ use crate::error::{DuckdbError, Name, Object, Refusal, Result};
 pub struct HeldDb {
     path: String,
     conn: duckdb::Connection,
+    _said: crate::memory::Opened,
 }
 
 impl HeldDb {
@@ -42,7 +43,8 @@ impl HeldDb {
         })?;
         crate::assert_library_version(&conn)?;
         crate::migrate::migrate_held(&conn, migrations)?;
-        Ok(Self { path, conn })
+        let _said = crate::memory::opened("held", path.clone(), &conn)?;
+        Ok(Self { path, conn, _said })
     }
 
     /// The file this DuckDB is kept in.

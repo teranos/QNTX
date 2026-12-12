@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -80,18 +81,57 @@ const elementAgentPath = "/api/elements/{element}"
 // elementPurpose is what an element agent's key and token are derived from the
 // node's for: the element, so each element is its own agent.
 func elementPurpose(element string) string {
-	return "agent:element:" + slug.Of(element)
+	return "agent:element:" + elementKey(element)
+}
+
+// 「[Opus 5.5] elementKey is the one name an element is kept by: its purpose, and the
+// 「[Opus 5.5] directory its sessions are kept in. A room is the element room:<provider>/<id>, so a」
+// "/" in an id is kept as %2f, and an id without one is kept as it always was.」
+func elementKey(element string) string {
+	return slug.Of(strings.ReplaceAll(element, "/", "%2F"))
+}
+
+// "And when chosen new then you get the choice between actually being the root agent of that element or the Phase 2 herdr-core one."
+//
+// 「[Opus 5.5] elementAsHerdr is the element's other agent: its own, run in the agents'」
+// 「[Opus 5.5] herdr-core as qntx-agents (herdr phase 2), with its own home and」
+// 「[Opus 5.5] conversation. The element's agent as ROOT's is elementAsRoot, and is the one」
+// 「[Opus 5.5] a call that names none speaks to.」
+const (
+	elementAsRoot  = "root"
+	elementAsHerdr = "herdr"
+)
+
+// 「[Opus 5.5] asParam is which of the element's agents a call speaks to.」
+func asParam() *protocol.Param {
+	return &protocol.Param{Name: "as", OneOf: []string{elementAsRoot, elementAsHerdr},
+		Says: "Which of the element's agents: root, ROOT's own, in the Node Agent's home (the one a call that names none speaks to), or herdr, its own run in the agents' herdr-core as qntx-agents."}
+}
+
+// 「[Opus 5.5] asOf is which of the element's agents a call names.」
+func asOf(sent sigil.Sent) (string, *protocol.Refusal) {
+	switch as := sent["as"]; as {
+	case "", elementAsRoot:
+		return elementAsRoot, nil
+	case elementAsHerdr:
+		return elementAsHerdr, nil
+	default:
+		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "as", Says: "an element's agent is root or herdr, and " + as + " is neither"}
+	}
 }
 
 // elementOf is the element a call names. An element's session is kept under
-// the Node Agent's home by the element's id, so an id that is a path is not an element.
+// 「[Opus 5.5] the Node Agent's home by its key (elementKey), one directory, so an id with a」
+// 「[Opus 5.5] part that would climb or name nothing is not an element.」
 func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 	element := sent["element"]
 	if element == "" {
 		return "", &protocol.Refusal{Why: sigil.Missing, Param: "element", Says: "no element is named"}
 	}
-	if element != filepath.Base(element) || element == "." || element == ".." {
-		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: "an element is named by its id, and " + element + " is a path"}
+	for _, part := range strings.Split(element, "/") {
+		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
+			return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: "an element is named by its id, and " + element + " is a path"}
+		}
 	}
 	return element, nil
 }
@@ -103,8 +143,11 @@ func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 // "I SHAKE THE PHONE ON DAY 1"
 
 // "DAY 3 SHAKE AGAIN, SAME ELEMENT"
-func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Refusal) {
+func (s *QNTXServer) holdElementAgent(element, as string) (*rootAgent, *protocol.Refusal) {
 	purpose := elementPurpose(element)
+	if as == elementAsHerdr {
+		purpose = "agent:element-herdr:" + elementKey(element)
+	}
 	if held, ok := s.elementAgents.of(purpose); ok {
 		return held, nil
 	}
@@ -119,7 +162,14 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no key of its own: " + err.Error()}
 	}
 	agent.namespace, agent.called, agent.element = auth.NamespaceSystem, "the element "+element, element
-	agent.sessionDir = filepath.Join(elementsDir, slug.Of(element))
+	agent.sessionDir = filepath.Join(elementsDir, elementKey(element))
+	if as == elementAsHerdr {
+		if s.herdrCore == nil || !herdr.AgentsServing() {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no agents' herdr-core serves this node, so " + element + " has no agent run in it"}
+		}
+		agent.home = filepath.Join(herdr.AgentsHomes(), elementsDir, elementKey(element))
+		agent.called, agent.sessionDir = "the element "+element+" in herdr-core", ""
+	}
 	// The element's name is kept beside its sessions, so the node lists it after a restart (elements list).
 	if err := agent.keepIn(filepath.Join(agent.sessionDir, elementNameFile), element); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " was not written down: " + err.Error()}
@@ -134,7 +184,14 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no door to the node: " + err.Error()}
 		}
 	}
-	return s.elementAgents.hold(purpose, agent), nil
+	held := s.elementAgents.hold(purpose, agent)
+	// 「[Opus 5.5] One run in herdr-core has a home, and a ground, of its own: built once it is held, as a
+	// 「[Opus 5.5] namespace's agent's is, so a build a restart ended starts again when the room opens, not at the」
+	// 「[Opus 5.5] next thing a person says.」」
+	if as == elementAsHerdr && s.underGround.add(held.home) {
+		s.groundAgent(held.home)
+	}
+	return held, nil
 }
 
 // elementNameFile is where an element agent's name is kept, beside its sessions.
@@ -189,7 +246,7 @@ func (s *QNTXServer) elementSessions(ctx context.Context, sent sigil.Sent) (any,
 		return nil, s.thereIsNoNodeAgent()
 	}
 	answer := &protocol.ElementSessions{Sessions: []*protocol.ElementSession{}}
-	kept, err := os.ReadFile(filepath.Join(s.nodeAgent.home, elementsDir, slug.Of(element), managedElementFile))
+	kept, err := os.ReadFile(filepath.Join(s.nodeAgent.home, elementsDir, elementKey(element), managedElementFile))
 	if os.IsNotExist(err) {
 		return answer, nil
 	}
@@ -238,7 +295,7 @@ func (s *QNTXServer) elementPickSession(ctx context.Context, sent sigil.Sent) (a
 	if s.nodeAgent == nil {
 		return nil, s.thereIsNoNodeAgent()
 	}
-	file := filepath.Join(s.nodeAgent.home, elementsDir, slug.Of(element), managedElementFile)
+	file := filepath.Join(s.nodeAgent.home, elementsDir, elementKey(element), managedElementFile)
 	kept, err := os.ReadFile(file)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: element + " runs at no Console, so it has no Session to pick: " + err.Error()}
@@ -300,14 +357,14 @@ func (s *QNTXServer) elementsSignum() sigil.Signum {
 				{
 					Name:   "say",
 					Does:   "Says something to the element's agent and gives what it answered. One conversation that continues: shaken on day 3, it goes on from day 1. Runs as [agent.root.claude] says.",
-					Takes:  append([]*protocol.Param{element, harness, {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, claude.sayTakes...),
+					Takes:  append([]*protocol.Param{element, harness, asParam(), {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, claude.sayTakes...),
 					Answer: "protocol.NodeAgentSaid",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/say"},
 				},
 				{
 					Name:   "am",
 					Does:   "Who the element's agent is and how the node runs it, in the harness named, or in every harness it can be spoken to in.",
-					Takes:  []*protocol.Param{element, harnessParam(s.elementHarnesses(), false)},
+					Takes:  []*protocol.Param{element, harnessParam(s.elementHarnesses(), false), asParam()},
 					Answer: "protocol.NodeAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath},
 				},
@@ -328,9 +385,16 @@ func (s *QNTXServer) elementsSignum() sigil.Signum {
 				{
 					Name:   "session",
 					Does:   "The element's one conversation in the harness named, whole, as a transcript.",
-					Takes:  []*protocol.Param{element, harness, lastParam()},
+					Takes:  []*protocol.Param{element, harness, asParam(), lastParam()},
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath + "/session"},
+				},
+				{
+					Name:   "new",
+					Does:   "Begins a new conversation with the element's agent in the harness named: the one it continued is forgotten, and kept where the harness wrote it down. Answers as am does.",
+					Takes:  []*protocol.Param{element, harness, asParam()},
+					Answer: "protocol.NodeAgentAm",
+					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/new"},
 				},
 			},
 		},
@@ -341,6 +405,7 @@ func (s *QNTXServer) elementsSignum() sigil.Signum {
 			"say":      s.elementSay,
 			"am":       s.elementAm,
 			"session":  s.elementSession,
+			"new":      s.elementNew,
 		},
 	}
 }
@@ -373,7 +438,35 @@ func (s *QNTXServer) elementAgentIn(h *harness, sent sigil.Sent) (*rootAgent, *p
 	if refused != nil {
 		return nil, refused
 	}
-	return s.holdElementAgent(element)
+	as, refused := asOf(sent)
+	if refused != nil {
+		return nil, refused
+	}
+	return s.holdElementAgent(element, as)
+}
+
+// "or new"
+//
+// 「[Opus 5.5] elementNew forgets the conversation the element's agent continues in」
+// 「[Opus 5.5] the harness named, so what is said next begins a new one. The old one」
+// 「[Opus 5.5] stays where Claude Code wrote it down.」
+func (s *QNTXServer) elementNew(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	h, agent, refused := s.elementAgentNamed(sent)
+	if refused != nil {
+		return nil, refused
+	}
+	in := agent.in(h)
+	if in.answering.Load() != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is answering; a new conversation is begun between turns"}
+	}
+	if err := os.Remove(filepath.Join(agent.home, in.file)); err != nil && !os.IsNotExist(err) {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the conversation of " + agent.called + " was not forgotten: " + err.Error()}
+	}
+	answer := &protocol.NodeAgentAm{}
+	if !amInto(answer, s.amOf(h, agent, h.spec())) {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " said who it is in " + h.called + " as no Coding Agent Harness this node runs"}
+	}
+	return answer, nil
 }
 
 func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {

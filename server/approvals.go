@@ -130,14 +130,10 @@ func headOf(words []string) (string, bool) {
 	return "", false
 }
 
-// approvalLines is every approval line the node holds, oldest first.
-func (s *QNTXServer) approvalLines() ([]*types.As, error) {
-	return s.approvalLinesOf(watcher.ApprovalPredicates, nil)
-}
-
 // approvalLinesOf is the approval lines of these kinds, about these subjects
-// (every subject when none are named), oldest first.
-func (s *QNTXServer) approvalLinesOf(predicates, subjects []string) ([]*types.As, error) {
+// (every subject when none are named), in these repositories (every one when
+// none are named), oldest first. A line's context is its repository.
+func (s *QNTXServer) approvalLinesOf(predicates, subjects, repos []string) ([]*types.As, error) {
 	// Read where the node's own records are written: system, or default on a
 	// backend with none.
 	where := auth.NamespaceDefault
@@ -162,7 +158,7 @@ func (s *QNTXServer) approvalLinesOf(predicates, subjects []string) ([]*types.As
 	}
 	for _, predicate := range predicates {
 		for _, subject := range about {
-			found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Subjects: subject, Limit: ats.EveryRow})
+			found, err := reading.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Subjects: subject, Contexts: repos, Limit: ats.EveryRow})
 			if err != nil {
 				return nil, errors.Wrapf(err, "failed to read the %s lines in %s", predicate, where)
 			}
@@ -231,7 +227,9 @@ func foldApprovals(lines []*types.As) map[string]*approvalState {
 // the node holds. On q those were 23,000 lines, read and decoded whole for each
 // check_run GitHub delivered, until the node ran out of memory (2026-11-23).
 func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error) {
-	asks, err := s.approvalLinesOf([]string{watcher.ApprovalAsked}, nil)
+	// "opportunistically implement sure performance optimizations"
+	// 「[Opus 5.5] The asks of this repository alone: one of another is dropped below, so reading it was work for nothing.」
+	asks, err := s.approvalLinesOf([]string{watcher.ApprovalAsked}, nil, []string{repo})
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +242,7 @@ func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error)
 	if len(subjects) == 0 {
 		return nil, nil
 	}
-	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects)
+	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects, []string{repo})
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +257,28 @@ func (s *QNTXServer) openApprovalsAt(repo, sha string) ([]*approvalState, error)
 
 // openApprovals is every pull request still waiting on somebody, newest first.
 func (s *QNTXServer) openApprovals() ([]*approvalState, error) {
-	lines, err := s.approvalLines()
+	return s.openApprovalsIn(nil)
+}
+
+// openApprovalsIn is every pull request of these repositories (every one when
+// none are named) still waiting on somebody, newest first.
+func (s *QNTXServer) openApprovalsIn(repos []string) ([]*approvalState, error) {
+	// "opportunistically implement sure performance optimizations"
+	// 「[Opus 5.5] Whether a pull request is over is its asks, merges and closes alone: the checks and answers, most of every line, are read only of the ones still open.」
+	ends, err := s.approvalLinesOf([]string{watcher.ApprovalAsked, watcher.ApprovalMerged, watcher.ApprovalClosed}, nil, repos)
+	if err != nil {
+		return nil, err
+	}
+	var subjects []string
+	for subject, st := range foldApprovals(ends) {
+		if !st.over {
+			subjects = append(subjects, subject)
+		}
+	}
+	if len(subjects) == 0 {
+		return nil, nil
+	}
+	lines, err := s.approvalLinesOf(watcher.ApprovalPredicates, subjects, repos)
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +511,7 @@ func concludedWell(conclusion string) bool {
 // Each is asked of GitHub again: the run that concluded may not have been the
 // last. One that cannot be merged is said, and the others are still tried.
 func (s *QNTXServer) mergeWhatWaits(ctx context.Context, repo string) ([]string, error) {
-	open, err := s.openApprovals()
+	open, err := s.openApprovalsIn([]string{repo})
 	if err != nil {
 		return nil, err
 	}

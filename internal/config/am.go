@@ -90,16 +90,16 @@ type NodeAgentConfig struct {
 	// where it moved (MovedKeys).」
 	Moved ClaudeConfig `mapstructure:",squash"`
 
-	movedKeys []string // the keys of Moved am.toml said
-	folded    bool     // Moved is read as Claude
+	movedKeys  []string // the keys of Moved am.toml said
+	unreadKeys []string // the effortKeys am.toml still says
+	folded     bool     // Moved is read as Claude
 }
 
 // 「[Opus 5.5] ClaudeConfig names how the Node Agent runs in Claude Code. A node
 // that names no model does not run it there.」
 type ClaudeConfig struct {
-	Model    string `mapstructure:"model"`  // The Claude model it is, by its full name.
-	Effort   string `mapstructure:"effort"` // The effort it runs at: low, medium, high, xhigh or max.
-	TokenRef string `mapstructure:"token"`  // ssm:// or env: reference to the Claude plan token — a literal is rejected
+	Model    string `mapstructure:"model"` // The Claude model it is, by its full name.
+	TokenRef string `mapstructure:"token"` // ssm:// or env: reference to the Claude plan token — a literal is rejected
 	// Mode is the permission mode it runs in when whoever speaks to it names
 	// none, and Allow the tools it may use without being asked, by Claude
 	// Code's own names for them.
@@ -109,12 +109,20 @@ type ClaudeConfig struct {
 
 // 「[Opus 5.5] Named reports whether am.toml names Claude Code for the Node Agent.」
 func (c ClaudeConfig) Named() bool {
-	return c.Model != "" || c.Effort != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
+	return c.Model != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
 }
+
+// The owner, after effort low was banned from the node:
+//
+// "Remove the ability to set it via am.toml"
+//
+// 「[Opus 5.5] effortKeys is each key am.toml once set an effort by. The node reads none of
+// them: the Node Agent runs at effort.Node. One still named is said and left unread.」
+var effortKeys = []string{"agent.root.effort", "agent.root.claude.effort", "agent.root.pi.thinking"}
 
 // 「[Opus 5.5] movedClaudeKeys is each key Claude Code was named by under
 // [agent.root], before it had [agent.root.claude].」
-var movedClaudeKeys = []string{"model", "effort", "token", "permission_mode", "allow"}
+var movedClaudeKeys = []string{"model", "token", "permission_mode", "allow"}
 
 // 「[Opus 5.5] foldMovedClaude reads Claude Code named the old way, under
 // [agent.root] itself, as [agent.root.claude], and keeps which keys moved so
@@ -122,6 +130,12 @@ var movedClaudeKeys = []string{"model", "effort", "token", "permission_mode", "a
 // refuses the rest.」
 func (c *Config) foldMovedClaude(isSet func(string) bool) {
 	root := &c.Agent.Root
+	root.unreadKeys = nil
+	for _, key := range effortKeys {
+		if isSet(key) {
+			root.unreadKeys = append(root.unreadKeys, key)
+		}
+	}
 	root.movedKeys = nil
 	for _, key := range movedClaudeKeys {
 		if isSet("agent.root." + key) {
@@ -138,6 +152,11 @@ func (c *Config) foldMovedClaude(isSet func(string) bool) {
 // under [agent.root] itself. Read as [agent.root.claude.*] until moved there.」
 func (r NodeAgentConfig) MovedKeys() []string {
 	return r.movedKeys
+}
+
+// 「[Opus 5.5] UnreadKeys is each effort key am.toml still says, which the node does not read.」
+func (r NodeAgentConfig) UnreadKeys() []string {
+	return r.unreadKeys
 }
 
 // 「[Opus 5.5] AgyConfig turns the Node Agent on in agy. It runs as the node's own identity at」
@@ -175,8 +194,7 @@ func (c CodexConfig) Named() bool {
 // PiConfig names how the Node Agent runs in Pi. A node that names no model
 // does not run it in Pi.
 type PiConfig struct {
-	Model    string `mapstructure:"model"`    // The model, by the id the gateway knows it as.
-	Thinking string `mapstructure:"thinking"` // off, minimal, low, medium, high, xhigh or max.
+	Model string `mapstructure:"model"` // The model, by the id the gateway knows it as.
 	// Gateway is the plugin whose /v1 answers OpenAI's chat completions, and
 	// which every model call Pi makes goes through.
 	Gateway string `mapstructure:"gateway"`
@@ -486,10 +504,11 @@ type ServerConfig struct {
 	BindAddress    string          `mapstructure:"bind_address"`  // Network interface to bind: "127.0.0.1" (default, local only) or "0.0.0.0" (all interfaces)
 	FrontendPort   int             `mapstructure:"frontend_port"` // Frontend dev server port (default: 8820)
 	AllowedOrigins []string        `mapstructure:"allowed_origins"`
-	LogPath        string          `mapstructure:"log_path"`   // File log path when verbosity >= 2 (default: tmp/qntx.log)
-	LogTheme       string          `mapstructure:"log_theme"`  // Color theme: gruvbox, everforest
-	RateLimit      RateLimitConfig `mapstructure:"rate_limit"` // Per-IP rate limiting
-	PprofPort      int             `mapstructure:"pprof_port"` // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	LogPath        string          `mapstructure:"log_path"`       // File log path when verbosity >= 2 (default: tmp/qntx.log)
+	LogTheme       string          `mapstructure:"log_theme"`      // Color theme: gruvbox, everforest
+	RateLimit      RateLimitConfig `mapstructure:"rate_limit"`     // Per-IP rate limiting
+	PprofPort      int             `mapstructure:"pprof_port"`     // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	NamespaceIdle  string          `mapstructure:"namespace_idle"` // A namespace no door named for this long rests, such as "1h"; unset, none rests. default and system never do.
 }
 
 // RateLimitConfig configures per-IP token bucket rate limits.

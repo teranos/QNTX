@@ -37,7 +37,7 @@ TODO: Check if this sentence has a place in this doc: A Go plugin imports `plugi
 TODO: sweep every repository and file for the old am.toml way of managing QNTX plugins, and point each at [ADR-002](docs/adr/ADR-002-plugin-configuration.md).
 ## Ground
 
-A session on a person's machine is ground's ([teranos/ground](https://github.com/teranos/ground), public). QNTX writes into ground's db: the node leaves news on the status row, ug writes it into ground's store, and sky hands it to the session.
+「[Opus 5.5] A session on a person's machine is ground's ([Ground-Institute/Ground-Code](https://github.com/Ground-Institute/Ground-Code), public). QNTX writes into ground's db: the node leaves news on the status row, ug writes it into ground's store, and sky hands it to the session.」
 
 - Here: `server/statusline/news.go`, `server/am_ground.go`.
 - In ground: `ug/tmux.d` (`newsPass`), `source/immediate.d`, `source/sky.d`, `source/stream.d`.

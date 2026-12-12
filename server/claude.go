@@ -16,6 +16,8 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -75,9 +77,10 @@ type agentSpec struct {
 	TokenRef string
 }
 
-// specOf is how am.toml says the Node Agent runs in Claude Code.
+// specOf is how am.toml says the Node Agent runs in Claude Code, at the effort
+// the node gives it.
 func specOf(root appcfg.ClaudeConfig) agentSpec {
-	return agentSpec{Model: root.Model, Effort: root.Effort, Mode: root.Mode, Allow: root.Allow, TokenRef: root.TokenRef}
+	return agentSpec{Model: root.Model, Effort: effort.Node, Mode: root.Mode, Allow: root.Allow, TokenRef: root.TokenRef}
 }
 
 // in is the agent's session in h: the one it continues.
@@ -250,12 +253,15 @@ func (s *QNTXServer) claudeHarness() *harness {
 		},
 		am: func(is agentIn, agent *rootAgent, spec agentSpec) proto.Message {
 			am := &protocol.ClaudeAm{
-				Did: is.did, Model: spec.Model, Effort: spec.Effort, PermissionMode: spec.Mode,
+				Did: is.did, Model: spec.Model, Effort: effort.Floor(spec.Effort), PermissionMode: spec.Mode,
 				PermissionModes: appcfg.PermissionModes, Models: []string{spec.Model}, Allow: spec.Allow,
 				Session: is.session, Answering: is.answering, ClaudeCode: is.path, NotReady: is.notReady,
 			}
-			// Asked of Claude Code itself, when the node holds one.
-			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil {
+			// 「[Opus 5.5] Asked of Claude Code itself, when the node holds one and the agent」
+			// 「[Opus 5.5] runs on its own sign-in. With a plan token named a turn never asks」
+			// 「[Opus 5.5] (part), so am does not either: a chat following a turn asks am」
+			// 「[Opus 5.5] every two seconds, and each ask started a Claude Code of its own.」
+			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil && spec.TokenRef == "" {
 				if status, err := s.claudeStatus(s.ctx, binary, agent.home); err == nil {
 					am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
 				}
@@ -318,9 +324,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			Says: "no permission mode was named, and none is set for " + agent.called + " (am.toml gives it under [agent.root.claude])"}
 	}
 
+	level := effort.Floor(named.Effort)
+
 	var binary, plan string
 	return aTurn{
-		effort: named.Effort,
+		effort: level,
 		ready: func(ctx context.Context, session string, kept bool) (bool, *protocol.Refusal) {
 			var err error
 			if binary, err = s.harnessHeldBy("claude").Path(ctx); err != nil {
@@ -328,7 +336,18 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}
 			// "which is for A2A agents to receive a coment first, or be known that they run under ground before they do A2A shut"
 			if err := comet.Under(agent.home); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050): " + err.Error()}
+				// 「[Opus 5.5] An agent whose ground was never built has it built now; nothing」
+				// 「[Opus 5.5] else would build it, and it would be refused for ever.」
+				if !comet.Building(agent.home) {
+					reach := s.groundReach(agent.home)
+					s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
+				}
+				if waited := comet.BuildEnded(ctx, agent.home); waited != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050): " + waited.Error() + ": " + err.Error()}
+				}
+				if err := comet.Under(agent.home); err != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050), and its ground build ended without it: " + err.Error()}
+				}
 			}
 			// A repository the agent cloned since its last turn is trusted before a ritual starts in it.
 			if err := comet.AgentTrust(agent.home); err != nil {
@@ -363,13 +382,21 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 		},
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
-				Binary: binary, Home: agent.home, Session: t.session, Resumes: t.resumes,
-				Says: t.says, Model: model, Effort: named.Effort, Token: plan,
+				Binary: binary, Home: agent.home, Own: agent.sessionDir, Session: t.session, Resumes: t.resumes,
+				Says: t.says, Model: model, Effort: level, Token: plan,
 				System: agent.isSaidToBe(), Mode: mode, Allow: named.Allow, Env: t.env, In: sent["in"],
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
 				Started: t.started,
+			}
+			// "Start phase 2"
+			//
+			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
+			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
+			if s.herdrCore != nil && herdr.AgentsServing() &&
+				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+				said.Apart, said.Agents = true, true
 			}
 			if said.Apart && s.herdrCore != nil {
 				if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
