@@ -72,9 +72,9 @@ func AgentSky(home string) string { return filepath.Join(home, "bin", "ground_sk
 // AgentDrive is where the driver of a ritual the agent performs is kept: beside the ground that started it.
 func AgentDrive(home string) string { return filepath.Join(home, "bin", "ground_drive") }
 
-// BuildAgent keeps the ground an agent runs under in its home, for the node's own platform: the
-// agents' one engine (agentsEngine), and the sand of its rituals when it has any. The agent's
-// comet is the box's own (ADR-050, The ROOT agent).
+// 「[Opus 5.5] BuildAgent keeps the ground an agent runs under in its home, for the node's own platform: the」
+// 「[Opus 5.5] agents' one engine (agentsEngine), and the sand of its rituals when it has any. The agent's」
+// 「[Opus 5.5] comet is the box's own (ADR-050, The ROOT agent).」
 func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	building.Lock()
 	defer building.Unlock()
