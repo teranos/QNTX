@@ -14,6 +14,11 @@
 # 「[Fable 5.2] newest. A pull request has built-pull-<number>, laid out the same, while it is」
 # 「[Fable 5.2] open; it goes when the pull request closes.」
 #
+# "Memory contention on this machine remains to be a big blocking issue"
+# 「[Opus 5.5] And for an arm64 Mac, QNTX-aarch64-macos-<commit>.tar.gz: a Mac that built QNTX」
+# 「[Opus 5.5] itself spent hours of its own memory on it, 2026-12-12, with its swap at 14945 of」
+# 「[Opus 5.5] 15360 MB. head names a commit once both trees of it are on the release.」
+#
 # 「[Fable 5.2] The tree is the tarball Branch Latest ships (docs/release.md), built and packaged by」
 # 「[Fable 5.2] its own steps, taken from ci/branch-latest.nix by their names, with `commit` beside」
 # 「[Fable 5.2] the binary: the commit it was built from.」
@@ -138,12 +143,118 @@ in
         run = ''
           if ! gh release view "$RELEASE" > /dev/null 2>&1; then
             gh release create "$RELEASE" --prerelease --target "$COMMIT" --title "$RELEASE" \
-              --notes "QNTX for x86_64 Linux as a tree for each commit, and head naming the newest: what mycelia puts on a machine that serves QNTX."
+              --notes "QNTX for x86_64 Linux and for an arm64 Mac as a tree for each commit, and head naming the newest: what mycelia puts on a machine that serves QNTX."
           fi
           gh release upload "$RELEASE" "QNTX-x86_64-linux-$COMMIT.tar.gz" --clobber
+        '';
+      }
+    ];
+  };
+
+  # "Memory contention on this machine remains to be a big blocking issue"
+  # 「[Opus 5.5] QNTX for an arm64 Mac as the Mac built it for itself: the Rust libraries static,」
+  # 「[Opus 5.5] ats.wasm for wazero, and qntx and qntx-claude-plugin built with rustsqlite,」
+  # 「[Opus 5.5] qntxwasm and rustetcd. It asks only what every Mac holds (/usr/lib, /System).」
+  jobs.tree-macos = {
+    name = "QNTX, as a tree a Mac is put";
+    "if" = "!(${closed}) && ${ours}";
+    runs-on = "macos-latest";
+    env = {
+      COMMIT = commit;
+      RELEASE = release;
+      GH_TOKEN = "\${{ github.token }}";
+    };
+    steps = [
+      {
+        name = "Checkout repository";
+        uses = "actions/checkout@v5";
+        "with" = {
+          ref = commit;
+          # The tags, so git describe names the build by the one it is past.
+          fetch-depth = 0;
+        };
+      }
+      (step "Compute version tag")
+      {
+        uses = "actions/setup-go@v5";
+        "with".go-version-file = "go.mod";
+      }
+      {
+        name = "The Rust libraries, static, and ats.wasm";
+        run = ''
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --package ats-sqlite --features ffi --lib
+          cargo build --release --package ats-etcd --features ffi --lib
+          cargo build --release --target wasm32-unknown-unknown --package ats-wasm
+          cp target/wasm32-unknown-unknown/release/ats_wasm.wasm ats/wasm/ats.wasm
+          # 「[Opus 5.5] The linker takes a .dylib over the .a beside it, at this runner's path.」
+          rm -f target/release/libats_sqlite.dylib target/release/deps/libats_sqlite.dylib
+          rm -f target/release/libats_etcd.dylib target/release/deps/libats_etcd.dylib
+        '';
+      }
+      {
+        name = "The tree";
+        run = ''
+          VERSION=github.com/teranos/QNTX/internal/version
+          FLAGS="-X '$VERSION.VersionTag=''${{ steps.version.outputs.tag }}' -X '$VERSION.BuildTime=built' -X '$VERSION.CommitHash=$COMMIT'"
+          mkdir tree
+          go build -tags rustsqlite,qntxwasm,rustetcd -ldflags="$FLAGS" -o tree/qntx ./cmd/qntx
+          go build -tags rustsqlite,qntxwasm,rustetcd -ldflags="$FLAGS" -o tree/qntx-claude-plugin ./plugins/claude
+          for b in tree/qntx tree/qntx-claude-plugin; do
+            otool -L "$b"
+            if otool -L "$b" | tail -n +2 | grep -v -q -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/'; then
+              echo "$b asks what a Mac does not hold"
+              exit 1
+            fi
+          done
+          printf '%s\n' "$COMMIT" > tree/commit
+          tar -czf "QNTX-aarch64-macos-$COMMIT.tar.gz" -C tree .
+          ls -l "QNTX-aarch64-macos-$COMMIT.tar.gz"
+        '';
+      }
+      {
+        name = "It starts from the tree, opened where nothing was built";
+        run = ''
+          mkdir -p "$RUNNER_TEMP/opened"
+          tar -xzf "QNTX-aarch64-macos-$COMMIT.tar.gz" -C "$RUNNER_TEMP/opened"
+          test "$(cat "$RUNNER_TEMP/opened/commit")" = "$COMMIT"
+          cd "$RUNNER_TEMP"
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin "$RUNNER_TEMP/opened/qntx" version
+        '';
+      }
+      {
+        name = "On the release a machine asks";
+        run = ''
+          for wait in $(seq 1 30); do
+            gh release view "$RELEASE" > /dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release upload "$RELEASE" "QNTX-aarch64-macos-$COMMIT.tar.gz" --clobber
+        '';
+      }
+    ];
+  };
+
+  # 「[Opus 5.5] head names the commit once both its trees are on the release, so a machine that」
+  # 「[Opus 5.5] asks finds its own. The three newest commits' trees are kept.」
+  jobs.head = {
+    name = "head names the commit both trees are of";
+    "if" = "!(${closed}) && ${ours}";
+    needs = [ "tree" "tree-macos" ];
+    runs-on = "ubuntu-latest";
+    env = {
+      COMMIT = commit;
+      RELEASE = release;
+      GH_TOKEN = "\${{ github.token }}";
+      GH_REPO = "\${{ github.repository }}";
+    };
+    steps = [
+      {
+        name = "head";
+        run = ''
           printf '%s\n' "$COMMIT" > head
           gh release upload "$RELEASE" head --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[3:] | .[].name' |
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[6:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
         '';
       }
