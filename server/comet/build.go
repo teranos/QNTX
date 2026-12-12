@@ -200,23 +200,77 @@ func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sa
 	return src, []string{"PATH=" + b.NixBin + ":" + os.Getenv("PATH"), "TMPDIR=" + filepath.Join(work, "tmp")}, nil
 }
 
-// ground builds ground's branch in work with sand beside its own controls, natively, and keeps
-// each binary kept names at its path, with its digest beside it. It answers where it built, and
-// the environment its steps ran in.
-func (b Builder) ground(ctx context.Context, work string, sand map[string]string, of string, kept map[string]string) (string, []string, error) {
-	src, env, err := b.prepare(ctx, work, sand, of)
+// engineBinaries are the binaries of ground's engine an agent runs under.
+var engineBinaries = []string{"ground", "ground_hook", "ground_sky", "ground_drive"}
+
+// 「[Opus 5.5] The owner, on each agent compiling its own ground for half an hour on q:」
+//
+// "Why isn't it the dynamically linked sand that the Node builds? I can hardly believe we need to pay the CTFE tax every single time"
+//
+// 「[Opus 5.5] agentsEngine is ground's engine at its latest, built once for every agent and kept in」
+// 「[Opus 5.5] builds/comet-agents/<rev>. An engine is built from ground's tracked controls alone」
+// 「[Opus 5.5] (-d-version=Floor, ground source/sand/text.d): an agent's own reaches it as its sand,」
+// 「[Opus 5.5] so no agent's engine differs from another's. Each binary is kept as it is built: a」
+// 「[Opus 5.5] build the node's restart ended goes on from the binaries it left.」
+func (b Builder) agentsEngine(ctx context.Context, builds string) (string, error) {
+	rev, err := b.Node.Latest(ctx, Ground)
 	if err != nil {
-		return "", nil, err
+		return "", errors.Wrapf(err, "the latest of %s was not read", Ground.String())
 	}
-	for name, path := range kept {
+	engine := filepath.Join(builds, "comet-agents", short(rev))
+	missing := []string{}
+	for _, name := range engineBinaries {
+		if _, err := os.Stat(filepath.Join(engine, name)); err != nil {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return engine, nil
+	}
+	work := filepath.Join(builds, "comet-agents-work")
+	if err := os.RemoveAll(work); err != nil {
+		return "", errors.Wrapf(err, "the last build of the agents' engine in %s was not cleared", work)
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return "", errors.Wrapf(err, "failed to make %s to build the agents' engine in", work)
+	}
+	src, env, err := b.prepare(ctx, work, nil, "agent")
+	if err != nil {
+		return "", err
+	}
+	// Ground may have moved since its latest was read: the engine is kept under the rev it was built from.
+	built, err := builtRev(src)
+	if err != nil {
+		return "", err
+	}
+	if built != short(rev) {
+		engine = filepath.Join(builds, "comet-agents", built)
+	}
+	for _, name := range engineBinaries {
+		if _, err := os.Stat(filepath.Join(engine, name)); err == nil {
+			continue
+		}
 		if err := b.step(ctx, src, env, b.inGround(src, "make", goalOf(name))); err != nil {
-			return "", nil, err
+			return "", err
 		}
-		if err := keepBuilt(src, name, path); err != nil {
-			return "", nil, err
+		if err := keepBuilt(src, name, filepath.Join(engine, name)); err != nil {
+			return "", err
 		}
 	}
-	return src, env, nil
+	return engine, nil
+}
+
+// builtRev is the short rev of ground prepare unpacked in src, as its version names it.
+func builtRev(src string) (string, error) {
+	version, err := os.ReadFile(filepath.Join(src, ".version"))
+	if err != nil {
+		return "", errors.Wrapf(err, "the version of the ground in %s was not read", src)
+	}
+	fields := strings.Fields(string(version))
+	if len(fields) < 2 {
+		return "", errors.Newf("the version of the ground in %s names no rev: %q", src, version)
+	}
+	return fields[1], nil
 }
 
 // sandIn builds the sand in src for platform at build/<SandFile>, and answers the engine ABI it is for.
