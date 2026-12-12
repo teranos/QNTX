@@ -76,11 +76,11 @@
         },
         {
           "name": "The tree",
-          "run": "mkdir tree\ntar -xzf release/qntx-built-linux-amd64.tar.gz -C tree\nprintf '%s\\n' \"$COMMIT\" > tree/commit\ntar -czf \"QNTX-x86_64-linux-$COMMIT.tar.gz\" -C tree .\nls -l \"QNTX-x86_64-linux-$COMMIT.tar.gz\"\n"
+          "run": "mkdir tree\ntar -xzf release/qntx-built-linux-amd64.tar.gz -C tree\n# 「[Fable 5.2] qntx asks libjson-c.so.5, which Branch Latest's tarball leaves to the machine」\n# 「[Fable 5.2] (a Debian with nothing added has none: \"libjson-c.so.5: cannot open shared」\n# 「[Fable 5.2] object file\"). The tree carries it beside libduckdb, held to the same glibc.」\nJSONC=$(ldd result/bin/qntx | awk '/libjson-c/ {print $3}')\nif [ -z \"$JSONC\" ]; then\n  echo \"libjson-c not found in qntx dependencies\"\n  ldd result/bin/qntx\n  exit 1\nfi\ncp -L \"$JSONC\" tree/lib/libjson-c.so.5\nchmod u+w tree/lib/libjson-c.so.5\nNEEDS=$(objdump -T tree/lib/libjson-c.so.5 | grep -oE 'GLIBC_2\\.[0-9]+' | sort -t. -k2 -n -u | tail -1)\nif [ \"${NEEDS#GLIBC_2.}\" -gt 41 ]; then\n  echo \"libjson-c needs $NEEDS, past the node's GLIBC_2.41\"\n  exit 1\nfi\necho \"libjson-c, needing $NEEDS\"\nprintf '%s\\n' \"$COMMIT\" > tree/commit\ntar -czf \"QNTX-x86_64-linux-$COMMIT.tar.gz\" -C tree .\nls -l \"QNTX-x86_64-linux-$COMMIT.tar.gz\"\n"
         },
         {
           "name": "It starts from the tree, opened where nothing was built",
-          "run": "mkdir opened\ntar -xzf \"QNTX-x86_64-linux-$COMMIT.tar.gz\" -C opened\ntest \"$(cat opened/commit)\" = \"$COMMIT\"\ndocker run --rm -v \"$PWD/opened\":/qntx:ro debian:trixie-slim sh -c '\n  test ! -e /nix\n  /qntx/qntx version\n'\n"
+          "run": "mkdir opened\ntar -xzf \"QNTX-x86_64-linux-$COMMIT.tar.gz\" -C opened\ntest \"$(cat opened/commit)\" = \"$COMMIT\"\ndocker run --rm -v \"$PWD/opened\":/qntx:ro debian:trixie-slim sh -c '\n  test ! -e /nix\n  if ldd /qntx/qntx /qntx/qntx-claude-plugin /qntx/lib/*.so* | grep \"not found\"; then\n    echo \"the tree asks the machine for the libraries above\"\n    exit 1\n  fi\n  /qntx/qntx version\n'\n"
         },
         {
           "name": "On the release a machine asks",

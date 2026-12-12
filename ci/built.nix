@@ -95,6 +95,23 @@ in
         run = ''
           mkdir tree
           tar -xzf release/qntx-built-linux-amd64.tar.gz -C tree
+          # 「[Fable 5.2] qntx asks libjson-c.so.5, which Branch Latest's tarball leaves to the machine」
+          # 「[Fable 5.2] (a Debian with nothing added has none: "libjson-c.so.5: cannot open shared」
+          # 「[Fable 5.2] object file"). The tree carries it beside libduckdb, held to the same glibc.」
+          JSONC=$(ldd result/bin/qntx | awk '/libjson-c/ {print $3}')
+          if [ -z "$JSONC" ]; then
+            echo "libjson-c not found in qntx dependencies"
+            ldd result/bin/qntx
+            exit 1
+          fi
+          cp -L "$JSONC" tree/lib/libjson-c.so.5
+          chmod u+w tree/lib/libjson-c.so.5
+          NEEDS=$(objdump -T tree/lib/libjson-c.so.5 | grep -oE 'GLIBC_2\.[0-9]+' | sort -t. -k2 -n -u | tail -1)
+          if [ "''${NEEDS#GLIBC_2.}" -gt 41 ]; then
+            echo "libjson-c needs $NEEDS, past the node's GLIBC_2.41"
+            exit 1
+          fi
+          echo "libjson-c, needing $NEEDS"
           printf '%s\n' "$COMMIT" > tree/commit
           tar -czf "QNTX-x86_64-linux-$COMMIT.tar.gz" -C tree .
           ls -l "QNTX-x86_64-linux-$COMMIT.tar.gz"
@@ -108,6 +125,10 @@ in
           test "$(cat opened/commit)" = "$COMMIT"
           docker run --rm -v "$PWD/opened":/qntx:ro debian:trixie-slim sh -c '
             test ! -e /nix
+            if ldd /qntx/qntx /qntx/qntx-claude-plugin /qntx/lib/*.so* | grep "not found"; then
+              echo "the tree asks the machine for the libraries above"
+              exit 1
+            fi
             /qntx/qntx version
           '
         '';
