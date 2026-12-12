@@ -37,7 +37,7 @@ func TestTheDefaultNamespaceAnswersAxFromItsOwnFile(t *testing.T) {
 	held, err := h.Universes(h.system)
 	require.NoError(t, err)
 
-	requireAxFinds(t, h.landings[duckdbcgo.NamespaceDefault], held.ServedUniverse())
+	requireAxFinds(t, h.landings[duckdbcgo.NamespaceDefault()], held.ServedUniverse())
 }
 
 // openedParquetNode is a parquet node over a file:// record, with default and
@@ -52,7 +52,7 @@ func openedParquetNode(t *testing.T) *parquetHandles {
 		landings:    map[string]*landed{},
 		records:     map[string]*duckdbcgo.DuckdbStore{},
 	}
-	for _, name := range []string{duckdbcgo.NamespaceDefault, duckdbcgo.NamespaceSystem} {
+	for _, name := range []string{duckdbcgo.NamespaceDefault(), duckdbcgo.NamespaceSystem} {
 		record, err := duckdbcgo.NewDuckdbStore(h.location, name)
 		require.NoError(t, err)
 		landing, err := openLanding(h.dbPath, name, parquetRecord{record})
@@ -65,11 +65,11 @@ func openedParquetNode(t *testing.T) *parquetHandles {
 		h.landings[name] = landing
 		h.records[name] = record
 	}
-	watchers, err := duckdbcgo.NewWatcherStore(h.location, duckdbcgo.NamespaceDefault)
+	watchers, err := duckdbcgo.NewWatcherStore(h.location, duckdbcgo.NamespaceDefault())
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, watchers.Close()) })
 	h.watchers = duckdbcgo.NewWatchers(watchers)
-	h.defaultDB = h.landings[duckdbcgo.NamespaceDefault].db
+	h.defaultDB = h.landings[duckdbcgo.NamespaceDefault()].db
 	h.system = h.landings[duckdbcgo.NamespaceSystem]
 	return h
 }

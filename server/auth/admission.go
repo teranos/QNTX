@@ -9,10 +9,10 @@ import (
 
 // Namespaces, Level and its rungs live in internal/access, which storage
 // can import without importing the server.
-const (
-	NamespaceSystem  = access.NamespaceSystem
-	NamespaceDefault = access.NamespaceDefault
-)
+const NamespaceSystem = access.NamespaceSystem
+
+// NamespaceDefault is this node's default namespace, named once (access.NameDefault).
+var NamespaceDefault = access.NamespaceDefault
 
 type Level = access.Level
 

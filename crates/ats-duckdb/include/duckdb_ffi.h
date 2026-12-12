@@ -260,7 +260,7 @@ typedef struct {
     char *namespaces_json;
 } NamespacesResultC;
 
-NamespaceStore *duckdb_namespaces_new(const char *location, char **error_out);
+NamespaceStore *duckdb_namespaces_new(const char *location, const char *default_namespace, char **error_out);
 void            duckdb_namespaces_free(NamespaceStore *store);
 
 /** Every namespace as a JSON array in namespaces_json — name, owner or null,

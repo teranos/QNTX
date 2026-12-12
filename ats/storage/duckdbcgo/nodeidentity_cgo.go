@@ -34,6 +34,10 @@ type identityRecord struct {
 	PrivateKeyHex string `json:"private_key_hex"`
 	PublicKeyHex  string `json:"public_key_hex"`
 	DID           string `json:"did"`
+	// What the node and its default namespace are called (nodedid.Named);
+	// absent on a record written before either was kept.
+	Name             string `json:"name,omitempty"`
+	DefaultNamespace string `json:"default_namespace,omitempty"`
 }
 
 // NewIdentityStore opens the identity store at a storage location URL.
@@ -101,18 +105,22 @@ func (s *IdentityStore) Load() (*nodedid.Identity, error) {
 	}
 
 	return &nodedid.Identity{
-		PrivateKey: ed25519.PrivateKey(priv),
-		PublicKey:  ed25519.PublicKey(pub),
-		DID:        record.DID,
+		PrivateKey:       ed25519.PrivateKey(priv),
+		PublicKey:        ed25519.PublicKey(pub),
+		DID:              record.DID,
+		Name:             record.Name,
+		DefaultNamespace: record.DefaultNamespace,
 	}, nil
 }
 
 // Save writes the node's identity, replacing whatever was there.
 func (s *IdentityStore) Save(id *nodedid.Identity) error {
 	body, err := json.Marshal(identityRecord{
-		PrivateKeyHex: hex.EncodeToString(id.PrivateKey),
-		PublicKeyHex:  hex.EncodeToString(id.PublicKey),
-		DID:           id.DID,
+		PrivateKeyHex:    hex.EncodeToString(id.PrivateKey),
+		PublicKeyHex:     hex.EncodeToString(id.PublicKey),
+		DID:              id.DID,
+		Name:             id.Name,
+		DefaultNamespace: id.DefaultNamespace,
 	})
 	if err != nil {
 		return errors.Wrapf(err, "failed to serialize node identity %s", id.DID)

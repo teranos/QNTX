@@ -93,19 +93,31 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	}
 	database.SetMaxOpenConns(4)
 
-	// The parquet-backed attestation store is the record. A write lands in
-	// the namespace's own operational file, and is sent from there (ADR-037).
-	duckStore, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceDefault)
+	identity, err := duckdbcgo.NewIdentityStore(location)
 	if err != nil {
 		unwindOperational(database, rustStore)
-		return nil, nil, "", nil, errors.Wrapf(err, "failed to open parquet store at %s", location)
+		return nil, nil, "", nil, errors.Wrapf(err, "failed to open the node identity store at %s", location)
 	}
-	defaultLanding, err := openLanding(dbPath, duckdbcgo.NamespaceDefault, parquetRecord{duckStore})
+	err = nameTheNode(cfg, identity)
+	identity.Close()
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, err
 	}
-	atsStore := storage.NewAtsStore(defaultLanding, logger.Logger, duckdbcgo.NamespaceDefault)
+
+	// The parquet-backed attestation store is the record. A write lands in
+	// the namespace's own operational file, and is sent from there (ADR-037).
+	duckStore, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceDefault())
+	if err != nil {
+		unwindOperational(database, rustStore)
+		return nil, nil, "", nil, errors.Wrapf(err, "failed to open parquet store at %s", location)
+	}
+	defaultLanding, err := openLanding(dbPath, duckdbcgo.NamespaceDefault(), parquetRecord{duckStore})
+	if err != nil {
+		unwindOperational(database, rustStore)
+		return nil, nil, "", nil, err
+	}
+	atsStore := storage.NewAtsStore(defaultLanding, logger.Logger, duckdbcgo.NamespaceDefault())
 
 	// A node's own records — who was admitted, refused, released. system is a
 	// node itself, so these belong to its store rather than a project's.
@@ -123,7 +135,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 
 	// Watchers live here too: a declaration is an object, a fire is a row in a
 	// stream, and neither belongs in the operational SQLite above.
-	watcherStore, err := duckdbcgo.NewWatcherStore(location, duckdbcgo.NamespaceDefault)
+	watcherStore, err := duckdbcgo.NewWatcherStore(location, duckdbcgo.NamespaceDefault())
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open watchers at %s", location)
@@ -137,7 +149,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		landing *landed
 		record  *duckdbcgo.DuckdbStore
 	}{
-		{duckdbcgo.NamespaceDefault, defaultLanding, duckStore},
+		{duckdbcgo.NamespaceDefault(), defaultLanding, duckStore},
 		{duckdbcgo.NamespaceSystem, systemLanding, systemDuck},
 	} {
 		ctx, stop := context.WithCancel(context.Background())
@@ -171,12 +183,12 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		operational: database,
 		defaultDB:   defaultLanding.db,
 		landings: map[string]*landed{
-			duckdbcgo.NamespaceDefault: defaultLanding,
-			duckdbcgo.NamespaceSystem:  systemLanding,
+			duckdbcgo.NamespaceDefault(): defaultLanding,
+			duckdbcgo.NamespaceSystem:    systemLanding,
 		},
 		records: map[string]*duckdbcgo.DuckdbStore{
-			duckdbcgo.NamespaceDefault: duckStore,
-			duckdbcgo.NamespaceSystem:  systemDuck,
+			duckdbcgo.NamespaceDefault(): duckStore,
+			duckdbcgo.NamespaceSystem:    systemDuck,
 		},
 		boot: boot,
 	}
@@ -814,7 +826,7 @@ func (h *parquetHandles) Namespaces() storage.Namespaces {
 // all of it — dflt is the store already opened at boot, handed back rather than
 // opened twice.
 func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held, error) {
-	dfltLanding := h.landings[duckdbcgo.NamespaceDefault]
+	dfltLanding := h.landings[duckdbcgo.NamespaceDefault()]
 	systemLanding := h.landings[duckdbcgo.NamespaceSystem]
 	made := namespaces.Made{
 		Store:       dflt,
@@ -830,7 +842,7 @@ func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held,
 		Operational: h.operational,
 		Sqlite:      dfltLanding.db,
 	}
-	def, err := namespaces.NewUniverse(duckdbcgo.NamespaceDefault, made)
+	def, err := namespaces.NewUniverse(duckdbcgo.NamespaceDefault(), made)
 	if err != nil {
 		return nil, err
 	}

@@ -61,7 +61,7 @@ func (s *QNTXServer) SetupPluginEmbeddingService(client protocol.EmbeddingServic
 
 	// One embedding store, so one universe: the default. An attestation in
 	// another namespace is not embedded here rather than embedded into this.
-	storage.RegisterObserver(auth.NamespaceDefault, observer)
+	storage.RegisterObserver(auth.NamespaceDefault(), observer)
 	s.embeddingClusterInvalidator = observer.InvalidateClusterCache
 
 	s.logger.Infow("Plugin embedding service initialized")

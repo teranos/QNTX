@@ -29,7 +29,7 @@ type socketHeld struct {
 // first message on it, which names the socket.
 func openSocketAs(t *testing.T, srv *QNTXServer, identity string) socketHeld {
 	t.Helper()
-	caller := auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault)
+	caller := auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault())
 	caller.Identity = identity
 	testServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		srv.HandleWebSocket(w, r.WithContext(auth.WithAdmission(r.Context(), caller)))
@@ -155,9 +155,9 @@ func TestASocketIsHeldWhenItIsNamed(t *testing.T) {
 // not the receiver of what they asked for in this one.
 func TestASocketInAnotherNamespaceIsNotTheReceiver(t *testing.T) {
 	srv := nodeUnderTest(t)
-	caller := auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault)
+	caller := auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault())
 	caller.Identity = "did:key:same-person"
-	here := &Client{server: srv, sendMsg: make(chan any, 4), id: "here", in: auth.NamespaceDefault, admitted: caller, gated: true}
+	here := &Client{server: srv, sendMsg: make(chan any, 4), id: "here", in: auth.NamespaceDefault(), admitted: caller, gated: true}
 	elsewhere := &Client{server: srv, sendMsg: make(chan any, 4), id: "elsewhere", in: "pond", admitted: caller, gated: true}
 	srv.mu.Lock()
 	srv.clients = map[*Client]bool{here: true, elsewhere: true}
