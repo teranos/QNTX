@@ -66,8 +66,8 @@ type backlogKeeper interface {
 	Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error)
 }
 
-// TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.
-// gitHubWorkflowJob is the part of a workflow_job delivery the backlog reads.
+// 「[Fable 5.2] TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.」
+// 「[Fable 5.2] gitHubWorkflowJob is the part of a workflow_job delivery the backlog reads.」
 type gitHubWorkflowJob struct {
 	Action      string `json:"action"`
 	WorkflowJob struct {
