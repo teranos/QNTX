@@ -83,21 +83,21 @@ func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 	refused := logger.SentryRefusal{Since: at, Last: at, Times: 1, Said: "usage_exceeded for the organization"}
 	ctx := context.Background()
 
-	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at))
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at, alertsSaid{}))
 	require.Len(t, apple.sent, 1)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
 
 	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
-	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(time.Hour)))
+	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(time.Hour), alertsSaid{}))
 	assert.Len(t, apple.sent, 1, "it stands: nothing more is started")
 
-	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(sentryRenews)))
+	require.NoError(t, srv.showSentryRefused(ctx, live, refusedStanding(refused), at.Add(sentryRenews), alertsSaid{}))
 	require.Len(t, apple.sent, 3)
 	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
 	assert.Equal(t, anActivity, apple.sent[1].Token)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
 
-	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at.Add(sentryRenews+time.Minute)))
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, refusedStanding(refused), at.Add(sentryRenews+time.Minute), alertsSaid{}))
 	assert.Len(t, apple.sent, 3, "its next seven hours count from the restart")
 }
 
@@ -136,7 +136,7 @@ func TestARestartDoesNotCarryItPastApplesEightHours(t *testing.T) {
 	at := time.Date(2026, 12, 6, 18, 44, 0, 0, time.UTC)
 	refused := logger.SentryRefusal{Since: at.Add(-9 * time.Hour), Last: at, Times: 1, Said: "usage_exceeded for the organization"}
 	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone, Since: at.Add(-sentryRenews - time.Minute)}}
-	require.NoError(t, srv.showSentryRefused(context.Background(), live, refusedStanding(refused), at))
+	require.NoError(t, srv.showSentryRefused(context.Background(), live, refusedStanding(refused), at, alertsSaid{}))
 	require.Len(t, apple.sent, 2, "the one started seven hours ago was not started again")
 	assert.Equal(t, apns.ActivityEnds, apple.sent[0].Event)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[1].Event)
@@ -144,7 +144,7 @@ func TestARestartDoesNotCarryItPastApplesEightHours(t *testing.T) {
 	fresh := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone, Since: at.Add(-time.Hour)}}
 	sentryStartedOn.Clear()
 	apple.sent = nil
-	require.NoError(t, srv.showSentryRefused(context.Background(), fresh, refusedStanding(refused), at))
+	require.NoError(t, srv.showSentryRefused(context.Background(), fresh, refusedStanding(refused), at, alertsSaid{}))
 	assert.Empty(t, apple.sent, "one started an hour ago stands as it is")
 }
 
@@ -198,4 +198,34 @@ func TestSentryIsAskedWithTheLatestErrorBehindManyWarnings(t *testing.T) {
 	var asked []string
 	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
 	assert.Equal(t, []string{"a failure"}, asked)
+}
+
+// 「[Opus 5.5] CodeRabbit on #2015: a project's full day that ended, after +10, and fills again the same day stands」
+// 「[Opus 5.5] again at once, though its since, the day's start, is the same.」
+func TestAFullDayEndedStandsAgainTheSameDay(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	apple := &told{}
+	srv.shows = apple
+	code, said := handsOver(t, srv, inROOTsSession(), naming(aPhone))
+	require.Equal(t, http.StatusOK, code, said)
+	sentryStartedOn.Clear()
+	t.Cleanup(sentryStartedOn.Clear)
+	ctx := context.Background()
+
+	at := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
+	full, _ := fullStanding([]dayFull{{Project: "qntx-app", Took: 100, PerDay: 100, CountedBy: "sentry"}}, at)
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, full, at, alertsSaid{}))
+	require.Len(t, apple.sent, 1)
+	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
+
+	// 「[Opus 5.5] +10, and nothing of Sentry stands: the one on the phone ends.」
+	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
+	later := at.Add(24 * time.Hour * 365)
+	require.NoError(t, srv.moveWhatStands(ctx, live, nil, false, nil, later, alertsSaid{}))
+	require.Len(t, apple.sent, 2)
+	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
+
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, full, at.Add(time.Hour), alertsSaid{}))
+	require.Len(t, apple.sent, 3, "the same day full again is started again")
+	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
 }

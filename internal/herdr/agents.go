@@ -208,9 +208,10 @@ func placeBinary(from, to string) error {
 }
 
 // 「[Opus 5.5] sudoersRule lets qntx-hc start AgentsClaude as qntx-agents, and nothing」
-// 「[Opus 5.5] else as anyone.」
+// 「[Opus 5.5] else as anyone, in the directory it names: an agent's home is closed to」
+// 「[Opus 5.5] qntx-hc, so only qntx-agents can enter it.」
 func sudoersRule() string {
-	return CoreUser + " ALL=(" + AgentsUser + ") NOPASSWD:SETENV: " + AgentsClaude + "\n"
+	return CoreUser + " ALL=(" + AgentsUser + ") CWD=* NOPASSWD:SETENV: " + AgentsClaude + "\n"
 }
 
 // 「[Opus 5.5] AgentsServing is whether the agents' core listens, so an agent's turn」
@@ -219,11 +220,13 @@ func AgentsServing() bool {
 	return Serving(AgentsSocket())
 }
 
-// 「[Opus 5.5] AsAgents is how the agents' core starts claude with args: through the」
-// 「[Opus 5.5] one sudoers rule, as qntx-agents, in its home, keeping the environment」
-// 「[Opus 5.5] the turn is given.」
-func AsAgents(args []string) []string {
-	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "--", AgentsClaude}, args...)
+// 「[Opus 5.5] AsAgents is how the agents' core starts claude with args in at: through」
+// 「[Opus 5.5] the one sudoers rule, as qntx-agents, keeping the environment the turn is」
+// 「[Opus 5.5] given. The core starts sudo in CoreHome, and sudo enters at as qntx-agents:」
+// 「[Opus 5.5] the core could not, and on 2026-12-12 its terminal.run failed with "cannot」
+// 「[Opus 5.5] start /usr/bin/sudo: Permission denied (os error 13)".」
+func AsAgents(at string, args []string) []string {
+	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "-D", at, "--", AgentsClaude}, args...)
 }
 
 // 「[Opus 5.5] PlaceClaude puts the node's Claude Code at AgentsClaude, root's and」

@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The Node Agent as am.toml names it (ADR-048): which model, and where the
-// Claude plan token is kept. Its effort is the node's, not am.toml's.
+// 「[Fable 5.2, Opus 5.5] The Node Agent as am.toml names it (ADR-048): which model, and where the」
+// 「[Fable 5.2, Opus 5.5] Claude plan token is kept. Its effort is the node's, not am.toml's.」
 func TestNodeAgentLoads(t *testing.T) {
 	path := writeConfig(t, `
 [agent.root.claude]
@@ -30,7 +30,7 @@ token  = "ssm:///q/box/claude/oauth-token"
 	}
 }
 
-// The owner, after effort low was banned from the node:
+// 「[Fable 5.2, Opus 5.5] The owner, after effort low was banned from the node:」
 //
 // "Remove the ability to set it via am.toml"
 //
@@ -143,8 +143,8 @@ token  = "sk-ant-oat01-a-literal"
 	}
 }
 
-// Nothing stands in for the model: an agent named without one is refused,
-// saying so.
+// 「[Fable 5.2, Opus 5.5] Nothing stands in for the model: an agent named without one is refused,」
+// 「[] saying so.」
 func TestNodeAgentNamedWithoutModelIsRefused(t *testing.T) {
 	cfg, err := LoadFromFile(writeConfig(t, "[agent.root.claude]\npermission_mode = \"dontAsk\"\n"))
 	if err != nil {
@@ -155,8 +155,8 @@ func TestNodeAgentNamedWithoutModelIsRefused(t *testing.T) {
 	}
 }
 
-// The other harness it runs in: the model Pi runs, and the gateway plugin
-// every model call goes through.
+// 「[Fable 5.2, Opus 5.5] The other harness it runs in: the model Pi runs, and the gateway plugin」
+// 「[Fable 5.2, Opus 5.5] every model call goes through.」
 func TestNodeAgentPiLoads(t *testing.T) {
 	path := writeConfig(t, `
 [agent.root.claude]
@@ -179,7 +179,7 @@ gateway  = "openrouter-qntx"
 	}
 }
 
-// Pi named by half is refused.
+// 「[Fable 5.2, Opus 5.5] Pi named by half is refused.」
 func TestNodeAgentPiNamedByHalfIsRefused(t *testing.T) {
 	cfg, err := LoadFromFile(writeConfig(t, "[agent.root.claude]\nmodel = \"claude-opus-5-5\"\n[agent.root.pi]\nmodel = \"m\"\n"))
 	if err != nil {

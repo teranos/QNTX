@@ -129,6 +129,10 @@ func (g *gitHub) forward(event, delivery, signature string, body []byte) {
 		if err == nil {
 			err = g.host.enqueueForward(job)
 		}
+		if errors.Is(err, errForwardQueued) {
+			logger.Debugw("A delivery was already queued for the node it is forwarded to", "url", f.URL, "event", event, "delivery", delivery, "error", err)
+			continue
+		}
 		if err != nil {
 			logger.Errorw("A delivery was not queued for the node it is forwarded to", "url", f.URL, "event", event, "delivery", delivery, "error", err)
 		}
@@ -140,8 +144,21 @@ func (s *QNTXServer) enqueueForward(job *async.Job) error {
 	if s.daemon == nil {
 		return errors.New("the node has no daemon to enqueue a forward on")
 	}
-	return s.daemon.GetQueue().Enqueue(job)
+	queue := s.daemon.GetQueue()
+	err := queue.Enqueue(job)
+	if err == nil {
+		return nil
+	}
+	// 「[Opus 5.5] A forward's job is named by its delivery and the node it goes to. That job standing」
+	// 「[Opus 5.5] already is what was measured: the delivery is queued for that node, as it was before.」
+	if held, found := queue.GetJob(job.ID); found == nil {
+		return errors.Wrapf(errForwardQueued, "as job %s, %s", held.ID, held.Status)
+	}
+	return err
 }
+
+// 「[Opus 5.5] errForwardQueued is a forward whose job stands already: the delivery is queued for that node.」
+var errForwardQueued = errors.New("the delivery is queued for that node already")
 
 // 「[Opus 5.5] forwardHandler posts one delivery to the node it is forwarded to.」
 type forwardHandler struct {

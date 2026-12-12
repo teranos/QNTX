@@ -132,7 +132,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// does not reach them again. It is ended between turns and resumed.
 	//
 	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
-	// said in: what is pasted sits unsent and nothing says when it is done (chat:node,
+	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
 	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
 	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
 		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
@@ -163,6 +163,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
 		var command []string
+		cwd := at
 		if s.Agents {
 			if err := herdr.PlaceClaude(s.Binary); err != nil {
 				return false, err
@@ -170,7 +171,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			if err := herdr.GiveToAgents(s.Home); err != nil {
 				return false, err
 			}
-			command = herdr.AsAgents(args)
+			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome
 		} else {
 			binary, argv, err := Invocation(s.Binary, args)
 			if err != nil {
@@ -184,7 +185,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				environment[key] = value
 			}
 		}
-		run := map[string]any{"argv": command, "cwd": at, "env": environment, "name": name,
+		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
 			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
 		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
 			return false, err

@@ -36,7 +36,7 @@ require (
 	github.com/cockroachdb/errors v1.12.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/ory/fosite v0.49.0
-	github.com/teranos/sacred-error v0.0.0-20261203181133-b375c72e53cc
+	github.com/teranos/sacred-error v0.0.0-20261212150404-87189f2d9ffc
 )
 
 require (

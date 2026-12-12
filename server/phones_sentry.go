@@ -38,6 +38,8 @@ type sentryStanding struct {
 	since, until time.Time
 	says         string
 	failure      errors.What
+	// 「[Opus 5.5] presses are what can be done of it from the island: +10 of a project's full day.」
+	presses []waitsPress
 }
 
 // 「[Opus 5.5] refusedStanding is Sentry refusing this node's errors, red, a panic.」
@@ -77,6 +79,38 @@ func shadeStanding(ladder sentryLadder, since, now time.Time) (sentryStanding, b
 	}}, true
 }
 
+// "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
+// "And make it so I can increase the cap by 10 in the live activity"
+// 「[Opus 5.5] fullStanding is the day of one or more projects full: red, a panic, from the UTC day's start, so」
+// 「[Opus 5.5] the next day's full is a new one, until the next UTC midnight, when each cap is whole again. Each」
+// 「[Opus 5.5] project full has its +10.」
+func fullStanding(full []dayFull, now time.Time) (sentryStanding, bool) {
+	if len(full) == 0 {
+		return sentryStanding{}, false
+	}
+	day := now.UTC().Truncate(24 * time.Hour)
+	projects := make([]string, 0, len(full))
+	counts := make([]string, 0, len(full))
+	presses := make([]waitsPress, 0, len(full))
+	for _, one := range full {
+		projects = append(projects, one.Project)
+		counts = append(counts, fmt.Sprintf("%s took %d of %d (counted by %s)", one.Project, one.Took, one.PerDay, one.CountedBy))
+		presses = append(presses, raisePress(one))
+	}
+	title := fmt.Sprintf("Sentry took %d of %s's %d errors today", full[0].Took, full[0].Project, full[0].PerDay)
+	if len(full) > 1 {
+		title = "Sentry's day is full for " + strings.Join(projects, ", ")
+	}
+	says := strings.Join(counts, "; ") +
+		fmt.Sprintf(". The node sends it nothing more until 00:00 UTC; +10 sends its latest %d held back", sentryRaisedBy)
+	return sentryStanding{since: day, until: day.Add(24 * time.Hour), says: says, presses: presses, failure: errors.What{
+		Severity: errors.Panic,
+		Context:  errors.Context{Surface: "sentry", Region: "day"},
+		Title:    title,
+		Why:      says,
+	}}, true
+}
+
 // 「[Opus 5.5] shadeHeld is the shade the month was last read at, and since when.」
 var shadeHeld struct {
 	sync.Mutex
@@ -101,6 +135,15 @@ func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sent
 	if err != nil {
 		s.logger.Named("phones").Warnw("The island shows no shade: the month with Sentry was not read", "error", err)
 		return sentryStanding{}, false
+	}
+	// 「[Opus 5.5] Nothing more this month stands over a project's full day; a full day over any other shade.」
+	if ladder.Shade != shadeNothing {
+		full, err := s.daysFull(ctx, now)
+		if err != nil {
+			s.logger.Named("phones").Warnw("The island shows no full day: what each project was sent today was not read", "error", err)
+		} else if standing, stands := fullStanding(full, now); stands {
+			return standing, true
+		}
 	}
 	shadeHeld.Lock()
 	if ladder.Shade != shadeHeld.shade || shadeHeld.since.IsZero() {
@@ -130,34 +173,54 @@ var sentryStartedOn sync.Map
 // 「[Opus 5.5] under the refusal. The refusal stands either way.」
 func sentryShown(latest func() []insight, standing sentryStanding, now time.Time) (waitsShown, *errors.Error) {
 	failure := node.Make(standing.failure)
-	turn := insightNow(latest, now)
 	alone := waitsShown{
 		// 「[Opus 5.5] By the hour: with what Sentry said, also once an hour at most, and the latest errors'」
 		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(standing.until.Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
-		Presses:  []waitsPress{},
+		Presses:  append([]waitsPress{}, standing.presses...),
 	}
+	fits := func(shown waitsShown) bool {
+		return apns.Fits(sentryStarts("", shown, &failure, standing)) && apns.Fits(sentryMoves("", shown, &failure, standing))
+	}
+	// 「[Opus 5.5] An error Apple does not take even by its title is not in the turn: it would stand first while」
+	// 「[Opus 5.5] it is to be alerted of, show nothing, and keep every other error off the island.」
+	shownAtAll := func() []insight {
+		return slices.DeleteFunc(latest(), func(one insight) bool {
+			titled := alone
+			titled.Says = one.says
+			one.alerts = alertNew
+			titled.alerts = []insight{one}
+			return !fits(titled)
+		})
+	}
+	turn := insightNow(shownAtAll, now)
 	if len(turn) == 0 {
 		return alone, &failure
 	}
-	said := alone
-	said.Says, said.Preview = turn[0].says, turn[0].preview
+	// "Alert on new."
+	// 「[Opus 5.5] Each alerts of what it shows: one that shows the first alone alerts of the first alone.」
+	titled := alone
+	titled.Says, titled.alerts = turn[0].says, alertsIn(turn[:1])
+	said := titled
+	said.Preview = turn[0].preview
 	opened := said
 	opened.opens = turn[0].whole
 	// "Don't we have room for a third one if you used space more efficiently?"
 	// 「[Opus 5.5] Each error of the turn whole (ios-common, shows): the expanded island draws each, and a tap」
-	// 「[Opus 5.5] on one opens it. What Apple does not take goes from the end: the second, then the first.」
+	// 「[Opus 5.5] on one opens it. What Apple does not take goes from the end: the second, then the first, then」
+	// 「[Opus 5.5] the whole a tap opens, then the why.」
 	ladder := []waitsShown{}
 	for n := len(turn); n > 0; n-- {
 		each := opened
+		each.alerts = alertsIn(turn[:n])
 		for _, one := range turn[:n] {
 			each.shows = append(each.shows, one.whole)
 		}
 		ladder = append(ladder, each)
 	}
-	for _, shown := range append(ladder, opened, said) {
-		if apns.Fits(sentryStarts("", shown, &failure, standing)) {
+	for _, shown := range append(ladder, opened, said, titled) {
+		if fits(shown) {
 			return shown, &failure
 		}
 	}
@@ -177,17 +240,27 @@ func sentryStarts(token string, shown waitsShown, failure *errors.Error, standin
 	}
 }
 
+// 「[Opus 5.5] sentryMoves is a move of the Live Activity of a refusal to shown, alerting where it alerts of an error.」
+func sentryMoves(token string, shown waitsShown, failure *errors.Error, standing sentryStanding) apns.Activity {
+	return alertOn(apns.Activity{
+		Token: token, Event: apns.ActivityMoves,
+		State: islandShown{Waits: sentryWaits, Shown: shown, Failure: failure},
+		Stale: standing.until,
+	}, shown.alerts)
+}
+
 // 「[Opus 5.5] showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.」
-func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]started, now time.Time) error {
+// 「[Opus 5.5] What a start alerts of is added to said, and written once the look is done (alertsSaid).」
+func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]started, now time.Time, said alertsSaid) error {
 	standing, stands := s.sentryStandingNow(ctx, now)
 	if !stands {
 		return nil
 	}
-	return s.showSentryRefused(ctx, live, standing, now)
+	return s.showSentryRefused(ctx, live, standing, now, said)
 }
 
 // 「[Opus 5.5] showSentryRefused starts it where it does not stand, and where it stood seven hours cancels it and starts it again.」
-func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]started, standing sentryStanding, now time.Time) error {
+func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]started, standing sentryStanding, now time.Time, said alertsSaid) error {
 	tokens, err := s.phones()
 	if err != nil {
 		return err
@@ -253,6 +326,10 @@ func (s *QNTXServer) showSentryRefused(ctx context.Context, live map[string]star
 		default:
 			failed = append(failed, err.Error())
 		}
+	}
+	// 「[Opus 5.5] Started showing errors to alert of: the start lit the island with them, and they are alerted of.」
+	if begun > 0 {
+		said.add(shown.alerts)
 	}
 	if begun > 0 {
 		s.logger.Infow("What stands of Sentry is on ROOT's phone", "title", failure.Title(), "says", standing.says, "phones", begun)
