@@ -34,8 +34,8 @@ type identityRecord struct {
 	PrivateKeyHex string `json:"private_key_hex"`
 	PublicKeyHex  string `json:"public_key_hex"`
 	DID           string `json:"did"`
-	// What the node and its default namespace are called (nodedid.Named);
-	// absent on a record written before either was kept.
+	// 「[Opus 5.5] What the node and its default namespace are called (nodedid.Named);」
+	// 「[Opus 5.5] absent on a record written before either was kept.」
 	Name             string `json:"name,omitempty"`
 	DefaultNamespace string `json:"default_namespace,omitempty"`
 }
