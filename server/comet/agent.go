@@ -220,16 +220,37 @@ var agentBuildsEnd sync.Map
 // said by log as it ends.
 func (b Builder) GroundAgent(ctx context.Context, home, url string, keep func(home string) error, log func(msg string, keysAndValues ...any)) {
 	buildAgentApart(home, func() error {
-		err := b.BuildAgent(ctx, home, url)
-		if err == nil {
-			err = keep(home)
+		// 「[Opus 5.5] A build that failed is tried again: the engine keeps each binary it built, so」
+		// 「[Opus 5.5] the next try builds what is missing (nix lost a store path under ground_drive on q,」
+		// 「[Opus 5.5] 2026-12-12 15:29, and nothing built it again).」
+		var err error
+		for try := 1; try <= agentBuildTries; try++ {
+			if err = b.BuildAgent(ctx, home, url); err == nil {
+				break
+			}
+			if try == agentBuildTries {
+				return err
+			}
+			log("An agent's ground build failed, and is tried again", "home", home, "try", try, "error", err)
+			select {
+			case <-ctx.Done():
+				return errors.WithSecondaryError(errors.Wrap(ctx.Err(), "the node stopped before the agent's ground was built again"), err)
+			case <-time.After(agentBuildPause):
+			}
 		}
-		if err == nil {
-			err = AgentSettings(home)
+		if err = keep(home); err != nil {
+			return err
 		}
-		return err
+		return AgentSettings(home)
 	}, log)
 }
+
+// agentBuildTries is how often an agent's ground is built before its build is said to have failed,
+// and agentBuildPause how long it waits between two.
+var (
+	agentBuildTries = 3
+	agentBuildPause = time.Minute
+)
 
 // 「[Opus 5.5] buildAgentApart runs build for the agent in home apart from whoever asked, and keeps what it came to.」
 func buildAgentApart(home string, build func() error, log func(msg string, keysAndValues ...any)) {
