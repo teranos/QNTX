@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats/storage/sqlitecgo"
 	"github.com/teranos/QNTX/internal/db/rustdriver"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/internal/otlp"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -32,8 +33,31 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
 			logger.Logger.Warnw("A call into the store was slow",
 				"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL)
+			// "and it can just be qntx-native idea of spants following what sentry and otel gives us."
+			//
+			// 「[Opus 5.5] The slow call is a span the node keeps, beside the request it was slow in.」
+			otlp.KeepOwn(storeCallSpan(c))
 		})
 	})
+}
+
+// storeCallSpan is a slow call as a span: from when it asked for its mutex to
+// when Rust was done, with the wait and the run apart, named by its connection.
+func storeCallSpan(c rustdriver.SlowCall) otlp.Ended {
+	return otlp.Ended{
+		Name:    "store " + c.Conn,
+		Kind:    "internal",
+		Started: c.Asked,
+		Ended:   c.Asked.Add(c.Waited + c.Ran),
+		Status:  "Unset",
+		Attributes: map[string]any{
+			"db.system.name":       "sqlite",
+			"db.query.text":        c.SQL,
+			"qntx.store.caller":    c.Caller,
+			"qntx.store.waited_ns": c.Waited.Nanoseconds(),
+			"qntx.store.ran_ns":    c.Ran.Nanoseconds(),
+		},
+	}
 }
 
 // openSqliteDatabase creates the SQLite-backed setup: Rust owns the SQLite
