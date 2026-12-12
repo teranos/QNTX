@@ -26,8 +26,8 @@ func (r *Refused) Error() string {
 	return "herdr-core refused " + r.Method + ": " + r.Message + " (" + strconv.Itoa(r.Code) + ")"
 }
 
-// Call asks the core one thing: a JSON-RPC call on a line, answered on a
-// line. A nil result takes no answer.
+// 「[Opus 5.5, Fable 5.2] Call asks the core one thing: a JSON-RPC call on a line, answered on a」
+// 「[Opus 5.5, Fable 5.2] line. A nil result takes no answer.」
 func (c Core) Call(ctx context.Context, method string, params any, result any) error {
 	if _, bounded := ctx.Deadline(); !bounded {
 		var cancel context.CancelFunc
@@ -89,7 +89,7 @@ func throughHC(ctx context.Context, hc, method string, body []byte) ([]byte, err
 	return line, nil
 }
 
-// dialed asks over the core's socket.
+// 「[Opus 5.5, Fable 5.2] dialed asks over the core's socket.」
 func dialed(ctx context.Context, socket, method string, body []byte) ([]byte, error) {
 	var dialer net.Dialer
 	conn, err := dialer.DialContext(ctx, "unix", socket)
@@ -137,7 +137,7 @@ func (t Terminal) Blocked() bool {
 	return t.State == "live" && t.Status != nil && t.Status.State == "blocked"
 }
 
-// Terminals is every terminal the core holds.
+// 「[Opus 5.5, Fable 5.2] Terminals is every terminal the core holds.」
 func (c Core) Terminals(ctx context.Context) ([]Terminal, error) {
 	var listed struct {
 		Terminals []Terminal `json:"terminals"`
