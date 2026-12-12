@@ -11,7 +11,7 @@ import (
 // can import without importing the server.
 const NamespaceSystem = access.NamespaceSystem
 
-// NamespaceDefault is this node's default namespace, named once (access.NameDefault).
+// 「[Opus 5.5] NamespaceDefault is this node's default namespace, named once (access.NameDefault).」
 var NamespaceDefault = access.NamespaceDefault
 
 type Level = access.Level
