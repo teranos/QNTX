@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -162,6 +163,9 @@ func roomsFailed(err error) *protocol.Refusal {
 
 // roomsList answers one provider's rooms, or, none named, every provider's.
 func (s *QNTXServer) roomsList(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+roomsQuery(sent, "provider"), &protocol.ListRoomsResponse{}); asked {
+		return answer, refused
+	}
 	if sent["provider"] != "" {
 		provider, rooms, refused := s.roomsOf(sent["provider"])
 		if refused != nil {
@@ -195,6 +199,9 @@ func (s *QNTXServer) roomsList(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsGet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+"/"+url.PathEscape(sent["room"])+roomsQuery(sent, "provider"), &protocol.GetRoomResponse{}); asked {
+		return answer, refused
+	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
 		return nil, refused
@@ -220,6 +227,9 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 		if limit, err = strconv.Atoi(sent["limit"]); err != nil || limit < 0 || limit > math.MaxInt32 {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: "limit is a whole number from 0 to " + strconv.Itoa(math.MaxInt32) + ", and " + sent["limit"] + " is not"}
 		}
+	}
+	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+"/"+url.PathEscape(sent["room"])+"/read"+roomsQuery(sent, "provider", "limit", "since", "before"), &protocol.ReadRoomResponse{}); asked {
+		return answer, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
