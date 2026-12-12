@@ -12,7 +12,7 @@ import (
 )
 
 // 「[Fable 5.2] backlogKeysOfNode is the etcd am.toml names, as the keys work waits at; nil」
-// 「[Fable 5.2] when it names none.」
+// 「[] when it names none.」
 func (s *QNTXServer) backlogKeysOfNode() backlogKeeper {
 	cfg, err := appcfg.Load()
 	if err != nil || cfg.Etcd.Endpoint == "" {
