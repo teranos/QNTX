@@ -2946,12 +2946,12 @@ func (x *CollectedAll) GetCollected() []*Collected {
 	return nil
 }
 
-// HumansUnread is what humans unread answers, and what humans looked answers
-// after it: who wrote the person asking and is unread, by the last look at
-// each platform.
+// 「[Fable 5.2] HumansUnread is what humans unread answers, and what humans looked answers」
+// 「[Fable 5.2] after it: who wrote the person asking and is unread, by the last look at」
+// 「[Fable 5.2] each platform.」
 type HumansUnread struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// One per platform a look was told of, by its name.
+	// 「[Fable 5.2] One per platform a look was told of, by its name.」
 	Looked        []*HumansLooked `protobuf:"bytes,1,rep,name=looked,proto3" json:"looked,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2994,15 +2994,15 @@ func (x *HumansUnread) GetLooked() []*HumansLooked {
 	return nil
 }
 
-// HumansLooked is the last look at one platform: when it was told, and each
-// conversation it found unread.
+// 「[Fable 5.2] HumansLooked is the last look at one platform: when it was told, and each」
+// 「[Fable 5.2] conversation it found unread.」
 type HumansLooked struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform, as the look named it: linkedin.
+	// 「[Fable 5.2] The platform, as the look named it: linkedin.」
 	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
-	// When the look was told, RFC3339.
+	// 「[Fable 5.2] When the look was told, RFC3339.」
 	At string `protobuf:"bytes,2,opt,name=at,proto3" json:"at,omitempty"`
-	// Each conversation the look found unread. Empty when it found none.
+	// 「[Fable 5.2] Each conversation the look found unread. Empty when it found none.」
 	Unread        []*HumanWrote `protobuf:"bytes,3,rep,name=unread,proto3" json:"unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3059,18 +3059,18 @@ func (x *HumansLooked) GetUnread() []*HumanWrote {
 	return nil
 }
 
-// HumanWrote is one conversation a look found unread.
+// 「[Fable 5.2] HumanWrote is one conversation a look found unread.」
 type HumanWrote struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The human who wrote, by the id the node keeps for them.
+	// 「[Fable 5.2] The human who wrote, by the id the node keeps for them.」
 	Human string `protobuf:"bytes,1,opt,name=human,proto3" json:"human,omitempty"`
-	// Their name, as the platform showed it at the look.
+	// 「[Fable 5.2] Their name, as the platform showed it at the look.」
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// The conversation, by the platform's own id.
+	// 「[Fable 5.2] The conversation, by the platform's own id.」
 	Conversation string `protobuf:"bytes,3,opt,name=conversation,proto3" json:"conversation,omitempty"`
-	// When they wrote, as the platform showed it.
+	// 「[Fable 5.2] When they wrote, as the platform showed it.」
 	When string `protobuf:"bytes,4,opt,name=when,proto3" json:"when,omitempty"`
-	// The last line said in it.
+	// 「[Fable 5.2] The last line said in it.」
 	Last          string `protobuf:"bytes,5,opt,name=last,proto3" json:"last,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

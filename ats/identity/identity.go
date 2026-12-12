@@ -47,9 +47,9 @@ func GenerateUserID(name string) (string, error) {
 	return generateCompactASUID("US", name)
 }
 
-// GenerateHumanID generates a Human ASUID (HU prefix). Format: HU-TIM-7K4M3B9X.
-// As a User's, the name segment is a snapshot taken at minting and the suffix
-// is what makes it unique: a human known by another name is the same human.
+// 「[Fable 5.2] GenerateHumanID generates a Human ASUID (HU prefix). Format: HU-TIM-7K4M3B9X.」
+// 「[Fable 5.2] As a User's, the name segment is a snapshot taken at minting and the suffix」
+// 「[Fable 5.2] is what makes it unique: a human known by another name is the same human.」
 func GenerateHumanID(name string) (string, error) {
 	return generateCompactASUID("HU", name)
 }
