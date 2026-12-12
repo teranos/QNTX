@@ -2,8 +2,8 @@ package auth
 
 import "github.com/teranos/QNTX/internal/access"
 
-// The node these tests stand in for was made before its default was named
-// after it, so its default is named as such a node's is (ADR-026).
+// 「[Opus 5.5] The node these tests stand in for was made before its default was named」
+// 「[Opus 5.5] after it, so its default is named as such a node's is (ADR-026).」
 func init() {
 	if err := access.NameDefault(access.NamespaceDefaultOfOld); err != nil {
 		panic(err)
