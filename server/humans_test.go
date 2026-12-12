@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -131,6 +132,8 @@ func TestALookThatIsNotOneWritesNothing(t *testing.T) {
 		{"platform": "linkedin", "found": "2-first==\tJordan Ellis\tDec 10\n"},
 		{"platform": "linkedin", "found": "\tJordan Ellis\tDec 10\thello\n"},
 		{"platform": "linkedin", "found": "2-first==\t\tDec 10\thello\n"},
+		// 「[Fable 5.2] A space of any kind in an id: a look keeps its ids with a space between.」
+		{"platform": "linkedin", "found": "2-fir\u00a0st==\tJordan Ellis\tDec 10\thello\n"},
 		{"platform": "linkedin", "found": "2-first==\tJordan Ellis\tDec 10\thello\n2-first==\tJordan Ellis\tDec 10\thello\n"},
 	} {
 		_, refusal := s.humansLooked(ctx, sent)
@@ -146,4 +149,57 @@ func TestWhoIsNotAdmittedKnowsNoHumans(t *testing.T) {
 	_, refusal := s.humansUnread(context.Background(), sigil.Sent{})
 	require.NotNil(t, refusal)
 	assert.Equal(t, sigil.Failed, refusal.GetWhy())
+}
+
+// 「[Fable 5.2] The store finds a subject whatever its case (migration 050), and LinkedIn's id」
+// 「[Fable 5.2] of a conversation is base64: two that differ in case alone are two conversations,」
+// 「[Fable 5.2] of two humans.」
+func TestConversationsThatDifferInCaseAloneAreTwo(t *testing.T) {
+	s := rootKnowingServer(t)
+	ctx := aPersonAsking()
+
+	answer, refusal := s.humansLooked(ctx, sigil.Sent{"platform": "linkedin",
+		"found": "2-AbCd==\tJordan Ellis\tDec 10\tJordan: hello\n2-aBcD==\tRiley Okafor\t10:42\tRiley: the deck\n"})
+	require.Nil(t, refusal, refusal.GetSays())
+	unread := lookedAt(t, answer, "linkedin").GetUnread()
+	require.Len(t, unread, 2)
+	jordan, riley := unread[0], unread[1]
+	assert.Equal(t, "Jordan Ellis", jordan.GetName())
+	assert.Equal(t, "Jordan: hello", jordan.GetLast())
+	assert.Equal(t, "Riley Okafor", riley.GetName(), "a conversation was answered with another's line")
+	assert.Equal(t, "Riley: the deck", riley.GetLast())
+	assert.NotEqual(t, jordan.GetHuman(), riley.GetHuman(), "two conversations that differ in case are one human's")
+
+	// The next look meets a third, and knows the first.
+	answer, refusal = s.humansLooked(ctx, sigil.Sent{"platform": "linkedin",
+		"found": "2-ABCD==\tSam Whitlock\t09:15\tSam: hi\n2-AbCd==\tJordan Ellis\tDec 11\tJordan: again\n"})
+	require.Nil(t, refusal, refusal.GetSays())
+	unread = lookedAt(t, answer, "linkedin").GetUnread()
+	require.Len(t, unread, 2)
+	assert.Equal(t, "Sam Whitlock", unread[0].GetName())
+	assert.NotContains(t, []string{jordan.GetHuman(), riley.GetHuman()}, unread[0].GetHuman(), "a new conversation was given a human of another")
+	assert.Equal(t, jordan.GetHuman(), unread[1].GetHuman())
+	assert.Equal(t, "Jordan: again", unread[1].GetLast())
+	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 3)
+}
+
+// 「[Fable 5.2] Two looks at once that meet a conversation for the first time make one human of it.」
+func TestLooksAtOnceMakeOneHumanOfAConversation(t *testing.T) {
+	s := rootKnowingServer(t)
+	ctx := aPersonAsking()
+
+	var looks sync.WaitGroup
+	refused := make([]*protocol.Refusal, 8)
+	for i := range refused {
+		looks.Add(1)
+		go func() {
+			defer looks.Done()
+			_, refused[i] = s.humansLooked(ctx, sigil.Sent{"platform": "linkedin", "found": "2-first==\tJordan Ellis\tDec 10\thello\n"})
+		}()
+	}
+	looks.Wait()
+	for _, refusal := range refused {
+		require.Nil(t, refusal, refusal.GetSays())
+	}
+	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 1, "a conversation met by looks at once is of more than one human")
 }

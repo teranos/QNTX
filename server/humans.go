@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
@@ -149,7 +150,7 @@ func foundOf(found string) ([]foundUnread, error) {
 		}
 		one := foundUnread{strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2]), strings.TrimSpace(parts[3])}
 		switch {
-		case one.conversation == "" || strings.ContainsAny(one.conversation, " \t"):
+		case one.conversation == "" || strings.ContainsFunc(one.conversation, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }):
 			return nil, errors.Newf("line %d of found names no conversation: %s", at+1, strconv.Quote(parts[0]))
 		case one.who == "":
 			return nil, errors.Newf("line %d of found says nobody wrote in %s", at+1, one.conversation)
@@ -166,6 +167,19 @@ func foundOf(found string) ([]foundUnread, error) {
 func everyTime(f ats.AttestationFilter) ats.AttestationFilter {
 	f.TimeStart, f.TimeEnd, f.Limit = types.Unbounded(), types.Unbounded(), ats.EveryRow
 	return f
+}
+
+// 「[Fable 5.2] ofSubject is the lines of exactly this subject. The store finds a subject」
+// 「[Fable 5.2] whatever its case (migration 050), and a platform's id of a conversation is of one」
+// 「[Fable 5.2] case: LinkedIn's is base64.」
+func ofSubject(lines []*types.As, subject string) []*types.As {
+	var exact []*types.As
+	for _, as := range lines {
+		if slices.Contains(as.Subjects, subject) {
+			exact = append(exact, as)
+		}
+	}
+	return exact
 }
 
 func latestOf(lines []*types.As) *types.As {
@@ -201,12 +215,13 @@ func humansWrite(store ats.AttestationStore, by string, at time.Time, subject, p
 // 「[Fable 5.2] humanOfConversation is the human a conversation is of, and "" when the node」
 // 「[Fable 5.2] knows it of nobody yet.」
 func humanOfConversation(store ats.AttestationStore, platform, conversation string) (string, error) {
+	subject := platform + ":conversation:" + conversation
 	held, err := store.GetAttestations(everyTime(ats.AttestationFilter{
-		Subjects: []string{platform + ":conversation:" + conversation}, Predicates: []string{platform + ":conversation"}}))
+		Subjects: []string{subject}, Predicates: []string{platform + ":conversation"}}))
 	if err != nil {
 		return "", errors.Wrapf(err, "whose %s conversation %s is did not read", platform, conversation)
 	}
-	if latest := latestOf(held); latest != nil && len(latest.Contexts) > 0 {
+	if latest := latestOf(ofSubject(held, subject)); latest != nil && len(latest.Contexts) > 0 {
 		return latest.Contexts[0], nil
 	}
 	return "", nil
@@ -226,6 +241,8 @@ func (s *QNTXServer) humansLooked(ctx context.Context, sent sigil.Sent) (any, *p
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "found", Says: err.Error()}
 	}
+	s.humansLooking.Lock()
+	defer s.humansLooking.Unlock()
 	now := time.Now()
 	look, err := identity.GenerateASUID("AS", platform, predicateHumansLooked, of)
 	if err != nil {
@@ -297,12 +314,18 @@ func humansUnreadOf(store ats.AttestationStore, of string) (any, *protocol.Refus
 	answer := &protocol.HumansUnread{Looked: []*protocol.HumansLooked{}}
 	for platform, look := range last {
 		one := &protocol.HumansLooked{Platform: platform, At: look.Timestamp.UTC().Format(time.RFC3339), Unread: []*protocol.HumanWrote{}}
-		for _, conversation := range strings.Fields(humanSaid(look, "conversations")) {
+		// 「[Fable 5.2] A look keeps its conversations with a space between, and no id holds one.」
+		for _, conversation := range strings.Split(humanSaid(look, "conversations"), " ") {
+			if conversation == "" {
+				continue
+			}
+			subject := platform + ":conversation:" + conversation
 			lines, err := store.GetAttestations(everyTime(ats.AttestationFilter{
-				Subjects: []string{platform + ":conversation:" + conversation}, Predicates: []string{platform + ":unread"}}))
+				Subjects: []string{subject}, Predicates: []string{platform + ":unread"}}))
 			if err != nil {
 				return nil, &protocol.Refusal{Why: sigil.Failed, Says: errors.Wrapf(err, "what the look at %s said of %s did not read", platform, conversation).Error()}
 			}
+			lines = ofSubject(lines, subject)
 			at := slices.IndexFunc(lines, func(as *types.As) bool { return humanSaid(as, "look") == look.ID })
 			if at < 0 || len(lines[at].Contexts) == 0 {
 				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the look at " + platform + " names " + conversation + ", and no line of it says who wrote"}
