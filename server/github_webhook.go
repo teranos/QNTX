@@ -176,8 +176,8 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if event != "push" {
 		// "--> work get's placed into etcd"
-		// 「[Fable 5.2] A job that waits for a machine is placed before the rest of the delivery」
-		// 「[Fable 5.2] is read: one etcd did not take is answered as not taken at all.」
+		// 「[] A job that waits for a machine is placed before the rest of the delivery」
+		// 「[] is read: one etcd did not take is answered as not taken at all.」
 		waiting, status, err := g.backlogOf(event, body)
 		if err != nil {
 			g.host.log().Errorw("A delivery did not reach the backlog", "event", event, "error", err)
