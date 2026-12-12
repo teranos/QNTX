@@ -8,6 +8,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/so/actions/prompt"
 	"github.com/teranos/QNTX/ats/storage"
+	"github.com/teranos/QNTX/ats/types"
 	elementstorage "github.com/teranos/QNTX/element/storage"
 	"github.com/teranos/QNTX/pulse/schedule"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -71,3 +72,7 @@ type stubWatchers struct{ storage.Watchers }
 // stubStore stands in for the attestations when a test is about routing rather
 // than about what lands.
 type stubStore struct{ ats.AttestationStore }
+
+// A sqlite node reads what it knows of itself in its default, so a read
+// reaches the stand-in: it holds no lines.
+func (stubStore) GetAttestations(ats.AttestationFilter) ([]*types.As, error) { return nil, nil }
