@@ -163,6 +163,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
 		var command []string
+		cwd := at
 		if s.Agents {
 			if err := herdr.PlaceClaude(s.Binary); err != nil {
 				return false, err
@@ -170,7 +171,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			if err := herdr.GiveToAgents(s.Home); err != nil {
 				return false, err
 			}
-			command = herdr.AsAgents(args)
+			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome
 		} else {
 			binary, argv, err := Invocation(s.Binary, args)
 			if err != nil {
@@ -184,7 +185,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				environment[key] = value
 			}
 		}
-		run := map[string]any{"argv": command, "cwd": at, "env": environment, "name": name,
+		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
 			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
 		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
 			return false, err
