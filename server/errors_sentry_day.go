@@ -224,10 +224,52 @@ type dayRaised struct {
 }
 
 // 「[Opus 5.5] raiseDay raises project's cap today by ten and sends the ten latest of it held back today.」
+//
+// "+10 would mean most recent ten let it and sent to sentry"
+// 「[Opus 5.5] The ten latest held back, whatever held them: the day's cap or the month's shade. ROOT pressed it.」
+// 「[Opus 5.5] CodeRabbit on #2015: it runs under errorsWrite, as an ordinary send does, so no send takes the ten」
+// 「[Opus 5.5] places it opens; what is held is read before the cap is raised, so a raise that fails raises」
+// 「[Opus 5.5] nothing; and what it sends is sent and counted whether the press is still waited for or not.」
 func (s *QNTXServer) raiseDay(ctx context.Context, project string, now time.Time) (dayRaised, error) {
 	day := now.UTC().Format(time.DateOnly)
 	if logger.SentryPerDayOf(project) == 0 {
 		return dayRaised{}, errors.Newf("%s has no cap a day to raise", project)
+	}
+	ctx = context.WithoutCancel(ctx)
+	s.errorsWrite.Lock()
+	defer s.errorsWrite.Unlock()
+	type held struct {
+		key  string
+		made errors.Error
+	}
+	latest, err := func() ([]held, error) {
+		rows, err := s.nodeDB.QueryContext(ctx, `
+			SELECT o.key, o.source, k.error FROM errors_to_sentry o JOIN errors_kept k ON k.key = o.key
+			WHERE o.day = ? AND o.sent = 0 ORDER BY o.at DESC, o.key`, day)
+		if err != nil {
+			return nil, errors.Wrapf(err, "what %s held back today was not read", project)
+		}
+		defer rows.Close()
+		var latest []held
+		for len(latest) < sentryRaisedBy && rows.Next() {
+			var key, source, said string
+			if err := rows.Scan(&key, &source, &said); err != nil {
+				return nil, errors.Wrap(err, "failed to read an error held back from Sentry")
+			}
+			if s.projectOf(source) != project {
+				continue
+			}
+			var made errors.Error
+			if err := json.Unmarshal([]byte(said), &made); err != nil {
+				s.logger.Named("errors").Warnw("An error held back from Sentry does not read, and is not sent", "key", key, "error", err)
+				continue
+			}
+			latest = append(latest, held{key, made})
+		}
+		return latest, errors.Wrapf(rows.Err(), "what %s held back today was not read whole", project)
+	}()
+	if err != nil {
+		return dayRaised{}, err
 	}
 	if _, err := s.nodeDB.ExecContext(ctx,
 		`INSERT INTO sentry_day_raised (project, day, by) VALUES (?, ?, ?)
@@ -236,34 +278,6 @@ func (s *QNTXServer) raiseDay(ctx context.Context, project string, now time.Time
 		return dayRaised{}, errors.Wrapf(err, "failed to raise the cap of %s on %s", project, day)
 	}
 	raised := dayRaised{Project: project, Day: day, PerDay: s.perDayOf(ctx, project, day), Sent: []string{}}
-	rows, err := s.nodeDB.QueryContext(ctx, `
-		SELECT o.key, o.source, k.error FROM errors_to_sentry o JOIN errors_kept k ON k.key = o.key
-		WHERE o.day = ? AND o.sent = 0 ORDER BY o.at DESC, o.key`, day)
-	if err != nil {
-		return raised, errors.Wrapf(err, "the cap of %s was raised, and what it held back today was not read", project)
-	}
-	type held struct {
-		key  string
-		made errors.Error
-	}
-	var latest []held
-	for rows.Next() && len(latest) < sentryRaisedBy {
-		var key, source, said string
-		if err := rows.Scan(&key, &source, &said); err != nil {
-			rows.Close()
-			return raised, errors.Wrap(err, "failed to read an error held back from Sentry")
-		}
-		if s.projectOf(source) != project {
-			continue
-		}
-		var made errors.Error
-		if err := json.Unmarshal([]byte(said), &made); err != nil {
-			s.logger.Named("errors").Warnw("An error held back from Sentry does not read, and is not sent", "key", key, "error", err)
-			continue
-		}
-		latest = append(latest, held{key, made})
-	}
-	rows.Close()
 	for _, one := range latest {
 		if !showToSentry(one.made) {
 			continue

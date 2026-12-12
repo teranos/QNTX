@@ -786,6 +786,11 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		if err := s.nodeRecords().nodeRecord(s.nodeActor(), activitiesSubject, token, "_", recorded); err != nil {
 			failed = append(failed, err.Error())
 		}
+		// 「[Opus 5.5] CodeRabbit on #2015: what stands of Sentry, ended, is started again when it stands again,」
+		// 「[Opus 5.5] the same day's full day too, whose since is the same.」
+		if stands.Waits == sentryWaits && waits == nil {
+			sentryStartedOn.Delete(stands.Phone)
+		}
 		// 「[Opus 5.5] Alerted of on a phone: written once in the look, however many phones it was said to.」
 		if err == nil && waits != nil {
 			said.add(waits.alerts)
