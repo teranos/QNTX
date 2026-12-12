@@ -241,6 +241,7 @@ var nodeReaders = map[string]string{
 	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
 	"errors_sentry.go:ladder":                     "where the month stands with Sentry: what was sent and offered",
 	"errors_sentry.go:offerToSentry":              "what of the node's errors is offered to Sentry, and what was sent",
+	"phones_insights.go:alerted":                  "which of the node's own errors the island alerted of, and when",
 	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
 	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
 	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",

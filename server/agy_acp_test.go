@@ -99,7 +99,7 @@ func TestAgySessionReadsAsTheOthers(t *testing.T) {
 	_, refused := sayingToAgy(s, sigil.Sent{"says": "how long has the box been up?"})
 	require.Nil(t, refused)
 
-	answer, refused := s.harnessSession(s.agyHarness())
+	answer, refused := s.harnessSession(s.agyHarness(), 0)
 	require.Nil(t, refused)
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string

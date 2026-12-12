@@ -117,9 +117,11 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 }
 
 // GitHubThroughThePrimary is how a peer asks GitHub, or false on a node with
-// no primary, which asks with a token of its own.
+// 「[Fable 5.2, Opus 5.5] no primary, which asks with a token of its own. A node that holds a GitHub」
+// 「[Fable 5.2, Opus 5.5] App asks with it, primary or not: q logs in at laye, which hands」
+// 「[Fable 5.2, Opus 5.5] /auth/github back to q, and q refused itself (2026-12-09).」
 func (h *Handler) GitHubThroughThePrimary() (GitHubGet, GitHubLocate, bool) {
-	if !h.logsInElsewhere {
+	if !h.logsInElsewhere || h.githubApp != nil {
 		return nil, nil, false
 	}
 	return h.askGitHubOfThePrimary, h.locateGitHubOfThePrimary, true

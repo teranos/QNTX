@@ -106,6 +106,51 @@ func TestATurnInASessionIsReadFromTheSessionToWhereHerdrCoreSaysItEnded(t *testi
 	}
 }
 
+// 「[Fable 5.2, Opus 5.5] Answered by the chat, after the person sent /effort medium:」
+//
+// "error: no_result"
+//
+// 「[Fable 5.2, Opus 5.5] The person, of it:」
+//
+// "Why this error?"
+func TestACommandClaudeCodeRunsItselfEndsItsTurnWithWhatItPrinted(t *testing.T) {
+	held := sessionSilent
+	sessionSilent = time.Hour
+	t.Cleanup(func() { sessionSilent = held })
+	home := t.TempDir()
+	log := filepath.Join(home, "s-1.jsonl")
+	sent := time.Now().UnixMilli()
+	// 「[Fable 5.2, Opus 5.5] herdr-core says nothing new: the session was idle before and is still.」
+	socket := standInCore(t, func() map[string]any {
+		return map[string]any{"status": map[string]any{"state": "idle"}, "status_ms": sent - 60_000}
+	})
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1", Log: log, Sent: sent}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := `{"type":"user","sessionId":"s-1","message":{"role":"user","content":"<command-name>/effort</command-name>\n            <command-args>medium</command-args>"}}
+{"type":"user","sessionId":"s-1","message":{"role":"user","content":"<local-command-stdout>Set effort level to medium</local-command-stdout>"}}
+`
+	if err := os.WriteFile(log, []byte(ran), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	answer, err := Turn{Session: "s-1", Stream: stream}.Follow(ctx, func(Message) {})
+	if err != nil {
+		t.Fatalf("Follow: %v", err)
+	}
+	if answer.IsError || answer.Text != "Set effort level to medium" {
+		t.Errorf("the answer is %+v", answer)
+	}
+}
+
 func TestASessionThatWaitsOnAPersonAnswersSo(t *testing.T) {
 	// Waited on no longer: the turn answers that it waits.
 	held := sessionWaitsOnAPerson
@@ -201,5 +246,67 @@ func TestATurnApartIsSaidNowhereButInHerdrCore(t *testing.T) {
 	said := Said{Started: noted, Binary: "/bin/false", Home: t.TempDir(), Session: "s-1", Says: "hi", Mode: "dontAsk", Apart: true}
 	if _, err := said.Run(context.Background(), func(Message) {}); err == nil || !strings.Contains(err.Error(), "keeps no herdr-core") {
 		t.Errorf("a turn apart on a node with no herdr-core was not refused: %v", err)
+	}
+}
+
+// 「[Opus 5.5] A person pressing stop on a turn in a session in herdr-core presses」
+// 「[Opus 5.5] herdr-core's stop key: the session goes on, where a signal ended it.」
+func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "hc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "default.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	asked := make(chan string, 4)
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(conn).ReadBytes('\n')
+			var call struct {
+				Method string         `json:"method"`
+				Params map[string]any `json:"params"`
+			}
+			_ = json.Unmarshal(line, &call)
+			asked <- call.Method + " " + call.Params["terminal"].(string)
+			answer, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{}})
+			_, _ = conn.Write(append(answer, '\n'))
+			_ = conn.Close()
+		}
+	}()
+
+	home := t.TempDir()
+	if err := os.MkdirAll(turnsDir(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stream := newStream(home, "s-1")
+	turn := inSession{Socket: socket, Terminal: "qntx-s1", Session: "s-1"}
+	first, _ := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
+	if err := os.WriteFile(stream, append(first, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// 「[Opus 5.5] The session's pid, were it signalled, is no process of this test's.」
+	if err := os.WriteFile(stream+".pid", []byte("2147483646"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Interrupt(home, filepath.Base(stream)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-asked:
+		if !strings.HasPrefix(got, "terminal.interrupt qntx-s1") {
+			t.Fatalf("herdr-core was asked %q, not to press the stop key of qntx-s1", got)
+		}
+	default:
+		t.Fatal("herdr-core was not asked to stop the turn")
 	}
 }

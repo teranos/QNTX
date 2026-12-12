@@ -296,12 +296,19 @@ func TestANamespaceOptsIntoAnAgentInPiAlongsideClaudeCode(t *testing.T) {
 	claude, refused := rootAsksAm(s, "set", sonnetGarden)
 	require.Nil(t, refused)
 
-	pi, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "pi", "model": "anthropic/claude-opus-4.6", "thinking": "low", "provider": "openrouter"})
+	_, refused = rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "pi", "model": "anthropic/claude-opus-4.6", "thinking": "low", "provider": "openrouter"})
+	require.NotNil(t, refused, "nothing on the node thinks below medium")
+	assert.Equal(t, "thinking", refused.Param)
+	_, refused = rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "claude", "model": "claude-sonnet-5-5", "effort": "low", "permission_mode": "dontAsk"})
+	require.NotNil(t, refused, "nothing on the node runs below effort medium")
+	assert.Equal(t, "effort", refused.Param)
+
+	pi, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "pi", "model": "anthropic/claude-opus-4.6", "thinking": "high", "provider": "openrouter"})
 	require.Nil(t, refused)
 	holds(t, s.agentsSignum(), "set", pi)
 	assert.Equal(t, "garden", pi.GetNamespace())
 	assert.Equal(t, "anthropic/claude-opus-4.6", pi.GetPi().GetModel())
-	assert.Equal(t, "low", pi.GetPi().GetThinking())
+	assert.Equal(t, "high", pi.GetPi().GetThinking())
 	assert.NotEmpty(t, pi.GetPi().GetDid())
 	assert.NotEqual(t, claude.GetAgent().GetDid(), pi.GetPi().GetDid(), "the agent in Pi is an agent of its own")
 	assert.NotEqual(t, s.nodeAgent.did, pi.GetPi().GetDid(), "the agent in Pi is not the Node Agent")
@@ -361,7 +368,7 @@ func TestWhoSetsANamespacesAgent(t *testing.T) {
 	require.Nil(t, refused)
 	assert.Equal(t, gardener, am.GetSetBy())
 
-	super, refused := askingAm(s, "https://example.org/super", auth.LevelSuper, nil, "set", sigil.Sent{"namespace": "orchard", "harness": "claude", "model": "claude-sonnet-5-5", "effort": "low", "permission_mode": "dontAsk"})
+	super, refused := askingAm(s, "https://example.org/super", auth.LevelSuper, nil, "set", sigil.Sent{"namespace": "orchard", "harness": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "permission_mode": "dontAsk"})
 	require.Nil(t, refused)
 	assert.Equal(t, "https://example.org/super", super.GetSetBy())
 
@@ -410,7 +417,7 @@ func TestThePiAgentOfANamespaceAnswersOnTheNamespacesKey(t *testing.T) {
 	s, _, in := runningNamespaceAgents(t)
 	binary, piRan := claudeStandIn(t, piAnswered)
 	piPluginRuns(t, s, binary)
-	set, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "pi", "model": "anthropic/claude-opus-4.6", "thinking": "low", "provider": "openrouter"})
+	set, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "garden", "harness": "pi", "model": "anthropic/claude-opus-4.6", "thinking": "high", "provider": "openrouter"})
 	require.Nil(t, refused)
 
 	saying := sigil.Sent{"namespace": "garden", "harness": "pi", "says": "how long has the box been up?"}
@@ -430,7 +437,7 @@ func TestThePiAgentOfANamespaceAnswersOnTheNamespacesKey(t *testing.T) {
 
 	args := ranWith(t, piRan, "0", "args")
 	assert.Equal(t, "openrouter/anthropic/claude-opus-4.6", after(args, "--model"))
-	assert.Equal(t, "low", after(args, "--thinking"))
+	assert.Equal(t, "high", after(args, "--thinking"))
 	assert.Contains(t, after(args, "--append-system-prompt"), set.GetPi().GetDid())
 	assert.Contains(t, args, "--no-builtin-tools", "none of Pi's own tools: the node's MCP alone")
 	env := ranWith(t, piRan, "0", "env")

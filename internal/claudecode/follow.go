@@ -84,6 +84,18 @@ func (t Turn) Follow(ctx context.Context, each func(Message)) (Answer, error) {
 // follows it reads it ending unanswered. A turn already gone is no error.
 func Interrupt(home, name string) error {
 	stream := filepath.Join(turnsDir(home), name)
+	// 「[Opus 5.5] A turn said in a session in herdr-core is stopped by herdr-core's stop key:」
+	// 「[Opus 5.5] signalled, the session itself ended, and the turn with no_result.」
+	if turn, said, err := saidInSession(stream); err != nil {
+		return err
+	} else if said {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := hcCall(ctx, turn.Socket, "terminal.interrupt", map[string]any{"terminal": turn.Terminal}, nil); err != nil {
+			return errors.Wrapf(err, "the turn in session %s in herdr-core was not interrupted", turn.Terminal)
+		}
+		return nil
+	}
 	held, err := os.ReadFile(stream + ".pid")
 	if os.IsNotExist(err) {
 		return nil
@@ -103,6 +115,33 @@ func Interrupt(home, name string) error {
 		return errors.Wrapf(err, "the turn printing to %s, process %d, was not interrupted", stream, pid)
 	}
 	return nil
+}
+
+// 「[Opus 5.5] saidInSession is the session in herdr-core the turn printing to stream was」
+// 「[Opus 5.5] said in, from its first line; false for a turn Claude Code prints itself, or」
+// 「[Opus 5.5] a stream already gone.」
+func saidInSession(stream string) (inSession, bool, error) {
+	file, err := os.Open(stream)
+	if os.IsNotExist(err) {
+		return inSession{}, false, nil
+	}
+	if err != nil {
+		return inSession{}, false, errors.Wrapf(err, "the stream %s did not open", stream)
+	}
+	defer file.Close()
+	first, err := bufio.NewReaderSize(file, 1<<16).ReadBytes('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return inSession{}, false, errors.Wrapf(err, "the stream %s did not read", stream)
+	}
+	var m Message
+	if json.Unmarshal(first, &m) != nil || m.Type != sessionType || m.Subtype != sessionSubtype {
+		return inSession{}, false, nil
+	}
+	var turn inSession
+	if err := json.Unmarshal([]byte(m.Result), &turn); err != nil {
+		return inSession{}, false, errors.Wrapf(err, "the stream %s names no session in herdr-core it was said in", stream)
+	}
+	return turn, true, nil
 }
 
 // pidRuns is whether the process the stream names is still there.

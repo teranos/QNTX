@@ -14,7 +14,9 @@
 package namespaces
 
 import (
+	"sort"
 	"sync"
+	"time"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
@@ -86,6 +88,66 @@ type Held struct {
 	// what a namespace then runs for itself is the server's, so it is handed in
 	// rather than known here.
 	starting func(*Universe)
+	// 「[Opus 5.5] stopping is what stops what starting started, as a namespace closes.」
+	stopping func(*Universe)
+	// 「[Opus 5.5] named is when each open namespace was last named at a door, by slug.」
+	named map[string]time.Time
+	// 「[Opus 5.5] clock is the node's clock; nil is time.Now.」
+	clock func() time.Time
+}
+
+func (h *Held) now() time.Time {
+	if h.clock == nil {
+		return time.Now()
+	}
+	return h.clock()
+}
+
+// 「[Opus 5.5] SetStopping names what stops what a namespace started, called as it closes:」
+// 「[Opus 5.5] switched off, ended, or resting. Never while the lock is held.」
+func (h *Held) SetStopping(stopping func(*Universe)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stopping = stopping
+}
+
+// "I wonder if there is a way to make non system non default namespaces chill out sometimes if there isnt any activity for it"
+
+// 「[Opus 5.5] Rest closes every namespace no door named for longer than idle, and says」
+// 「[Opus 5.5] which. default and system are not among the ones opened here, so they never」
+// 「[Opus 5.5] rest. A rested namespace is opened and started again by the next caller that」
+// 「[Opus 5.5] names it. Zero idle rests none.」
+func (h *Held) Rest(idle time.Duration) []string {
+	if h == nil || idle <= 0 {
+		return nil
+	}
+	h.mu.Lock()
+	cutoff := h.now().Add(-idle)
+	var resting []*Universe
+	for key, u := range h.open {
+		if h.named[key].After(cutoff) {
+			continue
+		}
+		delete(h.open, key)
+		delete(h.named, key)
+		resting = append(resting, u)
+	}
+	closer, closes := h.opener.(Closer)
+	stopping := h.stopping
+	h.mu.Unlock()
+
+	sort.Slice(resting, func(i, j int) bool { return resting[i].Name() < resting[j].Name() })
+	var names []string
+	for _, u := range resting {
+		if stopping != nil {
+			stopping(u)
+		}
+		if closes {
+			closer.CloseNamespace(u.Name())
+		}
+		names = append(names, u.Name())
+	}
+	return names
 }
 
 // SetDefault names the universe a caller who names none acts in.
@@ -141,14 +203,19 @@ func (h *Held) Forget(namespace string) {
 	h.mu.Lock()
 	u, wasOpen := h.open[slug.Of(namespace)]
 	delete(h.open, slug.Of(namespace))
+	delete(h.named, slug.Of(namespace))
 	if in, opening := h.opening[slug.Of(namespace)]; opening {
 		in.forgotten = true
 	}
 	closer, closes := h.opener.(Closer)
+	stopping := h.stopping
 	h.mu.Unlock()
 
 	// Outside the lock. What a namespace runs for itself may reach back for the
 	// namespace, the same reason starting one is done with the lock released.
+	if wasOpen && u != nil && stopping != nil {
+		stopping(u)
+	}
 	if wasOpen && closes && u != nil {
 		closer.CloseNamespace(u.Name())
 	}
@@ -421,6 +488,7 @@ func (h *Held) universeIn(namespace string) (*Universe, error) {
 	}
 	key := slug.Of(namespace)
 	if u, ok := h.open[key]; ok {
+		h.markNamed(key)
 		h.mu.Unlock()
 		return u, nil
 	}
@@ -450,6 +518,7 @@ func (h *Held) universeIn(namespace string) (*Universe, error) {
 			h.open = map[string]*Universe{}
 		}
 		h.open[key] = in.u
+		h.markNamed(key)
 	}
 	closer, closes := opener.(Closer)
 	h.mu.Unlock()
@@ -505,4 +574,12 @@ func openOne(known storage.Namespaces, opener Opener, namespace string) (*Univer
 		return nil, errors.Wrapf(err, "failed to open the universe %s", found.Name)
 	}
 	return u, nil
+}
+
+// 「[Opus 5.5] markNamed is a namespace named at a door now. Called with the lock held.」
+func (h *Held) markNamed(key string) {
+	if h.named == nil {
+		h.named = map[string]time.Time{}
+	}
+	h.named[key] = h.now()
 }

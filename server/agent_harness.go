@@ -117,7 +117,7 @@ func (s *QNTXServer) nodeAgentSignum() sigil.Signum {
 				{
 					Name:   "session",
 					Does:   "The Node Agent's one session in the harness named, whole: everything said to it there by whoever said it, as a transcript.",
-					Takes:  []*protocol.Param{harness},
+					Takes:  []*protocol.Param{harness, lastParam()},
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: nodeAgentPath + "/session"},
 				},
@@ -318,7 +318,7 @@ func (s *QNTXServer) nodeAgentSession(_ context.Context, sent sigil.Sent) (any, 
 	if refused != nil {
 		return nil, refused
 	}
-	return s.harnessSession(h)
+	return s.harnessSession(h, newestAsked(sent))
 }
 
 // harnessAgent is the agent, when it can be spoken to in h.
@@ -418,12 +418,12 @@ type agentIn struct {
 
 // harnessSession reads the agent's session in h from where it is written, so
 // whoever may talk to it reads all of it, wherever they stand.
-func (s *QNTXServer) harnessSession(h *harness) (any, *protocol.Refusal) {
+func (s *QNTXServer) harnessSession(h *harness, last int) (any, *protocol.Refusal) {
 	agent, refused := s.harnessAgent(h)
 	if refused != nil {
 		return nil, refused
 	}
-	return s.readAgentSession(agent, agent.in(h))
+	return s.readAgentSession(agent, agent.in(h), last)
 }
 
 // harnessesHeld is each harness's binary on this node, by the harness's name.

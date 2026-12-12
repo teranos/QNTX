@@ -112,7 +112,11 @@ func Quiet(home string) error {
 	if dir == "" {
 		dir = filepath.Join(home, ".config")
 	}
-	path := filepath.Join(dir, "herdr-core", "config.toml")
+	return quiet(filepath.Join(dir, "herdr-core", "config.toml"))
+}
+
+// 「[Opus 5.5] quiet writes notes off into the config at path.」
+func quiet(path string) error {
 	held, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return errors.Wrapf(err, "herdr-core's config %s did not read", path)

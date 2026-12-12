@@ -180,6 +180,11 @@ const (
 	// a call at the gate; this is the call at its end.
 	MCPToolTook = "qntx.mcp.tool.took"
 
+	// 「[Opus 5.5] HTTPTook is how long the node took to answer one request, from its arriving」
+	// 「[Opus 5.5] at the access log to the handler returning, sliced by the route the mux」
+	// 「[Opus 5.5] matched and the status it answered. What a person waited on the node for.」
+	HTTPTook = "qntx.http.took"
+
 	// 「[Opus 5.5] LinesServed is one per time the primary answered a peer asking for its」
 	// 「[Opus 5.5] lines, sliced by the peer and by how it ended: served, or refused. A peer」
 	// 「[Opus 5.5] asks every auth.LinesEvery, so a peer that stopped asking is this number」
@@ -247,6 +252,10 @@ const (
 	// AttrMethod is the request's HTTP verb. Bounded: a handful of methods,
 	// never a caller-chosen string.
 	AttrMethod = "method"
+
+	// 「[Opus 5.5] AttrStatus is the HTTP status a request was answered with, as a word: "200".」
+	// 「[Opus 5.5] Bounded: the statuses net/http writes, never a caller-chosen string.」
+	AttrStatus = "status"
 
 	// AttrKind is what a refusal was: expected, a client asking what the node
 	// does not answer, or a defect, the node failing what it should answer.

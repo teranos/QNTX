@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -45,6 +46,56 @@ func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", "/var/state")
 	if got := Socket("/root"); got != "/var/state/herdr-core/default/default.sock" {
 		t.Errorf("the socket is %s", got)
+	}
+}
+
+func TestTheAgentsCoreRunsAsQntxHcApartFromTheAgents(t *testing.T) {
+	got := strings.Join(agentsArgs(AgentsBinary), " ")
+	for _, want := range []string{
+		"--unit qntx-hc-herdr-core", "--uid=qntx-hc", "--gid=qntx-hc",
+		"--setenv=HOME=/var/lib/qntx-hc", "-p KillMode=process",
+		"/usr/local/libexec/qntx/herdr-core serve",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("systemd-run is given %q, without %q", got, want)
+		}
+	}
+	if strings.Contains(got, "qntx-agents") {
+		t.Errorf("the core is run with the agents' user in %q", got)
+	}
+	if AgentsSocket() != "/var/lib/qntx-hc/.local/state/herdr-core/default/default.sock" {
+		t.Errorf("the agents' socket is %s", AgentsSocket())
+	}
+}
+
+func TestQntxHcMayStartOnlyClaudeAsTheAgents(t *testing.T) {
+	if got := sudoersRule(); got != "qntx-hc ALL=(qntx-agents) NOPASSWD:SETENV: /usr/local/libexec/qntx/claude\n" {
+		t.Errorf("the sudoers rule is %q", got)
+	}
+}
+
+func TestAnAgentIsStartedAsQntxAgentsThroughTheOneRule(t *testing.T) {
+	got := strings.Join(AsAgents([]string{"--model", "m"}), " ")
+	if got != "/usr/bin/sudo -n -E -H -u qntx-agents -- /usr/local/libexec/qntx/claude --model m" {
+		t.Errorf("an agent is started with %q", got)
+	}
+}
+
+func TestTheAgentsBinaryIsPlacedOnceAndRunnable(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "from"), filepath.Join(dir, "libexec", "herdr-core")
+	if err := os.WriteFile(from, []byte("core"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := placeBinary(from, to); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(to)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("the placed binary is %v, %v", info, err)
+	}
+	if err := placeBinary(from, to); err != nil {
+		t.Fatalf("placing the same binary again: %v", err)
 	}
 }
 

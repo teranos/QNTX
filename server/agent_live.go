@@ -41,7 +41,12 @@ func (s *QNTXServer) HandleElementLive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no element is named")
 		return
 	}
-	agent, refused := s.holdElementAgent(element)
+	as, refused := asOf(map[string]string{"as": r.URL.Query().Get("as")})
+	if refused != nil {
+		writeError(w, http.StatusBadRequest, refused.Says)
+		return
+	}
+	agent, refused := s.holdElementAgent(element, as)
 	if refused != nil {
 		writeError(w, http.StatusNotFound, refused.Says)
 		return

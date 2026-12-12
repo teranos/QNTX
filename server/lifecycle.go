@@ -155,6 +155,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	}
 
 	sacred.Go("server.pprof", func() { s.servePprof(s.deps.cfg.Server.PprofPort) })
+	s.startResting(s.deps.cfg.Server.NamespaceIdle)
 
 	s.httpServer = &http.Server{
 		Addr: fmt.Sprintf("%s:%d", s.bindAddress, port),

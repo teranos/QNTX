@@ -105,6 +105,10 @@ func (i islandShown) MarshalJSON() ([]byte, error) {
 	if len(i.Shown.opens) > 0 {
 		state["opens"] = i.Shown.opens
 	}
+	// "Thin line between each item."
+	if len(i.Shown.shows) > 0 {
+		state["shows"] = i.Shown.shows
+	}
 	return json.Marshal(state)
 }
 

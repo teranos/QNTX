@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/effort"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -119,6 +120,10 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 		s.logger.Warnw("am.toml names Claude Code under [agent.root] itself, the way it was named before [agent.root.claude]: read as [agent.root.claude], move it there",
 			"keys", moved)
 	}
+	if unread := root.UnreadKeys(); len(unread) > 0 {
+		s.logger.Warnw("am.toml names an effort, which the node does not read: the Node Agent runs at effort "+effort.Node+", and nothing on the node runs below "+effort.Least+"; take these keys out of am.toml",
+			"keys", unread)
+	}
 	// 「[Opus 5.5] A Node Agent named in any harness is one: Claude Code no more than the others.」
 	if !root.Named() {
 		return nil
@@ -172,8 +177,7 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	// the turns the node's last process left are read on.
 	in := agent.in(s.claudeHarness())
 	in.turn <- struct{}{}
-	effort := root.Claude.Effort
-	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, effort, since) })
+	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, effort.Node, since) })
 	return nil
 }
 
