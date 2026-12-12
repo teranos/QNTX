@@ -143,8 +143,8 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 				return
 			}
 			held := door.grant.load()
-			// An agent that is ROOT's speaks for who ROOT is now: a node hears
-			// its roots from its primary, after the agent was named.
+			// 「[Opus 5.5, Fable 5.2] An agent that is ROOT's speaks for who ROOT is now: a node hears」
+			// 「[Opus 5.5, Fable 5.2] its roots from its primary, after the agent was named.」
 			if s.authHandler != nil {
 				now, err := s.authHandler.ForRootNow(held)
 				if err != nil {
