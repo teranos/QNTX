@@ -16,10 +16,10 @@ type Identity struct {
 	PrivateKey ed25519.PrivateKey
 	PublicKey  ed25519.PublicKey
 	DID        string
-	// Name is what the node was named, once (Named). Empty on a node made
-	// before its name was kept, until its next start.
+	// 「[Opus 5.5] Name is what the node was named, once (Named). Empty on a node made」
+	// 「[Opus 5.5] before its name was kept, until its next start.」
 	Name string
-	// DefaultNamespace is what the node's default namespace is called, once.
+	// 「[Opus 5.5] DefaultNamespace is what the node's default namespace is called, once.」
 	DefaultNamespace string
 }
 
@@ -40,7 +40,7 @@ type Handler struct {
 	logger      *zap.SugaredLogger
 }
 
-// StoreOf is the identity store a node keeps in its SQLite database.
+// 「[Opus 5.5] StoreOf is the identity store a node keeps in its SQLite database.」
 func StoreOf(db *sql.DB) IdentityStore {
 	return &store{db: db}
 }
