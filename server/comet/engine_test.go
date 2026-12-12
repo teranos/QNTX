@@ -15,7 +15,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// engineMaker is a node whose make leaves each binary its goal builds, and says which goals it ran.
+// 「[Opus 5.5] engineMaker is a node whose make leaves each binary its goal builds, and says which goals it ran.」
 type engineMaker struct {
 	builds   string
 	failOn   string
