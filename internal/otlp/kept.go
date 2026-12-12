@@ -10,6 +10,8 @@ package otlp
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"sync"
 	"time"
 
@@ -73,6 +75,10 @@ func (k *keeping) OnEnd(s sdktrace.ReadOnlySpan) {
 		StatusMessage: s.Status().Description,
 		Attributes:    attributes,
 	}
+	k.keep(ended)
+}
+
+func (k *keeping) keep(ended Ended) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if len(k.ended) >= spansHeld {
@@ -80,6 +86,21 @@ func (k *keeping) OnEnd(s sdktrace.ReadOnlySpan) {
 		return
 	}
 	k.ended = append(k.ended, ended)
+}
+
+// "at its current rate we will lose sentry again because of our usage of it,"
+//
+// 「[Opus 5.5] KeepOwn keeps a span the node alone measured, with a trace of its own: it goes to」
+// 「[Opus 5.5] no processor, so not to Sentry. Its TraceID and SpanID are made here.」
+func KeepOwn(ended Ended) {
+	ended.TraceID, ended.SpanID = randomHex(16), randomHex(8)
+	kept.keep(ended)
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (k *keeping) Shutdown(context.Context) error   { return nil }

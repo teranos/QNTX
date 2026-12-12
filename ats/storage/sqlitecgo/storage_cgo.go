@@ -1132,9 +1132,12 @@ func (rs *RustStore) QueryAttestationsRaw(sql string, params []any) ([]*types.As
 // Closes all read connections, checkpoints, and reopens them.
 // Acquires muWrite to prevent concurrent writes during checkpoint.
 func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
 	rs.muWrite.Lock()
+	held := time.Now()
 	rs.SetWriteHolder("wal-checkpoint")
 	defer func() { rs.ClearWriteHolder(); rs.muWrite.Unlock() }()
+	defer func() { keepCheckpoint("TRUNCATE", rs.dbPath, asked, held, busy, walPages, checkpointedPages, err) }()
 
 	if rs.closed {
 		return 0, 0, 0, errors.New("store is closed")
@@ -1182,9 +1185,12 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 // It copies the pages no reader still holds and waits on none, so the read
 // pool stays open. Acquires muWrite, which the write connection is held by.
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
 	rs.muWrite.Lock()
+	held := time.Now()
 	rs.SetWriteHolder("wal-checkpoint")
 	defer func() { rs.ClearWriteHolder(); rs.muWrite.Unlock() }()
+	defer func() { keepCheckpoint("PASSIVE", rs.dbPath, asked, held, busy, walPages, checkpointedPages, err) }()
 
 	if rs.closed {
 		return 0, 0, 0, errors.New("store is closed")
