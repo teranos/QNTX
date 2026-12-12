@@ -35,10 +35,22 @@ type Run struct {
 	MCP    []claudecode.MCPServer
 	Mode   string
 	Allow  []string
+	In     string
 	Env    []string
 	Apart  bool
 	// Herdr is the herdr-core the node holds, which a turn apart runs in.
-	Herdr string
+	Herdr  string
+	Agents bool
+	Own    string
+}
+
+// RunOf is how s is run, as core sends it to the plugin.
+func RunOf(s claudecode.Said) Run {
+	return Run{
+		Home: s.Home, Session: s.Session, Resumes: s.Resumes, Model: s.Model, Effort: s.Effort,
+		Token: s.Token, System: s.System, MCP: s.MCP, Mode: s.Mode, Allow: s.Allow, In: s.In,
+		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, Agents: s.Agents, Own: s.Own,
+	}
 }
 
 // Record is one record Claude Code prints while a turn runs.
@@ -73,7 +85,8 @@ func (r Run) said(binary, says string, started func(string)) claudecode.Said {
 	return claudecode.Said{
 		Binary: binary, Home: r.Home, Session: r.Session, Resumes: r.Resumes, Says: says,
 		Model: r.Model, Effort: r.Effort, Token: r.Token, System: r.System, MCP: r.MCP,
-		Mode: r.Mode, Allow: r.Allow, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr, Started: started,
+		Mode: r.Mode, Allow: r.Allow, In: r.In, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr,
+		Agents: r.Agents, Own: r.Own, Started: started,
 	}
 }
 
