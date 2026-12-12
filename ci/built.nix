@@ -172,7 +172,7 @@ in
         uses = "actions/checkout@v5";
         "with" = {
           ref = commit;
-          # The tags, so git describe names the build by the one it is past.
+          # 「[Fable 5.2] The tags, so git describe names the build by the one it is past.」
           fetch-depth = 0;
         };
       }
