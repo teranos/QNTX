@@ -65,12 +65,36 @@ func TestTheNodeAgentIsRootsKindAndItsOwnDID(t *testing.T) {
 	assert.Empty(t, held, "a token was written for the Node Agent")
 }
 
-// It speaks for ROOT, so a node that lists nobody has nobody for it to speak for.
-func TestTheNodeAgentSpeaksForSomebodyListed(t *testing.T) {
+// "i want the strructutural forever solution and not have to think about it"
+//
+// A node that knows no ROOT yet still names its Node Agent. It speaks for
+// nobody and reaches nothing, until the node hears who ROOT is.
+func TestTheNodeAgentSpeaksForRootOnceTheNodeKnowsOne(t *testing.T) {
 	h, _ := nodeAgentHandler()
-	_, err := h.NodeAgentGrant(nodeAgentDID(t))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "auth.root_identities")
+	did := nodeAgentDID(t)
+	grant, err := h.NodeAgentGrant(did)
+	require.NoError(t, err)
+	assert.Empty(t, grant.MintedBy)
+	status, _ := throughDoor(h, grant, Reach{})
+	assert.Equal(t, http.StatusUnauthorized, status, "an agent speaking for nobody was admitted")
+
+	// The primary says who the roots are, after the agent was named.
+	h.identities.setFromPrimary([]string{mastodonAccount})
+	now, err := h.ForRootNow(grant)
+	require.NoError(t, err)
+	status, admitted := throughDoor(h, now, Reach{})
+	require.Equal(t, http.StatusOK, status)
+	assert.Equal(t, mastodonAccount, admitted.Identity, "it speaks for ROOT")
+	assert.Equal(t, did, admitted.ActsAs())
+}
+
+// A grant that is not of ROOT's kind is never made ROOT's.
+func TestOnlyRootsKindSpeaksForRootNow(t *testing.T) {
+	h, _ := nodeAgentHandler(mastodonAccount)
+	grant := Grant{DID: nodeAgentDID(t), Label: "somebody's", MintedBy: "somebody", Level: LevelToken, Namespaces: []string{"garden"}}
+	now, err := h.ForRootNow(grant)
+	require.NoError(t, err)
+	assert.Equal(t, grant, now)
 }
 
 // ROOT struck out of am.toml takes the Node Agent with it at the next request.

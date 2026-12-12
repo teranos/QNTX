@@ -143,6 +143,25 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 				return
 			}
 			held := door.grant.load()
+			// An agent that is ROOT's speaks for who ROOT is now: a node hears
+			// its roots from its primary, after the agent was named.
+			if s.authHandler != nil {
+				now, err := s.authHandler.ForRootNow(held)
+				if err != nil {
+					s.logger.Errorw("Who an agent speaks for now was not read", "did", held.DID, "error", err)
+					http.Error(w, "who this agent speaks for was not read: "+err.Error(), http.StatusServiceUnavailable)
+					return
+				}
+				if now.MintedBy != held.MintedBy {
+					door.grant.store(now)
+					s.logger.Infow("An agent that is ROOT's speaks for who ROOT is now", "did", now.DID, "label", now.Label, "for", now.MintedBy, "was", held.MintedBy)
+				}
+				held = now
+				if held.Level == auth.LevelRoot && held.MintedBy == "" {
+					http.Error(w, "this node knows no ROOT yet, so its agent speaks for nobody: auth.root_identities names none, and its primary has said none", http.StatusServiceUnavailable)
+					return
+				}
+			}
 			if s.authHandler != nil && s.authHandler.SwitchedOff(held.DID) {
 				http.Error(w, "ROOT switched this agent off", http.StatusForbidden)
 				return
