@@ -69,7 +69,7 @@ type gitHubHost interface {
 	cometsMovedBy(forge.Push) []string
 	enqueueForward(*async.Job) error
 	keepRoomComment(context.Context, *roomcomments.Comment) error
-	// 「[Fable 5.2] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
+	// 「[] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
 	backlogKeys() backlogKeeper
 }
 
