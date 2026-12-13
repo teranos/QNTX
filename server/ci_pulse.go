@@ -1022,7 +1022,16 @@ func (s *QNTXServer) setupCIWatch() {
 				if ns.Name == auth.NamespaceDefault() || ns.Name == auth.NamespaceSystem {
 					continue
 				}
+				// "That's not an error, I disabled them, the node still bitches"
+				// 「[Opus 5.5] A namespace ROOT switched off is not asked: it holds no push being waited on.」
+				if d := ns.Definition; d != nil && !d.Enabled {
+					continue
+				}
 				store, err := s.held.Read(ns.Name)
+				var off namespaces.Disabled
+				if errors.As(err, &off) {
+					continue
+				}
 				if err != nil {
 					s.rearmFailed(ns.Name, err)
 					continue
