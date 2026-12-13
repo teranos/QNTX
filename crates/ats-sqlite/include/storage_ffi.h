@@ -438,6 +438,7 @@ CheckpointResultC storage_wal_checkpoint(SqliteStore *store, ReadConn **read_con
  * The caller holds no lock of the store's; writes go on while it runs.
  */
 CheckpointResultC storage_wal_checkpoint_passive_at(const char *path);
+CheckpointResultC storage_wal_checkpoint_restart_at(const char *path, uint32_t wait_ms);
 
 // ============================================================================
 // Backup
