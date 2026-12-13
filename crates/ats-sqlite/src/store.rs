@@ -87,6 +87,14 @@ impl SqliteStore {
         let conn = Connection::open(&path)?;
 
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // "sure"
+        //
+        // 「[Opus 5.5] Asked: should the store use synchronous=NORMAL on every node, accepting that」
+        // 「[Opus 5.5] the last commits before a power cut or an OS crash can be lost? Unset it was」
+        // 「[Opus 5.5] FULL, a sync of the WAL at every commit: on devkq one row INSERT INTO task_logs」
+        // 「[Opus 5.5] ran 2576 ms, and the next writer waited 1761 ms behind it. With WAL, NORMAL」
+        // 「[Opus 5.5] syncs at the checkpoint, and the file does not corrupt.」
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", "5000")?;
         conn.pragma_update(None, "mmap_size", "0")?;
