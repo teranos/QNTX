@@ -64,37 +64,50 @@ func refusedStanding(refused logger.SentryRefusal) sentryStanding {
 	}}
 }
 
-// 「[Opus 5.5] What each shade says, and how serious it is: the island draws each in its severity's colour.」
-var shadesSaid = map[int]struct {
-	severity errors.Severity
-	title    string
-}{
-	priorityAgents: {errors.Info, "Sentry is not sent plugin errors"},
-	priorityPeers:  {errors.Warn, "Sentry is not sent plugin, ramen, mycelia or ag errors"},
-	priorityNode:   {errors.Err, "Sentry is sent only this node's own errors"},
-	shadeNothing:   {errors.Panic, "Sentry is sent nothing more this month"},
+// 「[Opus 5.5] How serious each shade is: the island draws each in its severity's colour.」
+var shadesSaid = map[int]errors.Severity{
+	priorityAgents: errors.Info,
+	priorityPeers:  errors.Warn,
+	priorityNode:   errors.Err,
+	shadeNothing:   errors.Panic,
 }
+
+// 「[Fable 5.2] shadeTitle labels the rows under it: the island draws no Error without a title.」
+const shadeTitle = "Sentry by the hour"
 
 // 「[Opus 5.5] shadeStanding is the month's shade as it stands from since, or nothing at the first shade.」
 // "But why am I not being shown which project went over budget?"
-// 「[Opus 5.5] Under it, a row for each source it held back today, the most different errors first, and the」
-// 「[Opus 5.5] link into the Sentry day element. owns is whether an error's source is one it holds back.」
-func shadeStanding(ladder sentryLadder, held []heldSource, owns func(source string) bool, since, now time.Time) (sentryStanding, bool) {
-	said, holds := shadesSaid[ladder.Shade]
+// "All three inherited the same useless sentence"
+// "Why even show the title ?" / "What is useful about simple arithmetic?"
+// 「[Fable 5.2] Under it, a row for each project Sentry is taking errors of (phones_sentry_hours.go), the fastest」
+// 「[Fable 5.2] now first, and the link into the Sentry day element. It says no sentence. The errors under it are」
+// 「[Fable 5.2] those projects' own. notRead is why Sentry could not be asked: then the one row says so, and」
+// 「[Fable 5.2] every error that counts against the month is under it, since whose they are is not known.」
+func shadeStanding(ladder sentryLadder, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
+	severity, holds := shadesSaid[ladder.Shade]
 	if !holds {
 		return sentryStanding{}, false
 	}
-	says := fmt.Sprintf("%d of %d errors sent to Sentry this month; at this pace, sending everything, %d by its end",
-		ladder.Sent, ladder.PerMonth, ladder.Projected[0])
-	rows := make([]string, 0, len(held))
-	for _, one := range held {
-		rows = append(rows, fmt.Sprintf("%s: %d different errors held back today", one.Source, one.Errors))
+	rows, said := sendingRows(sending), make([]string, 0, len(sending))
+	sends := map[string]bool{}
+	for _, one := range sending {
+		sends[one.Project] = true
+		said = append(said, one.Project+" "+perHourSaid(one.PerHour))
 	}
-	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, rows: rows, link: sentryDayLink, owns: countsAgainstTheMonth(owns), failure: errors.What{
-		Severity: said.severity,
+	whose := func(source string) bool { return projectOf != nil && sends[projectOf(source)] }
+	says := strings.Join(said, ", ")
+	switch {
+	case notRead != nil:
+		says = "Sentry was not read at " + now.UTC().Format("15:04") + " UTC"
+		rows, whose = []string{says}, func(string) bool { return true }
+	case len(sending) == 0:
+		says = fmt.Sprintf("Sentry took no error in %d hours", sentryRateOver)
+		rows = []string{says}
+	}
+	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, rows: rows, link: sentryDayLink, owns: countsAgainstTheMonth(whose), failure: errors.What{
+		Severity: severity,
 		Context:  errors.Context{Surface: "sentry", Region: "month"},
-		Title:    said.title,
-		Why:      says,
+		Title:    shadeTitle,
 	}}, true
 }
 
@@ -181,42 +194,11 @@ func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sent
 	}
 	since := shadeHeld.since
 	shadeHeld.Unlock()
-	held, err := s.heldBack(ctx, now, ladder.Shade)
+	sending, err := s.projectsSending(ctx, now)
 	if err != nil {
-		s.logger.Named("phones").Warnw("The shade names no source it holds back: what was held back today was not read", "error", err)
+		s.logger.Named("phones").Warnw("The shade's rows say Sentry was not read: what each project took by the hour was not asked", "error", err)
 	}
-	return shadeStanding(ladder, held, func(source string) bool { return s.priorityOf(source) < ladder.Shade }, since, now)
-}
-
-// 「[Opus 5.5] heldSource is a source the shade held back today, and how many different errors of it.」
-type heldSource struct {
-	Source string
-	Errors int
-}
-
-// 「[Opus 5.5] heldBack is each source of which an error was offered to Sentry today and not sent, under」
-// 「[Opus 5.5] shade: the most different errors first. Each is one row of errors_to_sentry, which keeps a」
-// 「[Opus 5.5] different error once a UTC day, however often it fired.」
-func (s *QNTXServer) heldBack(ctx context.Context, now time.Time, shade int) ([]heldSource, error) {
-	rows, err := s.nodeDB.QueryContext(ctx,
-		`SELECT source, COUNT(*) FROM errors_to_sentry WHERE day = ? AND sent = 0 AND priority < ?
-		 GROUP BY source ORDER BY COUNT(*) DESC, source`, now.UTC().Format(time.DateOnly), shade)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to read which sources were held back from Sentry today")
-	}
-	defer rows.Close()
-	held := []heldSource{}
-	for rows.Next() {
-		var one heldSource
-		if err := rows.Scan(&one.Source, &one.Errors); err != nil {
-			return nil, errors.Wrap(err, "failed to read a source held back from Sentry today")
-		}
-		held = append(held, one)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, errors.Wrap(err, "failed to read every source held back from Sentry today")
-	}
-	return held, nil
+	return shadeStanding(ladder, sending, err, s.projectOf, since, now)
 }
 
 // 「[Opus 5.5] countsAgainstTheMonth owns an error of a source whose is, at error or panic: what Sentry's」
@@ -274,6 +256,12 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 		})
 	}
 	turn := slices.DeleteFunc(slices.Clone(insightNow(shownAtAll, now)), func(one insight) bool { return !owned(one) })
+	// "Line too big I want to see less of it not more"
+	// 「[Fable 5.2] Under rows, one error: the lock screen crops what is drawn past 160 points, and the title, two」
+	// 「[Fable 5.2] rows, one error and the link are that (lock screen of 13 December 2026, 14:27: title and link cut).」
+	if len(standing.rows) > 0 && len(turn) > 1 {
+		turn = turn[:1]
+	}
 	// 「[Opus 5.5] Rows that Apple does not take go last, after every error: what stands is still worn.」
 	unrowed := alone
 	unrowed.rows = nil

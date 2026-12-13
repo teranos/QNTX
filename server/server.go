@@ -120,7 +120,9 @@ type QNTXServer struct {
 	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
-	sentryCall     sentryTool
+	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
+	sentryHoursRead map[string]hoursRead
+	sentryCall      sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin
