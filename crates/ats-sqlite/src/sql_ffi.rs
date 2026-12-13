@@ -493,13 +493,13 @@ fn job_write(
         }
         let job: crate::jobs::JobRow = match serde_json::from_str(json) {
             Ok(j) => j,
-            Err(e) => return ExecResultC::error(&format!("the job did not decode: {e}")),
+            Err(e) => return ExecResultC::error(format!("the job did not decode: {e}")),
         };
         let store = unsafe { &mut *store };
         crate::flight_recorder::record_fmt(name, &job.id);
         match write(&store.conn, &job) {
             Ok(n) => ExecResultC::ok(0, n as i64),
-            Err(e) => ExecResultC::error(&format!("{e}")),
+            Err(e) => ExecResultC::error(format!("{e}")),
         }
     })
 }
@@ -540,7 +540,7 @@ pub extern "C" fn job_forget_payloads(
         crate::flight_recorder::record_fmt("job_forget_payloads", handler);
         match crate::jobs::forget_payloads(&store.conn, handler, at_most) {
             Ok(n) => ExecResultC::ok(0, n as i64),
-            Err(e) => ExecResultC::error(&format!("{e}")),
+            Err(e) => ExecResultC::error(format!("{e}")),
         }
     })
 }
