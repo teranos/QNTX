@@ -100,6 +100,124 @@ func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.T
 	return hours, nil
 }
 
+// "Nowhere do I see how many days we have until we run out"
+// "Could be tomorrow, tonight, in two weeks"
+// "You own making sure we don't hit sentry usage before January 11th?"
+// 「[Fable 5.2] sentryPeriodDay is the day of the month Sentry's quota is whole again: the 11th.」
+const sentryPeriodDay = 11
+
+// 「[Fable 5.2] sentryPeriod is the quota period now is in: from the latest 11th to the next, in UTC.」
+func sentryPeriod(now time.Time) (from, to time.Time) {
+	now = now.UTC()
+	from = time.Date(now.Year(), now.Month(), sentryPeriodDay, 0, 0, 0, 0, time.UTC)
+	if now.Before(from) {
+		from = from.AddDate(0, -1, 0)
+	}
+	return from, from.AddDate(0, 1, 0)
+}
+
+// 「[Fable 5.2] periodRead is what Sentry said a project took this quota period, and when it was asked.」
+type periodRead struct {
+	at   time.Time
+	took int
+}
+
+// 「[Fable 5.2] sentryPeriodTook is how many errors Sentry accepted of project since its quota period began, as」
+// 「[Fable 5.2] Sentry says it. Asked again once what it said is sentryTookFor old.」
+func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now time.Time) (int, error) {
+	now = now.UTC()
+	from, _ := sentryPeriod(now)
+	s.sentryTookMu.Lock()
+	read, asked := s.sentryPeriodRead[project]
+	s.sentryTookMu.Unlock()
+	if asked && !read.at.Before(from) && now.Sub(read.at) < sentryTookFor {
+		return read.took, nil
+	}
+	call := s.sentryCall
+	if call == nil {
+		if _, _, err := s.grantOf(reportSentryServer); err != nil {
+			return 0, err
+		}
+		call = s.sentryToolCall
+	}
+	arguments := map[string]any{
+		"dataset": "errors", "projectSlug": project, "interval": "1d",
+		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
+	}
+	if s.sentryConfig.Organization != "" {
+		arguments["organizationSlug"] = s.sentryConfig.Organization
+	}
+	if s.sentryConfig.API != "" {
+		arguments["regionUrl"] = s.sentryConfig.API
+	}
+	said, err := call(ctx, "find_dropped_events", arguments)
+	if err != nil {
+		return 0, errors.Wrapf(err, "Sentry was not asked what %s took this quota period", project)
+	}
+	var answer struct {
+		Accepted []struct {
+			Start int64 `json:"start"`
+			Count int   `json:"count"`
+		} `json:"acceptedEvents"`
+	}
+	if err := json.Unmarshal(said, &answer); err != nil {
+		return 0, errors.Wrapf(err, "what Sentry said %s took this quota period does not read: %.300s", project, said)
+	}
+	took := 0
+	for _, bucket := range answer.Accepted {
+		if !time.UnixMilli(bucket.Start).Before(from) {
+			took += bucket.Count
+		}
+	}
+	s.sentryTookMu.Lock()
+	if s.sentryPeriodRead == nil {
+		s.sentryPeriodRead = map[string]periodRead{}
+	}
+	s.sentryPeriodRead[project] = periodRead{at: now, took: took}
+	s.sentryTookMu.Unlock()
+	return took, nil
+}
+
+// 「[Fable 5.2] sentryTookThisPeriod is what Sentry accepted of every project with a cap since the period began.」
+func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (int, error) {
+	all := 0
+	for project := range logger.SentryPerDay() {
+		took, err := s.sentryPeriodTook(ctx, project, now)
+		if err != nil {
+			return 0, err
+		}
+		all += took
+	}
+	return all, nil
+}
+
+// 「[Fable 5.2] runsOutSaid is when Sentry takes no more, at the rate it is taking now: the day and how many days」
+// 「[Fable 5.2] from now, or hours inside two days. took is what Sentry accepted this period and perHour every」
+// 「[Fable 5.2] project's rate now together, both Sentry's own. Empty where nothing is being taken.」
+func runsOutSaid(took int, perHour float64, now time.Time) string {
+	now = now.UTC()
+	_, whole := sentryPeriod(now)
+	again := fmt.Sprintf("%d %s", whole.Day(), whole.Month().String()[:3])
+	left := logger.SentryPerMonth - took
+	switch {
+	case left <= 0:
+		return "Sentry is out until " + again
+	case perHour <= 0:
+		return ""
+	}
+	in := time.Duration(float64(left) / perHour * float64(time.Hour))
+	out := now.Add(in)
+	switch {
+	case !out.Before(whole):
+		return "Sentry lasts to " + again
+	case in < time.Hour:
+		return "Sentry runs out within the hour"
+	case in < 48*time.Hour:
+		return fmt.Sprintf("Sentry runs out in %d hours", int(in.Hours()))
+	}
+	return fmt.Sprintf("Sentry runs out %d %s, in %d days", out.Day(), out.Month().String()[:3], int(in.Hours()/24))
+}
+
 // 「[Fable 5.2] perHourNow is a project's rate now: what Sentry took of it over the latest sentryRateOver hours,」
 // 「[Fable 5.2] the hour now is in counted for as much of it as has passed.」
 func perHourNow(hours [sentryHoursDrawn]int, now time.Time) float64 {

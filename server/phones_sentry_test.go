@@ -107,12 +107,12 @@ func TestSentryRefusingIsCanceledAndStartedAgain(t *testing.T) {
 // 「[Opus 5.5] The first shade stands nothing; each one above it stands more seriously than the one below.」
 func TestEachShadeStandsMoreSeriouslyThanTheOneBelow(t *testing.T) {
 	at := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	_, stands := shadeStanding(sentryLadder{Shade: priorityPlugin, PerMonth: 2000}, nil, nil, nil, at, at)
+	_, stands := shadeStanding(sentryLadder{Shade: priorityPlugin, PerMonth: 2000}, 1064, nil, nil, nil, at, at)
 	assert.False(t, stands, "on pace, nothing stands")
 
 	order := []errors.Severity{errors.Info, errors.Warn, errors.Err, errors.Panic}
 	for i, shade := range []int{priorityAgents, priorityPeers, priorityNode, shadeNothing} {
-		standing, stands := shadeStanding(sentryLadder{Shade: shade, Sent: 1200, PerMonth: 2000, Projected: [4]int{3100}}, nil, nil, nil, at, at)
+		standing, stands := shadeStanding(sentryLadder{Shade: shade, Sent: 1200, PerMonth: 2000, Projected: [4]int{3100}}, 1064, nil, nil, nil, at, at)
 		require.True(t, stands, "shade %d", shade)
 		assert.Equal(t, order[i], standing.failure.Severity, "shade %d", shade)
 		assert.Equal(t, "sentry", standing.failure.Context.Surface)
@@ -328,10 +328,11 @@ func TestTheShadesRowsAreWhatSentryTookByTheHour(t *testing.T) {
 	assert.InDelta(t, 47/5.95, sending[0].PerHour, 0.001)
 	assert.InDelta(t, 8/5.95, sending[1].PerHour, 0.001)
 
-	standing, stands := shadeStanding(sentryLadder{Shade: priorityNode, Sent: 254, PerMonth: 2000}, sending, nil,
+	standing, stands := shadeStanding(sentryLadder{Shade: priorityNode, Sent: 254, PerMonth: 2000}, 1064, sending, nil,
 		inProjects(map[string]string{"qntx": "qntx-go"}), now, now)
 	require.True(t, stands)
 	assert.Equal(t, []string{
+		"Sentry runs out 17 Dec, in 4 days",
 		"qntx-go ▁▇▄▂▁▁·▁··▁▁·▁▁▁▁▂▁▁▁▃▃▁ 7.9/h",
 		"qntx-app ▃█···················▂·· 1.3/h",
 	}, standing.rows)
@@ -356,13 +357,13 @@ func TestSentryNotReadIsSaidAndNotDrawnAsNothing(t *testing.T) {
 	}
 	sending, err := s.projectsSending(context.Background(), now)
 	require.Error(t, err)
-	standing, stands := shadeStanding(sentryLadder{Shade: priorityNode}, sending, err, inProjects(nil), now, now)
+	standing, stands := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, sending, err, inProjects(nil), now, now)
 	require.True(t, stands)
 	assert.Equal(t, []string{"Sentry was not read at 13:57 UTC"}, standing.rows)
 	shown, _ := sentryShown(func() []insight { return []insight{errorOf("k", "qntx", "error", "K did not answer")} }, standing, now)
 	assert.Equal(t, "K did not answer", shown.Says)
 
-	none, _ := shadeStanding(sentryLadder{Shade: priorityNode}, nil, nil, inProjects(nil), now, now)
+	none, _ := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, nil, nil, inProjects(nil), now, now)
 	assert.Equal(t, []string{"Sentry took no error in 6 hours"}, none.rows, "read, and nothing taken, is said as that")
 }
 
@@ -383,18 +384,18 @@ func TestTheErrorsUnderTheShadeAreOfTheProjectsOnItsRows(t *testing.T) {
 		}
 	}
 	sending := []projectSending{{Project: "qntx-go", Hours: [sentryHoursDrawn]int{23: 8}, PerHour: 8.2}}
-	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, sending, nil,
+	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, sending, nil,
 		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
 	shown, _ := sentryShown(latest, standing, at)
-	assert.Equal(t, sendingRows(sending), shown.rows)
+	assert.Equal(t, append([]string{"Sentry runs out 18 Dec, in 4 days"}, sendingRows(sending)...), shown.rows)
 	assert.Equal(t, sentryDayLink, shown.link)
 	require.Len(t, shown.shows, 1)
 	assert.Contains(t, string(shown.shows[0]), "K did not answer")
 	assert.Equal(t, "K did not answer", shown.Says)
 
 	// "THREE AT MOST" "FOUR EXPANDED"
-	// 「[Fable 5.2] One row and five of the project's errors: with the row, no more than four are sent. Two rows,」
-	// 「[Fable 5.2] and two errors are.」
+	// 「[Fable 5.2] One row and five of the project's errors: with the row, no more than four are sent. When it runs out and」
+	// 「[Fable 5.2] two projects, and one error is.」
 	forget()
 	five := func() []insight {
 		return []insight{
@@ -408,11 +409,11 @@ func TestTheErrorsUnderTheShadeAreOfTheProjectsOnItsRows(t *testing.T) {
 	assert.LessOrEqual(t, len(shown.rows)+len(shown.shows), 4)
 	forget()
 	both := append(slices.Clone(sending), projectSending{Project: "qntx-app", Hours: [sentryHoursDrawn]int{22: 8}, PerHour: 1.3})
-	standing, _ = shadeStanding(sentryLadder{Shade: priorityNode}, both, nil,
+	standing, _ = shadeStanding(sentryLadder{Shade: priorityNode}, 1064, both, nil,
 		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
 	shown, _ = sentryShown(five, standing, at)
-	assert.Len(t, shown.rows, 2)
-	assert.Len(t, shown.shows, 2)
+	assert.Len(t, shown.rows, 3, "when it runs out, and the two projects")
+	assert.Len(t, shown.shows, 1)
 }
 
 // 「[Opus 5.5] A turn held from before the shade, another project's error in it, is not drawn under the shade.」
@@ -427,7 +428,7 @@ func TestATurnHeldFromBeforeTheShadeKeepsNoOtherError(t *testing.T) {
 	before, _ := sentryShown(island, refusedStanding(refused), at)
 	require.Equal(t, "the island could not reach the node", before.Says, "refused, every error is the refusal's")
 
-	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, []projectSending{{Project: "qntx-go", PerHour: 8.2}}, nil,
+	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, []projectSending{{Project: "qntx-go", PerHour: 8.2}}, nil,
 		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
 	shown, _ := sentryShown(island, standing, at.Add(time.Second))
 	assert.Empty(t, shown.shows)
@@ -454,4 +455,22 @@ func TestOnlyAFullProjectsErrorsAreUnderItsDay(t *testing.T) {
 	assert.Equal(t, []string{"qntx-island took 100 of 100 (counted by node)"}, shown.rows)
 	require.Len(t, shown.shows, 1)
 	assert.Contains(t, string(shown.shows[0]), "the island could not reach the node")
+}
+
+// "Nowhere do I see how many days we have until we run out"
+// "Could be tomorrow, tonight, in two weeks"
+// 「[Fable 5.2] When Sentry runs out, from what Sentry took this period and the rate it takes now: 13 December」
+// 「[Fable 5.2] 2026 at 13:57 UTC, 1064 taken, 9.2 an hour, is 936 left over 101 hours, the 17th.」
+func TestWhenSentryRunsOutIsSaid(t *testing.T) {
+	at := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	assert.Equal(t, "Sentry runs out 17 Dec, in 4 days", runsOutSaid(1064, 9.2, at))
+	assert.Equal(t, "Sentry runs out in 9 hours", runsOutSaid(1064, 100, at))
+	assert.Equal(t, "Sentry runs out within the hour", runsOutSaid(1990, 100, at))
+	assert.Equal(t, "Sentry lasts to 11 Jan", runsOutSaid(1064, 1.3, at))
+	assert.Equal(t, "Sentry is out until 11 Jan", runsOutSaid(2000, 9.2, at))
+	assert.Empty(t, runsOutSaid(1064, 0, at), "nothing taken now, and no day is made up")
+
+	from, to := sentryPeriod(time.Date(2027, 1, 3, 0, 0, 0, 0, time.UTC))
+	assert.Equal(t, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), from)
+	assert.Equal(t, time.Date(2027, 1, 11, 0, 0, 0, 0, time.UTC), to)
 }

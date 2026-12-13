@@ -83,16 +83,24 @@ const shadeTitle = "Sentry by the hour"
 // 「[Fable 5.2] now first, and the link into the Sentry day element. It says no sentence. The errors under it are」
 // 「[Fable 5.2] those projects' own. notRead is why Sentry could not be asked: then the one row says so, and」
 // 「[Fable 5.2] every error that counts against the month is under it, since whose they are is not known.」
-func shadeStanding(ladder sentryLadder, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
+func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
 	severity, holds := shadesSaid[ladder.Shade]
 	if !holds {
 		return sentryStanding{}, false
 	}
-	rows, said := sendingRows(sending), make([]string, 0, len(sending))
+	rows, said := sendingRows(sending), make([]string, 0, len(sending)+1)
 	sends := map[string]bool{}
+	perHour := 0.0
 	for _, one := range sending {
 		sends[one.Project] = true
+		perHour += one.PerHour
 		said = append(said, one.Project+" "+perHourSaid(one.PerHour))
+	}
+	// "Nowhere do I see how many days we have until we run out"
+	// 「[Fable 5.2] The first row is when Sentry runs out at the rate it takes now, from what Sentry itself says it」
+	// 「[Fable 5.2] took this quota period (phones_sentry_hours.go, runsOutSaid).」
+	if out := runsOutSaid(took, perHour, now); out != "" && notRead == nil {
+		rows, said = append([]string{out}, rows...), append([]string{out}, said...)
 	}
 	whose := func(source string) bool { return projectOf != nil && sends[projectOf(source)] }
 	says := strings.Join(said, ", ")
@@ -101,8 +109,9 @@ func shadeStanding(ladder sentryLadder, sending []projectSending, notRead error,
 		says = "Sentry was not read at " + now.UTC().Format("15:04") + " UTC"
 		rows, whose = []string{says}, func(string) bool { return true }
 	case len(sending) == 0:
-		says = fmt.Sprintf("Sentry took no error in %d hours", sentryRateOver)
-		rows = []string{says}
+		none := fmt.Sprintf("Sentry took no error in %d hours", sentryRateOver)
+		rows = append(rows, none)
+		says = strings.Join(rows, ", ")
 	}
 	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, rows: rows, link: sentryDayLink, owns: countsAgainstTheMonth(whose), failure: errors.What{
 		Severity: severity,
@@ -195,10 +204,14 @@ func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sent
 	since := shadeHeld.since
 	shadeHeld.Unlock()
 	sending, err := s.projectsSending(ctx, now)
-	if err != nil {
-		s.logger.Named("phones").Warnw("The shade's rows say Sentry was not read: what each project took by the hour was not asked", "error", err)
+	took := 0
+	if err == nil {
+		took, err = s.sentryTookThisPeriod(ctx, now)
 	}
-	return shadeStanding(ladder, sending, err, s.projectOf, since, now)
+	if err != nil {
+		s.logger.Named("phones").Warnw("The shade's rows say Sentry was not read: what each project took was not asked", "error", err)
+	}
+	return shadeStanding(ladder, took, sending, err, s.projectOf, since, now)
 }
 
 // 「[Opus 5.5] countsAgainstTheMonth owns an error of a source whose is, at error or panic: what Sentry's」
