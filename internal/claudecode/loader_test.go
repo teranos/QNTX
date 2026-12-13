@@ -108,7 +108,7 @@ func TestAnELFWhoseLoaderIsNixLDRunsThroughTheLoaderNixLDKeeps(t *testing.T) {
 	}
 }
 
-// withNixLD stands path in for the loader nix-ld keeps, for one test.
+// 「[Opus 5.5] withNixLD stands path in for the loader nix-ld keeps, for one test.」
 func withNixLD(t *testing.T, path string) {
 	t.Helper()
 	was := nixLD
@@ -116,9 +116,9 @@ func withNixLD(t *testing.T, path string) {
 	t.Cleanup(func() { nixLD = was })
 }
 
-// claudeNamingAStub is this test's own binary, naming as its loader a stub
-// that is no shared object, as NixOS's stub-ld and nix-ld are not, and the
-// loader this node runs on.
+// 「[Opus 5.5] claudeNamingAStub is this test's own binary, naming as its loader a stub」
+// 「[Opus 5.5] that is no shared object, as NixOS's stub-ld and nix-ld are not, and the」
+// 「[Opus 5.5] loader this node runs on.」
 func claudeNamingAStub(t *testing.T) (claude, own string) {
 	t.Helper()
 	self := ownELF(t)
