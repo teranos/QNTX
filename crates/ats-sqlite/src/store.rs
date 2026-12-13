@@ -151,11 +151,11 @@ impl SqliteStore {
         Ok((busy, log, checkpointed))
     }
 
-    /// A PASSIVE checkpoint of the database at `path`, on a connection of its own.
+    /// 「[Opus 5.5] A PASSIVE checkpoint of the database at `path`, on a connection of its own.」
     ///
     /// 「[Opus 5.5] On T's platter a 1 GB WAL's PASSIVE checkpoint on the write connection」
     /// 「[Opus 5.5] held every put for 8,863 ms; on its own connection puts went on at 364/s.」
-    /// It never creates the file: a store removed since is an error, not a new empty one.
+    /// 「[Opus 5.5] It never creates the file: a store removed since is an error, not a new empty one.」
     pub fn wal_checkpoint_passive_at(path: &str) -> StoreResult<(i32, i32, i32)> {
         let conn = Connection::open_with_flags(
             path,
