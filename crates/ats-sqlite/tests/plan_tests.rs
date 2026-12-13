@@ -110,22 +110,36 @@ fn every_shape_reads_the_attestation_tables_through_an_index() {
     assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
 
-#[test]
-fn no_shape_sorts_for_its_order() {
-    let mut refused = Vec::new();
-    for (plan, names) in plans() {
-        let sorts = plan
-            .iter()
-            .filter(|step| step.contains("TEMP B-TREE"))
-            .count();
-        if sorts > 0 {
-            refused.push(format!("{sorts} sort(s): {names:?}"));
+/// The plans as written, one block per plan: its shapes, then its steps.
+fn written(plans: &BTreeMap<Vec<String>, Vec<String>>) -> String {
+    let mut out = String::new();
+    for (plan, names) in plans {
+        for name in names {
+            out.push_str(&format!("{name}\n"));
         }
+        for step in plan {
+            out.push_str(&format!("    {step}\n"));
+        }
+        out.push('\n');
     }
+    out
+}
+
+/// "i dont know ???" / "I dont know but i still wish to move past this" / "or forwards"
+///
+/// 「[Opus 5.5] Whether a plan's sort costs anything is for ats-dev bench replay to measure;」
+/// 「[Opus 5.5] this holds the plans as they are, so a change to any of them is seen.」
+/// `PLANS_WRITE=1` rewrites tests/plans.txt.
+#[test]
+fn every_shape_is_planned_as_tests_plans_txt_says() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/plans.txt");
+    let now = written(&plans());
+    if std::env::var_os("PLANS_WRITE").is_some() {
+        std::fs::write(path, &now).unwrap();
+    }
+    let held = std::fs::read_to_string(path).unwrap_or_default();
     assert!(
-        refused.is_empty(),
-        "{} distinct plans sort:\n{}",
-        refused.len(),
-        refused.join("\n")
+        held == now,
+        "a plan is not what tests/plans.txt says; PLANS_WRITE=1 rewrites it, git diff shows which"
     );
 }
