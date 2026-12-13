@@ -193,3 +193,57 @@ func TestRemoteATSStore_CreateAttestation_InvalidToken(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid authentication token")
 }
+
+// 「[Opus 5.5] A plugin sends many commands in one call; the node names and writes each, and」
+// 「[Opus 5.5] says how many it wrote. A wrong token writes none.」
+func TestRemoteATSStore_BatchGenerateAndCreateAttestations(t *testing.T) {
+	store, _ := qntxtest.CreateTestStore(t)
+	logger := zaptest.NewLogger(t).Sugar()
+	addr, cleanup := startATSStoreServer(t, store, "test-token")
+	defer cleanup()
+	ctx := context.Background()
+
+	version, err := named.TextOf("version", "0.1.0")
+	require.NoError(t, err)
+	var cmds []*types.AsCommand
+	for _, row := range []string{"1", "2", "3"} {
+		cmds = append(cmds, &types.AsCommand{
+			Subjects:      []string{"linkedin:Connections.csv"},
+			Predicates:    []string{"linkedin:row"},
+			Contexts:      []string{"linkedin:export:pond"},
+			Attributes:    map[string]any{"row": row},
+			When:          types.Now{},
+			By:            types.ByNode{},
+			Source:        "ix-linkedin",
+			SourceVersion: types.VersionNamed{Version: version},
+		})
+	}
+
+	wrong, err := NewRemoteATSStore(ctx, addr, "wrong-token", logger)
+	require.NoError(t, err)
+	defer wrong.Close()
+	created, err := wrong.BatchGenerateAndCreateAttestations(ctx, cmds)
+	require.Error(t, err)
+	assert.Equal(t, 0, created)
+
+	client, err := NewRemoteATSStore(ctx, addr, "test-token", logger)
+	require.NoError(t, err)
+	defer client.Close()
+	created, err = client.BatchGenerateAndCreateAttestations(ctx, cmds)
+	require.NoError(t, err)
+	assert.Equal(t, 3, created)
+
+	held, err := client.GetAttestations(ats.AttestationFilter{Predicates: []string{"linkedin:row"}, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded()})
+	require.NoError(t, err)
+	require.Len(t, held, 3)
+	rows := map[any]bool{}
+	for _, as := range held {
+		assert.NotEmpty(t, as.ID)
+		rows[as.Attributes["row"]] = true
+	}
+	assert.Equal(t, map[any]bool{"1": true, "2": true, "3": true}, rows)
+
+	created, err = client.BatchGenerateAndCreateAttestations(ctx, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 0, created)
+}

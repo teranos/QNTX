@@ -47,8 +47,62 @@ func (r *RemoteATSStore) Close() error {
 
 // GenerateAndCreateAttestation creates an attestation via gRPC.
 func (r *RemoteATSStore) GenerateAndCreateAttestation(ctx context.Context, cmd *types.AsCommand) (*types.As, error) {
-	// On the wire a command says who made it, when, and its version, as
-	// types.AsCommand names each.
+	protoCmd, err := sayCommand(cmd)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &protocol.GenerateAttestationRequest{
+		AuthToken: r.authToken,
+		Command:   protoCmd,
+	}
+
+	resp, err := r.client.GenerateAndCreateAttestation(ctx, req)
+	if err != nil {
+		return nil, errors.Wrap(err, "gRPC GenerateAndCreateAttestation failed")
+	}
+
+	if !resp.Success {
+		return nil, errors.Newf("failed to generate attestation: %s", resp.Error)
+	}
+
+	return resp.Attestation.ToTypes(), nil
+}
+
+// "if k took the list in memory and wrote it in one transaction, the drain would go far faster"
+//
+// 「[Opus 5.5] BatchGenerateAndCreateAttestations creates many attestations in one write, the」
+// 「[Opus 5.5] node naming each, and says how many it created: on a failure, how many were」
+// 「[Opus 5.5] created before it.」
+func (r *RemoteATSStore) BatchGenerateAndCreateAttestations(ctx context.Context, cmds []*types.AsCommand) (int, error) {
+	if len(cmds) == 0 {
+		return 0, nil
+	}
+	protoCmds := make([]*protocol.AttestationCommand, len(cmds))
+	for i, cmd := range cmds {
+		protoCmd, err := sayCommand(cmd)
+		if err != nil {
+			return 0, errors.Wrapf(err, "command %d of %d is not sent, nor any of the others", i+1, len(cmds))
+		}
+		protoCmds[i] = protoCmd
+	}
+
+	resp, err := r.client.BatchGenerateAndCreateAttestations(ctx, &protocol.BatchGenerateAttestationRequest{
+		AuthToken: r.authToken,
+		Commands:  protoCmds,
+	})
+	if err != nil {
+		return 0, errors.Wrap(err, "gRPC BatchGenerateAndCreateAttestations failed")
+	}
+	if !resp.Success {
+		return int(resp.Created), errors.Newf("%d of %d attestations were created: %s", resp.Created, len(cmds), resp.Error)
+	}
+	return int(resp.Created), nil
+}
+
+// sayCommand says a command on the wire: who made it, when, and its version,
+// as types.AsCommand names each.
+func sayCommand(cmd *types.AsCommand) (*protocol.AttestationCommand, error) {
 	protoCmd := &protocol.AttestationCommand{
 		Subjects:   cmd.Subjects,
 		Predicates: cmd.Predicates,
@@ -70,22 +124,7 @@ func (r *RemoteATSStore) GenerateAndCreateAttestation(ctx context.Context, cmd *
 		return nil, errors.Wrapf(err, "the attestation of %v is not sent", cmd.Subjects)
 	}
 	protoCmd.Attributes = attrs
-
-	req := &protocol.GenerateAttestationRequest{
-		AuthToken: r.authToken,
-		Command:   protoCmd,
-	}
-
-	resp, err := r.client.GenerateAndCreateAttestation(ctx, req)
-	if err != nil {
-		return nil, errors.Wrap(err, "gRPC GenerateAndCreateAttestation failed")
-	}
-
-	if !resp.Success {
-		return nil, errors.Newf("failed to generate attestation: %s", resp.Error)
-	}
-
-	return resp.Attestation.ToTypes(), nil
+	return protoCmd, nil
 }
 
 // sayActors says on the wire who a command names as having made it: its
