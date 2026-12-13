@@ -51,9 +51,10 @@ func actorOf(ctx context.Context) string {
 	return admitted.Identity
 }
 
-// pluginSearchPaths is where a plugin's binary is looked for: [plugin] paths.
+// 「[Opus 5.5] pluginSearchPaths is where a plugin's binary is looked for: where the node installs」
+// 「[Opus 5.5] plugins, ~/.qntx/plugins/<name>.」
 func pluginSearchPaths() []string {
-	return config.GetStringSlice("plugin.paths")
+	return []string{grpcplugin.PluginsDir}
 }
 
 // newest is the newest PLUGIN line per plugin.

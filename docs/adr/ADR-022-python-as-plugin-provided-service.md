@@ -92,7 +92,7 @@ Same Rust binary, same gRPC protocol, different Python environments. Each runs a
 - Python execution is a capability, not a name — any plugin can provide it
 - Multiple Python plugins can coexist with different library sets
 - New Python environments are defined entirely in Nix — no Rust changes needed
-- Same hot-reload semantics as all other plugins: edit am.toml, plugin restarts
+- Same hot-reload semantics as all other plugins: a change to its record restarts the plugin
 - Interactive execution (py element run button) goes through server-side handler → gRPC; watcher execution goes through `PythonExecutor` → gRPC. Both paths are plugin-name-agnostic
 - PyO3 pins Python to 3.13 (nix-provided); system Python version is irrelevant
 

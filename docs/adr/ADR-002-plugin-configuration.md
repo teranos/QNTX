@@ -68,7 +68,7 @@ ROOT generates the webhook's secret with the `github` signum's webhook sigil, se
 
 **Add:** the plugin is recorded with its repository URL, disabled, in the system store.
 
-**Enable:** recorded as enabled, then discovered from search paths, loaded, gRPC connected, registered, initialized, provider services wired, async handlers and watchers registered. Same sequence as boot, but for one plugin. Enable probes the plugin's health before it answers; a plugin started after the last probe reports as unprobed.
+**Enable:** recorded as enabled, then found where the node installs plugins, loaded, gRPC connected, registered, initialized, provider services wired, async handlers and watchers registered. Same sequence as boot, but for one plugin. Enable probes the plugin's health before it answers; a plugin started after the last probe reports as unprobed.
 
 **Disable:** recorded as disabled, then gRPC shutdown sent, process killed, unregistered from domain registry, watchers pruned, async handlers removed, HTTP mux cleared.
 
@@ -76,7 +76,7 @@ Each change acts on the one plugin it names. Both transitions emit a colored ban
 
 ## Requirements
 
-- The plugin's binary is in the configured search paths; a build QNTX made is installed there.
+- The plugin's binary is where the node installs plugins, `~/.qntx/plugins/<name>`; a build QNTX made is installed there.
 - The server is past initialization (services and registry available).
 
 ## Route discovery
@@ -87,7 +87,6 @@ A plugin is its own signum, and the routes it declares are its sigils (ADR-001).
 
 ## Read at start
 
-- Plugin search paths are read when the node starts.
 - Plugins load in alphabetical order, same as boot.
 
 ## Related

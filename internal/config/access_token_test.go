@@ -183,7 +183,6 @@ ref = "ssm:///qntx/github-token"
 func TestAccessTokenAbsent(t *testing.T) {
 	path := writeConfig(t, `
 [plugin]
-paths = ["~/.qntx/plugins"]
 `)
 
 	cfg, err := LoadFromFile(path)
