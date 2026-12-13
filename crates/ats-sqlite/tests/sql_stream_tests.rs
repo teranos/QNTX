@@ -28,7 +28,7 @@ fn the_stream_keeps_the_shape_the_values_and_its_own_size() {
         })
         .unwrap();
     }
-    // Opening it sets its pragmas: statements of the read connection.
+    // 「[Opus 5.5] Opening it sets its pragmas: statements of the read connection.」
     let _read = s.open_read_conn().unwrap();
 
     let now = std::fs::read_to_string(&path).unwrap();
@@ -36,7 +36,7 @@ fn the_stream_keeps_the_shape_the_values_and_its_own_size() {
     old.push(".1");
     let before = std::fs::read_to_string(&old).unwrap();
     assert!(!before.is_empty(), "it rotated");
-    // A file passes the limit by at most the line that crossed it.
+    // 「[Opus 5.5] A file passes the limit by at most the line that crossed it.」
     let longest = now
         .lines()
         .chain(before.lines())
