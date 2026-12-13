@@ -41,8 +41,8 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 	})
 }
 
-// storeCallSpan is a slow call as a span: from when it asked for its mutex to
-// when Rust was done, with the wait and the run apart, named by its connection.
+// 「[Opus 5.5] storeCallSpan is a slow call as a span: from when it asked for its mutex to」
+// 「[Opus 5.5] when Rust was done, with the wait and the run apart, named by its connection.」
 func storeCallSpan(c rustdriver.SlowCall) otlp.Ended {
 	return otlp.Ended{
 		Name:    "store " + c.Conn,
