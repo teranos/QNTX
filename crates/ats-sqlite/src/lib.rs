@@ -60,6 +60,7 @@
 pub mod alias;
 pub mod error;
 pub mod flight_recorder;
+pub mod jobs;
 pub mod json;
 pub mod migrate;
 pub mod store;

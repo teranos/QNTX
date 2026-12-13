@@ -14,81 +14,192 @@ import (
 // Store handles persistence of async IX jobs
 type Store struct {
 	db *sql.DB
+	// 「[Opus 5.5] jobs is crates/ats-sqlite's job store when db is the Rust store's, nil on」
+	// 「[Opus 5.5] any other driver (mattn, in tests and quickdev), which runs createJob,」
+	// 「[Opus 5.5] updateJob and keepPayload below: the same statements, in Go.」
+	jobs jobWriter
+}
+
+// "The job store moves into ats-sqlite, with the payload written once and a
+// small status row that gets updated."
+//
+// 「[Opus 5.5] jobWriter is internal/db/rustdriver's RustDriver, found on db.Driver().」
+type jobWriter interface {
+	CreateJob(row []byte) error
+	UpdateJob(row []byte) (int64, error)
+	ForgetPayloads(handler string, atMost int) (int64, error)
 }
 
 // NewStore creates a new async job store
 func NewStore(db *sql.DB) *Store {
-	return &Store{db: db}
+	s := &Store{db: db}
+	if db != nil {
+		s.jobs, _ = db.Driver().(jobWriter)
+	}
+	return s
+}
+
+// 「[Opus 5.5] jobRow is one async_ix_jobs row as crates/ats-sqlite/src/jobs.rs JobRow」
+// 「[Opus 5.5] reads it: each column already NULL or not, as the store keeps it.」
+type jobRow struct {
+	ID              string     `json:"id"`
+	HandlerName     *string    `json:"handler_name"`
+	Source          string     `json:"source"`
+	Status          JobStatus  `json:"status"`
+	ProgressCurrent int        `json:"progress_current"`
+	ProgressTotal   int        `json:"progress_total"`
+	PulseState      *string    `json:"pulse_state"`
+	Error           *string    `json:"error"`
+	ErrorDetails    *string    `json:"error_details"`
+	Payload         *string    `json:"payload"`
+	ParentJobID     *string    `json:"parent_job_id"`
+	RetryCount      int        `json:"retry_count"`
+	PluginVersion   string     `json:"plugin_version"`
+	TraceContext    string     `json:"trace_context"`
+	TraceBaggage    string     `json:"trace_baggage"`
+	MadeBy          MadeBy     `json:"made_by"`
+	UserID          string     `json:"user_id"`
+	Namespace       string     `json:"namespace"`
+	CreatedAt       time.Time  `json:"created_at"`
+	StartedAt       *time.Time `json:"started_at"`
+	CompletedAt     *time.Time `json:"completed_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// some is s, or NULL for an empty s.
+func some(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func nullable(s sql.NullString) *string {
+	if !s.Valid {
+		return nil
+	}
+	return &s.String
+}
+
+func when(t sql.NullTime) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
+}
+
+// rowOf is job as the store writes it.
+func rowOf(job *Job) (*jobRow, error) {
+	if job.HandlerName == "" {
+		return nil, errors.New("job.HandlerName cannot be empty")
+	}
+	pulseState, err := job.Pulse.column("job " + job.ID)
+	if err != nil {
+		return nil, err
+	}
+	var errorDetails *string
+	if len(job.ErrorDetails) > 0 {
+		detailsBytes, err := json.Marshal(job.ErrorDetails)
+		if err != nil {
+			return nil, errors.Wrap(err, "failed to marshal error details")
+		}
+		errorDetails = some(string(detailsBytes))
+	}
+	startedAt, err := job.Started.column("the start of job " + job.ID)
+	if err != nil {
+		return nil, err
+	}
+	completedAt, err := job.Completed.column("the completion of job " + job.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &jobRow{
+		ID: job.ID, HandlerName: some(job.HandlerName), Source: job.Source, Status: job.Status,
+		ProgressCurrent: job.Progress.Current, ProgressTotal: job.Progress.Total,
+		PulseState: nullable(pulseState), Error: some(job.Error), ErrorDetails: errorDetails,
+		Payload: some(string(job.Payload)), ParentJobID: some(job.ParentJobID),
+		RetryCount: job.RetryCount, PluginVersion: job.PluginVersion,
+		TraceContext: job.TraceContext, TraceBaggage: job.TraceBaggage,
+		MadeBy: job.MadeBy, UserID: job.UserID, Namespace: job.Namespace,
+		CreatedAt: job.CreatedAt, StartedAt: when(startedAt), CompletedAt: when(completedAt),
+		UpdatedAt: job.UpdatedAt,
+	}, nil
 }
 
 // CreateJob inserts a new job into the database
 func (s *Store) CreateJob(job *Job) error {
-	if job.HandlerName == "" {
-		return errors.New("job.HandlerName cannot be empty")
-	}
-
-	pulseStateJSON, err := job.Pulse.column("job " + job.ID)
+	row, err := rowOf(job)
 	if err != nil {
 		return err
 	}
-
-	var errorDetailsJSON sql.NullString
-	if len(job.ErrorDetails) > 0 {
-		detailsBytes, err := json.Marshal(job.ErrorDetails)
+	if s.jobs != nil {
+		encoded, err := json.Marshal(row)
 		if err != nil {
-			return errors.Wrap(err, "failed to marshal error details")
+			return errors.Wrapf(err, "job %s did not encode", job.ID)
 		}
-		errorDetailsJSON = sql.NullString{String: string(detailsBytes), Valid: true}
+		return errors.Wrap(s.jobs.CreateJob(encoded), "failed to create job")
 	}
+	return errors.Wrap(s.writeJob(func(tx *sql.Tx) error {
+		// exec_trace_* is absent on purpose: it is written when the job runs, by
+		// SetExecutionTrace, and a job being created has not run.
+		_, err := tx.Exec(createJob,
+			row.ID, row.HandlerName, row.Source, row.Status,
+			row.ProgressCurrent, row.ProgressTotal,
+			row.PulseState, row.Error, row.ErrorDetails,
+			row.ParentJobID, row.RetryCount, row.PluginVersion,
+			row.TraceContext, row.TraceBaggage,
+			row.MadeBy, row.UserID, row.Namespace,
+			row.CreatedAt, row.UpdatedAt)
+		if err != nil || row.Payload == nil {
+			return err
+		}
+		return keepPayload(tx, row)
+	}), "failed to create job")
+}
 
-	query := `
-		INSERT INTO async_ix_jobs (
-			id, handler_name, source, status,
-			progress_current, progress_total,
-			pulse_state, error, error_details, payload,
-			parent_job_id, retry_count,
-			plugin_version,
-			trace_context, trace_baggage,
-			made_by, user_id, namespace,
-			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`
-	// exec_trace_* is absent on purpose: it is written when the job runs, by
-	// SetExecutionTrace, and a job being created has not run.
+const createJob = `
+	INSERT INTO async_ix_jobs (
+		id, handler_name, source, status,
+		progress_current, progress_total,
+		pulse_state, error, error_details,
+		parent_job_id, retry_count,
+		plugin_version,
+		trace_context, trace_baggage,
+		made_by, user_id, namespace,
+		created_at, updated_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	parentJobID := sql.NullString{String: job.ParentJobID, Valid: job.ParentJobID != ""}
-	handlerName := sql.NullString{String: job.HandlerName, Valid: job.HandlerName != ""}
-	payload := sql.NullString{String: string(job.Payload), Valid: len(job.Payload) > 0}
-	errorMsg := sql.NullString{String: job.Error, Valid: job.Error != ""}
+const updateJob = `
+	UPDATE async_ix_jobs
+	SET handler_name = ?, status = ?, progress_current = ?, progress_total = ?,
+	    pulse_state = ?, error = ?, error_details = ?, retry_count = ?,
+	    plugin_version = ?, started_at = ?, completed_at = ?, updated_at = ?
+	WHERE id = ?`
 
-	_, err = s.db.Exec(query,
-		job.ID,
-		handlerName,
-		job.Source,
-		job.Status,
-		job.Progress.Current,
-		job.Progress.Total,
-		pulseStateJSON,
-		errorMsg,
-		errorDetailsJSON,
-		payload,
-		parentJobID,
-		job.RetryCount,
-		job.PluginVersion,
-		job.TraceContext,
-		job.TraceBaggage,
-		job.MadeBy,
-		job.UserID,
-		job.Namespace,
-		job.CreatedAt,
-		job.UpdatedAt,
-	)
+// keepPayload writes row's payload when it differs from the one kept, and
+// removes the kept one when row holds none.
+func keepPayload(tx *sql.Tx, row *jobRow) error {
+	if row.Payload == nil {
+		_, err := tx.Exec(`DELETE FROM async_ix_job_payloads WHERE job_id = ?`, row.ID)
+		return err
+	}
+	_, err := tx.Exec(`
+		INSERT INTO async_ix_job_payloads (job_id, payload) VALUES (?, ?)
+		ON CONFLICT (job_id) DO UPDATE SET payload = excluded.payload
+		WHERE payload IS NOT excluded.payload`, row.ID, *row.Payload)
+	return err
+}
 
+// writeJob runs write in one transaction.
+func (s *Store) writeJob(write func(*sql.Tx) error) error {
+	tx, err := s.db.Begin()
 	if err != nil {
-		return errors.Wrap(err, "failed to create job")
+		return err
 	}
-
-	return nil
+	if err := write(tx); err != nil {
+		return sqlclose.With(err, tx.Rollback(), "the job write that failed")
+	}
+	return tx.Commit()
 }
 
 // GetJob retrieves a job by ID
@@ -140,76 +251,38 @@ func (s *Store) SetExecutionTrace(jobID, traceContext, baggage string) error {
 // let any caller holding a Job with empty trace fields erase it, and the
 // re-queue path is exactly such a caller. The execution span has its own writer
 // above for the same reason.
+//
+// 「[Opus 5.5] The payload is written only when job holds a different one than is kept:」
+// 「[Opus 5.5] a status change writes the small row and nothing else.」
 func (s *Store) UpdateJob(job *Job) error {
-	if job.HandlerName == "" {
-		return errors.New("job.HandlerName cannot be empty")
-	}
-
-	pulseStateJSON, err := job.Pulse.column("job " + job.ID)
+	row, err := rowOf(job)
 	if err != nil {
 		return err
 	}
-
-	var errorDetailsJSON sql.NullString
-	if len(job.ErrorDetails) > 0 {
-		detailsBytes, err := json.Marshal(job.ErrorDetails)
+	// 「[Opus 5.5] UpdateJob writes error as it is, empty or not; CreateJob keeps NULL.」
+	row.Error = &job.Error
+	if s.jobs != nil {
+		encoded, err := json.Marshal(row)
 		if err != nil {
-			return errors.Wrap(err, "failed to marshal error details")
+			return errors.Wrapf(err, "job %s did not encode", job.ID)
 		}
-		errorDetailsJSON = sql.NullString{String: string(detailsBytes), Valid: true}
-	}
-
-	query := `
-		UPDATE async_ix_jobs
-		SET handler_name = ?,
-		    payload = ?,
-		    status = ?,
-		    progress_current = ?,
-		    progress_total = ?,
-		    pulse_state = ?,
-		    error = ?,
-		    error_details = ?,
-		    retry_count = ?,
-		    plugin_version = ?,
-		    started_at = ?,
-		    completed_at = ?,
-		    updated_at = ?
-		WHERE id = ?
-	`
-
-	handlerName := sql.NullString{String: job.HandlerName, Valid: job.HandlerName != ""}
-	payload := sql.NullString{String: string(job.Payload), Valid: len(job.Payload) > 0}
-	startedAt, err := job.Started.column("the start of job " + job.ID)
-	if err != nil {
-		return err
-	}
-	completedAt, err := job.Completed.column("the completion of job " + job.ID)
-	if err != nil {
-		return err
-	}
-
-	_, err = s.db.Exec(query,
-		handlerName,
-		payload,
-		job.Status,
-		job.Progress.Current,
-		job.Progress.Total,
-		pulseStateJSON,
-		job.Error,
-		errorDetailsJSON,
-		job.RetryCount,
-		job.PluginVersion,
-		startedAt,
-		completedAt,
-		job.UpdatedAt,
-		job.ID,
-	)
-
-	if err != nil {
+		_, err = s.jobs.UpdateJob(encoded)
 		return errors.Wrap(err, "failed to update job")
 	}
-
-	return nil
+	return errors.Wrap(s.writeJob(func(tx *sql.Tx) error {
+		result, err := tx.Exec(updateJob,
+			row.HandlerName, row.Status, row.ProgressCurrent, row.ProgressTotal,
+			row.PulseState, row.Error, row.ErrorDetails, row.RetryCount,
+			row.PluginVersion, row.StartedAt, row.CompletedAt, row.UpdatedAt,
+			row.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return keepPayload(tx, row)
+	}), "failed to update job")
 }
 
 // newestInStatus is where ListJobs reads, read in order from an index rather than sorted.
@@ -400,13 +473,17 @@ func (s *Store) FailedHandlersSince(since time.Time, limit int) (_ []HandlerFail
 // 「[Opus 5.5] are done or dropped, and says how many. Their rows stay; what they were run」
 // 「[Opus 5.5] with is not needed again.」
 func (s *Store) ForgetPayloads(ctx context.Context, handler string, atMost int) (int, error) {
+	if s.jobs != nil {
+		n, err := s.jobs.ForgetPayloads(handler, atMost)
+		return int(n), errors.Wrapf(err, "failed to forget the payloads of %s", handler)
+	}
+	// 「[Opus 5.5] Read from the payloads, so a pass never walks past jobs whose payload is gone.」
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE async_ix_jobs SET payload = NULL
-		WHERE id IN (
-			SELECT id FROM async_ix_jobs
-			WHERE handler_name = ? AND status IN ('completed', 'cancelled') AND payload IS NOT NULL
-			LIMIT ?
-		)`, handler, atMost)
+		DELETE FROM async_ix_job_payloads WHERE job_id IN (
+			SELECT p.job_id FROM async_ix_job_payloads p
+			CROSS JOIN async_ix_jobs j ON j.id = p.job_id
+			WHERE j.handler_name = ? AND j.status IN ('completed', 'cancelled')
+			LIMIT ?)`, handler, atMost)
 	if err != nil {
 		return 0, errors.Wrapf(err, "failed to forget the payloads of %s", handler)
 	}

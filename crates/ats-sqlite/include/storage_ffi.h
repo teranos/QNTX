@@ -370,6 +370,16 @@ ExecResultC sql_commit(SqliteStore *store);
 ExecResultC sql_rollback(SqliteStore *store);
 
 /**
+ * The job store (crates/ats-sqlite/src/jobs.rs). job_json is one async_ix_jobs
+ * row as JSON; the payload is written only when it differs from the one kept.
+ * rows_affected: job_update 0 for a job that is not there; job_forget_payloads
+ * how many payloads were forgotten.
+ */
+ExecResultC job_create(SqliteStore *store, const char *job_json);
+ExecResultC job_update(SqliteStore *store, const char *job_json);
+ExecResultC job_forget_payloads(SqliteStore *store, const char *handler, int64_t at_most);
+
+/**
  * Execute a SELECT query through the read connection (for database/sql/driver).
  */
 QueryResultC read_conn_sql_query(const ReadConn *rc, const char *sql, const char *params_json);

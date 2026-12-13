@@ -126,7 +126,8 @@ func ScanJobFromRows(rows *sql.Rows, job *Job) error {
 func StandardJobSelectColumns() string {
 	return `id, handler_name, source, status,
 		progress_current, progress_total,
-		pulse_state, error, error_details, payload,
+		pulse_state, error, error_details,
+		(SELECT payload FROM async_ix_job_payloads WHERE job_id = async_ix_jobs.id) AS payload,
 		parent_job_id, retry_count, plugin_version,
 		trace_context, trace_baggage,
 		exec_trace_context, exec_trace_baggage,

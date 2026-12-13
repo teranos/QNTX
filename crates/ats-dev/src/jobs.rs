@@ -4,13 +4,15 @@
 //!
 //! 「[Opus 5.5] N failed github.forward jobs (default 300), each holding a payload of about」
 //! 「[Opus 5.5] BYTES (default 25000; q's hold 9.6–76 KB). Every one is queued again by the」
-//! 「[Opus 5.5] sweep, taken by the worker and failed: three writes a job, each its own commit.」
+//! 「[Opus 5.5] sweep, taken by the worker and failed: three writes a job, each its own commit,」
+//! 「[Opus 5.5] through ats_sqlite::jobs, which pulse/async's Store writes through.」
 //!
 //! CSV: `shape,sync,n,body,took_s,updates_per_s,p50_ms,p99_ms,max_ms,wal_MB,written_MB`;
 //! `written_MB` is `/proc/self/io` `write_bytes`, `-` without /proc.
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use ats_sqlite::jobs::{self, JobRow};
 use sacred_error::Error;
 
 use crate::{fail, open_sqlite, Opts};
@@ -19,14 +21,6 @@ const FORWARD: &str = "github.forward";
 /// server/github_forward.go forwardUnanswered.
 const UNANSWERED: &str = "the far node did not answer";
 const FAR: &str = "http://10.88.0.2:8770/github/webhook";
-
-/// 「[Opus 5.5] UpdateJob's statement as it is on main: every column a caller can move,」
-/// 「[Opus 5.5] the payload among them, on every write.」
-const UPDATE_JOB: &str = "UPDATE async_ix_jobs
-    SET handler_name = ?1, payload = ?2, status = ?3, progress_current = ?4, progress_total = ?5,
-        pulse_state = ?6, error = ?7, error_details = ?8, retry_count = ?9, plugin_version = ?10,
-        started_at = ?11, completed_at = ?12, updated_at = ?13
-    WHERE id = ?14";
 
 /// 「[Opus 5.5] RFC 3339 with nanoseconds, the shape the rustdriver writes a time.Time in.」
 fn now() -> String {
@@ -123,15 +117,24 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
         .collect();
     c.execute_batch("BEGIN")
         .map_err(|e| fail("BEGIN failed", e))?;
-    for (id, p) in ids.iter().zip(&bodies) {
+    let mut rows = Vec::with_capacity(ids.len());
+    for (id, p) in ids.iter().zip(bodies) {
         let at = now();
-        c.execute(
-            "INSERT INTO async_ix_jobs (id, handler_name, source, status, payload, error,
-                 made_by, created_at, updated_at, completed_at)
-             VALUES (?1, ?2, 'webhook', 'failed', ?3, ?4, 'no caller', ?5, ?5, ?5)",
-            (id, FORWARD, p, UNANSWERED, &at),
-        )
-        .map_err(|e| fail("the failed forwards were not made", e))?;
+        let row = JobRow {
+            id: id.clone(),
+            handler_name: Some(FORWARD.into()),
+            source: "webhook".into(),
+            status: "failed".into(),
+            error: Some(UNANSWERED.into()),
+            payload: Some(p),
+            made_by: "no caller".into(),
+            created_at: at.clone(),
+            completed_at: Some(at.clone()),
+            updated_at: at,
+            ..JobRow::default()
+        };
+        jobs::create(c, &row).map_err(|e| fail("the failed forwards were not made", e))?;
+        rows.push(row);
     }
     c.execute_batch("COMMIT")
         .map_err(|e| fail("COMMIT failed", e))?;
@@ -140,43 +143,31 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
 
     let details = format!(r#"["Job error: {UNANSWERED}: {FAR}"]"#);
     let (w0, t0) = (write_bytes(), Instant::now());
-    let mut lat = Vec::with_capacity(ids.len() * 3);
-    for (id, p) in ids.iter().zip(&bodies) {
+    let mut lat = Vec::with_capacity(rows.len() * 3);
+    for row in &mut rows {
         let started = now();
-        // 「[Opus 5.5] queued by the sweep, running by Dequeue, failed by FailJob.」
+        // 「[Opus 5.5] queued by the sweep, running by Dequeue, failed by FailJob; each hands」
+        // 「[Opus 5.5] back the payload it read, as UpdateJob does.」
         for (status, error, details, started_at, completed) in [
             ("queued", "", None, None, false),
-            ("running", "", None, Some(started.as_str()), false),
+            ("running", "", None, Some(started.clone()), false),
             (
                 "failed",
                 UNANSWERED,
-                Some(details.as_str()),
-                Some(started.as_str()),
+                Some(details.clone()),
+                Some(started.clone()),
                 true,
             ),
         ] {
             let at = now();
+            row.status = status.into();
+            row.error = Some(error.into());
+            row.error_details = details;
+            row.started_at = started_at;
+            row.completed_at = completed.then(|| at.clone());
+            row.updated_at = at;
             let t = Instant::now();
-            c.execute(
-                UPDATE_JOB,
-                (
-                    FORWARD,
-                    p,
-                    status,
-                    0,
-                    0,
-                    None::<&str>,
-                    error,
-                    details,
-                    0,
-                    "",
-                    started_at,
-                    completed.then_some(at.as_str()),
-                    &at,
-                    id,
-                ),
-            )
-            .map_err(|e| fail("a forward was not updated", e))?;
+            jobs::update(c, row).map_err(|e| fail("a forward was not updated", e))?;
             lat.push(t.elapsed().as_secs_f64() * 1e3);
         }
     }
@@ -194,7 +185,7 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
         / 1e6;
     println!("shape,sync,n,body,took_s,updates_per_s,p50_ms,p99_ms,max_ms,wal_MB,written_MB");
     println!(
-        "inrow,{sync},{n},{body},{took:.2},{:.1},{:.2},{:.2},{:.2},{wal:.1},{}",
+        "apart,{sync},{n},{body},{took:.2},{:.1},{:.2},{:.2},{:.2},{wal:.1},{}",
         lat.len() as f64 / took,
         at(0.5),
         at(0.99),

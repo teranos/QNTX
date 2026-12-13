@@ -470,6 +470,82 @@ pub extern "C" fn read_conn_sql_query(
 }
 
 // ============================================================================
+// The job store (crate::jobs)
+// ============================================================================
+
+/// A job row from Go, as JSON (`crate::jobs::JobRow`), handed to `write`.
+fn job_write(
+    name: &'static str,
+    store: *mut SqliteStore,
+    job_json: *const c_char,
+    write: fn(&rusqlite::Connection, &crate::jobs::JobRow) -> crate::Result<usize>,
+) -> ExecResultC {
+    qntx_ffi_common::guarded_result(name, || {
+        if store.is_null() {
+            return ExecResultC::error("null store pointer");
+        }
+        let json = match unsafe { cstr_to_str(job_json) } {
+            Ok(s) => s,
+            Err(e) => return ExecResultC::error(e),
+        };
+        if json.len() > MAX_PARAMS_LENGTH {
+            return ExecResultC::error("job JSON exceeds maximum length");
+        }
+        let job: crate::jobs::JobRow = match serde_json::from_str(json) {
+            Ok(j) => j,
+            Err(e) => return ExecResultC::error(&format!("the job did not decode: {e}")),
+        };
+        let store = unsafe { &mut *store };
+        crate::flight_recorder::record_fmt(name, &job.id);
+        match write(&store.conn, &job) {
+            Ok(n) => ExecResultC::ok(0, n as i64),
+            Err(e) => ExecResultC::error(&format!("{e}")),
+        }
+    })
+}
+
+/// pulse/async Store.CreateJob.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn job_create(store: *mut SqliteStore, job_json: *const c_char) -> ExecResultC {
+    job_write("job_create", store, job_json, |c, j| {
+        crate::jobs::create(c, j).map(|()| 1)
+    })
+}
+
+/// pulse/async Store.UpdateJob: rows_affected is 0 for a job that is not there.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn job_update(store: *mut SqliteStore, job_json: *const c_char) -> ExecResultC {
+    job_write("job_update", store, job_json, crate::jobs::update)
+}
+
+/// pulse/async Store.ForgetPayloads: rows_affected is how many were forgotten.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn job_forget_payloads(
+    store: *mut SqliteStore,
+    handler: *const c_char,
+    at_most: i64,
+) -> ExecResultC {
+    qntx_ffi_common::guarded_result("job_forget_payloads", || {
+        if store.is_null() {
+            return ExecResultC::error("null store pointer");
+        }
+        let handler = match unsafe { cstr_to_str(handler) } {
+            Ok(s) => s,
+            Err(e) => return ExecResultC::error(e),
+        };
+        let store = unsafe { &mut *store };
+        crate::flight_recorder::record_fmt("job_forget_payloads", handler);
+        match crate::jobs::forget_payloads(&store.conn, handler, at_most) {
+            Ok(n) => ExecResultC::ok(0, n as i64),
+            Err(e) => ExecResultC::error(&format!("{e}")),
+        }
+    })
+}
+
+// ============================================================================
 // Memory Management
 // ============================================================================
 

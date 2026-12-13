@@ -29,6 +29,10 @@ pub enum SqliteError {
     #[error("Migration error: {0}")]
     Migration(String),
 
+    /// A job write that failed, and whose rollback failed after it
+    #[error("job store: {0}")]
+    Job(String),
+
     /// IO error (for file operations)
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
@@ -43,6 +47,7 @@ impl From<SqliteError> for StoreError {
             SqliteError::Json(e) => StoreError::Serialization(e.to_string()),
             SqliteError::Database(e) => StoreError::Backend(format!("SQLite: {}", e)),
             SqliteError::Migration(msg) => StoreError::Backend(format!("Migration: {}", msg)),
+            SqliteError::Job(msg) => StoreError::Backend(format!("Job: {}", msg)),
             SqliteError::Io(e) => StoreError::Backend(format!("IO: {}", e)),
         }
     }
