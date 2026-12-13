@@ -90,7 +90,9 @@ func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notR
 	if !holds {
 		return sentryStanding{}, false
 	}
-	rows, said := sendingRows(sending), make([]string, 0, len(sending)+1)
+	// "Up to three slots on lock screen" / "Up to four slots when expanded."
+	// 「[Fable 5.2] Slots 2 and 3 are the two projects fastest now (ios-common AXIOMAS.md); every project is in says.」
+	rows, said := sendingRows(sending[:min(len(sending), 2)]), make([]string, 0, len(sending)+1)
 	sends := map[string]bool{}
 	perHour := 0.0
 	for _, one := range sending {
