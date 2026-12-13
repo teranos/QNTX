@@ -29,7 +29,7 @@ pub enum SqliteError {
     #[error("Migration error: {0}")]
     Migration(String),
 
-    /// A job write that failed, and whose rollback failed after it
+    /// 「[Opus 5.5] A job write that failed, and whose rollback failed after it」
     #[error("job store: {0}")]
     Job(String),
 
