@@ -479,7 +479,7 @@ func (s *QNTXServer) collectedAtLaye() bool {
 	return s.layeOrigin() != "" && s.layeInFront()
 }
 
-// layeInFront is whether am.toml names the laye in front of this node, by its key.
+// 「[Fable 5.2] layeInFront is whether am.toml names the laye in front of this node, by its key.」
 func (s *QNTXServer) layeInFront() bool {
 	return s.deps != nil && s.deps.cfg != nil && strings.TrimSpace(s.deps.cfg.Laye.DID) != ""
 }
