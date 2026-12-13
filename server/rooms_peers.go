@@ -118,7 +118,15 @@ func (s *QNTXServer) roomsPeers(ctx context.Context) ([]auth.Client, auth.Admiss
 	// 「[Opus 5.5] A request a node carried here is the person it carries (admittedAsThePerson),」
 	// 「[Opus 5.5] signed for this node as its client (carriedSignature): its ClientDID is this」
 	// 「[Opus 5.5] node's own DID, whether or not the node that carried it is among its peers.」
-	if admitted.Grant == nil && admitted.ClientDID != "" {
+	// "an agent is an agent"
+	// "i am me"
+	//
+	// 「[Opus 5.5] A peer is asked as the person (askPeer carries Identity), so an agent is」
+	// 「[Opus 5.5] not carried: it is answered with this node's rooms alone.」
+	if admitted.Grant != nil {
+		return nil, admitted, false
+	}
+	if admitted.ClientDID != "" {
 		own, err := s.authHandler.OwnDID()
 		if err != nil || admitted.ClientDID == own {
 			return nil, admitted, false
