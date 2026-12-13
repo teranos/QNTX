@@ -19,6 +19,7 @@ type countingTokens struct {
 	held    []TokenRecord
 	records int
 	puts    []string
+	forgot  []string
 }
 
 func (r *countingTokens) Records() ([]TokenRecord, error) {
@@ -179,6 +180,17 @@ func TestATokenFromBeforeExpiriesWereSaidNeverEnds(t *testing.T) {
 	require.NoError(t, err)
 	_, live := table.Lookup("old")
 	assert.True(t, live, "a token from before expiries were said stopped working")
+}
+
+func (r *countingTokens) Forget(hash string) error {
+	r.forgot = append(r.forgot, hash)
+	for at, held := range r.held {
+		if held.Hash == hash {
+			r.held = append(r.held[:at], r.held[at+1:]...)
+			return nil
+		}
+	}
+	return nil
 }
 
 // strictTokens is a record that takes a list only as a list, as the one behind
