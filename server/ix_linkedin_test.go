@@ -412,3 +412,44 @@ func TestAFileOfManyRowsIsKeptWholeOverSeveralWrites(t *testing.T) {
 		t.Fatalf("sent again, %v rows are kept, want 0", said["kept"])
 	}
 }
+
+// 「[Opus 5.5] Two entries of one export with one name are two files, each kept with its rows.」
+func TestTwoEntriesOfOneNameAreKeptAsTwoFiles(t *testing.T) {
+	s, _, markets := standServer(t, "pond")
+	second := "First Name,Last Name,URL,Email Address,Company,Position,Connected On\n" +
+		"Sam,Whitlock,https://www.linkedin.com/in/sam-whitlock-000,,,,02 Sep 2025\n"
+	export := linkedinZip(t, "Connections.csv", sentConnections, "Connections.csv", second)
+	said := linkedinAnswered(t, sendingLinkedin(s, pondToken("*"), export))
+	if said["rows"].(float64) != 3 || said["kept"].(float64) != 3 {
+		t.Fatalf("the answer counts %v rows and %v kept, want 3 and 3", said["rows"], said["kept"])
+	}
+	if files := linkedinHeld(t, markets["pond"], predicateLinkedinFile); len(files) != 2 {
+		t.Fatalf("pond holds %d files of an export of two entries", len(files))
+	}
+	if held := linkedinRowsKept(t, markets["pond"], "Connections.csv"); len(held) != 3 {
+		t.Fatalf("pond holds %d rows of the two Connections.csv, want 3", len(held))
+	}
+	if again := linkedinAnswered(t, sendingLinkedin(s, pondToken("*"), export)); again["kept"].(float64) != 0 {
+		t.Fatalf("sent again, %v rows are kept, want 0", again["kept"])
+	}
+}
+
+// 「[Opus 5.5] A header that stands past linkedinBeforeMost records is not looked for: the file」
+// 「[Opus 5.5] is kept whole, and says why its records were not read.」
+func TestAHeaderTooFarDownLeavesTheFileWhole(t *testing.T) {
+	s, _, markets := standServer(t, "pond")
+	far := strings.Repeat("x\n", linkedinBeforeMost+1) + "First Name,Last Name\nJordan,Ellis\n"
+	near := strings.Repeat("x\n", linkedinBeforeMost) + "First Name,Last Name\nJordan,Ellis\n"
+	export := linkedinZip(t, "Far.csv", far, "Near.csv", near)
+	said := linkedinAnswered(t, sendingLinkedin(s, pondToken("*"), export))
+	if said["rows"].(float64) != 1 {
+		t.Fatalf("the answer counts %v rows, want 1, of Near.csv", said["rows"])
+	}
+	of := linkedinFileKept(t, markets["pond"], "Far.csv")
+	if of.Attributes["unread"] == nil || of.Attributes["rest"] != far || of.Attributes["header"] != nil {
+		t.Fatalf("Far.csv is kept as %v", of.Attributes)
+	}
+	if again := linkedinWrittenAgain(t, markets["pond"], "Near.csv"); again != near {
+		t.Fatalf("Near.csv is written again as %q", again)
+	}
+}

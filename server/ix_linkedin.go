@@ -47,8 +47,11 @@ const (
 	// 「[Fable 5.2] ixLinkedinFileMost is the most one file of an export may weigh, unzipped.」
 	ixLinkedinFileMost = 256 << 20
 	linkedinSource     = "ix/linkedin"
-	// 「[Opus 5.5] linkedinTogether is how many rows go to the store in one write.」
+	// 「[Opus 5.5] linkedinTogether is how many rows go to the store in one write, and how」
+	// 「[Opus 5.5] many are held at once.」
 	linkedinTogether = 250
+	// 「[Opus 5.5] linkedinBeforeMost is how many records may stand before the header.」
+	linkedinBeforeMost = 64
 
 	// 「[Fable 5.2] as linkedin is linkedin:export of linkedin:export:<export>, written last:」
 	// 「[Fable 5.2] an export that has one was taken in to its end.」
@@ -81,7 +84,11 @@ type linkedinFile struct {
 	header  []string
 	headed  bool
 	headRaw string
-	rows    []linkedinRecord
+	// 「[Opus 5.5] head is where the header stands among the records, and rows how many come」
+	// 「[Opus 5.5] after it: they are read again from text, a lot at a time, as they are kept.」
+	head int
+	rows int
+	text []byte
 }
 
 // 「[Fable 5.2] HandleIxLinkedin takes one export in.」
@@ -194,7 +201,8 @@ func (s *QNTXServer) keepLinkedin(admitted auth.Admission, store ats.Attestation
 
 	var files []map[string]any
 	rows, kept := 0, 0
-	for _, entry := range export.File {
+	taken := map[string]bool{}
+	for place, entry := range export.File {
 		if entry.FileInfo().IsDir() {
 			continue
 		}
@@ -205,22 +213,34 @@ func (s *QNTXServer) keepLinkedin(admitted auth.Admission, store ats.Attestation
 		// 「[Fable 5.2] A file is named in an id by its name's sum: a name holds spaces and slashes.」
 		fileSum := sha256.Sum256([]byte(file.name))
 		id := "AS-linkedin-" + name + "-" + hex.EncodeToString(fileSum[:4])
-		subject := "linkedin:" + file.name
-		lines := make([]*types.As, len(file.rows))
-		for at, row := range file.rows {
-			lines[at] = &types.As{
-				ID:         id + "-" + strconv.Itoa(at+1),
-				Subjects:   []string{subject},
-				Predicates: []string{predicateLinkedinRow},
-				Contexts:   []string{of},
-				Attributes: map[string]any{"file": file.name, "row": at + 1, "line": row.line, "header": file.header, "fields": row.fields, "raw": row.raw},
-			}
+		// 「[Opus 5.5] Two entries of one export whose names share that sum, or one name, are told」
+		// 「[Opus 5.5] apart by the place the later one has in the zip, the same each time it is sent.」
+		if taken[id] {
+			id += "-entry" + strconv.Itoa(place)
 		}
-		keptOfFile, err := keepRows(lines)
+		taken[id] = true
+		subject := "linkedin:" + file.name
+		keptOfFile := 0
+		err = file.eachLot(func(first int, lot []linkedinRecord) error {
+			lines := make([]*types.As, len(lot))
+			for i, row := range lot {
+				at := first + i + 1
+				lines[i] = &types.As{
+					ID:         id + "-" + strconv.Itoa(at),
+					Subjects:   []string{subject},
+					Predicates: []string{predicateLinkedinRow},
+					Contexts:   []string{of},
+					Attributes: map[string]any{"file": file.name, "row": at, "line": row.line, "header": file.header, "fields": row.fields, "raw": row.raw},
+				}
+			}
+			made, err := keepRows(lines)
+			keptOfFile += made
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
-		said := map[string]any{"file": file.name, "bytes": file.bytes, "sha256": file.sum, "rows": len(file.rows)}
+		said := map[string]any{"file": file.name, "bytes": file.bytes, "sha256": file.sum, "rows": file.rows}
 		if !file.modified.IsZero() {
 			said["modified"] = file.modified.UTC().Format(time.RFC3339)
 		}
@@ -246,12 +266,12 @@ func (s *QNTXServer) keepLinkedin(admitted auth.Admission, store ats.Attestation
 		if _, err := keep(&types.As{ID: id, Subjects: []string{of}, Predicates: []string{predicateLinkedinFile}, Contexts: []string{subject}, Attributes: said}); err != nil {
 			return nil, err
 		}
-		one := map[string]any{"file": file.name, "rows": len(file.rows), "kept": keptOfFile}
+		one := map[string]any{"file": file.name, "rows": file.rows, "kept": keptOfFile}
 		if file.unread != "" {
 			one["unread"] = file.unread
 		}
 		files = append(files, one)
-		rows += len(file.rows)
+		rows += file.rows
 		kept += keptOfFile
 	}
 	if _, err := keep(&types.As{
@@ -293,9 +313,12 @@ func linkedinFileOf(entry *zip.File) (*linkedinFile, error) {
 		file.bom, text = true, text[3:]
 	}
 
+	// 「[Opus 5.5] The file is read through once, holding no record: for each width, where the」
+	// 「[Opus 5.5] first record that wide stands, and how many records there are.」
 	reader := csv.NewReader(bytes.NewReader(text))
 	reader.FieldsPerRecord = -1
-	var records []linkedinRecord
+	first := map[int]int{}
+	count, wide := 0, 0
 	from := int64(0)
 	for {
 		fields, err := reader.Read()
@@ -313,20 +336,76 @@ func linkedinFileOf(entry *zip.File) (*linkedinFile, error) {
 			file.rest = string(text[from:])
 			break
 		}
-		line, _ := reader.FieldPos(0)
-		to := reader.InputOffset()
-		records = append(records, linkedinRecord{raw: string(text[from:to]), line: line, fields: fields})
-		from = to
+		wide = len(fields)
+		if _, seen := first[wide]; !seen {
+			first[wide] = count
+		}
+		count++
+		from = reader.InputOffset()
 	}
-	if len(records) == 0 {
+	if count == 0 {
 		return file, nil
 	}
 	// 「[Fable 5.2] The header is the first record as wide as the last.」
-	wide := len(records[len(records)-1].fields)
-	head := 0
-	for len(records[head].fields) != wide {
-		head++
+	head := first[wide]
+	if head > linkedinBeforeMost {
+		file.unread = "no header in its first " + strconv.Itoa(linkedinBeforeMost+1) + " records: its records are not read, and it is kept whole"
+		file.rest = string(text)
+		return file, nil
 	}
-	file.before, file.header, file.headRaw, file.headed, file.rows = records[:head], records[head].fields, records[head].raw, true, records[head+1:]
+	reader = csv.NewReader(bytes.NewReader(text))
+	reader.FieldsPerRecord = -1
+	from = 0
+	for at := 0; at <= head; at++ {
+		fields, err := reader.Read()
+		if err != nil {
+			return nil, errors.Wrapf(err, "%s of the export was read once and not again", entry.Name)
+		}
+		line, _ := reader.FieldPos(0)
+		to := reader.InputOffset()
+		record := linkedinRecord{raw: string(text[from:to]), line: line, fields: fields}
+		from = to
+		if at < head {
+			file.before = append(file.before, record)
+			continue
+		}
+		file.header, file.headRaw, file.headed = record.fields, record.raw, true
+	}
+	file.head, file.rows, file.text = head, count-head-1, text
 	return file, nil
+}
+
+// 「[Opus 5.5] eachLot reads the file's rows again and hands them on linkedinTogether at a」
+// 「[Opus 5.5] time, with how many came before the lot.」
+func (file *linkedinFile) eachLot(take func(first int, lot []linkedinRecord) error) error {
+	if file.rows == 0 {
+		return nil
+	}
+	reader := csv.NewReader(bytes.NewReader(file.text))
+	reader.FieldsPerRecord = -1
+	lot := make([]linkedinRecord, 0, linkedinTogether)
+	from, first := int64(0), 0
+	for at := 0; at <= file.head+file.rows; at++ {
+		fields, err := reader.Read()
+		if err != nil {
+			return errors.Wrapf(err, "%s of the export was read once and not again", file.name)
+		}
+		to := reader.InputOffset()
+		if at > file.head {
+			line, _ := reader.FieldPos(0)
+			lot = append(lot, linkedinRecord{raw: string(file.text[from:to]), line: line, fields: fields})
+		}
+		from = to
+		if len(lot) == linkedinTogether {
+			if err := take(first, lot); err != nil {
+				return err
+			}
+			first += len(lot)
+			lot = lot[:0]
+		}
+	}
+	if len(lot) == 0 {
+		return nil
+	}
+	return take(first, lot)
 }
