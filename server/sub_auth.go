@@ -268,6 +268,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	tokenStore := auth.TokenStore(table)
 	s.keepLastUsed(table)
+	s.dropExpiredTokens(table)
 	s.logger.Infow("Access tokens held in the operational db",
 		"backend", s.deps.cfg.Storage.Backend,
 		"record", hasTokenRecord,
@@ -534,6 +535,40 @@ func (s *QNTXServer) keepLastUsed(table *auth.TokenTable) {
 				return
 			case <-ticker.C:
 				flush()
+			}
+		}
+	})
+}
+
+// dropExpiredTokens forgets every access token past its expiry, once the node
+// is up and then every hour, so what every boot reads is what can still be
+// presented.
+//
+// "22,110 access tokens for 23 users"
+func (s *QNTXServer) dropExpiredTokens(table *auth.TokenTable) {
+	drop := func() {
+		started := time.Now()
+		dropped, err := table.DropExpired(started.UTC().UnixMilli())
+		if err != nil {
+			s.logger.Errorw("Expired access tokens were not all forgotten; the rest go at the next pass",
+				"dropped", dropped, "error", err)
+			return
+		}
+		if dropped > 0 {
+			s.logger.Infow("Expired access tokens forgotten",
+				"dropped", dropped, "took_ms", time.Since(started).Milliseconds())
+		}
+	}
+	s.wg.Go("auth.dropExpired", func() {
+		drop()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+				drop()
 			}
 		}
 	})

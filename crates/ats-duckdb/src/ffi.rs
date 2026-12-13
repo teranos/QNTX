@@ -1451,6 +1451,19 @@ pub extern "C" fn duckdb_tokens_touch(
     })
 }
 
+/// Forget the token with this hash: its object is deleted. The open that
+/// skipped it does not hold it, and it is deleted all the same.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_tokens_forget(
+    store: *mut TokenStore,
+    hash: *const c_char,
+) -> StorageResultC {
+    qntx_ffi_common::guarded_result("duckdb_tokens_forget", || {
+        token_amend(store, hash, "forget", |store, hash| store.forget(hash))
+    })
+}
+
 /// Shared body for the operations that name one token and change it.
 fn token_amend(
     store: *mut TokenStore,
