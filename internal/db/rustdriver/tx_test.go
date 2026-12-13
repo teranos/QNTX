@@ -69,3 +69,54 @@ func beginsATransaction(t *testing.T, db *sql.DB) {
 		t.Fatal(err)
 	}
 }
+
+// "the slow-call log doesn't say who called. seems problematic"
+//
+// 「[Opus 5.5] Through database/sql, a read is told with the helper that made it and who」
+// 「[Opus 5.5] called the helper.」
+func TestAReadThroughDatabaseSQLSaysWhoCalledIt(t *testing.T) {
+	store, err := sqlitecgo.NewFileStore(filepath.Join(t.TempDir(), "qntx.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	t.Cleanup(func() { _ = db.Close() })
+
+	var mu sync.Mutex
+	var told []rustdriver.SlowCall
+	rustdriver.OnSlowCall(0, func(c rustdriver.SlowCall) {
+		mu.Lock()
+		defer mu.Unlock()
+		if c.SQL == "SELECT 2" {
+			told = append(told, c)
+		}
+	})
+	t.Cleanup(func() { rustdriver.OnSlowCall(time.Hour, func(rustdriver.SlowCall) {}) })
+
+	asksThroughAHelper(t, db)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(told) != 1 {
+		t.Fatalf("told %d reads, want 1: %+v", len(told), told)
+	}
+	t.Logf("called_by: %s", told[0].CalledBy)
+	got := strings.Split(told[0].CalledBy, " < ")
+	if len(got) < 2 || !strings.Contains(got[0], "readsThroughDatabaseSQL tx_test.go:") || !strings.Contains(got[1], "asksThroughAHelper tx_test.go:") {
+		t.Errorf("the read is said called by %q", told[0].CalledBy)
+	}
+}
+
+func asksThroughAHelper(t *testing.T, db *sql.DB) {
+	t.Helper()
+	readsThroughDatabaseSQL(t, db)
+}
+
+func readsThroughDatabaseSQL(t *testing.T, db *sql.DB) {
+	t.Helper()
+	var two int
+	if err := db.QueryRow("SELECT 2").Scan(&two); err != nil {
+		t.Fatal(err)
+	}
+}

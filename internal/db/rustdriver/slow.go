@@ -35,13 +35,22 @@ type SlowCall struct {
 	// 「[Opus 5.5] with no caller. It now says the code that began it, and how much of its hold」
 	// 「[Opus 5.5] was its own statements; the rest it was held between them.」
 
-	// BegunBy is, for a transaction, the code that began it: its function and
-	// line, the first outside database/sql and this driver.
+	// BegunBy is, for a transaction, the code that began it: the frames
+	// outside database/sql and this driver, nearest first.
 	BegunBy string
 	// Statements is how many statements ran inside a transaction.
 	Statements int
 	// InStatements is the time those statements took.
 	InStatements time.Duration
+
+	// "the slow-call log doesn't say who called. seems problematic"
+	//
+	// 「[Opus 5.5] q's job listing ran 1.2 to 54 s, 446 times in a day, and nothing said」
+	// 「[Opus 5.5] which code asked for it.」
+
+	// CalledBy is, for a call outside a transaction's hold, the code that made
+	// it: the frames outside database/sql and this driver, nearest first.
+	CalledBy string
 }
 
 type slowWatch struct {
@@ -68,7 +77,8 @@ func timed(conn, caller, sql string, asked, held, done time.Time) {
 	if waited < w.after && ran < w.after {
 		return
 	}
-	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran})
+	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran,
+		CalledBy: calledBy(outsideDriver())})
 }
 
 // timedTx tells of a transaction that held the write connection from
@@ -83,13 +93,13 @@ func timedTx(caller, sql string, tx *txHold, done time.Time) {
 		return
 	}
 	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran,
-		BegunBy: tx.begunBy, Statements: tx.statements, InStatements: tx.inStatements})
+		BegunBy: calledBy(tx.begunBy), Statements: tx.statements, InStatements: tx.inStatements})
 }
 
 // txHold is what a transaction is told with.
 type txHold struct {
 	held         time.Time
-	begunBy      string
+	begunBy      []uintptr
 	statements   int
 	inStatements time.Duration
 }
@@ -102,30 +112,50 @@ func (t *txHold) ran(held, done time.Time) {
 
 // driverPackage is this package's function prefix, as the stack names it.
 var driverPackage = func() string {
-	name := runtime.FuncForPC(reflect.ValueOf(timed).Pointer()).Name()
-	return strings.TrimSuffix(name, "timed")
+	name := runtime.FuncForPC(reflect.ValueOf(namesThisPackage).Pointer()).Name()
+	return strings.TrimSuffix(name, "namesThisPackage")
 }()
 
-// begunBy is the first frame above it whose function is in none of inside:
-// "function file:line".
-func begunBy(inside ...string) string {
-	var pcs [32]uintptr
-	n := runtime.Callers(2, pcs[:])
-	frames := runtime.CallersFrames(pcs[:n])
-	for {
+// namesThisPackage is a function of this package and nothing else.
+func namesThisPackage() {}
+
+// callerFrames is how many frames a caller is said with: a store's own helper
+// is the nearest, and who called the helper is what is asked.
+const callerFrames = 5
+
+// outsideDriver is the stack of a call into this driver, as program counters:
+// read cheaply, named only when the call is told.
+func outsideDriver() []uintptr {
+	var pcs [64]uintptr
+	n := runtime.Callers(3, pcs[:])
+	return append([]uintptr(nil), pcs[:n]...)
+}
+
+// calledBy names a stack outside database/sql and this driver: up to
+// callerFrames of "function file:line", nearest first, joined by " < ".
+func calledBy(pcs []uintptr) string {
+	return framesOutside(pcs, "database/sql.", driverPackage)
+}
+
+// framesOutside names the frames of pcs whose function is in none of inside.
+func framesOutside(pcs []uintptr, inside ...string) string {
+	said := make([]string, 0, callerFrames)
+	frames := runtime.CallersFrames(pcs)
+	for len(said) < callerFrames {
 		f, more := frames.Next()
-		ours := false
+		ours := f.Function == ""
 		for _, prefix := range inside {
 			if strings.HasPrefix(f.Function, prefix) {
 				ours = true
 				break
 			}
 		}
-		if !ours && f.Function != "" {
-			return fmt.Sprintf("%s %s:%d", f.Function, filepath.Base(f.File), f.Line)
+		if !ours {
+			said = append(said, fmt.Sprintf("%s %s:%d", f.Function, filepath.Base(f.File), f.Line))
 		}
 		if !more {
-			return ""
+			break
 		}
 	}
+	return strings.Join(said, " < ")
 }
