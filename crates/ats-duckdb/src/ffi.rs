@@ -709,6 +709,7 @@ impl FfiResult for NamespacesResultC {
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn duckdb_namespaces_new(
     location: *const c_char,
+    default_namespace: *const c_char,
     error_out: *mut *mut c_char,
 ) -> *mut NamespaceStore {
     qntx_ffi_common::guarded(
@@ -719,7 +720,11 @@ pub extern "C" fn duckdb_namespaces_new(
                 Ok(s) => s,
                 Err(e) => return fail_with(error_out, CALL, e),
             };
-            match NamespaceStore::open(loc) {
+            let default = match unsafe { argument(CALL, "default_namespace", default_namespace) } {
+                Ok(s) => s,
+                Err(e) => return fail_with(error_out, CALL, e),
+            };
+            match NamespaceStore::open(loc, default) {
                 Ok(store) => Box::into_raw(Box::new(store)),
                 Err(e) => fail_with(
                     error_out,
@@ -1443,6 +1448,19 @@ pub extern "C" fn duckdb_tokens_touch(
         token_amend(store, hash, "touch", |store, hash| {
             store.touch(hash, now_ms)
         })
+    })
+}
+
+/// Forget the token with this hash: its object is deleted. The open that
+/// skipped it does not hold it, and it is deleted all the same.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_tokens_forget(
+    store: *mut TokenStore,
+    hash: *const c_char,
+) -> StorageResultC {
+    qntx_ffi_common::guarded_result("duckdb_tokens_forget", || {
+        token_amend(store, hash, "forget", |store, hash| store.forget(hash))
     })
 }
 

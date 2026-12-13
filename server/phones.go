@@ -83,6 +83,14 @@ type waitsShown struct {
 	// "Don't we have room for a third one if you used space more efficiently?"
 	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
 	shows []json.RawMessage
+	// "One row per violating project and a link to the App and an element for it in Web"
+	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
+	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
+	rows []string
+	link string
+	// "Alert on new."
+	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
+	alerts []insight
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -185,6 +193,11 @@ func shownAs(shown waitsShown) string {
 	for _, one := range shown.shows {
 		raw = append(raw, one...)
 	}
+	// 「[Opus 5.5] A row or the link changed is the island changed: a second project full the same day is pushed.」
+	for _, row := range shown.rows {
+		raw = append(append(raw, 0), row...)
+	}
+	raw = append(append(raw, 0), shown.link...)
 	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
@@ -502,8 +515,15 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
+	// 「[Opus 5.5] What the look alerts of on any phone, written once after every phone was told (alertsSaid).」
+	said := alertsSaid{}
+	alerted := func() {
+		if err := s.alerted(ctx, said.all(), now); err != nil {
+			failed = append(failed, err.Error())
+		}
+	}
 	// 「[Opus 5.5] Sentry refusing this node's errors stands red on ROOT's phone (phones_sentry.go).」
-	if err := s.showSentryRefusing(ctx, live, now); err != nil {
+	if err := s.showSentryRefusing(ctx, live, now, said); err != nil {
 		failed = append(failed, err.Error())
 	}
 	// A session of an agent's that waits on a person stands on ROOT's phone (phones_sessions.go).
@@ -513,16 +533,18 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 	if len(live) > 0 {
 		open, err := s.openApprovals()
 		if err != nil {
+			alerted()
 			return err
 		}
 		// "I SEE IT AS PART OF THE COLLECTION, APPROVABLE IN IT"
 		// An approval is not started on its own: it is an item in the collection
 		// of whoever it is going to, and stands with that (ADR-060). One that
 		// stands from before is still moved and ended below.
-		if err := s.moveWhatStands(ctx, live, held, batchesKnown, open, now); err != nil {
+		if err := s.moveWhatStands(ctx, live, held, batchesKnown, open, now, said); err != nil {
 			failed = append(failed, err.Error())
 		}
 	}
+	alerted()
 	if len(failed) > 0 {
 		slices.Sort(failed)
 		return errors.New(strings.Join(slices.Compact(failed), "; "))
@@ -626,7 +648,7 @@ func (s *QNTXServer) startBatch(ctx context.Context, kept *collection, live map[
 // moveWhatStands says to each started Live Activity what it is of now, where
 // that is not what it shows, and ends one whose thing no longer waits, saying
 // what became of it.
-func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started, held map[string]*collectedFor, batchesKnown bool, open []*approvalState, now time.Time) error {
+func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started, held map[string]*collectedFor, batchesKnown bool, open []*approvalState, now time.Time, said alertsSaid) error {
 	if len(live) == 0 {
 		return nil
 	}
@@ -635,6 +657,11 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	// 「[Opus 5.5] What stands of Sentry is read once in a look: every phone is shown the same errors.」
+	var sentryRead, sentryStands bool
+	var sentryNow waitsShown
+	var sentryWears *errors.Error
+	var sentryStale time.Time
 	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
 	var blocked []herdr.Terminal
 	var sessionsErr error
@@ -646,9 +673,17 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		became := ""
 		if stands.Waits == sentryWaits {
 			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
-			if standing, stands := s.sentryStandingNow(ctx, now); stands {
-				shown, failure := sentryShown(s.latestErrors, standing, now)
-				waits, wears, stale = &shown, failure, standing.until
+			if !sentryRead {
+				var standing sentryStanding
+				if standing, sentryStands = s.whatStandsOfSentry(ctx, now); sentryStands {
+					sentryNow, sentryWears = sentryShown(s.latestErrors, standing, now)
+					sentryStale = standing.until
+				}
+				sentryRead = true
+			}
+			if sentryStands {
+				shown := sentryNow
+				waits, wears, stale = &shown, sentryWears, sentryStale
 			} else if logger.SentryTookAnError() || logger.SentryQuiet(now) {
 				became = "every error goes to Sentry again"
 			} else {
@@ -730,10 +765,12 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		recorded := map[string]any{"platform": "ios", "waits": stands.Waits, "phone": stands.Phone}
 		if waits != nil {
 			as := shownAs(*waits)
-			if stands.Shows == as {
+			// 「[Opus 5.5] Shown already, and nothing to alert of: nothing is said.」
+			if stands.Shows == as && len(waits.alerts) == 0 {
 				continue
 			}
 			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits, Failure: wears}, stale
+			says = alertOn(says, waits.alerts)
 			recorded["gone"], recorded["shows"] = false, as
 		} else {
 			says.Event, says.State, says.Gone = apns.ActivityEnds, islandShown{Waits: stands.Waits, Shown: ended(became)}, now.Add(leavesAfter)
@@ -758,6 +795,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		}
 		if err := s.nodeRecords().nodeRecord(s.nodeActor(), activitiesSubject, token, "_", recorded); err != nil {
 			failed = append(failed, err.Error())
+		}
+		// 「[Opus 5.5] CodeRabbit on #2015: what stands of Sentry, ended, is started again when it stands again,」
+		// 「[Opus 5.5] the same day's full day too, whose since is the same.」
+		if stands.Waits == sentryWaits && waits == nil {
+			sentryStartedOn.Delete(stands.Phone)
+		}
+		// 「[Opus 5.5] Alerted of on a phone: written once in the look, however many phones it was said to.」
+		if err == nil && waits != nil {
+			said.add(waits.alerts)
 		}
 	}
 	if len(failed) > 0 {

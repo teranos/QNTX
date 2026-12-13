@@ -18,7 +18,7 @@ import (
 func TestRoundTrip(t *testing.T) {
 	loc := "file://" + filepath.Join(t.TempDir(), "qntx-parquet")
 
-	store, err := NewDuckdbStore(loc, NamespaceDefault)
+	store, err := NewDuckdbStore(loc, NamespaceDefault())
 	if err != nil {
 		t.Fatalf("NewDuckdbStore(%q) failed: %v", loc, err)
 	}
@@ -92,7 +92,7 @@ func TestFlushAndReopen(t *testing.T) {
 	loc := "file://" + filepath.Join(dir, "qntx-parquet")
 
 	// First lifetime: put + flush + close.
-	first, err := NewDuckdbStore(loc, NamespaceDefault)
+	first, err := NewDuckdbStore(loc, NamespaceDefault())
 	if err != nil {
 		t.Fatalf("NewDuckdbStore(%q) failed: %v", loc, err)
 	}
@@ -122,7 +122,7 @@ func TestFlushAndReopen(t *testing.T) {
 
 	// Second lifetime: reopen at the same location; the flushed row must
 	// be visible without any writes on the new instance.
-	second, err := NewDuckdbStore(loc, NamespaceDefault)
+	second, err := NewDuckdbStore(loc, NamespaceDefault())
 	if err != nil {
 		t.Fatalf("second NewDuckdbStore(%q) failed: %v", loc, err)
 	}
@@ -153,7 +153,7 @@ func TestFlushAndReopen(t *testing.T) {
 // ats/storage/ats_store.go:88.
 func TestGetAttestationsFilter(t *testing.T) {
 	loc := "file://" + filepath.Join(t.TempDir(), "qntx-parquet")
-	store, err := NewDuckdbStore(loc, NamespaceDefault)
+	store, err := NewDuckdbStore(loc, NamespaceDefault())
 	if err != nil {
 		t.Fatalf("NewDuckdbStore(%q) failed: %v", loc, err)
 	}
@@ -321,7 +321,7 @@ func keys(m map[string]bool) []string {
 func TestGetMissingReturnsNil(t *testing.T) {
 	loc := "file://" + filepath.Join(t.TempDir(), "qntx-parquet")
 
-	store, err := NewDuckdbStore(loc, NamespaceDefault)
+	store, err := NewDuckdbStore(loc, NamespaceDefault())
 	if err != nil {
 		t.Fatalf("NewDuckdbStore() failed: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestGetMissingReturnsNil(t *testing.T) {
 // k refused a 1.08 MB line of a transcript on 2026-11-21, though the node had
 // taken the request: an attestation is kept as large as it may arrive.
 func TestKeepsAnAttestationPastAMegabyte(t *testing.T) {
-	store, err := NewDuckdbStore("file://"+filepath.Join(t.TempDir(), "qntx-parquet"), NamespaceDefault)
+	store, err := NewDuckdbStore("file://"+filepath.Join(t.TempDir(), "qntx-parquet"), NamespaceDefault())
 	if err != nil {
 		t.Fatalf("NewDuckdbStore failed: %v", err)
 	}

@@ -14,8 +14,10 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/storage/sqlitecgo"
+	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/db/rustdriver"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -30,8 +32,11 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 	driverOnce.Do(func() {
 		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead())
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
-			logger.Logger.Warnw("A call into the store was slow",
-				"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL)
+			said := []any{"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL}
+			if c.BegunBy != "" {
+				said = append(said, "begun_by", c.BegunBy, "statements", c.Statements, "in_statements", c.InStatements)
+			}
+			logger.Logger.Warnw("A call into the store was slow", said...)
 		})
 	})
 }
@@ -39,7 +44,7 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 // openSqliteDatabase creates the SQLite-backed setup: Rust owns the SQLite
 // connection, Go's *sql.DB routes all SQL through Rust via the "rustsqlite"
 // driver.
-func openSqliteDatabase(dbPath string) (*sql.DB, ats.AttestationStore, string, any, error) {
+func openSqliteDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.AttestationStore, string, any, error) {
 	dbPath, err := sqlitePath(dbPath)
 	if err != nil {
 		return nil, nil, "", nil, err
@@ -70,9 +75,14 @@ func openSqliteDatabase(dbPath string) (*sql.DB, ats.AttestationStore, string, a
 	}
 	database.SetMaxOpenConns(4)
 
+	if err := nameTheNode(cfg, nodedid.StoreOf(database)); err != nil {
+		err = sqlclose.With(err, database.Close(), "the database")
+		return nil, nil, "", nil, sqlclose.With(err, rustStore.Close(), "the rust store")
+	}
+
 	// Create attestation store wrapping the Rust backend. A sqlite node keeps
 	// one universe — ADR-026 does not put namespaces on sqlite — and this is it.
-	atsStore, err := storage.NewStoreFromRust(rustStore, logger.Logger, auth.NamespaceDefault)
+	atsStore, err := storage.NewStoreFromRust(rustStore, logger.Logger, auth.NamespaceDefault())
 	if err != nil {
 		err = errors.Wrapf(err, "failed to create attestation store")
 		err = sqlclose.With(err, database.Close(), "the database")

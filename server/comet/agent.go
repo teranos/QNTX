@@ -72,8 +72,9 @@ func AgentSky(home string) string { return filepath.Join(home, "bin", "ground_sk
 // AgentDrive is where the driver of a ritual the agent performs is kept: beside the ground that started it.
 func AgentDrive(home string) string { return filepath.Join(home, "bin", "ground_drive") }
 
-// BuildAgent builds the ground an agent runs under, for the node's own platform, and keeps it in
-// the agent's home: the agent's comet is the box's own (ADR-050, The ROOT agent).
+// 「[Opus 5.5] BuildAgent keeps the ground an agent runs under in its home, for the node's own platform: the」
+// 「[Opus 5.5] agents' one engine (agentsEngine), and the sand of its rituals when it has any. The agent's」
+// 「[Opus 5.5] comet is the box's own (ADR-050, The ROOT agent).」
 func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	building.Lock()
 	defer building.Unlock()
@@ -90,18 +91,14 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err != nil {
 		return err
 	}
-	work := filepath.Join(builds, "comet-agent-"+filepath.Base(home))
-	if err := os.RemoveAll(work); err != nil {
-		return errors.Wrapf(err, "the last build of the ground of the agent in %s was not cleared", home)
-	}
-	if err := os.MkdirAll(work, 0o755); err != nil {
-		return errors.Wrapf(err, "failed to make %s to build the agent's ground in", work)
-	}
-	kept := map[string]string{"ground": AgentGround(home), "ground_hook": AgentHook(home),
-		"ground_sky": AgentSky(home), "ground_drive": AgentDrive(home)}
-	src, env, err := b.ground(ctx, work, sand, "agent:"+filepath.Base(home), kept)
+	engine, err := b.agentsEngine(ctx, builds)
 	if err != nil {
 		return err
+	}
+	for _, name := range engineBinaries {
+		if err := keepBuilt(engine, name, filepath.Join(home, "bin", name)); err != nil {
+			return err
+		}
 	}
 	held, err := AgentLocalSand(native)
 	if err != nil {
@@ -121,6 +118,17 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	// The engine is built from ground's floor alone (ground dub.json -d-version=Floor): the rituals
 	// reach it as the sand it holds beside it (ground source/sand/load.d holdLanded).
+	work := filepath.Join(builds, "comet-agent-"+filepath.Base(home))
+	if err := os.RemoveAll(work); err != nil {
+		return errors.Wrapf(err, "the last build of the sand of the agent in %s was not cleared", home)
+	}
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
+	}
+	src, env, err := b.prepare(ctx, work, sand, "agent:"+filepath.Base(home))
+	if err != nil {
+		return err
+	}
 	if _, err := b.sandIn(ctx, src, env, native); err != nil {
 		return errors.Wrap(err, "the sand that declares the agent's rituals did not build")
 	}
@@ -212,16 +220,37 @@ var agentBuildsEnd sync.Map
 // said by log as it ends.
 func (b Builder) GroundAgent(ctx context.Context, home, url string, keep func(home string) error, log func(msg string, keysAndValues ...any)) {
 	buildAgentApart(home, func() error {
-		err := b.BuildAgent(ctx, home, url)
-		if err == nil {
-			err = keep(home)
+		// 「[Opus 5.5] A build that failed is tried again: the engine keeps each binary it built, so」
+		// 「[Opus 5.5] the next try builds what is missing (nix lost a store path under ground_drive on q,」
+		// 「[Opus 5.5] 2026-12-12 15:29, and nothing built it again).」
+		var err error
+		for try := 1; try <= agentBuildTries; try++ {
+			if err = b.BuildAgent(ctx, home, url); err == nil {
+				break
+			}
+			if try == agentBuildTries {
+				return err
+			}
+			log("An agent's ground build failed, and is tried again", "home", home, "try", try, "error", err)
+			select {
+			case <-ctx.Done():
+				return errors.WithSecondaryError(errors.Wrap(ctx.Err(), "the node stopped before the agent's ground was built again"), err)
+			case <-time.After(agentBuildPause):
+			}
 		}
-		if err == nil {
-			err = AgentSettings(home)
+		if err = keep(home); err != nil {
+			return err
 		}
-		return err
+		return AgentSettings(home)
 	}, log)
 }
+
+// agentBuildTries is how often an agent's ground is built before its build is said to have failed,
+// and agentBuildPause how long it waits between two.
+var (
+	agentBuildTries = 3
+	agentBuildPause = time.Minute
+)
 
 // 「[Opus 5.5] buildAgentApart runs build for the agent in home apart from whoever asked, and keeps what it came to.」
 func buildAgentApart(home string, build func() error, log func(msg string, keysAndValues ...any)) {

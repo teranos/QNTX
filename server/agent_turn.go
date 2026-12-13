@@ -82,6 +82,9 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 	case <-ctx.Done():
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " was still answering somebody else when this caller left"}
 	}
+	// 「[Opus 5.5] From here the turn is the agent's: a caller that leaves while it gets ready,」
+	// 「[Opus 5.5] as while its ground builds, leaves it said and answered in the session, as run does.」
+	ctx = context.WithoutCancel(ctx)
 
 	session, kept, err := agent.sessionIn(t.in.file)
 	if err != nil {

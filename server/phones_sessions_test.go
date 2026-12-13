@@ -1,78 +1,58 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/server/auth"
 )
 
 // aCoreWithASessionWaiting stands in for herdr-core holding one agent's
 // session that waits on a person, and keeps what is typed into it.
-func aCoreWithASessionWaiting(t *testing.T) (typed func() [][]string) {
+func aCoreWithASessionWaiting(t *testing.T) (held *harnessHeld, typed func() [][]string) {
 	t.Helper()
-	state, err := os.MkdirTemp("/tmp", "hc")
+	dir := t.TempDir()
+	listed, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{"terminals": []map[string]any{
+		{"name": "qntx-s1", "state": "live", "labels": map[string]string{"qntx-session": "s-1"},
+			"status": map[string]any{"state": "blocked", "kind": "permission", "msg": "Bash wants to run git push"}, "status_ms": 1000},
+		{"name": "a-shell", "state": "live", "status": map[string]any{"state": "blocked"}, "status_ms": 1000},
+	}}})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(state) })
-	t.Setenv("XDG_STATE_HOME", state)
-	home, err := os.UserHomeDir()
-	require.NoError(t, err)
-	socket := herdr.Socket(home)
-	require.NoError(t, os.MkdirAll(filepath.Dir(socket), 0o700))
-	listener, err := net.Listen("unix", socket)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = listener.Close() })
-	var mu sync.Mutex
-	keys := [][]string{}
-	go func() {
-		for {
-			conn, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			line, _ := bufio.NewReader(conn).ReadBytes('\n')
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "listed"), append(listed, '\n'), 0o600))
+	// 「[Fable 5.2] The node asks through `hc connect`: a line in, a line out.」
+	hc := filepath.Join(dir, "hc")
+	script := "#!/bin/sh\n[ \"$1\" = connect ] || exit 2\nread -r line\nprintf '%s\\n' \"$line\" >> '" + dir + "/asked'\n" +
+		"case \"$line\" in\n*terminal.list*) cat '" + dir + "/listed' ;;\n*) echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}' ;;\nesac\n"
+	require.NoError(t, os.WriteFile(hc, []byte(script), 0o700))
+	fetched := make(chan struct{})
+	close(fetched)
+	return &harnessHeld{name: "herdr-core", path: hc, fetched: fetched}, func() [][]string {
+		keys := [][]string{}
+		asked, err := os.ReadFile(filepath.Join(dir, "asked"))
+		if err != nil {
+			return keys
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(asked)), "\n") {
 			var call struct {
 				Method string `json:"method"`
 				Params struct {
 					Keys []string `json:"keys"`
 				} `json:"params"`
 			}
-			_ = json.Unmarshal(line, &call)
-			var result any = map[string]any{}
-			switch call.Method {
-			case "terminal.list":
-				result = map[string]any{"terminals": []map[string]any{
-					{"name": "qntx-s1", "state": "live", "labels": map[string]string{"qntx-session": "s-1"},
-						"status": map[string]any{"state": "blocked", "kind": "permission", "msg": "Bash wants to run git push"}, "status_ms": 1000},
-					{"name": "a-shell", "state": "live", "status": map[string]any{"state": "blocked"}, "status_ms": 1000},
-				}}
-			case "terminal.keys":
-				mu.Lock()
+			if json.Unmarshal([]byte(line), &call) == nil && call.Method == "terminal.keys" {
 				keys = append(keys, call.Params.Keys)
-				mu.Unlock()
 			}
-			answer, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": result})
-			_, _ = conn.Write(append(answer, '\n'))
-			_ = conn.Close()
 		}
-	}()
-	return func() [][]string {
-		mu.Lock()
-		defer mu.Unlock()
-		return append([][]string{}, keys...)
+		return keys
 	}
 }
 
@@ -87,9 +67,9 @@ func pressSession(s *QNTXServer, ctx context.Context, terminal, since, option st
 }
 
 func TestOnlyAnAgentsSessionThatWaitsIsShown(t *testing.T) {
-	aCoreWithASessionWaiting(t)
+	held, _ := aCoreWithASessionWaiting(t)
 	s, _ := approvingServer(t)
-	s.herdrCore = &harnessHeld{}
+	s.herdrCore = held
 
 	blocked, err := s.sessionsBlocked(context.Background())
 	require.NoError(t, err)
@@ -102,9 +82,9 @@ func TestOnlyAnAgentsSessionThatWaitsIsShown(t *testing.T) {
 }
 
 func TestAPressOnAWaitingSessionIsTypedIntoIt(t *testing.T) {
-	typed := aCoreWithASessionWaiting(t)
+	held, typed := aCoreWithASessionWaiting(t)
 	s, _ := approvingServer(t)
-	s.herdrCore = &harnessHeld{}
+	s.herdrCore = held
 
 	// The human at ROOT only: an agent is refused however ROOT it is.
 	agent := auth.Admitted(auth.LevelRoot, "garden")

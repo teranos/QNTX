@@ -41,6 +41,7 @@ type QNTXServer struct {
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
+	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	startedAt             time.Time           // When this process began answering; zero until New runs
 	dbPath                string              // Database file path (for display in banner)
@@ -117,6 +118,13 @@ type QNTXServer struct {
 	// node started is read by the next report.
 	sentryConfig      config.SentryConfig
 	sentryEnvironment string
+	// 「[Opus 5.5] What Sentry took of each project today, as last asked (errors_sentry_day.go), and what asks it;」
+	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
+	sentryTookMu   sync.Mutex
+	sentryTookRead map[string]tookRead
+	sentryCall     sentryTool
+	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
+	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer

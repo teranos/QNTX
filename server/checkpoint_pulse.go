@@ -110,10 +110,45 @@ func (h *checkpointHandler) checkpoint(truncateAt int64) error {
 
 // checkpointEvery is how often the node checkpoints on its own, apart from the
 // queue; checkpointFirstAfter is how soon after boot the first one runs.
+// restart runs RESTART after PASSIVE has copied the frames, so it holds the
+// WAL's write lock only for the readers it waits on. Readers that always
+// overlap never leave the WAL a moment to start over: on Q PASSIVE copied all
+// 4,761,433 frames at 12:56:39 and the WAL had 5,368,881 at 13:07:24.
+func (h *checkpointHandler) restart() {
+	restarter, ok := h.server.walCheckpointer.(walRestarter)
+	if !ok {
+		return
+	}
+	before := walBytes(h.server.dbPath)
+	start := time.Now()
+	busy, walPages, _, err := restarter.WALCheckpointRestart(restartWaits)
+	took := time.Since(start)
+	if err != nil {
+		h.logger.Warnw("WAL restart failed", "error", err, "wal_bytes", before, "took_ms", took.Milliseconds())
+		return
+	}
+	if busy != 0 {
+		h.logger.Infow("WAL restart waited out: readers stayed", "wal_bytes", before, "took_ms", took.Milliseconds())
+		return
+	}
+	h.logger.Infow("WAL restarted", "wal_bytes_before", before, "wal_pages", walPages, "took_ms", took.Milliseconds())
+}
+
 const (
 	checkpointFirstAfter = time.Minute
-	checkpointEvery      = 10 * time.Minute
+	// "make sure QNTX can boot under a minute": a boot after an unclean exit
+	// reads the whole live WAL first, 2 min 36 s on Q over 19 GB, and Q wrote
+	// 4.7 GB into it in the 10 minutes between two passes.
+	checkpointEvery = time.Minute
+	// restartWaits is how long a RESTART waits for the readers there are.
+	restartWaits = 2 * time.Second
 )
+
+// walRestarter is a checkpointer that can run RESTART holding no lock of the
+// store's, so the next write starts the WAL over.
+type walRestarter interface {
+	WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error)
+}
 
 // jobsKeptFor is how long a completed or failed job stays in async_ix_jobs. A
 // job's run is a span on its trace, exported to Sentry; the row is the queue's
@@ -124,8 +159,8 @@ const jobsKeptFor = 7 * 24 * time.Hour
 // jobsCleanedEvery is how often completed and failed jobs past jobsKeptFor go.
 const jobsCleanedEvery = time.Hour
 
-// forwardBodiesPerPass is how many forwards' bodies one pass empties: a body is
-// about 17 KB on q, so a pass rewrites under 2 MB while it holds the queue.
+// 「[Opus 5.5] forwardBodiesPerPass is how many forwards' bodies one pass empties: a body is」
+// 「[Opus 5.5] about 17 KB on q, so a pass rewrites under 2 MB while it holds the queue.」
 const forwardBodiesPerPass = 100
 
 // jobsRemovedPerPass is how many rows one cleanup statement takes, so the
@@ -138,9 +173,10 @@ const (
 
 // keepCheckpointing checkpoints on the node's own clock. The schedule job stays
 // for the Pulse element to show; this runs whether or not the queue gets to it.
-// It is PASSIVE only: TRUNCATE closes the read pool under the write mutex, and a
-// namespace closing takes the same locks the other way around, so TRUNCATE
-// stays with the scheduled job, where it has always run.
+// It is PASSIVE and then RESTART, both on a connection of their own: TRUNCATE
+// closes the read pool under the write mutex, and a namespace closing takes the
+// same locks the other way around, so TRUNCATE stays with the scheduled job,
+// where it has always run.
 func (s *QNTXServer) keepCheckpointing(handler *checkpointHandler) {
 	s.wg.Go("wal.checkpoint", func() {
 		next := time.NewTimer(checkpointFirstAfter)
@@ -152,6 +188,7 @@ func (s *QNTXServer) keepCheckpointing(handler *checkpointHandler) {
 			case <-next.C:
 				// What went wrong is in the log; the next tick is the retry.
 				_ = handler.checkpoint(math.MaxInt64)
+				handler.restart()
 				next.Reset(checkpointEvery)
 			}
 		}
@@ -193,9 +230,9 @@ func (s *QNTXServer) cleanJobsOnce(log *zap.SugaredLogger) {
 	}
 	// "anything that isnt operational in operational db, just needs to get out of there probably"
 	//
-	// A forward's row refuses its redelivery; the webhook body it carried is
-	// not needed once it reached the far node or was dropped. On q the bodies
-	// were 721 MB of the operational db (2026-11-12).
+	// 「[Opus 5.5] A forward's row refuses its redelivery; the webhook body it carried is」
+	// 「[Opus 5.5] not needed once it reached the far node or was dropped. On q the bodies」
+	// 「[Opus 5.5] were 721 MB of the operational db (2026-11-12).」
 	forgotten := 0
 	for {
 		n, err := s.daemon.GetQueue().ForgetPayloads(s.ctx, forwardHandlerName, forwardBodiesPerPass)
@@ -289,6 +326,7 @@ func (s *QNTXServer) setupCheckpointSchedule() {
 	s.keepIssues()
 	s.keepSentryRefusal()
 	s.keepErrors()
+	s.keepSpansKept()
 }
 
 // ensureCheckpointSchedule creates the checkpoint job, or moves the one this

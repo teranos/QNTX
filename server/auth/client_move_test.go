@@ -92,7 +92,7 @@ func TestOnlyAClientIsMoved(t *testing.T) {
 	h.SetIdentities([]string{mastodonAccount}, nil)
 	session, err := h.sessions.create(mastodonAccount, User{})
 	require.NoError(t, err)
-	_, id, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault}})
+	_, id, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault()}})
 	require.NoError(t, err)
 
 	rec := httptest.NewRecorder()
@@ -114,7 +114,7 @@ func TestOnlyRootMovesAClient(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	client, ok := h.clientByDID(did)
 	require.True(t, ok)
-	assert.Equal(t, []string{NamespaceDefault}, client.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, client.Namespaces)
 }
 
 // "A TOKEN CAN BE PUT INTO SOME NAMESPACE / A TOKEN CAN BE TAKEN OUT OF IT /
@@ -155,10 +155,10 @@ func TestAClientIsPutIntoANamespaceWithoutBeingMovedThere(t *testing.T) {
 	byID(h, rec, placeRequest(http.MethodPost, id, "pond", session))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	assert.Equal(t, []string{NamespaceDefault, "pond"}, namespacesOfClient(t, store, id))
+	assert.Equal(t, []string{NamespaceDefault(), "pond"}, namespacesOfClient(t, store, id))
 	client, ok := h.clientByDID(did)
 	require.True(t, ok)
-	assert.Equal(t, []string{NamespaceDefault}, client.Namespaces, "putting it in pond made it active there")
+	assert.Equal(t, []string{NamespaceDefault()}, client.Namespaces, "putting it in pond made it active there")
 }
 
 func TestMakingANamespaceActiveKeepsTheOthers(t *testing.T) {
@@ -175,7 +175,7 @@ func TestMakingANamespaceActiveKeepsTheOthers(t *testing.T) {
 	byID(h, rec, moveRequest(id, `{"namespace":"pond"}`, session))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	assert.Equal(t, []string{"pond", NamespaceDefault}, namespacesOfClient(t, store, id))
+	assert.Equal(t, []string{"pond", NamespaceDefault()}, namespacesOfClient(t, store, id))
 	client, ok := h.clientByDID(did)
 	require.True(t, ok)
 	assert.Equal(t, []string{"pond"}, client.Namespaces)
@@ -195,7 +195,7 @@ func TestAClientIsTakenOutOfANamespaceItIsNotActiveIn(t *testing.T) {
 	byID(h, rec, placeRequest(http.MethodDelete, id, "pond", session))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	assert.Equal(t, []string{NamespaceDefault}, namespacesOfClient(t, store, id))
+	assert.Equal(t, []string{NamespaceDefault()}, namespacesOfClient(t, store, id))
 }
 
 // No fallback: a token taken out of where it is active would be active
@@ -208,10 +208,10 @@ func TestTheNamespaceAClientIsActiveInIsNotTakenAway(t *testing.T) {
 	id := clientID(t, store, did)
 
 	rec := httptest.NewRecorder()
-	byID(h, rec, placeRequest(http.MethodDelete, id, NamespaceDefault, session))
+	byID(h, rec, placeRequest(http.MethodDelete, id, NamespaceDefault(), session))
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-	assert.Equal(t, []string{NamespaceDefault}, namespacesOfClient(t, store, id))
+	assert.Equal(t, []string{NamespaceDefault()}, namespacesOfClient(t, store, id))
 }
 
 func TestAClientIsMovedToOneNamespace(t *testing.T) {

@@ -43,6 +43,8 @@ type gitHub struct {
 	runner     *grpcplugin.Runner
 	runnerStop context.CancelFunc
 	runnerErr  string
+	// 「[Opus 5.5] Each delivery the webhook took, so that one arriving again is not handled twice.」
+	delivered deliveriesTaken
 }
 
 // gitHubHost is everything GitHub asks of the node: its login, its records,

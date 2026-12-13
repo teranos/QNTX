@@ -87,6 +87,14 @@ impl SqliteStore {
         let conn = Connection::open(&path)?;
 
         conn.pragma_update(None, "journal_mode", "WAL")?;
+        // "sure"
+        //
+        // 「[Opus 5.5] Asked: should the store use synchronous=NORMAL on every node, accepting that」
+        // 「[Opus 5.5] the last commits before a power cut or an OS crash can be lost? Unset it was」
+        // 「[Opus 5.5] FULL, a sync of the WAL at every commit: on devkq one row INSERT INTO task_logs」
+        // 「[Opus 5.5] ran 2576 ms, and the next writer waited 1761 ms behind it. With WAL, NORMAL」
+        // 「[Opus 5.5] syncs at the checkpoint, and the file does not corrupt.」
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", "5000")?;
         conn.pragma_update(None, "mmap_size", "0")?;
@@ -96,6 +104,9 @@ impl SqliteStore {
         // fault addresses. Disable auto-checkpoint; put() runs PASSIVE checkpoints
         // every 5000 writes instead (PASSIVE never truncates WAL or -shm).
         conn.pragma_update(None, "wal_autocheckpoint", "0")?;
+        // A WAL that starts over is cut back to this, so the file a boot
+        // after an unclean exit reads is no bigger than what came since.
+        conn.pragma_update(None, "journal_size_limit", 64 * 1024 * 1024)?;
         crate::migrate::migrate(&conn)?;
 
         Ok(Self {
@@ -138,6 +149,46 @@ impl SqliteStore {
             })
             .map_err(SqliteError::from)?;
         Ok((busy, log, checkpointed))
+    }
+
+    /// A PASSIVE checkpoint of the database at `path`, on a connection of its own.
+    ///
+    /// 「[Opus 5.5] On T's platter a 1 GB WAL's PASSIVE checkpoint on the write connection」
+    /// 「[Opus 5.5] held every put for 8,863 ms; on its own connection puts went on at 364/s.」
+    /// It never creates the file: a store removed since is an error, not a new empty one.
+    pub fn wal_checkpoint_passive_at(path: &str) -> StoreResult<(i32, i32, i32)> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(SqliteError::from)?;
+        conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|e| SqliteError::from(e).into())
+    }
+
+    /// Run a RESTART checkpoint on a connection of its own, the way
+    /// `wal_checkpoint_passive_at` runs PASSIVE: the caller holds no lock of
+    /// the store's. A WAL starts again from its first frame only at a moment
+    /// no reader holds a snapshot in it, and readers that always overlap never
+    /// give it one: PASSIVE copies every frame and the WAL still grows. RESTART
+    /// waits, up to `wait_ms`, for the readers there are to finish, so the next
+    /// write starts the WAL over. Busy is what it answers when they did not.
+    ///
+    /// "make sure QNTX can boot under a minute"
+    pub fn wal_checkpoint_restart_at(path: &str, wait_ms: u32) -> StoreResult<(i32, i32, i32)> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(SqliteError::from)?;
+        conn.busy_timeout(std::time::Duration::from_millis(wait_ms as u64))
+            .map_err(SqliteError::from)?;
+        conn.query_row("PRAGMA wal_checkpoint(RESTART)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .map_err(|e| SqliteError::from(e).into())
     }
 
     /// Run PRAGMA integrity_check and return the result lines.

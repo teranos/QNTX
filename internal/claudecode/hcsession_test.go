@@ -208,7 +208,7 @@ func TestASessionIsSetUpToAskNobodyBeforeItIsSaidTo(t *testing.T) {
 		t.Fatal(err)
 	}
 	project := held["projects"].(map[string]any)["/w"].(map[string]any)
-	if held["hasCompletedOnboarding"] != true || project["hasTrustDialogAccepted"] != true || held["userID"] != "kept" || project["allowedTools"] == nil {
+	if held["hasCompletedOnboarding"] != true || project["hasTrustDialogAccepted"] != true || held["userID"] != "kept" || project["allowedTools"] == nil || held["fullscreenUpsellSeenCount"] != float64(3) {
 		t.Errorf("the config is %s", raw)
 	}
 }

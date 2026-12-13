@@ -227,6 +227,9 @@ impl aws_credential_types::provider::ProvideCredentials for Rotating {
     }
 }
 
+/// How many GETs `get_all` keeps in flight together.
+const AT_ONCE: usize = 32;
+
 /// Which request it was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
@@ -413,6 +416,78 @@ impl Objects {
                 Ok(Some(bytes.into_bytes().to_vec()))
             }
         }
+    }
+
+    /// Read every object in `paths`, answers in the order asked. The same
+    /// GETs `get` makes, AT_ONCE in flight together: one after another, Q's
+    /// 440 tokens took 11 s of every boot.
+    pub(crate) fn get_all(&self, what: Object, paths: &[String]) -> Result<Vec<Option<Vec<u8>>>> {
+        let Objects::S3(bucket) = self else {
+            return paths.iter().map(|p| self.get(what.clone(), p)).collect();
+        };
+        let mut keys = Vec::with_capacity(paths.len());
+        for path in paths {
+            keys.push(bucket.key(path)?);
+        }
+        let mut answers: Vec<Option<Vec<u8>>> = Vec::with_capacity(paths.len());
+        for (chunk, chunk_paths) in keys.chunks(AT_ONCE).zip(paths.chunks(AT_ONCE)) {
+            bucket
+                .tally
+                .note_many(&what, Request::Get, chunk.len() as u64);
+            let got = bucket.runtime.block_on(async {
+                let mut set = tokio::task::JoinSet::new();
+                for (i, key) in chunk.iter().enumerate() {
+                    let sent = bucket
+                        .client
+                        .get_object()
+                        .bucket(&bucket.name)
+                        .key(key)
+                        .send();
+                    set.spawn(async move {
+                        let output = match sent.await {
+                            Ok(output) => output,
+                            Err(e) => return (i, Err(S3Failure::Get(e))),
+                        };
+                        match output.body.collect().await {
+                            Ok(bytes) => (i, Ok(Some(bytes.into_bytes().to_vec()))),
+                            Err(e) => (i, Err(S3Failure::Body(e))),
+                        }
+                    });
+                }
+                let mut got: Vec<Option<std::result::Result<Option<Vec<u8>>, S3Failure>>> =
+                    (0..chunk.len()).map(|_| None).collect();
+                while let Some(joined) = set.join_next().await {
+                    if let Ok((i, answer)) = joined {
+                        if let Some(slot) = got.get_mut(i) {
+                            *slot = Some(answer);
+                        }
+                    }
+                }
+                got
+            });
+            for (answer, path) in got.into_iter().zip(chunk_paths) {
+                match answer {
+                    Some(Ok(bytes)) => answers.push(bytes),
+                    Some(Err(S3Failure::Get(SdkError::ServiceError(service))))
+                        if matches!(service.err(), GetObjectError::NoSuchKey(_)) =>
+                    {
+                        answers.push(None)
+                    }
+                    Some(Err(failure)) => {
+                        return Err(DuckdbError::S3 {
+                            request: Request::Get,
+                            what,
+                            path: path.clone(),
+                            source: Box::new(failure),
+                        })
+                    }
+                    // The task did not come back: asked again on its own, so
+                    // its answer or its failure is S3's and not a lost one.
+                    None => answers.push(self.get(what.clone(), path)?),
+                }
+            }
+        }
+        Ok(answers)
     }
 
     /// How many bytes the object at `path` holds, read from its metadata and

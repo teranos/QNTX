@@ -58,6 +58,7 @@
 
 mod backend;
 mod bench;
+mod checkpoint;
 mod sign;
 
 use std::io::{BufRead, Write};
@@ -903,7 +904,13 @@ fn put_stdin(s: &mut Store, keys: &Keys) -> Result<(), Box<Error>> {
         }
         let a = match complete(&line).and_then(|a| seal(keys, a)) {
             Ok(a) => a,
-            Err(e) => return abandon(s, &batch, fail(&format!("line {at}: {}", e.title()), e.why())),
+            Err(e) => {
+                return abandon(
+                    s,
+                    &batch,
+                    fail(&format!("line {at}: {}", e.title()), e.why()),
+                )
+            }
         };
         if batch.is_empty() {
             if let Some(q) = s.as_sqlite() {

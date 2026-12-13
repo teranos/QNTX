@@ -89,7 +89,7 @@ func TestCredentialSaveAndRetrieve(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists)
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, creds, 1)
 	assert.Equal(t, cred.ID, creds[0].ID)
@@ -109,7 +109,7 @@ func TestAnOfferedCredentialCarriesTheTransportsItReported(t *testing.T) {
 	require.NoError(t, store.save(webauthn.Credential{ID: []byte("platform"), PublicKey: []byte("pub"), Transport: platform}, "did:key:zone", mastodonAccount))
 	require.NoError(t, store.save(webauthn.Credential{ID: []byte("key"), PublicKey: []byte("pub"), Transport: key}, "did:key:ztwo", mastodonAccount))
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	offered := map[string][]protocol.AuthenticatorTransport{}
 	for _, c := range creds {
@@ -126,7 +126,7 @@ func TestACredentialFromBeforeTransportsIsOfferedAsAPlatformPasskey(t *testing.T
 	_, err := db.Exec(`INSERT INTO webauthn_credentials (id, credential_id, public_key, attestation_type, owner_did, admitted_as) VALUES ('6f6c64', X'6f6c64', X'00', 'none', 'did:key:zold', ?)`, mastodonAccount)
 	require.NoError(t, err)
 
-	creds, err := newCredentialStore(db, testLogger()).doorCredentials(NamespaceDefault)
+	creds, err := newCredentialStore(db, testLogger()).doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, creds, 1)
 	assert.Equal(t, []protocol.AuthenticatorTransport{protocol.Internal, protocol.Hybrid}, creds[0].Transport)
@@ -152,7 +152,7 @@ func TestASignInRecordsWhatTheCredentialAnsweredWith(t *testing.T) {
 	cred.Flags.UserVerified = false
 	require.NoError(t, store.answered(cred))
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	assert.Equal(t, uint32(10), creds[0].Authenticator.SignCount)
 	assert.True(t, creds[0].Flags.BackupState)
