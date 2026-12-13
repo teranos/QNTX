@@ -170,3 +170,79 @@ func TestWordsMovedBetweenFieldsAreADifferentError(t *testing.T) {
 	two := keptBy.Make(errors.What{Severity: errors.Warn, Context: errors.Context{Surface: "here"}, Title: "a", Why: "b\x00c"})
 	assert.NotEqual(t, sameError(one, "x.go:1"), sameError(two, "x.go:1"))
 }
+
+// "With rows of most frequently firing errors"
+// 「[Opus 5.5] An error is counted on each UTC day it fired, a write across midnight split truly; the read says」
+// 「[Opus 5.5] today's count beside the count since first seen, and a day goes with its error.」
+func TestAnErrorIsCountedOnEachDayItFires(t *testing.T) {
+	at := time.Date(2026, 12, 12, 23, 59, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at })
+	ctx := context.Background()
+
+	for range 3 {
+		s.errorsSeen.count(madeHere("laye answered 429", errors.Code{}), "refusalEnvelope:120")
+	}
+	at = at.Add(2 * time.Minute)
+	s.errorsSeen.count(madeHere("laye answered 429", errors.Code{}), "refusalEnvelope:120")
+	s.errorsSeen.count(madeHere("once", errors.Code{}), "once.go:1")
+	s.writeErrorsOnce(ctx)
+
+	days := map[string]int{}
+	rows, err := s.nodeDB.Query(`SELECT day, SUM(count) FROM errors_kept_days GROUP BY day`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var day string
+		var n int
+		require.NoError(t, rows.Scan(&day, &n))
+		days[day] = n
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	assert.Equal(t, map[string]int{"2026-12-12": 3, "2026-12-13": 2}, days)
+
+	listed := httptest.NewRecorder()
+	s.HandleErrors(listed, httptest.NewRequest(http.MethodGet, errorsPath, nil))
+	require.Equal(t, http.StatusOK, listed.Code)
+	var read struct {
+		Day    string      `json:"day"`
+		Errors []errorKept `json:"errors"`
+	}
+	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &read))
+	assert.Equal(t, "2026-12-13", read.Day)
+	byCount := map[int]int{}
+	for _, row := range read.Errors {
+		byCount[row.Count] = row.Today
+	}
+	assert.Equal(t, map[int]int{4: 1, 1: 1}, byCount, "4 since first seen, 1 of them today; the other once, today")
+
+	one := httptest.NewRecorder()
+	s.HandleErrors(one, httptest.NewRequest(http.MethodDelete, errorsPath, nil))
+	require.Equal(t, http.StatusOK, one.Code)
+	var left int
+	require.NoError(t, s.nodeDB.QueryRow(`SELECT COUNT(*) FROM errors_kept_days`).Scan(&left))
+	assert.Zero(t, left)
+}
+
+// 「[Opus 5.5] A day older than errorsKeptFor goes, though its error is still kept.」
+func TestADayOfAnErrorGoesAfterSevenDays(t *testing.T) {
+	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at })
+	ctx := context.Background()
+	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
+	s.writeErrorsOnce(ctx)
+	at = at.Add(errorsKeptFor + 24*time.Hour)
+	s.errorsSeen.count(madeHere("a", errors.Code{}), "a.go:1")
+	s.writeErrorsOnce(ctx)
+
+	var days []string
+	rows, err := s.nodeDB.Query(`SELECT day FROM errors_kept_days ORDER BY day`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var day string
+		require.NoError(t, rows.Scan(&day))
+		days = append(days, day)
+	}
+	require.NoError(t, rows.Err())
+	rows.Close()
+	assert.Equal(t, []string{"2026-12-12"}, days)
+}
