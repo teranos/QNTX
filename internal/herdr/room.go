@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -142,7 +143,7 @@ func idlest(terminals []Terminal, but string) (Terminal, bool) {
 		if t.State != "live" || t.Name == but || t.Labels["qntx-session"] == "" || t.Status == nil {
 			continue
 		}
-		if t.Status.State != "idle" && t.Status.State != "done" {
+		if t.Status.State != "idle" && t.Status.State != "done" || !answered(t) {
 			continue
 		}
 		if !ok || t.StatusMS < found.StatusMS {
@@ -150,6 +151,24 @@ func idlest(terminals []Terminal, but string) (Terminal, bool) {
 		}
 	}
 	return found, ok
+}
+
+// 「[Opus 5.5] SentLabel is the label a turn keeps on its agent's terminal: when it was said」
+// 「[Opus 5.5] there, in unix milliseconds, and 0 from the agent's start until it is said.」
+const SentLabel = "qntx-sent"
+
+// 「[Opus 5.5] answered is whether the agent's status changed after its turn was said, so」
+// 「[Opus 5.5] an idle agent is idle after answering. On q on 2026-12-13 the room's agent」
+// 「[Opus 5.5] was started at 08:15:04, sat idle as Claude Code does before it is said to,」
+// 「[Opus 5.5] and was closed as idle longest at 08:15:11, with the owner's turn unsaid.」
+// 「[Opus 5.5] One started before the label has none, and is taken as answered.」
+func answered(t Terminal) bool {
+	sent, labelled := t.Labels[SentLabel]
+	if !labelled {
+		return true
+	}
+	ms, err := strconv.ParseInt(sent, 10, 64)
+	return err == nil && ms > 0 && t.StatusMS > ms
 }
 
 // 「[Opus 5.5] closeAgent ends the agent's terminal and waits until the core says it ended.」
