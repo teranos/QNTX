@@ -6,6 +6,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -111,6 +113,32 @@ func TestOnlyAForwardNobodyAnsweredIsSentAgain(t *testing.T) {
 	job, err = queue.GetJob(answered)
 	require.NoError(t, err)
 	assert.Equal(t, async.JobStatusFailed, job.Status)
+}
+
+// "yes"
+//
+// 「[Opus 5.5] The sweep reads the forwards nobody answered, not the newest failures of every」
+// 「[Opus 5.5] kind: a thousand newer failures in front of a silent forward do not hide it.」
+func TestASilentForwardBehindAThousandNewerFailuresIsSentAgain(t *testing.T) {
+	queue := async.NewQueue(qntxtest.CreateTestDB(t))
+	fail := func(guid string, failure error) string {
+		job, err := forwardJob("http://far.invalid/github/webhook", "push", guid, "sha256=abc", []byte(`{}`))
+		require.NoError(t, err)
+		require.NoError(t, queue.Enqueue(job))
+		require.NoError(t, queue.FailJob(job.ID, failure))
+		return job.ID
+	}
+	silent := fail("silent", fmt.Errorf("%s: http://far.invalid/github/webhook", forwardUnanswered))
+	for i := 0; i < forwardsSwept; i++ {
+		fail(fmt.Sprintf("answered-%d", i), errors.New("http://far.invalid/github/webhook answered push with 404"))
+	}
+
+	swept, err := sweepForwards(queue, zap.NewNop().Sugar())
+	require.NoError(t, err)
+	assert.Equal(t, 1, swept)
+	job, err := queue.GetJob(silent)
+	require.NoError(t, err)
+	assert.Equal(t, async.JobStatusQueued, job.Status)
 }
 
 // 「[Opus 5.5] The forward is written before the delivery is handled, so the far node gets」
