@@ -3,6 +3,7 @@
 package rustdriver
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,5 +28,43 @@ func TestASlowCallIsToldWithItsStatement(t *testing.T) {
 	}
 	if told[1].Conn != "write" || told[1].Ran != 4*time.Second {
 		t.Errorf("the transaction that held is told as %+v", told[1])
+	}
+}
+
+// The code that began a transaction is the first frame outside what is
+// skipped; this driver's own frames are skipped by its package name.
+func TestBegunByIsTheFirstFrameOutsideWhatIsSkipped(t *testing.T) {
+	if driverPackage != "github.com/teranos/QNTX/internal/db/rustdriver." {
+		t.Fatalf("this driver's frames are named %q", driverPackage)
+	}
+	here := begunBy()
+	if !strings.Contains(here, "TestBegunByIsTheFirstFrameOutsideWhatIsSkipped") || !strings.Contains(here, "slow_test.go:") {
+		t.Errorf("with nothing skipped, the frame named is %q", here)
+	}
+	if above := begunBy(driverPackage); !strings.HasPrefix(above, "testing.tRunner ") {
+		t.Errorf("with this package skipped, the frame named is %q", above)
+	}
+}
+
+// A transaction held past the bound is told with who began it and how much of
+// its hold its statements took; one under the bound is not told.
+func TestATransactionIsToldWithWhoBeganItAndItsStatements(t *testing.T) {
+	var told []SlowCall
+	OnSlowCall(time.Second, func(c SlowCall) { told = append(told, c) })
+	t.Cleanup(func() { watching.Store(nil) })
+
+	at := time.Date(2026, 12, 13, 18, 30, 0, 0, time.UTC)
+	held := &txHold{held: at, begunBy: "github.com/teranos/QNTX/server.(*QNTXServer).keep keep.go:12"}
+	held.ran(at, at.Add(200*time.Millisecond))
+	held.ran(at.Add(time.Second), at.Add(1300*time.Millisecond))
+	timedTx("", "a transaction, BEGIN to COMMIT", held, at.Add(86*time.Second))
+	timedTx("", "a transaction, BEGIN to COMMIT", &txHold{held: at}, at.Add(time.Millisecond))
+
+	if len(told) != 1 {
+		t.Fatalf("told %d transactions, want the 1 past a second: %+v", len(told), told)
+	}
+	got := told[0]
+	if got.BegunBy != held.begunBy || got.Statements != 2 || got.InStatements != 500*time.Millisecond || got.Ran != 86*time.Second {
+		t.Errorf("the transaction is told as %+v", got)
 	}
 }

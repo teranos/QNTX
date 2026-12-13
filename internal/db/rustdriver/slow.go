@@ -3,6 +3,11 @@
 package rustdriver
 
 import (
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -23,6 +28,20 @@ type SlowCall struct {
 	Waited time.Duration
 	// Ran is the time spent inside Rust, or a transaction's whole hold.
 	Ran time.Duration
+
+	// "why wont you do you fucking job"
+	//
+	// 「[Opus 5.5] A transaction held l's write connection up to 86 s and q's 13 to 18 s, told」
+	// 「[Opus 5.5] with no caller. It now says the code that began it, and how much of its hold」
+	// 「[Opus 5.5] was its own statements; the rest it was held between them.」
+
+	// BegunBy is, for a transaction, the code that began it: its function and
+	// line, the first outside database/sql and this driver.
+	BegunBy string
+	// Statements is how many statements ran inside a transaction.
+	Statements int
+	// InStatements is the time those statements took.
+	InStatements time.Duration
 }
 
 type slowWatch struct {
@@ -50,4 +69,63 @@ func timed(conn, caller, sql string, asked, held, done time.Time) {
 		return
 	}
 	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran})
+}
+
+// timedTx tells of a transaction that held the write connection from
+// tx.held to done.
+func timedTx(caller, sql string, tx *txHold, done time.Time) {
+	w := watching.Load()
+	if w == nil {
+		return
+	}
+	ran := done.Sub(tx.held)
+	if ran < w.after {
+		return
+	}
+	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran,
+		BegunBy: tx.begunBy, Statements: tx.statements, InStatements: tx.inStatements})
+}
+
+// txHold is what a transaction is told with.
+type txHold struct {
+	held         time.Time
+	begunBy      string
+	statements   int
+	inStatements time.Duration
+}
+
+// ran counts a statement that ran inside the transaction from held to done.
+func (t *txHold) ran(held, done time.Time) {
+	t.statements++
+	t.inStatements += done.Sub(held)
+}
+
+// driverPackage is this package's function prefix, as the stack names it.
+var driverPackage = func() string {
+	name := runtime.FuncForPC(reflect.ValueOf(timed).Pointer()).Name()
+	return strings.TrimSuffix(name, "timed")
+}()
+
+// begunBy is the first frame above it whose function is in none of inside:
+// "function file:line".
+func begunBy(inside ...string) string {
+	var pcs [32]uintptr
+	n := runtime.Callers(2, pcs[:])
+	frames := runtime.CallersFrames(pcs[:n])
+	for {
+		f, more := frames.Next()
+		ours := false
+		for _, prefix := range inside {
+			if strings.HasPrefix(f.Function, prefix) {
+				ours = true
+				break
+			}
+		}
+		if !ours && f.Function != "" {
+			return fmt.Sprintf("%s %s:%d", f.Function, filepath.Base(f.File), f.Line)
+		}
+		if !more {
+			return ""
+		}
+	}
 }
