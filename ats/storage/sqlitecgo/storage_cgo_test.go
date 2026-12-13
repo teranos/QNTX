@@ -377,6 +377,43 @@ func TestRustStore_WALCheckpoint_PassiveUntilTheLimit(t *testing.T) {
 	}
 }
 
+// "yes" — checkpoints move into ats-sqlite. A PASSIVE checkpoint answers while
+// another holds the write lock: it takes nothing a write takes.
+func TestRustStore_WALCheckpointPassive_TakesNoWriteLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "held.db")
+	store, err := NewFileStore(path)
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	defer store.Close()
+	if err := store.CreateAttestation(&types.As{
+		ID: "AS-held", Subjects: []string{"s"}, Predicates: []string{"p"},
+		Contexts: []string{"c"}, Actors: []string{"a"}, Timestamp: time.Now(), Source: "test",
+		Attributes: map[string]any{},
+	}); err != nil {
+		t.Fatalf("CreateAttestation() error: %v", err)
+	}
+
+	store.muWrite.Lock()
+	defer store.muWrite.Unlock()
+	done := make(chan error, 1)
+	go func() {
+		_, walPages, checkpointed, err := store.WALCheckpointPassive()
+		if err == nil && (walPages == 0 || checkpointed != walPages) {
+			err = fmt.Errorf("wal pages %d, checkpointed %d", walPages, checkpointed)
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("PASSIVE: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("PASSIVE waited on the write lock")
+	}
+}
+
 // "if ground is a recording device, it needs to miss not a single sounds"
 //
 // A line of a transcript ran to 1.08 MB and the store refused it, though the
