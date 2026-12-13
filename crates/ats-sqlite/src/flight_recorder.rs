@@ -57,7 +57,7 @@ pub fn set_caller(caller: &str) {
     });
 }
 
-/// The tag `set_caller` gave this thread, if any.
+/// 「[Opus 5.5] The tag `set_caller` gave this thread, if any.」
 pub(crate) fn caller() -> Option<String> {
     get_caller()
 }
