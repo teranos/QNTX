@@ -382,7 +382,7 @@ func (s *QNTXServer) sayTo(ctx context.Context, h *harness, agent *rootAgent, sp
 		said, err := s.collectSaid(ctx,
 			collectedFor{DID: agent.did, Called: called, Model: spec.Model},
 			collectedSaid{From: s.calledBy(from), FromDID: from, Says: sent["says"], At: time.Now(), Room: roomOf(caller)},
-			layeSaid{To: called, ToDID: agent.did, FromDID: from, From: s.calledBy(from), Says: sent["says"], Person: s.nodesPerson(), Node: true})
+			layeSaid{To: called, ToDID: agent.did, FromDID: from, From: s.calledBy(from), Says: sent["says"], Person: s.nodesPerson(), Node: true, NodeName: s.nodeName})
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what was said to " + agent.called + " by no person was not collected, and was not said: " + err.Error()}
 		}
