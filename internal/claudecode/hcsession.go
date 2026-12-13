@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
+	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -42,6 +44,20 @@ var sessionSilent = 3 * time.Minute
 // sessionWaitsOnAPerson is how long a session that waits on a person is
 // waited on before the turn answers that it waits.
 var sessionWaitsOnAPerson = time.Hour
+
+// 「[Opus 5.5] roomFrom is the mycelia room in the agents' core is decided from: this」
+// 「[Opus 5.5] machine's, as the user the turn runs as asks it.」
+var roomFrom = func() (herdr.Mycelia, error) {
+	socket, err := mycelia.SocketOfNode()
+	if err != nil {
+		return nil, err
+	}
+	return herdr.MyceliaAt(socket), nil
+}
+
+// 「[Opus 5.5] roomSaid is told what was decided of room in the agents' core: the plugin's」
+// 「[Opus 5.5] stderr, which the node keeps as the plugin's log.」
+var roomSaid = func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }
 
 // inSession is where a turn said in a session in herdr-core is read from.
 type inSession struct {
@@ -160,6 +176,14 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				return false, err
 			}
 			if err := herdr.GiveToAgents(s.Home); err != nil {
+				return false, err
+			}
+			// "2 isn’t based on anything when we upgrade the node"
+			m, err := roomFrom()
+			if err != nil {
+				return false, err
+			}
+			if err := herdr.Room(ctx, core, m, name, roomSaid); err != nil {
 				return false, err
 			}
 			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome
