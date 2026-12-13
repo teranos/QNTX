@@ -22,27 +22,27 @@ use serde::Serialize;
 const DEFAULT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const BOUND_MAX: usize = 16 * 1024;
 
-/// What one statement leaves in the stream.
+/// 「[Opus 5.5] What one statement leaves in the stream.」
 #[derive(Serialize)]
 pub struct Line<'a> {
-    /// Unix milliseconds when the statement finished.
+    /// 「[Opus 5.5] Unix milliseconds when the statement finished.」
     pub t: u64,
-    /// Wall-clock ns from the statement's first step to its end, as its caller
-    /// read it. Measured here: SQLite's own profile time counts whole milliseconds.
+    /// 「[Opus 5.5] Wall-clock ns from the statement's first step to its end, as its caller」
+    /// 「[Opus 5.5] read it. Measured here: SQLite's own profile time counts whole milliseconds.」
     pub ns: u64,
-    /// `write` (`SqliteStore::open`), `read` (`open_read_conn`) or `memory`
-    /// (`SqliteStore::in_memory`).
+    /// 「[Opus 5.5] `write` (`SqliteStore::open`), `read` (`open_read_conn`) or `memory`」
+    /// 「[Opus 5.5] (`SqliteStore::in_memory`).」
     pub conn: &'a str,
-    /// The main database's file; empty for an in-memory one.
+    /// 「[Opus 5.5] The main database's file; empty for an in-memory one.」
     pub db: String,
-    /// The thread's `flight_recorder::set_caller` tag: the Go component that asked.
+    /// 「[Opus 5.5] The thread's `flight_recorder::set_caller` tag: the Go component that asked.」
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caller: Option<String>,
-    /// The statement as prepared, its `?` unfilled: the shape, one text for every call.
+    /// 「[Opus 5.5] The statement as prepared, its `?` unfilled: the shape, one text for every call.」
     pub sql: String,
-    /// The statement with its values written in (`sqlite3_expanded_sql`), so a
-    /// replay runs what ran. These are the rows the database holds: the stream
-    /// is as private as the database. Absent over 16 KiB.
+    /// 「[Opus 5.5] The statement with its values written in (`sqlite3_expanded_sql`), so a」
+    /// 「[Opus 5.5] replay runs what ran. These are the rows the database holds: the stream」
+    /// 「[Opus 5.5] is as private as the database. Absent over 16 KiB.」
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bound: Option<String>,
 }
@@ -62,15 +62,15 @@ struct Out {
 static STREAM: OnceLock<Option<Stream>> = OnceLock::new();
 
 thread_local! {
-    /// When each statement running on this thread took its first step.
+    /// 「[Opus 5.5] When each statement running on this thread took its first step.」
     static STARTED: RefCell<HashMap<usize, Instant>> = RefCell::new(HashMap::new());
 }
 
-/// `QNTX_SQL_STREAM=FILE` switches it on; unset or empty, no connection gets a
-/// callback and a statement costs what it did before. `FILE` is appended to.
-/// Past `QNTX_SQL_STREAM_MAX_BYTES` (default 64 MiB) it is renamed `FILE.1`,
-/// replacing the one before, and a new `FILE` begins: at most twice that on
-/// disk. Both are read once per process, at the first connection a store opens.
+/// 「[Opus 5.5] `QNTX_SQL_STREAM=FILE` switches it on; unset or empty, no connection gets a」
+/// 「[Opus 5.5] callback and a statement costs what it did before. `FILE` is appended to.」
+/// 「[Opus 5.5] Past `QNTX_SQL_STREAM_MAX_BYTES` (default 64 MiB) it is renamed `FILE.1`,」
+/// 「[Opus 5.5] replacing the one before, and a new `FILE` begins: at most twice that on」
+/// 「[Opus 5.5] disk. Both are read once per process, at the first connection a store opens.」
 fn stream() -> Option<&'static Stream> {
     STREAM.get_or_init(start).as_ref()
 }
@@ -119,7 +119,7 @@ fn open(path: &PathBuf) -> std::io::Result<(File, u64)> {
     Ok((file, written))
 }
 
-/// Which connection a line came from.
+/// 「[Opus 5.5] Which connection a line came from.」
 #[derive(Clone, Copy)]
 pub enum Conn {
     Write,
@@ -131,7 +131,7 @@ static WRITE: &str = "write";
 static READ: &str = "read";
 static MEMORY: &str = "memory";
 
-/// Give `conn` the callback, when the stream is switched on.
+/// 「[Opus 5.5] Give `conn` the callback, when the stream is switched on.」
 pub fn install(conn: &Connection, which: Conn) {
     if stream().is_none() {
         return;
@@ -141,8 +141,8 @@ pub fn install(conn: &Connection, which: Conn) {
         Conn::Read => &READ,
         Conn::Memory => &MEMORY,
     };
-    // SAFETY: the handle is the open connection's own; the context pointer is
-    // a 'static that `on_trace` only reads.
+    // 「[Opus 5.5] SAFETY: the handle is the open connection's own; the context pointer is」
+    // 「[Opus 5.5] a 'static that `on_trace` only reads.」
     let rc = unsafe {
         ffi::sqlite3_trace_v2(
             conn.handle(),
@@ -156,21 +156,21 @@ pub fn install(conn: &Connection, which: Conn) {
     }
 }
 
-/// `SQLITE_TRACE_STMT` as a statement starts (`x` its text, `--` first for a
-/// trigger's), `SQLITE_TRACE_PROFILE` as it ends; `p` is the statement.
+/// 「[Opus 5.5] `SQLITE_TRACE_STMT` as a statement starts (`x` its text, `--` first for a」
+/// 「[Opus 5.5] trigger's), `SQLITE_TRACE_PROFILE` as it ends; `p` is the statement.」
 unsafe extern "C" fn on_trace(
     event: c_uint,
     ctx: *mut c_void,
     p: *mut c_void,
     x: *mut c_void,
 ) -> c_int {
-    // Nothing here may unwind into SQLite.
+    // 「[Opus 5.5] Nothing here may unwind into SQLite.」
     let caught = std::panic::catch_unwind(|| {
         if p.is_null() || x.is_null() || ctx.is_null() {
             return;
         }
         if event == ffi::SQLITE_TRACE_STMT as c_uint {
-            // SAFETY: for this event x is the statement's NUL-terminated text.
+            // 「[Opus 5.5] SAFETY: for this event x is the statement's NUL-terminated text.」
             let trigger = unsafe { CStr::from_ptr(x.cast::<c_char>()) }
                 .to_bytes()
                 .starts_with(b"--");
@@ -184,20 +184,20 @@ unsafe extern "C" fn on_trace(
         };
         let ns = started.elapsed().as_nanos() as u64;
         let stmt = p.cast::<ffi::sqlite3_stmt>();
-        // SAFETY: ctx is `install`'s label.
+        // 「[Opus 5.5] SAFETY: ctx is `install`'s label.」
         let conn = unsafe { *(ctx.cast::<&'static str>()) };
-        // SAFETY: the statement is live for the duration of the callback.
+        // 「[Opus 5.5] SAFETY: the statement is live for the duration of the callback.」
         let Some(sql) = (unsafe { text(ffi::sqlite3_sql(stmt)) }) else {
             return;
         };
-        // SAFETY: as above; the expanded text is ours to free.
+        // 「[Opus 5.5] SAFETY: as above; the expanded text is ours to free.」
         let bound = unsafe {
             let z = ffi::sqlite3_expanded_sql(stmt);
             let s = text(z).filter(|s| s.len() <= BOUND_MAX);
             ffi::sqlite3_free(z.cast());
             s
         };
-        // SAFETY: the statement's own connection, and the name of its main database.
+        // 「[Opus 5.5] SAFETY: the statement's own connection, and the name of its main database.」
         let db = unsafe {
             text(ffi::sqlite3_db_filename(
                 ffi::sqlite3_db_handle(stmt),
@@ -229,18 +229,18 @@ unsafe extern "C" fn on_trace(
     0
 }
 
-/// # Safety
-/// `z` is null or a NUL-terminated string that outlives the call.
+/// 「[Opus 5.5] # Safety」
+/// 「[Opus 5.5] `z` is null or a NUL-terminated string that outlives the call.」
 unsafe fn text(z: *const c_char) -> Option<String> {
     if z.is_null() {
         return None;
     }
-    // SAFETY: the caller's contract.
+    // 「[Opus 5.5] SAFETY: the caller's contract.」
     Some(unsafe { CStr::from_ptr(z) }.to_string_lossy().into_owned())
 }
 
-/// One `write` to a file opened `O_APPEND`, under a process-wide lock. A line
-/// that is not written is said on stderr once, and not retried.
+/// 「[Opus 5.5] One `write` to a file opened `O_APPEND`, under a process-wide lock. A line」
+/// 「[Opus 5.5] that is not written is said on stderr once, and not retried.」
 fn write(mut line: String) {
     let Some(s) = stream() else { return };
     line.push('\n');
