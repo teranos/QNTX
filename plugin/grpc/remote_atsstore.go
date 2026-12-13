@@ -110,8 +110,8 @@ func (r *RemoteATSStore) BatchGenerateAndCreateAttestations(ctx context.Context,
 	return created, nil
 }
 
-// callsUnder splits commands, in order, into calls of at most most bytes each.
-// A command no call can hold is refused before any is sent.
+// 「[Opus 5.5] callsUnder splits commands, in order, into calls of at most most bytes each.」
+// 「[Opus 5.5] A command no call can hold is refused before any is sent.」
 func callsUnder(most int, authToken string, cmds []*protocol.AttestationCommand) ([][]*protocol.AttestationCommand, error) {
 	bare := proto.Size(&protocol.BatchGenerateAttestationRequest{AuthToken: authToken})
 	var calls [][]*protocol.AttestationCommand
@@ -135,8 +135,8 @@ func callsUnder(most int, authToken string, cmds []*protocol.AttestationCommand)
 	return calls, nil
 }
 
-// sayCommand says a command on the wire: who made it, when, and its version,
-// as types.AsCommand names each.
+// 「[Opus 5.5] sayCommand says a command on the wire: who made it, when, and its version,」
+// 「[Opus 5.5] as types.AsCommand names each.」
 func sayCommand(cmd *types.AsCommand) (*protocol.AttestationCommand, error) {
 	protoCmd := &protocol.AttestationCommand{
 		Subjects:   cmd.Subjects,
