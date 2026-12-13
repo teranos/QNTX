@@ -41,7 +41,7 @@ func layeCollecting(t *testing.T, s *QNTXServer) func() []layeSaid {
 	}))
 	t.Cleanup(laye.Close)
 	s.deps.cfg.Laye.Origin = laye.URL
-	// laye collects for the node it stands in front of.
+	// 「[Fable 5.2] laye collects for the node it stands in front of.」
 	s.deps.cfg.Laye.DID = "did:key:z6Mklaye"
 	return func() []layeSaid {
 		mu.Lock()
@@ -186,7 +186,7 @@ func layeHolding(t *testing.T, s *QNTXServer) func() []layeAsked {
 	}))
 	t.Cleanup(laye.Close)
 	s.deps.cfg.Laye.Origin = laye.URL
-	// laye collects for the node it stands in front of.
+	// 「[Fable 5.2] laye collects for the node it stands in front of.」
 	s.deps.cfg.Laye.DID = "did:key:z6Mklaye"
 	return func() []layeAsked {
 		mu.Lock()
