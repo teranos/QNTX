@@ -65,18 +65,18 @@ func TestANodeWithNoLayeInFrontTakesBackWhatTheLayeItHandsToReleased(t *testing.
 	h.SetLayeDelivered(func(context.Context, LayeDelivered) (string, error) { ran++; return "task-1", nil })
 	sent := LayeDelivered{DID: "did:key:zNodeAgent", To: "Node Agent", From: "laye", Says: "ROOT released this to you: …"}
 
-	// It hands to no laye: nothing is taken back.
+	// 「[Fable 5.2] It hands to no laye: nothing is taken back.」
 	w := delivering(t, h, laye, layeDID, sent)
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 	assert.Zero(t, ran)
 
-	// The laye it hands to says its key, and what that key signed is the agent's turn.
+	// 「[Fable 5.2] The laye it hands to says its key, and what that key signed is the agent's turn.」
 	h.SetLayeHandedTo(func(context.Context) (string, error) { return layeDID, nil })
 	w = delivering(t, h, laye, layeDID, sent)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, 1, ran)
 
-	// Another key's signature is no turn.
+	// 「[Fable 5.2] Another key's signature is no turn.」
 	_, other, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	w = delivering(t, h, other, EncodeDIDKey(other.Public().(ed25519.PublicKey)), sent)
