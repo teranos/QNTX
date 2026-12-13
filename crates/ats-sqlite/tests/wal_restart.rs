@@ -2,14 +2,14 @@
 //!
 //! A boot after an unclean exit reads the whole live WAL before its first
 //! statement: on Q that was 2 min 36 s, over a WAL of 19 GB. A WAL starts over
-//! only at a moment no reader holds a snapshot in it, and readers that always
-//! overlap never give it one. These hold Q's pattern: PASSIVE copies every
-//! frame and the WAL still grows; RESTART lets it start over.
+//! only at a write no reader holds a snapshot in it for. It does not when
+//! a write comes while a reader from before the checkpoint still reads, and on
+//! Q one always does. PASSIVE copies every frame and the WAL still grows;
+//! RESTART holds writes off while it waits that reader out.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -38,25 +38,14 @@ fn write(store: &mut SqliteStore, rows: usize) {
     }
 }
 
-/// Two readers taking turns, one always inside a read transaction: the
-/// overlap a node's read pool keeps up.
-fn overlapping_readers(path: &str, stop: Arc<AtomicBool>) -> thread::JoinHandle<()> {
-    let path = path.to_string();
-    thread::spawn(move || {
-        let a = Connection::open(&path).unwrap();
-        let b = Connection::open(&path).unwrap();
-        a.execute_batch("BEGIN").unwrap();
-        a.query_row("SELECT count(*) FROM attestations", [], |r| r.get::<_, i64>(0)).unwrap();
-        let (mut held, mut next) = (&a, &b);
-        while !stop.load(Ordering::Relaxed) {
-            next.execute_batch("BEGIN").unwrap();
-            next.query_row("SELECT count(*) FROM attestations", [], |r| r.get::<_, i64>(0)).unwrap();
-            held.execute_batch("COMMIT").unwrap();
-            std::mem::swap(&mut held, &mut next);
-            thread::sleep(Duration::from_millis(5));
-        }
-        held.execute_batch("COMMIT").unwrap();
-    })
+/// A reader that began before the checkpoint and is still inside its read
+/// transaction: at Q's write rate the next write always comes while one is.
+fn reader_from_before(path: &str) -> Connection {
+    let r = Connection::open(path).unwrap();
+    r.execute_batch("BEGIN").unwrap();
+    r.query_row("SELECT count(*) FROM attestations", [], |row| row.get::<_, i64>(0))
+        .unwrap();
+    r
 }
 
 fn wal_frames(path: &str) -> i32 {
@@ -64,44 +53,40 @@ fn wal_frames(path: &str) -> i32 {
 }
 
 #[test]
-fn passive_alone_never_lets_overlapping_readers_start_the_wal_over() {
+fn after_passive_a_write_while_an_earlier_reader_reads_grows_the_wal() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("o.db").to_string_lossy().to_string();
     let mut w = SqliteStore::open(&path).unwrap();
     write(&mut w, 500);
 
-    let stop = Arc::new(AtomicBool::new(false));
-    let readers = overlapping_readers(&path, stop.clone());
-    thread::sleep(Duration::from_millis(50));
-
+    let r = reader_from_before(&path);
     let (_, frames, copied) = SqliteStore::wal_checkpoint_passive_at(&path).unwrap();
     assert_eq!(frames, copied, "PASSIVE did not copy every frame");
     write(&mut w, 10);
     let after = wal_frames(&path);
+    r.execute_batch("COMMIT").unwrap();
 
-    stop.store(true, Ordering::Relaxed);
-    readers.join().unwrap();
-    assert!(after > frames, "the WAL started over with a reader always inside it: {after} frames after {frames}");
+    assert!(after > frames, "the WAL started over under a reader: {after} frames after {frames}");
 }
 
 #[test]
-fn restart_lets_the_wal_start_over_while_readers_overlap() {
+fn restart_waits_out_the_earlier_reader_and_the_wal_starts_over() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("o.db").to_string_lossy().to_string();
     let mut w = SqliteStore::open(&path).unwrap();
     write(&mut w, 500);
 
-    let stop = Arc::new(AtomicBool::new(false));
-    let readers = overlapping_readers(&path, stop.clone());
-    thread::sleep(Duration::from_millis(50));
-
+    let r = reader_from_before(&path);
     let before = wal_frames(&path);
+    let finishing = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        r.execute_batch("COMMIT").unwrap();
+    });
     let (busy, _, _) = SqliteStore::wal_checkpoint_restart_at(&path, 2000).unwrap();
+    finishing.join().unwrap();
     write(&mut w, 10);
     let after = wal_frames(&path);
 
-    stop.store(true, Ordering::Relaxed);
-    readers.join().unwrap();
-    assert_eq!(busy, 0, "RESTART did not get the readers it waited for");
+    assert_eq!(busy, 0, "RESTART did not wait out the reader");
     assert!(after < before, "the WAL did not start over: {after} frames after {before}");
 }
