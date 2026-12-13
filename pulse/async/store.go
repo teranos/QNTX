@@ -66,7 +66,7 @@ type jobRow struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
-// some is s, or NULL for an empty s.
+// 「[Opus 5.5] some is s, or NULL for an empty s.」
 func some(s string) *string {
 	if s == "" {
 		return nil
@@ -88,7 +88,7 @@ func when(t sql.NullTime) *time.Time {
 	return &t.Time
 }
 
-// rowOf is job as the store writes it.
+// 「[Opus 5.5] rowOf is job as the store writes it.」
 func rowOf(job *Job) (*jobRow, error) {
 	if job.HandlerName == "" {
 		return nil, errors.New("job.HandlerName cannot be empty")
@@ -126,7 +126,7 @@ func rowOf(job *Job) (*jobRow, error) {
 	}, nil
 }
 
-// CreateJob inserts a new job into the database
+// 「[Opus 5.5] CreateJob inserts a new job into the database」
 func (s *Store) CreateJob(job *Job) error {
 	row, err := rowOf(job)
 	if err != nil {
@@ -140,8 +140,8 @@ func (s *Store) CreateJob(job *Job) error {
 		return errors.Wrap(s.jobs.CreateJob(encoded), "failed to create job")
 	}
 	return errors.Wrap(s.writeJob(func(tx *sql.Tx) error {
-		// exec_trace_* is absent on purpose: it is written when the job runs, by
-		// SetExecutionTrace, and a job being created has not run.
+		// 「[Opus 5.5] exec_trace_* is absent on purpose: it is written when the job runs, by」
+		// 「[Opus 5.5] SetExecutionTrace, and a job being created has not run.」
 		_, err := tx.Exec(createJob,
 			row.ID, row.HandlerName, row.Source, row.Status,
 			row.ProgressCurrent, row.ProgressTotal,
@@ -176,8 +176,8 @@ const updateJob = `
 	    plugin_version = ?, started_at = ?, completed_at = ?, updated_at = ?
 	WHERE id = ?`
 
-// keepPayload writes row's payload when it differs from the one kept, and
-// removes the kept one when row holds none.
+// 「[Opus 5.5] keepPayload writes row's payload when it differs from the one kept, and」
+// 「[Opus 5.5] removes the kept one when row holds none.」
 func keepPayload(tx *sql.Tx, row *jobRow) error {
 	if row.Payload == nil {
 		_, err := tx.Exec(`DELETE FROM async_ix_job_payloads WHERE job_id = ?`, row.ID)
@@ -190,7 +190,7 @@ func keepPayload(tx *sql.Tx, row *jobRow) error {
 	return err
 }
 
-// writeJob runs write in one transaction.
+// 「[Opus 5.5] writeJob runs write in one transaction.」
 func (s *Store) writeJob(write func(*sql.Tx) error) error {
 	tx, err := s.db.Begin()
 	if err != nil {
