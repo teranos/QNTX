@@ -98,10 +98,10 @@ func TestNamingANamespaceKeepsItAwake(t *testing.T) {
 // 「[Opus 5.5] default and system are the node's own, and never rest.」
 func TestDefaultAndSystemNeverRest(t *testing.T) {
 	held, opener, clock, _ := resting(t, "clean")
-	held.SetDefault(mustMake(auth.NamespaceDefault, nothing{}, nil))
+	held.SetDefault(mustMake(auth.NamespaceDefault(), nothing{}, nil))
 	held.SetSystem(mustMake(auth.NamespaceSystem, nothing{}, nil))
 
-	_, err := held.Read(auth.NamespaceDefault)
+	_, err := held.Read(auth.NamespaceDefault())
 	require.NoError(t, err)
 	_, err = held.Read(auth.NamespaceSystem)
 	require.NoError(t, err)

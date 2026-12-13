@@ -88,7 +88,9 @@ func TestQntxHcMayStartOnlyClaudeAsTheAgents(t *testing.T) {
 // 「[Opus 5.5] The core cannot enter an agent's home, so sudo enters it as qntx-agents.」
 func TestAnAgentIsStartedAsQntxAgentsThroughTheOneRule(t *testing.T) {
 	got := strings.Join(AsAgents("/var/lib/qntx-agents/agents/elements/chat:node", []string{"--model", "m"}), " ")
-	if got != "/usr/bin/sudo -n -E -H -u qntx-agents -D /var/lib/qntx-agents/agents/elements/chat:node -- /usr/local/libexec/qntx/claude --model m" {
+	if got != "/usr/bin/sudo -n -E -H -u qntx-agents -D /var/lib/qntx-agents/agents/elements/chat:node "+
+		"XDG_CONFIG_HOME=/var/lib/qntx-agents/.config XDG_STATE_HOME=/var/lib/qntx-agents/.local/state HC_TERMINAL_SOCKET= "+
+		"/usr/local/libexec/qntx/claude --model m" {
 		t.Errorf("an agent is started with %q", got)
 	}
 }

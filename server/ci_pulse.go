@@ -1010,16 +1010,16 @@ func (s *QNTXServer) setupCIWatch() {
 	if s.held != nil {
 		found, err := ciStatusSince(s.held.Served(), since)
 		if err != nil {
-			s.rearmFailed(auth.NamespaceDefault, err)
+			s.rearmFailed(auth.NamespaceDefault(), err)
 		}
-		in(auth.NamespaceDefault, found)
+		in(auth.NamespaceDefault(), found)
 		if known := s.held.Known(); known != nil {
 			listed, err := known.List()
 			if err != nil {
 				s.rearmFailed("*", errors.Wrap(err, "listing the namespaces"))
 			}
 			for _, ns := range listed {
-				if ns.Name == auth.NamespaceDefault || ns.Name == auth.NamespaceSystem {
+				if ns.Name == auth.NamespaceDefault() || ns.Name == auth.NamespaceSystem {
 					continue
 				}
 				store, err := s.held.Read(ns.Name)

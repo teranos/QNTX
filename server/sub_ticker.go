@@ -32,7 +32,7 @@ func (tickerSubsystem) Init(s *QNTXServer) error {
 		searchObserver := NewSearchIndexObserver(s.servicesManager, richStore, s.logger.Named("search-index"))
 		// The index it writes into is one index, so it watches the one universe
 		// it was built from. Nothing crosses (ADR-026).
-		storage.RegisterObserver(auth.NamespaceDefault, searchObserver)
+		storage.RegisterObserver(auth.NamespaceDefault(), searchObserver)
 	}
 
 	return nil

@@ -84,7 +84,7 @@ func TestTheNodesOwnRelyingPartyIsTheDefaultDoor(t *testing.T) {
 
 	arrived, ok := h.doorFor(arrivingFrom("https://q.sbvh.nl"))
 	require.True(t, ok)
-	assert.Equal(t, NamespaceDefault, arrived.namespace)
+	assert.Equal(t, NamespaceDefault(), arrived.namespace)
 	assert.Equal(t, "q.sbvh.nl", arrived.rp.Config.RPID)
 }
 

@@ -1071,7 +1071,7 @@ mod tests {
     }
 
     fn store(dir: &tempfile::TempDir) -> DuckdbStore {
-        DuckdbStore::open(at(dir), namespace::DEFAULT).unwrap()
+        DuckdbStore::open(at(dir), "default-t").unwrap()
     }
 
     #[test]

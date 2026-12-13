@@ -49,6 +49,9 @@ type insight struct {
 	// 「[Opus 5.5] key is which error it is, as errors_kept keys it.」
 	key, says, preview string
 	whole              json.RawMessage
+	// 「[Opus 5.5] source and severity are the error's own, as it was made: whose it is, and whether it counts」
+	// 「[Opus 5.5] against Sentry's month (error and panic do).」
+	source, severity string
 	// 「[Opus 5.5] firstSeen and lastSeen are when errors_kept first and last saw it, as keptTime text.」
 	firstSeen, lastSeen string
 	// 「[Opus 5.5] alerted is what errors_alerted says of it, where it says anything (known).」
@@ -124,8 +127,10 @@ func (s *QNTXServer) latestErrors() []insight {
 			return nil
 		}
 		var made struct {
-			Title string `json:"title"`
-			Why   string `json:"why"`
+			Title    string `json:"title"`
+			Why      string `json:"why"`
+			Source   string `json:"source"`
+			Severity string `json:"severity"`
 		}
 		if err := json.Unmarshal([]byte(said), &made); err != nil {
 			s.logger.Named("phones").Warnw("An error in errors_kept is not shown on the island: it does not read", "error", err)
@@ -133,6 +138,7 @@ func (s *QNTXServer) latestErrors() []insight {
 		}
 		latest = append(latest, insight{
 			key: key, says: made.Title, preview: made.Why, whole: json.RawMessage(said),
+			source: made.Source, severity: made.Severity,
 			firstSeen: firstSeen, lastSeen: lastSeen,
 			alerted: errorAlerted{known: first.Valid, first: first.String, last: last.String, alerts: int(alerts.Int64)},
 		})

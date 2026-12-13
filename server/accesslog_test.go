@@ -28,7 +28,7 @@ import (
 func TestAccessLogSeesTheAdmission(t *testing.T) {
 	ctx, seen := auth.WithAdmissionSink(httptest.NewRequest(http.MethodGet, "/api/x", nil).Context())
 
-	admitted := auth.Admitted(auth.LevelSuper, auth.NamespaceDefault)
+	admitted := auth.Admitted(auth.LevelSuper, auth.NamespaceDefault())
 	admitted.Identity = "https://mastodon.example/@tim"
 
 	inner := func(_ http.ResponseWriter, r *http.Request) {
