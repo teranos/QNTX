@@ -3,8 +3,8 @@
 //! That replaces guessing at production query shapes, which is today's open
 //! risk on #2042."
 //!
-//! ```text
-//! ats-dev --db FILE bench replay STREAM [--runs N] [--drop-index NAME]...
+//! 「[Opus 5.5] ```text」
+//! 「[Opus 5.5] ats-dev --db FILE bench replay STREAM [--runs N] [--drop-index NAME]...」
 //! ```
 //!
 //! 「[Opus 5.5] STREAM is what `QNTX_SQL_STREAM` recorded (ats-sqlite's sql_stream).」
@@ -18,26 +18,26 @@ use sacred_error::Error;
 
 use crate::{fail, open_sqlite, Opts};
 
-/// One statement shape: every recorded call of one `sql` text.
+/// 「[Opus 5.5] One statement shape: every recorded call of one `sql` text.」
 struct Shape {
     sql: String,
     count: u64,
     recorded_ns: Vec<u64>,
     conns: Vec<String>,
-    /// The first `--runs` `bound` texts, the statements as they ran.
+    /// 「[Opus 5.5] The first `--runs` `bound` texts, the statements as they ran.」
     bound: Vec<String>,
 }
 
-/// A shape's plan on the store, or why it has none.
+/// 「[Opus 5.5] A shape's plan on the store, or why it has none.」
 #[derive(PartialEq)]
 enum Plan {
     Lines(Vec<String>),
-    /// A statement EXPLAIN QUERY PLAN has nothing to say about.
+    /// 「[Opus 5.5] A statement EXPLAIN QUERY PLAN has nothing to say about.」
     NotPlanned,
     Fails(String),
 }
 
-/// What running a shape's recorded statements cost on the store.
+/// 「[Opus 5.5] What running a shape's recorded statements cost on the store.」
 struct Timed {
     us: Vec<f64>,
     errors: u64,
@@ -62,8 +62,8 @@ fn first_word(sql: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// The statements that read or change rows. The rest (pragmas, transactions,
-/// schema) have no plan and are not run: a replay leaves the store as it found it.
+/// 「[Opus 5.5] The statements that read or change rows. The rest (pragmas, transactions,」
+/// 「[Opus 5.5] schema) have no plan and are not run: a replay leaves the store as it found it.」
 fn plannable(sql: &str) -> bool {
     matches!(
         first_word(sql).as_str(),
@@ -79,7 +79,7 @@ fn plan(conn: &Connection, sql: &str) -> Plan {
         Ok(s) => s,
         Err(e) => return Plan::Fails(e.to_string()),
     };
-    // Each `?` unbound, as NULL: the plan is chosen before any value is known.
+    // 「[Opus 5.5] Each `?` unbound, as NULL: the plan is chosen before any value is known.」
     let nulls = vec![rusqlite::types::Null; stmt.parameter_count()];
     let rows = stmt.query_map(rusqlite::params_from_iter(nulls), |r| {
         Ok((
@@ -92,7 +92,7 @@ fn plan(conn: &Connection, sql: &str) -> Plan {
         Ok(r) => r,
         Err(e) => return Plan::Fails(e.to_string()),
     };
-    // id → depth, from each row's parent, so the tree prints as SQLite shows it.
+    // 「[Opus 5.5] id → depth, from each row's parent, so the tree prints as SQLite shows it.」
     let mut depth: HashMap<i64, usize> = HashMap::new();
     let mut lines = Vec::new();
     for row in rows {
@@ -108,8 +108,8 @@ fn plan(conn: &Connection, sql: &str) -> Plan {
     Plan::Lines(lines)
 }
 
-/// A full scan of a table (no index), and a temporary b-tree: what a plan
-/// is flagged for.
+/// 「[Opus 5.5] A full scan of a table (no index), and a temporary b-tree: what a plan」
+/// 「[Opus 5.5] is flagged for.」
 fn flags(p: &Plan) -> Vec<String> {
     let Plan::Lines(lines) = p else {
         return Vec::new();
@@ -131,7 +131,7 @@ fn flags(p: &Plan) -> Vec<String> {
     out
 }
 
-/// Each recorded statement, as it ran, in a savepoint rolled back after it.
+/// 「[Opus 5.5] Each recorded statement, as it ran, in a savepoint rolled back after it.」
 fn time(conn: &Connection, shape: &Shape) -> Timed {
     let mut t = Timed {
         us: Vec::new(),
@@ -271,8 +271,8 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
     let conn = s.connection();
     let calls: u64 = shapes.iter().map(|x| x.count).sum();
 
-    // Everything below happens in one transaction, rolled back at the end:
-    // the dropped indexes and every replayed write come back.
+    // 「[Opus 5.5] Everything below happens in one transaction, rolled back at the end:」
+    // 「[Opus 5.5] the dropped indexes and every replayed write come back.」
     conn.execute_batch("BEGIN")
         .map_err(|e| fail("BEGIN failed", e))?;
     let with: Vec<(Plan, Timed)> = shapes
