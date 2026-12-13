@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -302,4 +303,16 @@ func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, map[string]int{"island-0": 1, "island-1": 0, "island-2": 0}, sent)
+}
+
+// 「[Opus 5.5] A second project full the same UTC day changes only the rows: the island is pushed again for it.」
+func TestASecondFullProjectChangesWhatTheIslandWasShown(t *testing.T) {
+	one := waitsShown{Segments: []waitsSegment{}, Presses: []waitsPress{}, rows: []string{"qntx-app took 173 of 100 (counted by sentry)"}, link: sentryDayLink}
+	two := one
+	two.rows = append(slices.Clone(one.rows), "qntx-go took 101 of 100 (counted by sentry)")
+	assert.NotEqual(t, shownAs(one), shownAs(two))
+	unlinked := one
+	unlinked.link = ""
+	assert.NotEqual(t, shownAs(one), shownAs(unlinked))
+	assert.Equal(t, shownAs(one), shownAs(one))
 }

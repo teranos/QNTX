@@ -193,6 +193,11 @@ func shownAs(shown waitsShown) string {
 	for _, one := range shown.shows {
 		raw = append(raw, one...)
 	}
+	// 「[Opus 5.5] A row or the link changed is the island changed: a second project full the same day is pushed.」
+	for _, row := range shown.rows {
+		raw = append(append(raw, 0), row...)
+	}
+	raw = append(append(raw, 0), shown.link...)
 	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }

@@ -344,30 +344,38 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 	// 「[Opus 5.5] Not while a write is taking or committing what was seen: it would put the row back.」
 	s.errorsWrite.Lock()
 	defer s.errorsWrite.Unlock()
-	var gone sql.Result
-	var err error
-	if key == "" {
-		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept`)
-		if err == nil {
-			_, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept_days`)
+	// 「[Opus 5.5] An error and its days go together or not at all, and what waits to be written is forgotten」
+	// 「[Opus 5.5] only once they went: a delete that fails half way would leave a day counting on a new row.」
+	n, err := func() (int64, error) {
+		tx, err := s.nodeDB.BeginTx(r.Context(), nil)
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to begin deleting from errors_kept")
 		}
-	} else {
-		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept WHERE key = ?`, key)
-		if err == nil {
-			_, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept_days WHERE key = ?`, key)
+		defer tx.Rollback()
+		kept, days := `DELETE FROM errors_kept`, `DELETE FROM errors_kept_days`
+		var args []any
+		if key != "" {
+			kept, days, args = kept+` WHERE key = ?`, days+` WHERE key = ?`, []any{key}
 		}
-	}
+		gone, err := tx.ExecContext(r.Context(), kept, args...)
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to delete from errors_kept")
+		}
+		if _, err := tx.ExecContext(r.Context(), days, args...); err != nil {
+			return 0, errors.Wrap(err, "failed to delete from errors_kept_days")
+		}
+		n, err := gone.RowsAffected()
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to count what was deleted from errors_kept")
+		}
+		return n, errors.Wrap(tx.Commit(), "failed to commit what was deleted from errors_kept")
+	}()
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to delete from errors_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, "the errors were not deleted", http.StatusInternalServerError)
 		return
 	}
 	if s.errorsSeen != nil {
 		s.errorsSeen.forget(key)
-	}
-	n, err := gone.RowsAffected()
-	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to count what was deleted from errors_kept", http.StatusInternalServerError)
-		return
 	}
 	if key != "" && n == 0 {
 		writeError(w, http.StatusNotFound, "no error is kept under "+key)
