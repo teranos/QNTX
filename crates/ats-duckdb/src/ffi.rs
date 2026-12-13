@@ -1451,8 +1451,8 @@ pub extern "C" fn duckdb_tokens_touch(
     })
 }
 
-/// Forget the token with this hash: its object is deleted. The open that
-/// skipped it does not hold it, and it is deleted all the same.
+/// 「[Opus 5.5] Forget the token with this hash: its object is deleted. The open that」
+/// 「[Opus 5.5] skipped it does not hold it, and it is deleted all the same.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn duckdb_tokens_forget(
