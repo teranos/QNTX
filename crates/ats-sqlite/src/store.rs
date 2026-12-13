@@ -104,8 +104,8 @@ impl SqliteStore {
         // fault addresses. Disable auto-checkpoint; put() runs PASSIVE checkpoints
         // every 5000 writes instead (PASSIVE never truncates WAL or -shm).
         conn.pragma_update(None, "wal_autocheckpoint", "0")?;
-        // A WAL that starts over is cut back to this, so the file a boot
-        // after an unclean exit reads is no bigger than what came since.
+        // 「[Opus 5.5] A WAL that starts over is cut back to this, so the file a boot」
+        // 「[Opus 5.5] after an unclean exit reads is no bigger than what came since.」
         conn.pragma_update(None, "journal_size_limit", 64 * 1024 * 1024)?;
         crate::migrate::migrate(&conn)?;
 
@@ -168,13 +168,13 @@ impl SqliteStore {
         .map_err(|e| SqliteError::from(e).into())
     }
 
-    /// Run a RESTART checkpoint on a connection of its own, the way
-    /// `wal_checkpoint_passive_at` runs PASSIVE: the caller holds no lock of
-    /// the store's. A WAL starts again from its first frame only at a moment
-    /// no reader holds a snapshot in it, and readers that always overlap never
-    /// give it one: PASSIVE copies every frame and the WAL still grows. RESTART
-    /// waits, up to `wait_ms`, for the readers there are to finish, so the next
-    /// write starts the WAL over. Busy is what it answers when they did not.
+    /// 「[Opus 5.5] Run a RESTART checkpoint on a connection of its own, the way」
+    /// 「[Opus 5.5] `wal_checkpoint_passive_at` runs PASSIVE: the caller holds no lock of」
+    /// 「[Opus 5.5] the store's. A WAL starts again from its first frame only at a moment」
+    /// 「[Opus 5.5] no reader holds a snapshot in it, and readers that always overlap never」
+    /// 「[Opus 5.5] give it one: PASSIVE copies every frame and the WAL still grows. RESTART」
+    /// 「[Opus 5.5] waits, up to `wait_ms`, for the readers there are to finish, so the next」
+    /// 「[Opus 5.5] write starts the WAL over. Busy is what it answers when they did not.」
     ///
     /// "make sure QNTX can boot under a minute"
     pub fn wal_checkpoint_restart_at(path: &str, wait_ms: u32) -> StoreResult<(i32, i32, i32)> {
