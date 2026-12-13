@@ -38,15 +38,15 @@ func (h *Handler) SetLayeDelivered(run func(ctx context.Context, delivered LayeD
 
 // "no, laye should be the only way"
 //
-// SetLayeHandedTo has the node take back what the laye it hands to released:
-// key answers that laye's did:key, as the laye says it at its own origin.
+// 「[Fable 5.2] SetLayeHandedTo has the node take back what the laye it hands to released:」
+// 「[Fable 5.2] key answers that laye's did:key, as the laye says it at its own origin.」
 func (h *Handler) SetLayeHandedTo(key func(ctx context.Context) (string, error)) {
 	h.layeHandedTo = key
 }
 
-// layeHandingBack is whether a delivery is signed by the laye that collects
-// for this node: the laye in front of it, or, with none in front, the laye
-// am.toml names to hand to.
+// 「[Fable 5.2] layeHandingBack is whether a delivery is signed by the laye that collects」
+// 「[Fable 5.2] for this node: the laye in front of it, or, with none in front, the laye」
+// 「[Fable 5.2] am.toml names to hand to.」
 func (h *Handler) layeHandingBack(r *http.Request, now time.Time) error {
 	if h.laye != "" {
 		return h.layeAsking(r, now)
