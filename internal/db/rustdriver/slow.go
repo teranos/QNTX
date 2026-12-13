@@ -23,7 +23,7 @@ type SlowCall struct {
 	Waited time.Duration
 	// Ran is the time spent inside Rust, or a transaction's whole hold.
 	Ran time.Duration
-	// Asked is when the call asked for its connection's mutex.
+	// 「[Opus 5.5] Asked is when the call asked for its connection's mutex.」
 	Asked time.Time
 }
 
