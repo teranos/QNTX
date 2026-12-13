@@ -543,18 +543,20 @@ impl TokenStore {
     /// surfaces with what S3 said. A token whose hash is in `skip` is not
     /// fetched.
     fn load(&mut self, skip: &HashSet<String>) -> Result<()> {
-        for path in self.objects.list(Object::Tokens, &self.prefix)? {
-            let Some(hash) = path
-                .rsplit('/')
-                .next()
-                .and_then(|name| name.strip_suffix(".json"))
-            else {
-                continue;
-            };
-            if skip.contains(hash) {
-                continue;
-            }
-            let Some(bytes) = self.objects.get(Object::Token, &path)? else {
+        let wanted: Vec<String> = self
+            .objects
+            .list(Object::Tokens, &self.prefix)?
+            .into_iter()
+            .filter(|path| {
+                path.rsplit('/')
+                    .next()
+                    .and_then(|name| name.strip_suffix(".json"))
+                    .is_some_and(|hash| !skip.contains(hash))
+            })
+            .collect();
+        let fetched = self.objects.get_all(Object::Token, &wanted)?;
+        for (path, bytes) in wanted.into_iter().zip(fetched) {
+            let Some(bytes) = bytes else {
                 // Listed and then gone. This store is the only writer, so the
                 // listing was stale; the next open sees the truth.
                 continue;
