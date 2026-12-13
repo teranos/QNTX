@@ -151,7 +151,7 @@ func (c *RustConn) Begin() (driver.Tx, error) {
 	}
 	// muWrite stays locked — Commit/Rollback will unlock it.
 	c.inTx = true
-	c.tx = &txHold{held: held, begunBy: begunBy("database/sql.", driverPackage)}
+	c.tx = &txHold{held: held, begunBy: outsideDriver()}
 	return &RustTx{store: c.store, muWrite: c.muWrite, conn: c, held: held}, nil
 }
 

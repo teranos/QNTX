@@ -3,6 +3,7 @@
 package rustdriver
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -31,18 +32,41 @@ func TestASlowCallIsToldWithItsStatement(t *testing.T) {
 	}
 }
 
-// The code that began a transaction is the first frame outside what is
-// skipped; this driver's own frames are skipped by its package name.
-func TestBegunByIsTheFirstFrameOutsideWhatIsSkipped(t *testing.T) {
+// "the slow-call log doesn't say who called. seems problematic"
+//
+// 「[Opus 5.5] A call is said with the frames outside what is skipped, nearest first: a」
+// 「[Opus 5.5] store's helper, then who called the helper.」
+func TestCalledByIsTheFramesOutsideWhatIsSkipped(t *testing.T) {
 	if driverPackage != "github.com/teranos/QNTX/internal/db/rustdriver." {
 		t.Fatalf("this driver's frames are named %q", driverPackage)
 	}
-	here := begunBy()
-	if !strings.Contains(here, "TestBegunByIsTheFirstFrameOutsideWhatIsSkipped") || !strings.Contains(here, "slow_test.go:") {
-		t.Errorf("with nothing skipped, the frame named is %q", here)
+	here := framesOutside(stackHere())
+	if !strings.HasPrefix(here, "github.com/teranos/QNTX/internal/db/rustdriver.stackHere ") ||
+		!strings.Contains(here, " < github.com/teranos/QNTX/internal/db/rustdriver.TestCalledByIsTheFramesOutsideWhatIsSkipped slow_test.go:") {
+		t.Errorf("with nothing skipped, the frames named are %q", here)
 	}
-	if above := begunBy(driverPackage); !strings.HasPrefix(above, "testing.tRunner ") {
-		t.Errorf("with this package skipped, the frame named is %q", above)
+	if above := calledBy(stackHere()); !strings.HasPrefix(above, "testing.tRunner ") {
+		t.Errorf("with this package skipped, the frames named are %q", above)
+	}
+}
+
+func stackHere() []uintptr {
+	var pcs [64]uintptr
+	n := runtime.Callers(1, pcs[:])
+	return pcs[:n]
+}
+
+// A slow call is said with the code that made it.
+func TestASlowCallIsToldWithWhoCalledIt(t *testing.T) {
+	var told []SlowCall
+	OnSlowCall(time.Second, func(c SlowCall) { told = append(told, c) })
+	t.Cleanup(func() { watching.Store(nil) })
+
+	at := time.Date(2026, 12, 13, 23, 30, 0, 0, time.UTC)
+	timed("read", "ops", "SELECT * FROM async_ix_jobs", at, at, at.Add(3*time.Second))
+
+	if len(told) != 1 || !strings.HasPrefix(told[0].CalledBy, "testing.tRunner ") {
+		t.Errorf("the slow call is told as %+v", told)
 	}
 }
 
@@ -54,7 +78,7 @@ func TestATransactionIsToldWithWhoBeganItAndItsStatements(t *testing.T) {
 	t.Cleanup(func() { watching.Store(nil) })
 
 	at := time.Date(2026, 12, 13, 18, 30, 0, 0, time.UTC)
-	held := &txHold{held: at, begunBy: "github.com/teranos/QNTX/server.(*QNTXServer).keep keep.go:12"}
+	held := &txHold{held: at, begunBy: stackHere()}
 	held.ran(at, at.Add(200*time.Millisecond))
 	held.ran(at.Add(time.Second), at.Add(1300*time.Millisecond))
 	timedTx("", "a transaction, BEGIN to COMMIT", held, at.Add(86*time.Second))
@@ -64,7 +88,7 @@ func TestATransactionIsToldWithWhoBeganItAndItsStatements(t *testing.T) {
 		t.Fatalf("told %d transactions, want the 1 past a second: %+v", len(told), told)
 	}
 	got := told[0]
-	if got.BegunBy != held.begunBy || got.Statements != 2 || got.InStatements != 500*time.Millisecond || got.Ran != 86*time.Second {
+	if !strings.HasPrefix(got.BegunBy, "testing.tRunner ") || got.Statements != 2 || got.InStatements != 500*time.Millisecond || got.Ran != 86*time.Second {
 		t.Errorf("the transaction is told as %+v", got)
 	}
 }
