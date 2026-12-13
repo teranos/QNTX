@@ -675,7 +675,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
 			if !sentryRead {
 				var standing sentryStanding
-				if standing, sentryStands = s.sentryStandingNow(ctx, now); sentryStands {
+				if standing, sentryStands = s.whatStandsOfSentry(ctx, now); sentryStands {
 					sentryNow, sentryWears = sentryShown(s.latestErrors, standing, now)
 					sentryStale = standing.until
 				}

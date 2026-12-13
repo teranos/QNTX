@@ -122,6 +122,15 @@ var shadeHeld struct {
 	since time.Time
 }
 
+// 「[Opus 5.5] whatStandsOfSentry is what the island is told stands of Sentry now: sentryStandingNow, unless the」
+// 「[Opus 5.5] node was given another.」
+func (s *QNTXServer) whatStandsOfSentry(ctx context.Context, now time.Time) (sentryStanding, bool) {
+	if s.sentryStands != nil {
+		return s.sentryStands(ctx, now)
+	}
+	return s.sentryStandingNow(ctx, now)
+}
+
 // 「[Opus 5.5] sentryStandingNow is what stands of Sentry now: its refusal first, else the month's shade.」
 func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sentryStanding, bool) {
 	if refused, refusing := logger.SentryRefuses(now); refusing {
@@ -266,7 +275,7 @@ func sentryMoves(token string, shown waitsShown, failure *errors.Error, standing
 // 「[Opus 5.5] showSentryRefusing starts the Live Activity of a refusal on each of ROOT's phones it does not stand on.」
 // 「[Opus 5.5] What a start alerts of is added to said, and written once the look is done (alertsSaid).」
 func (s *QNTXServer) showSentryRefusing(ctx context.Context, live map[string]started, now time.Time, said alertsSaid) error {
-	standing, stands := s.sentryStandingNow(ctx, now)
+	standing, stands := s.whatStandsOfSentry(ctx, now)
 	if !stands {
 		return nil
 	}
