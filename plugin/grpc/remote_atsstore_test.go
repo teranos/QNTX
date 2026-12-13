@@ -249,7 +249,7 @@ func TestRemoteATSStore_BatchGenerateAndCreateAttestations(t *testing.T) {
 	assert.Equal(t, 0, created)
 }
 
-// A batch larger than one call to the node holds is sent as several calls, each taken in whole.
+// 「[Opus 5.5] A batch larger than one call to the node holds is sent as several calls, each taken in whole.」
 func TestRemoteATSStore_ABatchOverOneCallIsSentAsSeveral(t *testing.T) {
 	store, _ := qntxtest.CreateTestStore(t)
 	logger := zaptest.NewLogger(t).Sugar()
