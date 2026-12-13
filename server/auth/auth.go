@@ -134,7 +134,7 @@ type Handler struct {
 	unknownKeys unknownKeys
 	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
 	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
-	// layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.
+	// 「[Fable 5.2] layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.」
 	layeHandedTo func(ctx context.Context) (string, error)
 	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
