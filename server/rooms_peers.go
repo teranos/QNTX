@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// ADR-057:
+// 「[Opus 5.5] ADR-057:」
 // "In a QNTX Cluster, only one Node is ever responsible for Rooms Services cluster-wide"
 //
 // "some things like rooms, you would say they are cluster wide, but the code seems to not agree per se."
