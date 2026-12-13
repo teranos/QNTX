@@ -96,7 +96,12 @@ each as a CSV line, its SQL on one line, and its `EXPLAIN QUERY PLAN` on `--db`:
 `shape, count, conns, recorded_p50_us, recorded_p99_us, replayed,
 replay_p50_us, replay_p99_us, errors, flags`
 
-- `recorded_*`: what SQLite measured each call to run where it was recorded.
+- `recorded_*`: each call's `ns` where it was recorded: wall-clock from its
+  first step to its end, as its caller read it.
+- Plans are SQLite's, and SQLite's version chooses: with every index there,
+  `SELECT DISTINCT actor FROM attestation_actors ORDER BY actor` uses
+  `idx_junc_actor` under the `sqlite3` 3.51.0 CLI and `idx_junc_actor_created`
+  under the 3.46.0 that `ats-sqlite` bundles. This plans with the bundled one.
 - `replayed`, `replay_*`: the first `--runs` (default 20) calls, their values
   bound as recorded, run on `--db`, each in a savepoint rolled back after it.
   Only statements that read or change rows run; pragmas, transactions and
