@@ -38,6 +38,8 @@ type sentryStanding struct {
 	since, until time.Time
 	says         string
 	failure      errors.What
+	// 「[Opus 5.5] presses are what can be done of it from the island: +10 of a project's full day.」
+	presses []waitsPress
 }
 
 // 「[Opus 5.5] refusedStanding is Sentry refusing this node's errors, red, a panic.」
@@ -77,6 +79,38 @@ func shadeStanding(ladder sentryLadder, since, now time.Time) (sentryStanding, b
 	}}, true
 }
 
+// "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
+// "And make it so I can increase the cap by 10 in the live activity"
+// 「[Opus 5.5] fullStanding is the day of one or more projects full: red, a panic, from the UTC day's start, so」
+// 「[Opus 5.5] the next day's full is a new one, until the next UTC midnight, when each cap is whole again. Each」
+// 「[Opus 5.5] project full has its +10.」
+func fullStanding(full []dayFull, now time.Time) (sentryStanding, bool) {
+	if len(full) == 0 {
+		return sentryStanding{}, false
+	}
+	day := now.UTC().Truncate(24 * time.Hour)
+	projects := make([]string, 0, len(full))
+	counts := make([]string, 0, len(full))
+	presses := make([]waitsPress, 0, len(full))
+	for _, one := range full {
+		projects = append(projects, one.Project)
+		counts = append(counts, fmt.Sprintf("%s took %d of %d (counted by %s)", one.Project, one.Took, one.PerDay, one.CountedBy))
+		presses = append(presses, raisePress(one))
+	}
+	title := fmt.Sprintf("Sentry took %d of %s's %d errors today", full[0].Took, full[0].Project, full[0].PerDay)
+	if len(full) > 1 {
+		title = "Sentry's day is full for " + strings.Join(projects, ", ")
+	}
+	says := strings.Join(counts, "; ") +
+		fmt.Sprintf(". The node sends it nothing more until 00:00 UTC; +10 sends its latest %d held back", sentryRaisedBy)
+	return sentryStanding{since: day, until: day.Add(24 * time.Hour), says: says, presses: presses, failure: errors.What{
+		Severity: errors.Panic,
+		Context:  errors.Context{Surface: "sentry", Region: "day"},
+		Title:    title,
+		Why:      says,
+	}}, true
+}
+
 // 「[Opus 5.5] shadeHeld is the shade the month was last read at, and since when.」
 var shadeHeld struct {
 	sync.Mutex
@@ -101,6 +135,15 @@ func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sent
 	if err != nil {
 		s.logger.Named("phones").Warnw("The island shows no shade: the month with Sentry was not read", "error", err)
 		return sentryStanding{}, false
+	}
+	// 「[Opus 5.5] Nothing more this month stands over a project's full day; a full day over any other shade.」
+	if ladder.Shade != shadeNothing {
+		full, err := s.daysFull(ctx, now)
+		if err != nil {
+			s.logger.Named("phones").Warnw("The island shows no full day: what each project was sent today was not read", "error", err)
+		} else if standing, stands := fullStanding(full, now); stands {
+			return standing, true
+		}
 	}
 	shadeHeld.Lock()
 	if ladder.Shade != shadeHeld.shade || shadeHeld.since.IsZero() {
@@ -135,7 +178,7 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 		// 「[Opus 5.5] turn, every fifteen minutes, about five pushes an hour.」
 		Due:      float64(standing.until.Truncate(time.Hour).Unix()),
 		Segments: []waitsSegment{},
-		Presses:  []waitsPress{},
+		Presses:  append([]waitsPress{}, standing.presses...),
 	}
 	fits := func(shown waitsShown) bool {
 		return apns.Fits(sentryStarts("", shown, &failure, standing)) && apns.Fits(sentryMoves("", shown, &failure, standing))

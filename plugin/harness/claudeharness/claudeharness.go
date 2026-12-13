@@ -44,7 +44,7 @@ type Run struct {
 	Own    string
 }
 
-// RunOf is how s is run, as core sends it to the plugin.
+// 「[Opus 5.5] RunOf is how s is run, as core sends it to the plugin.」
 func RunOf(s claudecode.Said) Run {
 	return Run{
 		Home: s.Home, Session: s.Session, Resumes: s.Resumes, Model: s.Model, Effort: s.Effort,

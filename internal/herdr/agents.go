@@ -102,14 +102,14 @@ func KeepAgents(ctx context.Context, binary string) (ran, started bool, err erro
 		return true, false, err
 	}
 	socket := AgentsSocket()
-	if Serving(socket) {
+	if listens(socket) {
 		return true, false, nil
 	}
 	if said, err := exec.CommandContext(ctx, "systemd-run", agentsArgs(AgentsBinary)...).CombinedOutput(); err != nil {
 		return true, false, errors.Wrapf(err, "the agents' herdr-core was not started as %s: %s", CoreUser, said)
 	}
 	deadline := time.Now().Add(keepWait)
-	for !Serving(socket) {
+	for !listens(socket) {
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			return true, true, errors.Newf("the agents' herdr-core was started as %s and did not listen at %s within %s", CoreUser, socket, keepWait)
 		}
@@ -208,22 +208,31 @@ func placeBinary(from, to string) error {
 }
 
 // 「[Opus 5.5] sudoersRule lets qntx-hc start AgentsClaude as qntx-agents, and nothing」
-// 「[Opus 5.5] else as anyone.」
+// 「[Opus 5.5] else as anyone, in the directory it names: an agent's home is closed to」
+// 「[Opus 5.5] qntx-hc, so only qntx-agents can enter it.」
 func sudoersRule() string {
-	return CoreUser + " ALL=(" + AgentsUser + ") NOPASSWD:SETENV: " + AgentsClaude + "\n"
+	return CoreUser + " ALL=(" + AgentsUser + ") CWD=* NOPASSWD:SETENV: " + AgentsClaude + "\n"
+}
+
+// 「[Fable 5.2] AgentsCore is the agents' core as the node reaches it: dialed, as another」
+// 「[Fable 5.2] user runs it in a unit of the node's.」
+func AgentsCore() Core {
+	return Core{Socket: AgentsSocket()}
 }
 
 // 「[Opus 5.5] AgentsServing is whether the agents' core listens, so an agent's turn」
 // 「[Opus 5.5] can be said in it.」
 func AgentsServing() bool {
-	return Serving(AgentsSocket())
+	return listens(AgentsSocket())
 }
 
-// 「[Opus 5.5] AsAgents is how the agents' core starts claude with args: through the」
-// 「[Opus 5.5] one sudoers rule, as qntx-agents, in its home, keeping the environment」
-// 「[Opus 5.5] the turn is given.」
-func AsAgents(args []string) []string {
-	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "--", AgentsClaude}, args...)
+// 「[Opus 5.5] AsAgents is how the agents' core starts claude with args in at: through」
+// 「[Opus 5.5] the one sudoers rule, as qntx-agents, keeping the environment the turn is」
+// 「[Opus 5.5] given. The core starts sudo in CoreHome, and sudo enters at as qntx-agents:」
+// 「[Opus 5.5] the core could not, and on 2026-12-12 its terminal.run failed with "cannot」
+// 「[Opus 5.5] start /usr/bin/sudo: Permission denied (os error 13)".」
+func AsAgents(at string, args []string) []string {
+	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "-D", at, "--", AgentsClaude}, args...)
 }
 
 // 「[Opus 5.5] PlaceClaude puts the node's Claude Code at AgentsClaude, root's and」
