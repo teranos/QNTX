@@ -63,11 +63,11 @@ func (s *QNTXServer) roomsElsewhere(ctx context.Context, path string, answer pro
 		return nil, none, true
 	}
 	peers := s.authHandler.Peers()
-	if admitted.Grant != nil {
-		for _, peer := range peers {
-			if peer.DID == admitted.Grant.DID {
-				return nil, &protocol.Refusal{Why: sigil.NotFound, Says: none.Says + "; asked by " + peer.Label + ", which is not asked again"}, true
-			}
+	// 「[Opus 5.5] A request a peer carried here is the person it carries (admittedAsThePerson):」
+	// 「[Opus 5.5] no Grant, and the node that signed it is its TokenDID.」
+	for _, peer := range peers {
+		if peer.DID == admitted.TokenDID {
+			return nil, &protocol.Refusal{Why: sigil.NotFound, Says: none.Says + "; asked by " + peer.Label + ", which is not asked again"}, true
 		}
 	}
 	var unasked []string
