@@ -115,15 +115,16 @@ func (s *QNTXServer) roomsPeers(ctx context.Context) ([]auth.Client, auth.Admiss
 	if !gated {
 		return nil, auth.Admission{}, false
 	}
-	peers := s.authHandler.Peers()
-	// 「[Opus 5.5] A request a peer carried here is the person it carries (admittedAsThePerson):」
-	// 「[Opus 5.5] no Grant, and the node that signed it is its TokenDID.」
-	for _, peer := range peers {
-		if peer.DID == admitted.TokenDID {
+	// 「[Opus 5.5] A request a node carried here is the person it carries (admittedAsThePerson),」
+	// 「[Opus 5.5] signed for this node as its client (carriedSignature): its ClientDID is this」
+	// 「[Opus 5.5] node's own DID, whether or not the node that carried it is among its peers.」
+	if admitted.Grant == nil && admitted.ClientDID != "" {
+		own, err := s.authHandler.OwnDID()
+		if err != nil || admitted.ClientDID == own {
 			return nil, admitted, false
 		}
 	}
-	return peers, admitted, true
+	return s.authHandler.Peers(), admitted, true
 }
 
 // 「[Opus 5.5] away is whether peer is known to hold no presence.」
@@ -295,5 +296,11 @@ func roomsQuery(sent sigil.Sent, names ...string) string {
 
 // 「[Opus 5.5] roomPath is one room's path, with rest after it.」
 func roomPath(sent sigil.Sent, rest string) string {
-	return roomsPath + "/" + url.PathEscape(sent["room"]) + rest
+	// 「[Opus 5.5] A room named . or .. is escaped whole: as itself, the peer's mux cleans it」
+	// 「[Opus 5.5] out of the path and answers the list.」
+	room := url.PathEscape(sent["room"])
+	if room == "." || room == ".." {
+		room = strings.ReplaceAll(room, ".", "%2E")
+	}
+	return roomsPath + "/" + room + rest
 }
