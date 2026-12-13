@@ -54,7 +54,7 @@ type Said struct {
 	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
 	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
-	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
+	// 「[Fable 5.2] Herdr is herdr-core's own client (hc), through which a turn apart is said.」
 	Herdr string
 	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
