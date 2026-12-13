@@ -493,3 +493,37 @@ func TestAClientIsFoundByItsDIDAndTheTableIsNotListed(t *testing.T) {
 	_, found = h.clientByDID(app.DID)
 	assert.False(t, found, "a revoked client still answers")
 }
+
+// "22,110 access tokens for 23 users"
+func TestAnExpiredTokenIsForgottenAndALiveOneIsKept(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	record := &countingTokens{}
+	table, _, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+
+	gone := aToken("gone", "expired")
+	past := time.Now().Add(-time.Hour)
+	gone.ExpiresAt = &past
+	_, err = table.Issue(gone)
+	require.NoError(t, err)
+	_, err = table.Issue(aToken("kept", "alive"))
+	require.NoError(t, err)
+
+	dropped, err := table.DropExpired(time.Now().UTC().UnixMilli())
+	require.NoError(t, err)
+	assert.Equal(t, 1, dropped)
+	assert.Equal(t, []string{"gone"}, record.forgot)
+
+	_, found, err := table.byHash("gone")
+	require.NoError(t, err)
+	assert.False(t, found, "the expired token is still held")
+	_, found, err = table.byHash("kept")
+	require.NoError(t, err)
+	assert.True(t, found, "the live token was dropped")
+
+	reopened, took, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+	assert.Equal(t, 1, took.Held, "the table still holds the expired token")
+	_, found, _ = reopened.byHash("gone")
+	assert.False(t, found)
+}

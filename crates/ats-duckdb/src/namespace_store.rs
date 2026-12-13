@@ -493,8 +493,7 @@ mod tests {
 
     fn park() -> (tempfile::TempDir, NamespaceStore) {
         let dir = tempfile::tempdir().expect("tempdir");
-        let store = NamespaceStore::open(format!("file://{}", dir.path().display()), DEFAULT)
-            .expect("open");
+        let store = NamespaceStore::open(format!("file://{}", dir.path().display()), DEFAULT).expect("open");
         (dir, store)
     }
 
@@ -512,8 +511,8 @@ mod tests {
         // nothing, and an empty list would say the second.
         #[test]
         fn an_unreadable_location_is_an_error_not_an_empty_park() {
-            let store = NamespaceStore::open("s3://qntx-no-such-park-here/attestations", DEFAULT)
-                .expect("open");
+            let store =
+                NamespaceStore::open("s3://qntx-no-such-park-here/attestations", DEFAULT).expect("open");
             assert!(store.list().is_err());
         }
 
@@ -882,7 +881,10 @@ mod tests {
             assert_eq!(store.drain("pond", DEFAULT).expect("drain"), 2);
 
             assert_eq!(held(&dir, "pond"), Vec::<String>::new());
-            assert_eq!(held(&dir, DEFAULT), vec!["1-a.parquet", "2-b.parquet"]);
+            assert_eq!(
+                held(&dir, DEFAULT),
+                vec!["1-a.parquet", "2-b.parquet"]
+            );
             let landed = dir.path().join("default/attestations/1-a.parquet");
             assert_eq!(std::fs::read(landed).expect("read"), b"first");
         }
@@ -934,7 +936,9 @@ mod tests {
         #[test]
         fn nuking_empties_default_and_leaves_it_there() {
             let (dir, store) = park();
-            store.create(DEFAULT, &defined()).expect("create");
+            store
+                .create(DEFAULT, &defined())
+                .expect("create");
             flushed(&dir, DEFAULT, "1-a.parquet", b"first");
             flushed(&dir, DEFAULT, "2-b.parquet", b"second");
 
