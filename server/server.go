@@ -65,6 +65,7 @@ type QNTXServer struct {
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
 	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
+	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)

@@ -45,23 +45,21 @@ var sessionStartedOn sync.Map
 
 // sessionsBlocked is every agent's session in herdr-core that waits on a
 // person. A node that keeps no core has none.
-func (s *QNTXServer) sessionsBlocked(ctx context.Context) ([]herdr.Terminal, error) {
-	if s.herdrCore == nil {
-		return []herdr.Terminal{}, nil
+//
+// 「[Opus 5.5] Root's core holds the Node Agent's, and since herdr phase 3 the agents' core」
+// 「[Opus 5.5] holds every other agent's: both are read, each as its feed last heard it.」
+func (s *QNTXServer) sessionsBlocked(ctx context.Context) ([]blockedSession, error) {
+	blocked := []blockedSession{}
+	for _, c := range s.coresServing() {
+		within, done := context.WithTimeout(ctx, shownWithin)
+		terminals, err := terminalsOf(within, c)
+		done()
+		if err != nil {
+			return nil, err
+		}
+		blocked = append(blocked, blockedIn(terminals, c.core, c.core.Socket != "")...)
 	}
-	hc, arrived, err := s.herdrCore.Now()
-	if !arrived || err != nil {
-		return []herdr.Terminal{}, nil
-	}
-	within, done := context.WithTimeout(ctx, shownWithin)
-	defer done()
-	terminals, err := herdr.Core{HC: hc}.Terminals(within)
-	if err != nil {
-		return nil, err
-	}
-	return slices.DeleteFunc(terminals, func(t herdr.Terminal) bool {
-		return t.Labels["qntx-session"] == "" || !t.Blocked()
-	}), nil
+	return blocked, nil
 }
 
 // sessionSays is what a waiting session says it waits for.
@@ -79,13 +77,14 @@ func sessionSays(t herdr.Terminal) string {
 
 // sessionShown is what the Live Activity of a waiting session shows: what it
 // waits for, and Allow and Deny.
-func sessionShown(t herdr.Terminal) waitsShown {
+func sessionShown(b blockedSession) waitsShown {
+	t := b.Terminal
 	press := func(option string) map[string]string {
 		return map[string]string{"terminal": t.Name, "since": strconv.FormatInt(t.StatusMS, 10), "option": option}
 	}
 	return waitsShown{
 		// 「[Opus 5.5] The island says it, then the title: the title is empty, so it reads whole.」
-		Says: "The Node Agent waits on you", Preview: sessionSays(t), Segments: []waitsSegment{},
+		Says: whoWaitsOnYou(b), Preview: sessionSays(t), Segments: []waitsSegment{},
 		// 「[Opus 5.5] Counted down to when the turn stops waiting on the person (claudecode, sessionWaitsOnAPerson).」
 		Due: float64(time.UnixMilli(t.StatusMS).Add(sessionWaitedOn).Unix()),
 		Presses: []waitsPress{
@@ -93,6 +92,15 @@ func sessionShown(t herdr.Terminal) waitsShown {
 			{Says: "Deny", Does: "cancel", Then: "denied", Path: sessionsAnswerPath, Sent: press("deny")},
 		},
 	}
+}
+
+// 「[Opus 5.5] whoWaitsOnYou is who the island says waits: the Node Agent in root's core,」
+// 「[Opus 5.5] an agent in the agents' core.」
+func whoWaitsOnYou(b blockedSession) string {
+	if b.agents {
+		return "An agent waits on you"
+	}
+	return "The Node Agent waits on you"
 }
 
 // showSessionsBlocked starts the Live Activity of each waiting session on each
@@ -127,7 +135,7 @@ func (s *QNTXServer) showSessionsBlocked(ctx context.Context, live map[string]st
 				Token: token, Event: apns.ActivityStarts, Type: waitsType,
 				Attributes: waitsOf{Waits: waits, Kind: "session", Title: ""},
 				State:      islandShown{Waits: waits, Shown: sessionShown(t)},
-				Title:      "The Node Agent waits on you", Body: sessionSays(t),
+				Title:      whoWaitsOnYou(t), Body: sessionSays(t.Terminal),
 				Stale: now.Add(time.Hour), Expires: now.Add(time.Hour),
 			})
 			done()
@@ -135,7 +143,7 @@ func (s *QNTXServer) showSessionsBlocked(ctx context.Context, live map[string]st
 			switch {
 			case err == nil:
 				sessionStartedOn.Store(key, t.StatusMS)
-				s.logger.Infow("A session that waits on a person is on ROOT's phone", "terminal", t.Name, "waits_for", sessionSays(t))
+				s.logger.Infow("A session that waits on a person is on ROOT's phone", "terminal", t.Name, "waits_for", sessionSays(t.Terminal))
 			case errors.As(err, &gone) && gone.Gone:
 				if err := s.nodeRecords().nodeRecord(s.nodeActor(), phonesSubject, token, "_", map[string]any{"platform": "ios", "gone": true}); err != nil {
 					failed = append(failed, err.Error())
@@ -154,8 +162,8 @@ func (s *QNTXServer) showSessionsBlocked(ctx context.Context, live map[string]st
 
 // sessionStandsAs is what one standing for terminal shows now, or, when the
 // session no longer waits, what became of it.
-func sessionStandsAs(blocked []herdr.Terminal, terminal string) (*waitsShown, string) {
-	i := slices.IndexFunc(blocked, func(t herdr.Terminal) bool { return t.Name == terminal })
+func sessionStandsAs(blocked []blockedSession, terminal string) (*waitsShown, string) {
+	i := slices.IndexFunc(blocked, func(t blockedSession) bool { return t.Name == terminal })
 	if i < 0 {
 		return nil, "went on"
 	}
@@ -202,27 +210,23 @@ func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	i := slices.IndexFunc(blocked, func(t herdr.Terminal) bool { return t.Name == sent.Terminal })
+	i := slices.IndexFunc(blocked, func(t blockedSession) bool { return t.Name == sent.Terminal })
 	if i < 0 {
 		writeError(w, http.StatusNotFound, sent.Terminal+" waits on nobody")
 		return
 	}
 	if strconv.FormatInt(blocked[i].StatusMS, 10) != sent.Since {
-		writeError(w, http.StatusConflict, sent.Terminal+" waits on something else now: "+sessionSays(blocked[i]))
+		writeError(w, http.StatusConflict, sent.Terminal+" waits on something else now: "+sessionSays(blocked[i].Terminal))
 		return
 	}
-	hc, arrived, err := s.herdrCore.Now()
-	if !arrived || err != nil {
-		writeError(w, http.StatusServiceUnavailable, "no herdr-core serves this node to answer "+sent.Terminal+" in")
-		return
-	}
-	if err := (herdr.Core{HC: hc}).Call(r.Context(), "terminal.keys", map[string]any{"terminal": sent.Terminal, "keys": keys}, nil); err != nil {
+	// 「[Opus 5.5] The press is typed in the core that holds the session.」
+	if err := blocked[i].core.Call(r.Context(), "terminal.keys", map[string]any{"terminal": sent.Terminal, "keys": keys}, nil); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	// A press goes into an agent's session: who pressed, what, and what it
 	// waited for stand in the node's log.
 	s.logger.Infow("A session that waited on a person is answered by the human", "terminal", sent.Terminal,
-		"option", sent.Option, "waited_for", sessionSays(blocked[i]), "by", admitted.Identity, "client_named_itself", namedItself(r))
+		"option", sent.Option, "waited_for", sessionSays(blocked[i].Terminal), "by", admitted.Identity, "client_named_itself", namedItself(r))
 	respond(w, s.logger, http.StatusOK, map[string]string{"terminal": sent.Terminal, "did": sent.Option})
 }
