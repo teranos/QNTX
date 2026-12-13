@@ -256,11 +256,11 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 		})
 	}
 	turn := slices.DeleteFunc(slices.Clone(insightNow(shownAtAll, now)), func(one insight) bool { return !owned(one) })
-	// "Line too big I want to see less of it not more"
-	// 「[Fable 5.2] Under rows, one error: the lock screen crops what is drawn past 160 points, and the title, two」
-	// 「[Fable 5.2] rows, one error and the link are that (lock screen of 13 December 2026, 14:27: title and link cut).」
-	if len(standing.rows) > 0 && len(turn) > 1 {
-		turn = turn[:1]
+	// "THREE AT MOST" "FOUR EXPANDED"
+	// 「[Fable 5.2] Rows and errors together are four at most: the expanded island draws four, the lock screen the」
+	// 「[Fable 5.2] first three of them (ios-common, RowsLines). At least one error, whatever the rows.」
+	if most := max(1, 4-len(standing.rows)); len(standing.rows) > 0 && len(turn) > most {
+		turn = turn[:most]
 	}
 	// 「[Opus 5.5] Rows that Apple does not take go last, after every error: what stands is still worn.」
 	unrowed := alone

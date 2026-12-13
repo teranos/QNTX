@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -391,14 +392,26 @@ func TestTheErrorsUnderTheShadeAreOfTheProjectsOnItsRows(t *testing.T) {
 	assert.Contains(t, string(shown.shows[0]), "K did not answer")
 	assert.Equal(t, "K did not answer", shown.Says)
 
-	// "Line too big I want to see less of it not more"
-	// 「[Fable 5.2] Two of the project's errors in the turn, and one is drawn under the rows: more is cropped.」
+	// "THREE AT MOST" "FOUR EXPANDED"
+	// 「[Fable 5.2] One row and five of the project's errors: three errors are sent, four with the row. Two rows,」
+	// 「[Fable 5.2] and two are.」
 	forget()
-	two := func() []insight {
-		return []insight{errorOf("k", "qntx", "error", "K did not answer"), errorOf("r", "qntx", "error", "the room comment was not kept")}
+	five := func() []insight {
+		return []insight{
+			errorOf("k", "qntx", "error", "K did not answer"), errorOf("r", "qntx", "error", "the room comment was not kept"),
+			errorOf("b", "qntx", "error", "bonnetje answered 403"), errorOf("c", "qntx", "error", "collet answered 404"),
+			errorOf("l", "qntx", "error", "laye answered 502"),
+		}
 	}
-	shown, _ = sentryShown(two, standing, at)
-	assert.Len(t, shown.shows, 1)
+	shown, _ = sentryShown(five, standing, at)
+	assert.Len(t, shown.shows, 3)
+	forget()
+	both := append(slices.Clone(sending), projectSending{Project: "qntx-app", Hours: [sentryHoursDrawn]int{22: 8}, PerHour: 1.3})
+	standing, _ = shadeStanding(sentryLadder{Shade: priorityNode}, both, nil,
+		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
+	shown, _ = sentryShown(five, standing, at)
+	assert.Len(t, shown.rows, 2)
+	assert.Len(t, shown.shows, 2)
 }
 
 // 「[Opus 5.5] A turn held from before the shade, another project's error in it, is not drawn under the shade.」
