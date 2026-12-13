@@ -239,8 +239,8 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	}
 	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
 	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
-	sent := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
-	if err := core.Call(ctx, "terminal.label", sent, nil); err != nil {
+	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
+	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
 	}
 	if err := core.Call(ctx, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
