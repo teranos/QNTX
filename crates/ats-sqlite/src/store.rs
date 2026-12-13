@@ -70,6 +70,7 @@ impl SqliteStore {
     /// Create a new in-memory SQLite store (for testing)
     pub fn in_memory() -> crate::error::Result<Self> {
         let conn = Connection::open_in_memory()?;
+        crate::sql_stream::install(&conn, crate::sql_stream::Conn::Memory);
         crate::migrate::migrate(&conn)?;
         Ok(Self::new(conn))
     }
@@ -85,6 +86,7 @@ impl SqliteStore {
         let recorder_path = format!("{}.flight", path_str);
         crate::flight_recorder::init(&recorder_path);
         let conn = Connection::open(&path)?;
+        crate::sql_stream::install(&conn, crate::sql_stream::Conn::Write);
 
         conn.pragma_update(None, "journal_mode", "WAL")?;
         // "sure"
@@ -125,6 +127,7 @@ impl SqliteStore {
             path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )?;
+        crate::sql_stream::install(&conn, crate::sql_stream::Conn::Read);
         conn.pragma_update(None, "busy_timeout", "5000")?;
         conn.pragma_update(None, "mmap_size", "0")?;
         Ok(ReadConn { conn })

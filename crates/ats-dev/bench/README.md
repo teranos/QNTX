@@ -78,3 +78,35 @@ In the sandbox this was written in (not a spinning disk), 300 autocommit puts:
 
 (1593 − 91) / 300 = 5.0 fsyncs per autocommit put. At `FSYNC_US=2000` that is 10
 ms of the 16 ms p50.
+
+## replay: a recorded statement stream against a store
+
+"record a node's real statement stream (the trace I added today, made permanent
+and switched on by an environment variable) and replay it on T. That replaces
+guessing at production query shapes, which is today's open risk on #2042."
+
+```text
+QNTX_SQL_STREAM=/tmp/s.jsonl <the node, or a test suite>     # records; ats-sqlite/src/sql_stream.rs says what a line holds
+ats-dev --db FILE bench replay /tmp/s.jsonl [--runs N] [--drop-index NAME]...
+```
+
+A shape is one `sql` text, every call of it. Shapes print most-called first,
+each as a CSV line, its SQL on one line, and its `EXPLAIN QUERY PLAN` on `--db`:
+
+`shape, count, conns, recorded_p50_us, recorded_p99_us, replayed,
+replay_p50_us, replay_p99_us, errors, flags`
+
+- `recorded_*`: what SQLite measured each call to run where it was recorded.
+- `replayed`, `replay_*`: the first `--runs` (default 20) calls, their values
+  bound as recorded, run on `--db`, each in a savepoint rolled back after it.
+  Only statements that read or change rows run; pragmas, transactions and
+  schema statements have no plan and are not run.
+- `flags`: plan lines that scan a table without an index, and every
+  `TEMP B-TREE`.
+- `--drop-index NAME` (repeatable) drops those indexes and plans and runs every
+  shape again. A shape whose plan changed prints its plan without them and one
+  verdict: `BREAKS` (no longer prepares), `WORSE` (a scan or temp b-tree it did
+  not have) or `changed, no new scan or temp b-tree`. The last line counts them.
+
+Everything happens in one transaction that is rolled back: `--db` keeps its
+indexes and rows. Opening it runs the migrations, as `SqliteStore::open` does.

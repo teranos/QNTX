@@ -18,7 +18,7 @@
 //! ats-dev [--db FILE] stats
 //! ats-dev [--db FILE] key                       # the signing key's did:key and file
 //! ats-dev [--db FILE] push NODE [ID...]         # send rows to a node, the request signed by the key; one JSON line per row
-//! ats-dev [--db FILE] bench load N [--step S] [--batch K] [--replace] | probe N | query   # see bench/README.md
+//! ats-dev [--db FILE] bench load N [--step S] [--batch K] [--replace] | probe N | query | replay STREAM   # see bench/README.md
 //! ats-dev [--db FILE] verify [ID]               # valid / invalid / unsigned, one line each; exit 1 if any is invalid
 //! ats-dev [--db FILE] alias add A B | rm A B | ls | resolve X
 //! ```
@@ -58,6 +58,7 @@
 
 mod backend;
 mod bench;
+mod replay;
 mod sign;
 
 use std::io::{BufRead, Write};
@@ -903,7 +904,13 @@ fn put_stdin(s: &mut Store, keys: &Keys) -> Result<(), Box<Error>> {
         }
         let a = match complete(&line).and_then(|a| seal(keys, a)) {
             Ok(a) => a,
-            Err(e) => return abandon(s, &batch, fail(&format!("line {at}: {}", e.title()), e.why())),
+            Err(e) => {
+                return abandon(
+                    s,
+                    &batch,
+                    fail(&format!("line {at}: {}", e.title()), e.why()),
+                )
+            }
         };
         if batch.is_empty() {
             if let Some(q) = s.as_sqlite() {

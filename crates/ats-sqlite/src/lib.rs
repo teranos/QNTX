@@ -62,6 +62,7 @@ pub mod error;
 pub mod flight_recorder;
 pub mod json;
 pub mod migrate;
+pub mod sql_stream;
 pub mod store;
 
 // Re-export proto conversion utilities from qntx-proto

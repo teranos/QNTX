@@ -57,6 +57,11 @@ pub fn set_caller(caller: &str) {
     });
 }
 
+/// The tag `set_caller` gave this thread, if any.
+pub(crate) fn caller() -> Option<String> {
+    get_caller()
+}
+
 fn get_caller() -> Option<String> {
     CALLER_LEN.with(|cl| {
         let len = *cl.borrow();
