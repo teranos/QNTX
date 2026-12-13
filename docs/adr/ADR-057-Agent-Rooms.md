@@ -13,7 +13,7 @@ pre-0.999.0-polish-blocker
 
 In a QNTX Cluster, only one Node is ever responsible for Rooms Services cluster-wide, and Rooms continue to exist when no Agent session is running.
 
-the resctriction on room hosting, has to do with room kind
+「[Opus 5.5] the resctriction on room hosting, has to do with room kind」
 
 think: buzz.xyz, think: [[Agent Swarm]]s
 think: telegram, slack, etc. 
