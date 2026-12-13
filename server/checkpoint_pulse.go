@@ -110,10 +110,10 @@ func (h *checkpointHandler) checkpoint(truncateAt int64) error {
 
 // checkpointEvery is how often the node checkpoints on its own, apart from the
 // queue; checkpointFirstAfter is how soon after boot the first one runs.
-// restart runs RESTART after PASSIVE has copied the frames, so it holds the
-// WAL's write lock only for the readers it waits on. Readers that always
-// overlap never leave the WAL a moment to start over: on Q PASSIVE copied all
-// 4,761,433 frames at 12:56:39 and the WAL had 5,368,881 at 13:07:24.
+// 「[Opus 5.5] restart runs RESTART after PASSIVE has copied the frames, so it holds the」
+// 「[Opus 5.5] WAL's write lock only for the readers it waits on. Readers that always」
+// 「[Opus 5.5] overlap never leave the WAL a moment to start over: on Q PASSIVE copied all」
+// 「[Opus 5.5] 4,761,433 frames at 12:56:39 and the WAL had 5,368,881 at 13:07:24.」
 func (h *checkpointHandler) restart() {
 	restarter, ok := h.server.walCheckpointer.(walRestarter)
 	if !ok {
@@ -137,15 +137,15 @@ func (h *checkpointHandler) restart() {
 const (
 	checkpointFirstAfter = time.Minute
 	// "make sure QNTX can boot under a minute": a boot after an unclean exit
-	// reads the whole live WAL first, 2 min 36 s on Q over 19 GB, and Q wrote
-	// 4.7 GB into it in the 10 minutes between two passes.
+	// 「[Opus 5.5] reads the whole live WAL first, 2 min 36 s on Q over 19 GB, and Q wrote」
+	// 「[Opus 5.5] 4.7 GB into it in the 10 minutes between two passes.」
 	checkpointEvery = time.Minute
-	// restartWaits is how long a RESTART waits for the readers there are.
+	// 「[Opus 5.5] restartWaits is how long a RESTART waits for the readers there are.」
 	restartWaits = 2 * time.Second
 )
 
-// walRestarter is a checkpointer that can run RESTART holding no lock of the
-// store's, so the next write starts the WAL over.
+// 「[Opus 5.5] walRestarter is a checkpointer that can run RESTART holding no lock of the」
+// 「[Opus 5.5] store's, so the next write starts the WAL over.」
 type walRestarter interface {
 	WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error)
 }
@@ -173,10 +173,10 @@ const (
 
 // keepCheckpointing checkpoints on the node's own clock. The schedule job stays
 // for the Pulse element to show; this runs whether or not the queue gets to it.
-// It is PASSIVE and then RESTART, both on a connection of their own: TRUNCATE
-// closes the read pool under the write mutex, and a namespace closing takes the
-// same locks the other way around, so TRUNCATE stays with the scheduled job,
-// where it has always run.
+// 「[Opus 5.5] It is PASSIVE and then RESTART, both on a connection of their own: TRUNCATE」
+// 「[Opus 5.5] closes the read pool under the write mutex, and a namespace closing takes the」
+// 「[Opus 5.5] same locks the other way around, so TRUNCATE stays with the scheduled job,」
+// 「[Opus 5.5] where it has always run.」
 func (s *QNTXServer) keepCheckpointing(handler *checkpointHandler) {
 	s.wg.Go("wal.checkpoint", func() {
 		next := time.NewTimer(checkpointFirstAfter)
