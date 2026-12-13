@@ -67,6 +67,6 @@ fn the_stream_keeps_the_shape_the_values_and_its_own_size() {
     );
     assert_eq!(insert["conn"], "write");
     assert!(insert["db"].as_str().unwrap().ends_with("a.db"));
-    assert!(insert["ns"].as_i64().unwrap() >= 0);
+    assert!(insert["ns"].as_u64().is_some());
     assert!(lines.iter().any(|l| l["conn"] == "read"));
 }

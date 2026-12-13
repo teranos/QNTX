@@ -22,7 +22,7 @@ use crate::{fail, open_sqlite, Opts};
 struct Shape {
     sql: String,
     count: u64,
-    recorded_ns: Vec<i64>,
+    recorded_ns: Vec<u64>,
     conns: Vec<String>,
     /// The first `--runs` `bound` texts, the statements as they ran.
     bound: Vec<String>,
@@ -79,7 +79,9 @@ fn plan(conn: &Connection, sql: &str) -> Plan {
         Ok(s) => s,
         Err(e) => return Plan::Fails(e.to_string()),
     };
-    let rows = stmt.query_map([], |r| {
+    // Each `?` unbound, as NULL: the plan is chosen before any value is known.
+    let nulls = vec![rusqlite::types::Null; stmt.parameter_count()];
+    let rows = stmt.query_map(rusqlite::params_from_iter(nulls), |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, i64>(1)?,
@@ -192,7 +194,7 @@ fn read_stream(path: &str, runs: usize) -> Result<Vec<Shape>, Box<Error>> {
             bound: Vec::new(),
         });
         s.count += 1;
-        if let Some(ns) = v.get("ns").and_then(serde_json::Value::as_i64) {
+        if let Some(ns) = v.get("ns").and_then(serde_json::Value::as_u64) {
             s.recorded_ns.push(ns);
         }
         if let Some(c) = v.get("conn").and_then(serde_json::Value::as_str) {

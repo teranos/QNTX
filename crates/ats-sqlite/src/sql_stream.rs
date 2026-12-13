@@ -7,11 +7,14 @@
 //! 「[Opus 5.5] each, when `QNTX_SQL_STREAM` names a file (see `stream`).」
 //! 「[Opus 5.5] `ats-dev bench replay FILE` reads it.」
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 
 use rusqlite::{ffi, Connection};
 use serde::Serialize;
@@ -24,8 +27,9 @@ const BOUND_MAX: usize = 16 * 1024;
 pub struct Line<'a> {
     /// Unix milliseconds when the statement finished.
     pub t: u64,
-    /// What SQLite measured the statement to run (`SQLITE_TRACE_PROFILE`), ns.
-    pub ns: i64,
+    /// Wall-clock ns from the statement's first step to its end, as its caller
+    /// read it. Measured here: SQLite's own profile time counts whole milliseconds.
+    pub ns: u64,
     /// `write` (`SqliteStore::open`), `read` (`open_read_conn`) or `memory`
     /// (`SqliteStore::in_memory`).
     pub conn: &'a str,
@@ -56,6 +60,11 @@ struct Out {
 }
 
 static STREAM: OnceLock<Option<Stream>> = OnceLock::new();
+
+thread_local! {
+    /// When each statement running on this thread took its first step.
+    static STARTED: RefCell<HashMap<usize, Instant>> = RefCell::new(HashMap::new());
+}
 
 /// `QNTX_SQL_STREAM=FILE` switches it on; unset or empty, no connection gets a
 /// callback and a statement costs what it did before. `FILE` is appended to.
@@ -133,12 +142,12 @@ pub fn install(conn: &Connection, which: Conn) {
         Conn::Memory => &MEMORY,
     };
     // SAFETY: the handle is the open connection's own; the context pointer is
-    // a 'static that `on_profile` only reads.
+    // a 'static that `on_trace` only reads.
     let rc = unsafe {
         ffi::sqlite3_trace_v2(
             conn.handle(),
-            ffi::SQLITE_TRACE_PROFILE as c_uint,
-            Some(on_profile),
+            (ffi::SQLITE_TRACE_STMT | ffi::SQLITE_TRACE_PROFILE) as c_uint,
+            Some(on_trace),
             std::ptr::from_ref(label).cast_mut().cast(),
         )
     };
@@ -147,9 +156,10 @@ pub fn install(conn: &Connection, which: Conn) {
     }
 }
 
-/// `SQLITE_TRACE_PROFILE`: `p` is the statement, `x` its run time in ns.
-unsafe extern "C" fn on_profile(
-    _event: c_uint,
+/// `SQLITE_TRACE_STMT` as a statement starts (`x` its text, `--` first for a
+/// trigger's), `SQLITE_TRACE_PROFILE` as it ends; `p` is the statement.
+unsafe extern "C" fn on_trace(
+    event: c_uint,
     ctx: *mut c_void,
     p: *mut c_void,
     x: *mut c_void,
@@ -159,9 +169,23 @@ unsafe extern "C" fn on_profile(
         if p.is_null() || x.is_null() || ctx.is_null() {
             return;
         }
+        if event == ffi::SQLITE_TRACE_STMT as c_uint {
+            // SAFETY: for this event x is the statement's NUL-terminated text.
+            let trigger = unsafe { CStr::from_ptr(x.cast::<c_char>()) }
+                .to_bytes()
+                .starts_with(b"--");
+            if !trigger {
+                STARTED.with(|m| m.borrow_mut().insert(p as usize, Instant::now()));
+            }
+            return;
+        }
+        let Some(started) = STARTED.with(|m| m.borrow_mut().remove(&(p as usize))) else {
+            return;
+        };
+        let ns = started.elapsed().as_nanos() as u64;
         let stmt = p.cast::<ffi::sqlite3_stmt>();
-        // SAFETY: SQLite passes an i64 for this event; ctx is `install`'s label.
-        let (ns, conn) = unsafe { (*(x.cast::<i64>()), *(ctx.cast::<&'static str>())) };
+        // SAFETY: ctx is `install`'s label.
+        let conn = unsafe { *(ctx.cast::<&'static str>()) };
         // SAFETY: the statement is live for the duration of the callback.
         let Some(sql) = (unsafe { text(ffi::sqlite3_sql(stmt)) }) else {
             return;
