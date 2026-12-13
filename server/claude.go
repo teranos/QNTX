@@ -123,7 +123,9 @@ const (
 // turnInSession is a turn going on, by the session it is in, and the stream it
 // prints to once it runs: empty until then, and in a harness that prints to no
 // file (Pi).
-type turnInSession struct{ session, stream string }
+// 「[Opus 5.5] waits is what was last decided of room for the turn's agent, while it」
+// 「[Opus 5.5] has no stream yet.」
+type turnInSession struct{ session, stream, waits string }
 
 // theNodeAgent is the Node Agent of the node holding this key, working in home.
 func theNodeAgent(node ed25519.PrivateKey, home string) (*rootAgent, error) {
@@ -388,7 +390,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
-				Started: t.started,
+				Started: t.started, Waits: t.waits,
 			}
 			// "Kill all other agents, they are disposable. Do Phase Three now"
 			//
