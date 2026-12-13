@@ -209,7 +209,7 @@ func (u *Universe) Sqlite() *sql.DB {
 // Serving is the node's universes when it runs one: the default, made of what
 // it is given. A backend that runs a single namespace says so this way.
 func Serving(made Made) (*Held, error) {
-	universe, err := NewUniverse(auth.NamespaceDefault, made)
+	universe, err := NewUniverse(auth.NamespaceDefault(), made)
 	if err != nil {
 		return nil, err
 	}

@@ -60,6 +60,9 @@ type turnRun struct {
 	unwritten func() string
 	// started is told the stream the turn prints to once it runs.
 	started func(stream string)
+	// 「[Opus 5.5] waits is told what was decided of room for the turn's agent before it」
+	// 「[Opus 5.5] starts in the agents' core (claudecode.Said.Waits).」
+	waits func(said string)
 }
 
 func (turnRun) now() time.Time { return time.Now() }
@@ -82,6 +85,9 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 	case <-ctx.Done():
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " was still answering somebody else when this caller left"}
 	}
+	// 「[Opus 5.5] From here the turn is the agent's: a caller that leaves while it gets ready,」
+	// 「[Opus 5.5] as while its ground builds, leaves it said and answered in the session, as run does.」
+	ctx = context.WithoutCancel(ctx)
 
 	session, kept, err := agent.sessionIn(t.in.file)
 	if err != nil {
@@ -143,8 +149,17 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 			starts(session, stream)
 		}
 	}
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Until it prints, what the agents' core decided of room for it is what live」
+	// 「[Opus 5.5] says of the turn: that it waits for memory, and on what reading.」
+	waits := func(said string) {
+		if going := t.in.answering.Load(); going == nil || going.stream == "" {
+			t.in.answering.Store(&turnInSession{session: session, waits: said})
+		}
+	}
 	answer, err := t.run(turnRun{says: shakePrompt(says, t.element, t.screenshot), shot: shaken{says: says, element: t.element, screenshot: t.screenshot}, session: session, resumes: resumes, env: itsGit, writes: writes, write: write,
-		unwritten: unwritten, started: started})
+		unwritten: unwritten, started: started, waits: waits})
 
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: t.called + " did not answer: " + err.Error()}

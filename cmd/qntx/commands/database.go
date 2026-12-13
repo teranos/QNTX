@@ -7,6 +7,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/nodedid"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -28,7 +29,7 @@ func openDatabase(dbPath string) (*sql.DB, ats.AttestationStore, string, any, er
 	case "parquet":
 		return openParquetDatabase(cfg, dbPath)
 	case "sqlite":
-		return openSqliteDatabase(dbPath)
+		return openSqliteDatabase(cfg, dbPath)
 	default:
 		return nil, nil, "", nil, errors.Newf("unknown storage backend: %q", cfg.Storage.Backend)
 	}
@@ -48,4 +49,11 @@ func sqlitePath(dbPath string) (string, error) {
 		return "", errors.New("storage.sqlite.path is not said, and no --db-path or DB_PATH names a file: no store is opened on a guess")
 	}
 	return path, nil
+}
+
+// 「[Opus 5.5] nameTheNode settles what the node and its default namespace are called」
+// 「[Opus 5.5] (ADR-061, ADR-026), before any store is opened under the default's name.」
+func nameTheNode(cfg *config.Config, store nodedid.IdentityStore) error {
+	_, err := nodedid.Named(store, cfg.Node.Name)
+	return errors.Wrap(err, "the node is not named, so it does not start")
 }

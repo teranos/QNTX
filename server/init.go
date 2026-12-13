@@ -169,6 +169,7 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	// after the node booted starts on being opened. Named before the default
 	// starts below, so every namespace runs the same list in the same order.
 	server.held.SetStarting(server.startNamespace)
+	server.held.SetStopping(server.stopNamespace)
 
 	// Dedicated read connection for pulse API reads
 	openPulseReadDB(server)

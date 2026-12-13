@@ -709,6 +709,7 @@ impl FfiResult for NamespacesResultC {
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn duckdb_namespaces_new(
     location: *const c_char,
+    default_namespace: *const c_char,
     error_out: *mut *mut c_char,
 ) -> *mut NamespaceStore {
     qntx_ffi_common::guarded(
@@ -719,7 +720,11 @@ pub extern "C" fn duckdb_namespaces_new(
                 Ok(s) => s,
                 Err(e) => return fail_with(error_out, CALL, e),
             };
-            match NamespaceStore::open(loc) {
+            let default = match unsafe { argument(CALL, "default_namespace", default_namespace) } {
+                Ok(s) => s,
+                Err(e) => return fail_with(error_out, CALL, e),
+            };
+            match NamespaceStore::open(loc, default) {
                 Ok(store) => Box::into_raw(Box::new(store)),
                 Err(e) => fail_with(
                     error_out,
@@ -1446,6 +1451,19 @@ pub extern "C" fn duckdb_tokens_touch(
     })
 }
 
+/// 「[Opus 5.5] Forget the token with this hash: its object is deleted. The open that」
+/// 「[Opus 5.5] skipped it does not hold it, and it is deleted all the same.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_tokens_forget(
+    store: *mut TokenStore,
+    hash: *const c_char,
+) -> StorageResultC {
+    qntx_ffi_common::guarded_result("duckdb_tokens_forget", || {
+        token_amend(store, hash, "forget", |store, hash| store.forget(hash))
+    })
+}
+
 /// Shared body for the operations that name one token and change it.
 fn token_amend(
     store: *mut TokenStore,
@@ -2159,6 +2177,56 @@ pub extern "C" fn duckdb_schema_tables() -> SchemaResultC {
             Err(e) => SchemaResultC::error(e.crosses("duckdb_schema_tables")),
         }
     })
+}
+
+#[repr(C)]
+pub struct MemoryResultC {
+    pub success: bool,
+    pub error_msg: *mut c_char,
+    pub said_json: *mut c_char,
+}
+
+impl FfiResult for MemoryResultC {
+    const ERROR_FALLBACK: &'static str = "error message contains null";
+    fn error_fields(error_msg: *mut c_char) -> Self {
+        Self {
+            success: false,
+            error_msg,
+            said_json: ptr::null_mut(),
+        }
+    }
+}
+
+/// 「[Opus 5.5] Every DuckDB open in this process, each as it says its memory」
+/// 「[Opus 5.5] (crate::memory), as a JSON array. Caller frees with `duckdb_memory_result_free`.」
+#[no_mangle]
+pub extern "C" fn duckdb_memory_said() -> MemoryResultC {
+    qntx_ffi_common::guarded_result("duckdb_memory_said", || {
+        let said = match crate::memory::said() {
+            Ok(said) => said,
+            Err(e) => return MemoryResultC::error(e.crosses("duckdb_memory_said")),
+        };
+        match serde_json::to_string(&said) {
+            Ok(json) => MemoryResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                said_json: cstring_new_or_empty(&json),
+            },
+            Err(e) => MemoryResultC::error(e.crosses("duckdb_memory_said")),
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn duckdb_memory_result_free(result: MemoryResultC) {
+    qntx_ffi_common::guarded(
+        "duckdb_memory_result_free",
+        || unsafe {
+            free_cstring(result.error_msg);
+            free_cstring(result.said_json);
+        },
+        |_| (),
+    )
 }
 
 #[no_mangle]

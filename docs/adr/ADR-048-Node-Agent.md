@@ -126,7 +126,7 @@ it."
 ## First uses
 
 - A ritual's performer, in place of `claude --bg` on the operator's machine
-  (teranos/ground RITUAL.md): the same runner, on the box.
+  「[Opus 5.5] (Ground-Institute/Ground-Code doc/book/ritual.md): the same runner, on the box.」
 - A2A: work sent to an agent the node hosts.
 
 ## First: ROOT talks to QNTX

@@ -119,7 +119,7 @@ func TestTheCodeIsExchangedForTheTokenTheStoreWrites(t *testing.T) {
 	// "my oauth should hjust have that permission". The level is the
 	// person's; the namespace is the client's.
 	assert.Equal(t, LevelRoot, grant.Level)
-	assert.Equal(t, []string{NamespaceDefault}, grant.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, grant.Namespaces)
 	assert.Equal(t, did, grant.ClientDID)
 	assert.Equal(t, mastodonAccount, grant.MintedBy)
 	// The person is who the identity reaches in the User store (sentHome asks
@@ -148,7 +148,7 @@ func TestTheCodeIsExchangedForTheTokenTheStoreWrites(t *testing.T) {
 	assert.Equal(t, string(LevelConnector), admission.LevelName())
 	assert.Empty(t, admission.Roles(), "a connector whose label holds nothing holds something")
 	assert.Equal(t, mastodonAccount, admission.Identity)
-	assert.Equal(t, []string{NamespaceDefault}, admission.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, admission.Namespaces)
 	assert.Nil(t, admission.Grant, "the token was admitted as a token rather than as the person")
 	assert.Equal(t, did, admission.ClientDID, "a connector is not known to be one")
 	// "i know i minted the oauth specifically for Manus to use and the token
@@ -303,7 +303,7 @@ func TestARefreshTokenGetsANewTokenWithoutThePerson(t *testing.T) {
 	// A refresh reissues through the same store call as the first exchange
 	// (fosite flow_refresh.go), so it is still the person.
 	assert.Equal(t, LevelRoot, grant.Level)
-	assert.Equal(t, []string{NamespaceDefault}, grant.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, grant.Namespaces)
 	assert.Equal(t, did, grant.ClientDID)
 
 	// The one it replaced is spent.
@@ -565,7 +565,7 @@ func TestAClientAsksForATokenOfItsOwn(t *testing.T) {
 	require.True(t, ok, "the issued token does not authenticate")
 	assert.Equal(t, didOf(t, answer.AccessToken), grant.DID)
 	assert.Equal(t, "app", grant.Label)
-	assert.Equal(t, []string{NamespaceDefault}, grant.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, grant.Namespaces)
 	assert.Equal(t, did, grant.ClientDID)
 	// Nobody said yes, so the provenance is who minted the door: striking
 	// them out of am.toml is what stops the client's tokens.
@@ -607,7 +607,7 @@ func TestAClientsOwnTokenIsNotThePersonWhoMintedIt(t *testing.T) {
 	assert.Equal(t, string(LevelToken), admission.LevelName())
 	assert.NotEqual(t, string(LevelRoot), admission.LevelName(),
 		"a client asking for itself was handed the person's own reach")
-	assert.Equal(t, []string{NamespaceDefault}, admission.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, admission.Namespaces)
 	assert.NotNil(t, admission.Grant, "the token was admitted as a person rather than as a token")
 	// Still known to be a connector, which is what the client DID says.
 	assert.Equal(t, did, admission.ClientDID)

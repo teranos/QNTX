@@ -6,6 +6,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -113,6 +115,32 @@ func TestOnlyAForwardNobodyAnsweredIsSentAgain(t *testing.T) {
 	assert.Equal(t, async.JobStatusFailed, job.Status)
 }
 
+// "yes"
+//
+// 「[Opus 5.5] The sweep reads the forwards nobody answered, not the newest failures of every」
+// 「[Opus 5.5] kind: a thousand newer failures in front of a silent forward do not hide it.」
+func TestASilentForwardBehindAThousandNewerFailuresIsSentAgain(t *testing.T) {
+	queue := async.NewQueue(qntxtest.CreateTestDB(t))
+	fail := func(guid string, failure error) string {
+		job, err := forwardJob("http://far.invalid/github/webhook", "push", guid, "sha256=abc", []byte(`{}`))
+		require.NoError(t, err)
+		require.NoError(t, queue.Enqueue(job))
+		require.NoError(t, queue.FailJob(job.ID, failure))
+		return job.ID
+	}
+	silent := fail("silent", fmt.Errorf("%s: http://far.invalid/github/webhook", forwardUnanswered))
+	for i := 0; i < forwardsSwept; i++ {
+		fail(fmt.Sprintf("answered-%d", i), errors.New("http://far.invalid/github/webhook answered push with 404"))
+	}
+
+	swept, err := sweepForwards(queue, zap.NewNop().Sugar())
+	require.NoError(t, err)
+	assert.Equal(t, 1, swept)
+	job, err := queue.GetJob(silent)
+	require.NoError(t, err)
+	assert.Equal(t, async.JobStatusQueued, job.Status)
+}
+
 // 「[Opus 5.5] The forward is written before the delivery is handled, so the far node gets」
 // 「[Opus 5.5] what this node goes on to be slow over.」
 func TestTheWebhookForwardsWhatItVerifiedAndNothingElse(t *testing.T) {
@@ -186,4 +214,76 @@ func TestAForwardNodeThatStoppedAnsweringIsSaidOnceAndItsReturnOnce(t *testing.T
 	if assert.Len(t, back, 1, "the node's return is said once") {
 		assert.EqualValues(t, 3, back[0].ContextMap()["missed"])
 	}
+}
+
+// 「[Opus 5.5] A delivery the node took that arrives again is answered and not handled twice: it is not」
+// 「[Opus 5.5] forwarded again, and no false error says it was not queued. That it arrived again is said」
+// 「[Opus 5.5] once for its sender, with who sent it.」
+func TestADeliveryArrivingAgainIsNotHandledTwiceAndIsSaidOnceForItsSender(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s, _ := artifactServingServer(t, nil, nil)
+	core, said := observer.New(zap.DebugLevel)
+	s.logger = zap.New(core).Sugar()
+	secret, err := s.authHandler.NewGitHubWebhook(rootAccount)
+	require.NoError(t, err)
+	require.NoError(t, s.nodeRecords().SetForward(rootAccount, GitHubForward{URL: "http://10.88.0.2:8770/github/webhook", Enabled: true}))
+	body := []byte(`{"action":"completed","workflow_run":{"id":9,"conclusion":"failure","created_at":"2026-10-12T10:00:00Z"},"repository":{"full_name":"teranos/pyre"}}`)
+
+	first := httptest.NewRecorder()
+	s.HandleGitHubWebhook(first, signedDelivery(t, secret, "workflow_run", "guid-once", body))
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+
+	for range 2 {
+		again := httptest.NewRecorder()
+		s.HandleGitHubWebhook(again, signedDelivery(t, secret, "workflow_run", "guid-once", body))
+		require.Equal(t, http.StatusOK, again.Code, again.Body.String())
+		assert.JSONEq(t, `{"already":"guid-once"}`, again.Body.String())
+	}
+
+	jobs, err := s.daemon.GetQueue().ListEveryJob(10)
+	require.NoError(t, err)
+	assert.Len(t, jobs, 1, "the delivery was forwarded once")
+	arrived := said.FilterMessage("A delivery this node already took arrived again; it is not handled twice")
+	if assert.Equal(t, 1, arrived.FilterLevelExact(zap.WarnLevel).Len(), "said once for its sender") {
+		assert.Contains(t, arrived.FilterLevelExact(zap.WarnLevel).All()[0].ContextMap()["from"], " at 192.0.2.1")
+	}
+	assert.Equal(t, 1, arrived.FilterLevelExact(zap.DebugLevel).Len(), "and at debug after")
+	assert.Zero(t, said.FilterMessage("A delivery was not queued for the node it is forwarded to").Len())
+}
+
+// 「[Opus 5.5] A delivery whose handling did not answer 2xx is handled when it is sent again.」
+func TestADeliveryThatWasNotHandledIsHandledWhenSentAgain(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s, _ := artifactServingServer(t, nil, nil)
+	secret, err := s.authHandler.NewGitHubWebhook(rootAccount)
+	require.NoError(t, err)
+
+	broken := httptest.NewRecorder()
+	s.HandleGitHubWebhook(broken, signedDelivery(t, secret, "workflow_run", "guid-retry", []byte(`{"workflow_run":`)))
+	require.Equal(t, http.StatusBadRequest, broken.Code, broken.Body.String())
+
+	again := httptest.NewRecorder()
+	s.HandleGitHubWebhook(again, signedDelivery(t, secret, "workflow_run", "guid-retry", []byte(`{"workflow_run":`)))
+	assert.Equal(t, http.StatusBadRequest, again.Code, "handled again, not answered as already taken: %s", again.Body.String())
+}
+
+// 「[Opus 5.5] A forward whose job stands already is the delivery queued for that node: said at debug, as」
+// 「[Opus 5.5] what it is, and not as a delivery that was not queued.」
+func TestAForwardQueuedAlreadyIsSaidAsQueuedAndIsNoError(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s, _ := artifactServingServer(t, nil, nil)
+	core, said := observer.New(zap.DebugLevel)
+	s.logger = zap.New(core).Sugar()
+	require.NoError(t, s.nodeRecords().SetForward(rootAccount, GitHubForward{URL: "http://10.88.0.2:8770/github/webhook", Enabled: true}))
+
+	job, err := forwardJob("http://10.88.0.2:8770/github/webhook", "push", "guid-held", "sha256=abc", []byte(`{}`))
+	require.NoError(t, err)
+	require.NoError(t, s.enqueueForward(job))
+	again, err := forwardJob("http://10.88.0.2:8770/github/webhook", "push", "guid-held", "sha256=abc", []byte(`{}`))
+	require.NoError(t, err)
+	assert.ErrorIs(t, s.enqueueForward(again), errForwardQueued)
+
+	s.gh().forward("push", "guid-held", "sha256=abc", []byte(`{}`))
+	assert.Zero(t, said.FilterLevelExact(zap.ErrorLevel).Len())
+	assert.Equal(t, 1, said.FilterMessage("A delivery was already queued for the node it is forwarded to").FilterLevelExact(zap.DebugLevel).Len())
 }

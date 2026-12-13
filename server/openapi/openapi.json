@@ -334,6 +334,11 @@
         "ROOT"
       ]
     },
+    "/api/deploys": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/dev": {
       "x-qntx-reach": [
         "ROOT"

@@ -60,6 +60,15 @@ func (agentNode) Fetch(context.Context, Source, string, string) error { return n
 func (a agentNode) BuildsDir() (string, error) { return a.builds, nil }
 
 func (agentNode) Run(_ context.Context, dir string, _ []string, name string, args ...string) error {
+	if goal, done, inUnit := unitGoal(name, args); inUnit {
+		if goal == "build" {
+			goal = "ground"
+		}
+		if err := os.WriteFile(filepath.Join(dir, goal), []byte(goal), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(done, nil, 0o644)
+	}
 	if name != "nice" || !slices.Contains(args, "make") {
 		return nil
 	}

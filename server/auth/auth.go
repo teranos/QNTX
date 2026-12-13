@@ -134,6 +134,8 @@ type Handler struct {
 	unknownKeys unknownKeys
 	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
 	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
+	// 「[Fable 5.2] layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.」
+	layeHandedTo func(ctx context.Context) (string, error)
 	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
 	loginAt string
@@ -248,7 +250,7 @@ func New(db *sql.DB, rpID string, rpOrigins []string, serverPort, frontendPort i
 	// am.toml names any other. SetDoors with nothing to add cannot fail — it
 	// only reads what webauthn.New already accepted above.
 	if err := h.SetDoors(nil); err != nil {
-		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault, rpID)
+		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault(), rpID)
 	}
 	return h, nil
 }

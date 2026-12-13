@@ -130,14 +130,17 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 		return
 	}
 	day := now.Format(time.DateOnly)
+	// 「[Opus 5.5] Each project's day, read once and counted on as this sends.」
+	dayOf := map[string]dayFull{}
 	for key, seen := range taken {
 		if severity := seen.made.Severity(); severity != errors.Err && severity != errors.Panic {
 			continue
 		}
-		priority := s.priorityOf(seen.made.Source())
+		source := seen.made.Source()
+		priority := s.priorityOf(source)
 		offered, err := s.nodeDB.ExecContext(ctx,
-			`INSERT OR IGNORE INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, ?, 0)`,
-			key, day, now.Format(keptTime), priority)
+			`INSERT OR IGNORE INTO errors_to_sentry (key, day, at, priority, sent, source) VALUES (?, ?, ?, ?, 0, ?)`,
+			key, day, now.Format(keptTime), priority, source)
 		if err != nil {
 			s.logger.Named("errors").Warnw("An error was not offered to Sentry", "key", key, "error", err)
 			continue
@@ -145,9 +148,33 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 		if fresh, err := offered.RowsAffected(); err != nil || fresh == 0 {
 			continue
 		}
-		if ladder.Shade == shadeNothing || priority < ladder.Shade || !send(seen.made) {
+		if ladder.Shade == shadeNothing || priority < ladder.Shade {
 			continue
 		}
+		// "Set daily limit of 100 errors for the island per day owned by QNTX"
+		// 「[Opus 5.5] Past its project's cap of the day, an error is held back (errors_sentry_day.go).」
+		project := s.projectOf(source)
+		today, read := dayOf[project]
+		if project == "" {
+			today, read = dayFull{}, true
+		}
+		if !read {
+			today, err = s.projectDay(ctx, project, now)
+			if err != nil {
+				s.logger.Named("errors").Warnw("An error was not sent to Sentry: its project's day was not read", "key", key, "project", project, "error", err)
+				continue
+			}
+		}
+		if today.full() {
+			dayOf[project] = today
+			continue
+		}
+		if !send(seen.made) {
+			dayOf[project] = today
+			continue
+		}
+		today.Took++
+		dayOf[project] = today
 		if _, err := s.nodeDB.ExecContext(ctx,
 			`UPDATE errors_to_sentry SET sent = 1 WHERE key = ? AND day = ?`, key, day); err != nil {
 			s.logger.Named("errors").Warnw("An error sent to Sentry was not counted against the month", "key", key, "error", err)

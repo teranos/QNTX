@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/agentenv"
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -53,11 +54,24 @@ type Said struct {
 	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
 	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
-	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
+	// 「[Fable 5.2] Herdr is herdr-core's own client (hc), through which a turn apart is said.」
 	Herdr string
+	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
+	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
+	Agents bool
+	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
+	// 「[Opus 5.5] element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn」
+	// 「[Opus 5.5] point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」」
+	Own string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Waits is told, before the turn's agent starts in the agents' core, each」
+	// 「[Opus 5.5] decision made of room for it and what it was made from: that it waits, what」
+	// 「[Opus 5.5] was closed for it, that it starts. Nil tells nobody.」
+	Waits func(said string)
 }
 
 // MCPServer is one MCP server the session reaches over HTTP, and the bearer it
@@ -194,7 +208,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// over 131,072 bytes (MAX_ARG_STRLEN), and a turn that holds a room's
 	// digest, or a delivery of what was collected, is larger than that.
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 	if len(s.Allow) > 0 {
 		args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 	}
@@ -375,9 +389,15 @@ func (s Said) writeMCP() (string, []string, error) {
 	if err != nil {
 		return "", nil, errors.Wrap(err, "the MCP servers did not marshal")
 	}
-	path := filepath.Join(s.Home, "mcp.json")
+	path := s.mcpConfig()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", nil, errors.Wrapf(err, "could not create %s", filepath.Dir(path))
+	}
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		return "", nil, errors.Wrapf(err, "could not write %s", path)
 	}
 	return path, bearers, nil
 }
+
+// 「[Opus 5.5] mcpConfig is where the session's MCP servers are written: the agent's own.」
+func (s Said) mcpConfig() string { return filepath.Join(s.Home, s.Own, "mcp.json") }

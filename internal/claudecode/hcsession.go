@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
+	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -42,10 +45,27 @@ var sessionSilent = 3 * time.Minute
 // waited on before the turn answers that it waits.
 var sessionWaitsOnAPerson = time.Hour
 
+// 「[Opus 5.5] roomFrom is the mycelia room in the agents' core is decided from: this」
+// 「[Opus 5.5] machine's, as the user the turn runs as asks it.」
+var roomFrom = func() (herdr.Mycelia, error) {
+	socket, err := mycelia.SocketOfNode()
+	if err != nil {
+		return nil, err
+	}
+	return herdr.MyceliaAt(socket), nil
+}
+
+// 「[Opus 5.5] roomSaid is told what was decided of room in the agents' core: the plugin's」
+// 「[Opus 5.5] stderr, which the node keeps as the plugin's log.」
+var roomSaid = func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }
+
 // inSession is where a turn said in a session in herdr-core is read from.
 type inSession struct {
-	// Socket is herdr-core's, and Terminal the session's, by name.
-	Socket   string `json:"socket"`
+	// 「[Fable 5.2] HC is herdr-core's own client, through which the node's core is asked.」
+	// 「[Fable 5.2] Socket is set in its place for the agents' core, and in a turn said」
+	// 「[Fable 5.2] before the node asked through hc. Terminal is the session's, by name.」
+	HC       string `json:"hc,omitempty"`
+	Socket   string `json:"socket,omitempty"`
 	Terminal string `json:"terminal"`
 	Session  string `json:"session"`
 	// Log is the session as Claude Code writes it down, and From where the
@@ -76,19 +96,20 @@ func sessionLog(config, at, session string) string {
 	return filepath.Join(config, "projects", notAlphanumeric.ReplaceAllString(at, "-"), session+".jsonl")
 }
 
-// hcCall asks herdr-core one thing over its socket.
-func hcCall(ctx context.Context, socket, method string, params any, result any) error {
-	return herdr.Call(ctx, socket, method, params, result)
+// 「[Fable 5.2] core is the herdr-core the turn was said in.」
+func (t inSession) core() herdr.Core {
+	return herdr.Core{HC: t.HC, Socket: t.Socket}
 }
 
 // hcTerminal is what herdr-core says of a terminal.
 type hcTerminal = herdr.Terminal
 
 // hcGet is the terminal as herdr-core says it, and whether it is live.
-func hcGet(ctx context.Context, socket, terminal string) (hcTerminal, bool, error) {
+func hcGet(ctx context.Context, core herdr.Core, terminal string) (hcTerminal, bool, error) {
 	var got hcTerminal
-	if err := hcCall(ctx, socket, "terminal.get", map[string]any{"terminal": terminal}, &got); err != nil {
-		if strings.Contains(err.Error(), "refused") {
+	if err := core.Call(ctx, "terminal.get", map[string]any{"terminal": terminal}, &got); err != nil {
+		var refused *herdr.Refused
+		if errors.As(err, &refused) {
 			return hcTerminal{}, false, nil
 		}
 		return hcTerminal{}, false, err
@@ -100,34 +121,31 @@ func hcGet(ctx context.Context, socket, terminal string) (hcTerminal, bool, erro
 // when none is open, and writes the turn's first line to the stream. sent is
 // whether it was said: one that was not runs as before, and err says why.
 func (s Said) sayInSession(ctx context.Context, config, at string, env []string, stream string) (sent bool, err error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return false, errors.Wrap(err, "whose herdr-core the session is in did not read")
-	}
-	socket := herdr.Socket(home)
-	// 「[Opus 5.5] A core that stopped since the node started one is started again, as the node starts it.」
-	if !herdr.Serving(socket) {
-		current := filepath.Join(filepath.Dir(filepath.Dir(s.Herdr)), "current", "herdr-core")
-		if err := herdr.Quiet(home); err != nil {
-			return false, err
+	// 「[Fable 5.2] The node's own core is asked through hc, which wakes one that stopped.」
+	core := herdr.Core{HC: s.Herdr}
+	if s.Agents {
+		if !herdr.AgentsServing() {
+			return false, errors.Newf("the agents' herdr-core does not listen at %s", herdr.AgentsSocket())
 		}
-		if _, err := herdr.Keep(ctx, current, home); err != nil {
-			return false, errors.Wrap(err, "no herdr-core serves the session, and none was started")
-		}
+		core = herdr.AgentsCore()
 	}
 	name := terminalName(s.Session)
-	term, live, err := hcGet(ctx, socket, name)
+	term, live, err := hcGet(ctx, core, name)
 	if err != nil {
 		return false, err
 	}
 	// A session started before this node reaches the node it was started by:
 	// its MCP servers stopped answering when that node did, and Claude Code
 	// does not reach them again. It is ended between turns and resumed.
-	if live && term.CreatedMS < nodeStarted.UnixMilli() {
-		if err := hcCall(ctx, socket, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
-			return false, errors.Wrapf(err, "the session %s, started before this node, was not ended to be resumed", name)
+	//
+	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
+	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
+	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
+	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
+		if err := core.Call(ctx, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
+			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
-		if err := gone(ctx, socket, name); err != nil {
+		if err := gone(ctx, core, name); err != nil {
 			return false, err
 		}
 		live, s.Resumes = false, true
@@ -136,7 +154,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		if err := onboarded(config, at); err != nil {
 			return false, err
 		}
-		args := []string{"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		args := []string{"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 		if len(s.Allow) > 0 {
 			args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 		}
@@ -149,11 +167,36 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			args = append(args, "--append-system-prompt", s.System)
 		}
 		if len(s.MCP) > 0 {
-			args = append(args, "--mcp-config", filepath.Join(s.Home, "mcp.json"), "--strict-mcp-config")
+			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
-		binary, argv, err := Invocation(s.Binary, args)
-		if err != nil {
-			return false, err
+		var command []string
+		cwd := at
+		if s.Agents {
+			if err := herdr.PlaceClaude(s.Binary); err != nil {
+				return false, err
+			}
+			if err := herdr.GiveToAgents(s.Home); err != nil {
+				return false, err
+			}
+			// "2 isn’t based on anything when we upgrade the node"
+			m, err := roomFrom()
+			if err != nil {
+				return false, err
+			}
+			said := roomSaid
+			if s.Waits != nil {
+				said = func(line string) { roomSaid(line); s.Waits(line) }
+			}
+			if err := herdr.Room(ctx, core, m, name, said); err != nil {
+				return false, err
+			}
+			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome
+		} else {
+			binary, argv, err := Invocation(s.Binary, args)
+			if err != nil {
+				return false, err
+			}
+			command = append([]string{binary}, argv...)
 		}
 		environment := map[string]string{}
 		for _, kv := range env {
@@ -161,12 +204,16 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 				environment[key] = value
 			}
 		}
-		run := map[string]any{"argv": append([]string{binary}, argv...), "cwd": at, "env": environment, "name": name,
-			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
-		if err := hcCall(ctx, socket, "terminal.run", run, nil); err != nil {
+		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
+			"labels": map[string]string{"qntx-session": s.Session, herdr.SentLabel: "0"}, "no_parent": true, "no_notify": true}
+		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
-		if term, err = ready(ctx, socket, name); err != nil {
+		if term, err = ready(ctx, core, name); err != nil {
+			// 「[Opus 5.5] One that never said it was ready is not left for the next turn.」
+			if kill := core.Call(context.WithoutCancel(ctx), "terminal.kill", map[string]any{"terminal": name}, nil); kill != nil {
+				err = errors.WithSecondaryError(err, kill)
+			}
 			return false, err
 		}
 	}
@@ -183,7 +230,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	if err != nil {
 		return false, err
 	}
-	turn := inSession{Socket: socket, Terminal: name, Session: s.Session, Log: log, From: from, Sent: time.Now().UnixMilli(), Cost: cost, Pid: term.Pid}
+	turn := inSession{HC: core.HC, Socket: core.Socket, Terminal: name, Session: s.Session, Log: log, From: from, Sent: time.Now().UnixMilli(), Cost: cost, Pid: term.Pid}
 	first, err := json.Marshal(Message{Type: sessionType, Subtype: sessionSubtype, Result: string(mustJSON(turn))})
 	if err != nil {
 		return false, errors.Wrap(err, "the turn's first line did not marshal")
@@ -194,7 +241,13 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	if err := os.WriteFile(stream+".pid", []byte(strconv.Itoa(term.Pid)), 0o600); err != nil {
 		return false, errors.Wrapf(err, "the session's pid was not kept beside %s", stream)
 	}
-	if err := hcCall(ctx, socket, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
+	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
+	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
+	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
+	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
+		return false, errors.WithSecondaryError(err, ended(stream))
+	}
+	if err := core.Call(ctx, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
 	}
 	return true, nil
@@ -204,10 +257,10 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 var nodeStarted = time.Now()
 
 // gone waits for the session's terminal to end.
-func gone(ctx context.Context, socket, name string) error {
+func gone(ctx context.Context, core herdr.Core, name string) error {
 	deadline := time.Now().Add(sessionStarts)
 	for {
-		_, live, err := hcGet(ctx, socket, name)
+		_, live, err := hcGet(ctx, core, name)
 		if err != nil {
 			return err
 		}
@@ -226,10 +279,10 @@ func gone(ctx context.Context, socket, name string) error {
 }
 
 // ready waits for the session to say, to herdr-core, that it can be said to.
-func ready(ctx context.Context, socket, name string) (hcTerminal, error) {
+func ready(ctx context.Context, core herdr.Core, name string) (hcTerminal, error) {
 	deadline := time.Now().Add(sessionStarts)
 	for {
-		term, live, err := hcGet(ctx, socket, name)
+		term, live, err := hcGet(ctx, core, name)
 		if err != nil {
 			return hcTerminal{}, err
 		}
@@ -250,8 +303,15 @@ func ready(ctx context.Context, socket, name string) (hcTerminal, error) {
 	}
 }
 
-// onboarded marks config's Claude Code as set up and at as trusted, so a
-// session started there asks nobody anything before it is said to.
+// "the session qntx-d9aa534217f147a9b175646c478 in herdr-core waits on a person (): dialog open"
+// 「[Fable 5.2] rendererOffers is how often Claude Code offers its fullscreen renderer」
+// 「[Fable 5.2] before it stops: at that count in .claude.json it offers it no more」
+// 「[Fable 5.2] (2.1.322: fullscreenUpsellSeenCount below 3 opens the dialog).」
+const rendererOffers = 3
+
+// 「[Fable 5.2] onboarded marks config's Claude Code as set up, at as trusted and the」
+// 「[Fable 5.2] fullscreen renderer as offered, so a session started there asks nobody」
+// 「[Fable 5.2] anything before it is said to.」
 func onboarded(config, at string) error {
 	path := filepath.Join(config, ".claude.json")
 	held := map[string]any{}
@@ -272,8 +332,12 @@ func onboarded(config, at string) error {
 	if project == nil {
 		project = map[string]any{}
 	}
-	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true {
+	offered, _ := held["fullscreenUpsellSeenCount"].(float64)
+	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true && offered >= rendererOffers {
 		return nil
+	}
+	if offered < rendererOffers {
+		held["fullscreenUpsellSeenCount"] = rendererOffers
 	}
 	held["hasCompletedOnboarding"] = true
 	if held["theme"] == nil {
@@ -406,7 +470,7 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 		if from != at {
 			progressed, at = time.Now(), from
 		}
-		term, live, err := hcGet(ctx, turn.Socket, turn.Terminal)
+		term, live, err := hcGet(ctx, turn.core(), turn.Terminal)
 		if err == nil && term.Status != nil && term.Status.State == "working" {
 			progressed = time.Now()
 		}

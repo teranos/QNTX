@@ -36,7 +36,7 @@ const (
 	forwardWait = 2 * time.Minute
 	// 「[Opus 5.5] forwardSweepEvery is how often a forward nobody answered is queued again.」
 	forwardSweepEvery = time.Minute
-	// 「[Opus 5.5] forwardsSwept is how many failed jobs one sweep reads.」
+	// 「[Opus 5.5] forwardsSwept is how many failed forwards nobody answered one sweep reads.」
 	forwardsSwept = 1000
 	// "unresponsive far node needs to be more ok with how QNTX works"
 	//
@@ -129,6 +129,10 @@ func (g *gitHub) forward(event, delivery, signature string, body []byte) {
 		if err == nil {
 			err = g.host.enqueueForward(job)
 		}
+		if errors.Is(err, errForwardQueued) {
+			logger.Debugw("A delivery was already queued for the node it is forwarded to", "url", f.URL, "event", event, "delivery", delivery, "error", err)
+			continue
+		}
 		if err != nil {
 			logger.Errorw("A delivery was not queued for the node it is forwarded to", "url", f.URL, "event", event, "delivery", delivery, "error", err)
 		}
@@ -140,8 +144,21 @@ func (s *QNTXServer) enqueueForward(job *async.Job) error {
 	if s.daemon == nil {
 		return errors.New("the node has no daemon to enqueue a forward on")
 	}
-	return s.daemon.GetQueue().Enqueue(job)
+	queue := s.daemon.GetQueue()
+	err := queue.Enqueue(job)
+	if err == nil {
+		return nil
+	}
+	// 「[Opus 5.5] A forward's job is named by its delivery and the node it goes to. That job standing」
+	// 「[Opus 5.5] already is what was measured: the delivery is queued for that node, as it was before.」
+	if held, found := queue.GetJob(job.ID); found == nil {
+		return errors.Wrapf(errForwardQueued, "as job %s, %s", held.ID, held.Status)
+	}
+	return err
 }
+
+// 「[Opus 5.5] errForwardQueued is a forward whose job stands already: the delivery is queued for that node.」
+var errForwardQueued = errors.New("the delivery is queued for that node already")
 
 // 「[Opus 5.5] forwardHandler posts one delivery to the node it is forwarded to.」
 type forwardHandler struct {
@@ -233,16 +250,13 @@ func (h *forwardHandler) Execute(ctx context.Context, job *async.Job) error {
 // 「[Opus 5.5] sweepForwards queues again every forward the far node never answered, and」
 // 「[Opus 5.5] says how many.」
 func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
-	failed, err := queue.ListJobs(async.JobStatusFailed, forwardsSwept)
+	failed, err := queue.FailedWith(forwardHandlerName, forwardUnanswered, forwardsSwept)
 	if err != nil {
-		return 0, errors.Wrap(err, "the failed jobs were not read")
+		return 0, errors.Wrap(err, "the failed forwards nobody answered were not read")
 	}
 	swept, dropped := 0, 0
 	horizon := time.Now().Add(-forwardKeptFor)
 	for _, job := range failed {
-		if job.HandlerName != forwardHandlerName || !strings.Contains(job.Error, forwardUnanswered) {
-			continue
-		}
 		// 「[Fable 5.1] A forward the far node did not take within forwardKeptFor is not」
 		// 「[Fable 5.1] queued again from here either: the horizon holds for failed and」
 		// 「[Fable 5.1] queued alike.」

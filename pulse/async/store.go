@@ -243,6 +243,17 @@ func (s *Store) ListJobs(status JobStatus, limit int) ([]*Job, error) {
 	return s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+newestInStatus, status, limit)
 }
 
+// "yes"
+//
+// 「[Opus 5.5] FailedWith is the newest failed jobs of handler whose error holds text, up to」
+// 「[Opus 5.5] limit. q's forward sweep read the newest 1,000 failed jobs of every kind each」
+// 「[Opus 5.5] minute, about 17 MB, to keep the forwards among them.」
+func (s *Store) FailedWith(handler, text string, limit int) ([]*Job, error) {
+	return s.listJobs(`SELECT `+StandardJobSelectColumns()+` FROM async_ix_jobs
+		WHERE handler_name = ? AND status = ? AND instr(error, ?) > 0
+		ORDER BY created_at DESC LIMIT ?`, handler, JobStatusFailed, text, limit)
+}
+
 // ListEveryJob is the newest jobs in every status, up to limit.
 func (s *Store) ListEveryJob(limit int) ([]*Job, error) {
 	return s.listJobs(`SELECT `+StandardJobSelectColumns()+` FROM async_ix_jobs ORDER BY created_at DESC LIMIT ?`, limit)
@@ -396,9 +407,9 @@ func (s *Store) FailedHandlersSince(since time.Time, limit int) (_ []HandlerFail
 	return failed, nil
 }
 
-// ForgetPayloads empties the payload of at most atMost of handler's jobs that
-// are done or dropped, and says how many. Their rows stay; what they were run
-// with is not needed again.
+// 「[Opus 5.5] ForgetPayloads empties the payload of at most atMost of handler's jobs that」
+// 「[Opus 5.5] are done or dropped, and says how many. Their rows stay; what they were run」
+// 「[Opus 5.5] with is not needed again.」
 func (s *Store) ForgetPayloads(ctx context.Context, handler string, atMost int) (int, error) {
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE async_ix_jobs SET payload = NULL

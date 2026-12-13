@@ -57,6 +57,14 @@ type SentryOptions struct {
 	// tracing off entirely — the SDK drops every span before it is measured,
 	// so a call site that starts one costs nothing when this is unset.
 	TracesSampleRate float64
+
+	// "QNTX can distribute error sentry projects because everything gets sent there anyways"
+	// 「[Opus 5.5] Projects is the Sentry project of each source's errors (island, page, laye): source to DSN.」
+	// 「[Opus 5.5] A source not in it goes to DSN.」
+	Projects map[string]string
+
+	// 「[Opus 5.5] PerDay is the most errors a Sentry project takes in a UTC day, by slug, over the node's own (issues.go).」
+	PerDay map[string]int
 }
 
 var (
@@ -98,11 +106,14 @@ func AddSentryOutput(opt SentryOptions) error {
 		// 「[Opus 5.5] A rate of 0 is tracing off.」
 		TracesSampleRate: opt.TracesSampleRate,
 		// 「[Opus 5.5] Every answer Sentry gives is read for a refusal of errors (sentry_refused.go).」
-		HTTP: refusalSeen{next: http.DefaultTransport, now: time.Now},
+		HTTP:     refusalSeen{next: http.DefaultTransport, now: time.Now},
+		Projects: opt.Projects,
 	}); err != nil {
 		return errors.Wrapf(err, "failed to start Sentry (environment=%q, release=%q, min_level=%s)",
 			opt.Environment, opt.Release, opt.MinLevel)
 	}
+
+	SayPerDay(opt.PerDay)
 
 	core := &sentryCore{
 		LevelEnabler: opt.MinLevel,

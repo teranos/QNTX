@@ -1213,7 +1213,8 @@ type ClaudeAm struct {
 	ClaudeCode string `protobuf:"bytes,9,opt,name=claude_code,json=claudeCode,proto3" json:"claude_code,omitempty"`
 	// Why it cannot be spoken to, when it cannot.
 	NotReady string `protobuf:"bytes,10,opt,name=not_ready,json=notReady,proto3" json:"not_ready,omitempty"`
-	// Whether Claude Code says it is signed in, by claude login.
+	// Whether Claude Code says it is signed in, by claude login. Not asked, and
+	// so false, when am.toml names a plan token: the turn runs on the token.
 	SignedIn bool `protobuf:"varint,11,opt,name=signed_in,json=signedIn,proto3" json:"signed_in,omitempty"`
 	// How it is signed in, as Claude Code names it, or empty when it is not.
 	AuthMethod string `protobuf:"bytes,12,opt,name=auth_method,json=authMethod,proto3" json:"auth_method,omitempty"`

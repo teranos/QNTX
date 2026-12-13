@@ -399,6 +399,14 @@ func (q *Queue) ListJobs(status JobStatus, limit int) ([]*Job, error) {
 	return q.store.ListJobs(status, limit)
 }
 
+// FailedWith is the newest failed jobs of handler whose error holds text, up to limit.
+func (q *Queue) FailedWith(handler, text string, limit int) ([]*Job, error) {
+	q.mu.RLock()
+	defer q.mu.RUnlock()
+
+	return q.store.FailedWith(handler, text, limit)
+}
+
 // ListEveryJob is the newest jobs in every status, up to limit.
 func (q *Queue) ListEveryJob(limit int) ([]*Job, error) {
 	q.mu.RLock()
@@ -487,8 +495,8 @@ func (q *Queue) Cleanup(ctx context.Context, olderThan time.Duration, atMost int
 	return q.store.CleanupOldJobs(olderThan, atMost, keep...)
 }
 
-// ForgetPayloads empties the payloads of at most atMost of handler's done or
-// dropped jobs, and says how many. A caller forgetting more calls again.
+// 「[Opus 5.5] ForgetPayloads empties the payloads of at most atMost of handler's done or」
+// 「[Opus 5.5] dropped jobs, and says how many. A caller forgetting more calls again.」
 func (q *Queue) ForgetPayloads(ctx context.Context, handler string, atMost int) (int, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()

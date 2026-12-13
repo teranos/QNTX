@@ -993,59 +993,66 @@ func (s *QNTXServer) setupCIWatch() {
 	s.daemon.Registry().Register(h)
 	s.logger.Debugw("Registered ci.watch built-in")
 
-	// Every namespace the node knows, not the one it serves by default: the
-	// ground token attests in its own, and a push is wherever its token acts.
+	// "make sure QNTX can boot under a minute"
+	//
+	// 「[Opus 5.5] Re-arming opens every namespace the node knows and reads each one. On q」
+	// 「[Opus 5.5] that was five namespaces, 12:03:22 to 12:03:50, inside a boot the operational」
+	// 「[Opus 5.5] watchdog ended at a minute. Nothing in boot waits on a re-arm, so it runs after.」
+	s.wg.Go("ci.watch.rearm", func() { s.rearmCIWatch(h) })
+}
+
+// 「[Opus 5.5] rearmCIWatch re-arms ci.watch on the pushes of the last hours, in every」
+// 「[Opus 5.5] namespace the node knows: the ground token attests in its own, and a push is」
+// 「[Opus 5.5] wherever its token acts.」
+//
+// "that one namespace can take down all other namespaces and QNXT itself"
+//
+// 「[Opus 5.5] Each namespace is opened and read on its own goroutine, so one that does not」
+// 「[Opus 5.5] open holds no other.」
+func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
+	if s.held == nil {
+		return
+	}
 	since := time.Now().Add(-ciWatchRearmWindow)
-	// Each push with the namespace it landed in, as a live one reaches the handler.
-	type landed struct {
-		as        *types.As
-		namespace string
+	s.rearmIn(h, auth.NamespaceDefault(), since, func() (namespaces.Reading, error) { return s.held.Served(), nil })
+	known := s.held.Known()
+	if known == nil {
+		s.logger.Infow("ci.watch re-arms on the served namespace only; this backend keeps one")
+		return
 	}
-	var recent []landed
-	in := func(namespace string, found []*types.As) {
-		for _, as := range found {
-			recent = append(recent, landed{as: as, namespace: namespace})
-		}
+	listed, err := known.List()
+	if err != nil {
+		s.rearmFailed("*", errors.Wrap(err, "listing the namespaces"))
 	}
-	if s.held != nil {
-		found, err := ciStatusSince(s.held.Served(), since)
-		if err != nil {
-			s.rearmFailed(auth.NamespaceDefault, err)
+	for _, ns := range listed {
+		if ns.Name == auth.NamespaceDefault() || ns.Name == auth.NamespaceSystem {
+			continue
 		}
-		in(auth.NamespaceDefault, found)
-		if known := s.held.Known(); known != nil {
-			listed, err := known.List()
-			if err != nil {
-				s.rearmFailed("*", errors.Wrap(err, "listing the namespaces"))
-			}
-			for _, ns := range listed {
-				if ns.Name == auth.NamespaceDefault || ns.Name == auth.NamespaceSystem {
-					continue
-				}
-				store, err := s.held.Read(ns.Name)
-				if err != nil {
-					s.rearmFailed(ns.Name, err)
-					continue
-				}
-				found, err := ciStatusSince(store, since)
-				if err != nil {
-					s.rearmFailed(ns.Name, err)
-					continue
-				}
-				in(ns.Name, found)
-			}
-		} else {
-			s.logger.Infow("ci.watch re-arms on the served namespace only; this backend keeps one")
-		}
+		s.wg.Go("ci.watch.rearm "+ns.Name, func() {
+			s.rearmIn(h, ns.Name, since, func() (namespaces.Reading, error) { return s.held.Read(ns.Name) })
+		})
 	}
-	for _, push := range recent {
-		as := push.as
+}
+
+// 「[Opus 5.5] rearmIn re-arms ci.watch on the pushes one namespace holds since since.」
+func (s *QNTXServer) rearmIn(h *ciWatchHandler, namespace string, since time.Time, open func() (namespaces.Reading, error)) {
+	store, err := open()
+	if err != nil {
+		s.rearmFailed(namespace, err)
+		return
+	}
+	found, err := ciStatusSince(store, since)
+	if err != nil {
+		s.rearmFailed(namespace, err)
+		return
+	}
+	for _, as := range found {
 		payload, err := json.Marshal(as)
 		if err != nil {
 			s.logger.Warnw("ci.watch could not re-arm a push", "id", as.ID, "error", err)
 			continue
 		}
-		ctx := namespaces.WithNamespace(s.ctx, push.namespace)
+		ctx := namespaces.WithNamespace(s.ctx, namespace)
 		sacred.Go("ci.watch rearm "+as.ID, func() {
 			job := &async.Job{ID: "rearm:" + as.ID, HandlerName: watcher.CIWatchHandlerName, Payload: payload, Source: rearmSource,
 				MadeBy: async.MadeByNoCaller, Pulse: async.NoPulse(), Started: async.At(time.Now()), Completed: async.NotYet()}
@@ -1055,7 +1062,7 @@ func (s *QNTXServer) setupCIWatch() {
 			}
 		})
 	}
-	if len(recent) > 0 {
-		s.logger.Infow("ci.watch re-armed on the pushes of the last hours", "pushes", len(recent))
+	if len(found) > 0 {
+		s.logger.Infow("ci.watch re-armed on the pushes of the last hours", "namespace", namespace, "pushes", len(found))
 	}
 }
