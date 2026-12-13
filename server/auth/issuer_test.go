@@ -43,11 +43,11 @@ func bearing(token string) *http.Request {
 // A token the issuer minted for ground is admitted at the node, by the node.
 func TestANodeAdmitsATokenItsIssuerVouchesFor(t *testing.T) {
 	_, store, node := issuerAndNode(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 
 	admission, admitted := node.admissionOf(node.presented(bearing(token)))
 	require.True(t, admitted, "the issuer's token was not admitted at the node")
-	assert.Equal(t, []string{NamespaceDefault}, admission.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, admission.Namespaces)
 	assert.Equal(t, mastodonAccount, admission.Identity)
 	require.NotNil(t, admission.Grant)
 	assert.Equal(t, "ground-writer", admission.Grant.Label)
@@ -113,7 +113,7 @@ func TestANodeGoesByTheIDItsIssuerKeeps(t *testing.T) {
 // What the issuer revoked, the node does not admit.
 func TestANodeDoesNotAdmitWhatItsIssuerRevoked(t *testing.T) {
 	_, store, node := issuerAndNode(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 	grant, live := store.Lookup(sha256Hex(token))
 	require.True(t, live)
 	require.NoError(t, store.Revoke(grant.ID))
@@ -135,7 +135,7 @@ func TestANodeDoesNotAdmitATokenForElsewhere(t *testing.T) {
 // this node does not admit is not enough.
 func TestTheNodesOwnListDecides(t *testing.T) {
 	_, store, node := issuerAndNode(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 	node.SetIdentities(nil, nil)
 
 	_, admitted := node.admissionOf(node.presented(bearing(token)))
@@ -147,7 +147,7 @@ func TestANodeTheIssuerDoesNotKnowAdmitsNothing(t *testing.T) {
 	_, store, node := issuerAndNode(t)
 	stranger, _ := otherNode(t)
 	node.nodeKey = stranger
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 
 	_, admitted := node.admissionOf(node.presented(bearing(token)))
 	assert.False(t, admitted)
@@ -161,7 +161,7 @@ func vouching(t *testing.T, client string) *Handler {
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		require.NoError(t, json.NewEncoder(w).Encode(introspection{
 			Active: true, Issuer: origin, Subject: mastodonAccount, ClientID: client,
-			Level: string(LevelAttestor), Namespaces: []string{NamespaceDefault}, Label: "ground-writer",
+			Level: string(LevelAttestor), Namespaces: []string{NamespaceDefault()}, Label: "ground-writer",
 		}))
 	}))
 	t.Cleanup(served.Close)

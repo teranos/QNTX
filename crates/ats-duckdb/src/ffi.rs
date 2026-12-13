@@ -709,6 +709,7 @@ impl FfiResult for NamespacesResultC {
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn duckdb_namespaces_new(
     location: *const c_char,
+    default_namespace: *const c_char,
     error_out: *mut *mut c_char,
 ) -> *mut NamespaceStore {
     qntx_ffi_common::guarded(
@@ -719,7 +720,11 @@ pub extern "C" fn duckdb_namespaces_new(
                 Ok(s) => s,
                 Err(e) => return fail_with(error_out, CALL, e),
             };
-            match NamespaceStore::open(loc) {
+            let default = match unsafe { argument(CALL, "default_namespace", default_namespace) } {
+                Ok(s) => s,
+                Err(e) => return fail_with(error_out, CALL, e),
+            };
+            match NamespaceStore::open(loc, default) {
                 Ok(store) => Box::into_raw(Box::new(store)),
                 Err(e) => fail_with(
                     error_out,

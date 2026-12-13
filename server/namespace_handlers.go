@@ -292,7 +292,7 @@ func (s *QNTXServer) namespacesNuke(ctx context.Context, _ sigil.Sent) (any, *pr
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if standing, stands := s.namespaceOf(admitted); !gated || !stands || standing != auth.NamespaceSystem {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "nuking " + auth.NamespaceDefault + " is reached from " + auth.NamespaceSystem}
+			Says: "nuking " + auth.NamespaceDefault() + " is reached from " + auth.NamespaceSystem}
 	}
 	if err := namespaces.Nuke(); err != nil {
 		s.logger.Errorw("default was not nuked", "error", err)
@@ -300,9 +300,9 @@ func (s *QNTXServer) namespacesNuke(ctx context.Context, _ sigil.Sent) (any, *pr
 	}
 	// The open door holds a store whose files are gone. The next caller opens
 	// default again and finds it empty, which is what it now is.
-	s.held.Forget(auth.NamespaceDefault)
+	s.held.Forget(auth.NamespaceDefault())
 	s.logger.Infow("default nuked", "by", askedBy(ctx))
-	return &protocol.NamespaceActedOn{Name: auth.NamespaceDefault}, nil
+	return &protocol.NamespaceActedOn{Name: auth.NamespaceDefault()}, nil
 }
 
 // notStandingIn refuses switching off or ending the namespace the caller

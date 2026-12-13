@@ -143,7 +143,7 @@ func Migrate(db *sql.DB, logger *zap.SugaredLogger) error {
 			// Migrations with "optional" in the name are allowed to fail —
 			// they depend on extensions (e.g. sqlite-vec) that may not be loaded,
 			// or add what a store that ran another migration by the same number
-			// lacks (107), and fail where it is there.
+			// lacks (108), and fail where it is there.
 			if strings.Contains(filename, "optional") {
 				if logger != nil {
 					logger.Warnw("Optional migration skipped",

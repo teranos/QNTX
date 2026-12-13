@@ -4,7 +4,7 @@
 //! "yes"
 //!
 //! 「[Opus 5.5] K recorded 103 and 104 for dev-qpsk-stack's own migrations. Moved to main, its store」
-//! 「[Opus 5.5] skips main's 103 and 104 by their numbers, and 107 and 108 give it what they make.」
+//! 「[Opus 5.5] skips main's 103 and 104 by their numbers, and 108 and 109 give it what they make.」
 
 use ats_sqlite::migrate::migrate;
 use rusqlite::Connection;
@@ -32,7 +32,7 @@ fn a_store_that_ran_other_migrations_as_103_and_104_gets_what_main_s_make() {
          DROP TABLE sentry_day_raised;
          DROP INDEX idx_errors_to_sentry_source_day;
          ALTER TABLE errors_to_sentry DROP COLUMN source;
-         DELETE FROM schema_migrations WHERE version IN ('107', '108');",
+         DELETE FROM schema_migrations WHERE version IN ('108', '109');",
     )
     .unwrap();
     assert!(!has_column(&conn, "errors_to_sentry", "source"));
@@ -66,7 +66,7 @@ fn a_store_where_main_s_103_and_104_ran_migrates_as_before() {
     assert!(has_column(&conn, "errors_to_sentry", "source"));
     let recorded: i64 = conn
         .query_row(
-            "SELECT count(*) FROM schema_migrations WHERE version = '108'",
+            "SELECT count(*) FROM schema_migrations WHERE version = '109'",
             [],
             |r| r.get(0),
         )

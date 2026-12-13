@@ -360,6 +360,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
 		// What laye releases for the Node Agent is its turn (laye_delivered.go).
 		authHandler.SetLayeDelivered(s.layeDelivered)
+		authHandler.SetLayeHandedTo(s.layeHandedTo)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)

@@ -201,7 +201,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{"qntx-session": s.Session, herdr.SentLabel: "0"}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
@@ -236,6 +236,12 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	}
 	if err := os.WriteFile(stream+".pid", []byte(strconv.Itoa(term.Pid)), 0o600); err != nil {
 		return false, errors.Wrapf(err, "the session's pid was not kept beside %s", stream)
+	}
+	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
+	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
+	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
+	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
+		return false, errors.WithSecondaryError(err, ended(stream))
 	}
 	if err := core.Call(ctx, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
@@ -293,8 +299,15 @@ func ready(ctx context.Context, core herdr.Core, name string) (hcTerminal, error
 	}
 }
 
-// onboarded marks config's Claude Code as set up and at as trusted, so a
-// session started there asks nobody anything before it is said to.
+// "the session qntx-d9aa534217f147a9b175646c478 in herdr-core waits on a person (): dialog open"
+// rendererOffers is how often Claude Code offers its fullscreen renderer
+// before it stops: at that count in .claude.json it offers it no more
+// (2.1.322: fullscreenUpsellSeenCount below 3 opens the dialog).
+const rendererOffers = 3
+
+// onboarded marks config's Claude Code as set up, at as trusted and the
+// fullscreen renderer as offered, so a session started there asks nobody
+// anything before it is said to.
 func onboarded(config, at string) error {
 	path := filepath.Join(config, ".claude.json")
 	held := map[string]any{}
@@ -315,8 +328,12 @@ func onboarded(config, at string) error {
 	if project == nil {
 		project = map[string]any{}
 	}
-	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true {
+	offered, _ := held["fullscreenUpsellSeenCount"].(float64)
+	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true && offered >= rendererOffers {
 		return nil
+	}
+	if offered < rendererOffers {
+		held["fullscreenUpsellSeenCount"] = rendererOffers
 	}
 	held["hasCompletedOnboarding"] = true
 	if held["theme"] == nil {

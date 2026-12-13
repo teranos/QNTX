@@ -43,7 +43,7 @@ func primaryAndPeer(t *testing.T, peerDID string) (primary *Handler, served stri
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	t.Cleanup(peer.Close)
-	require.NoError(t, primary.DeclarePeer(peerName, peerDID, []string{NamespaceDefault}, peer.URL, peer.URL))
+	require.NoError(t, primary.DeclarePeer(peerName, peerDID, []string{NamespaceDefault()}, peer.URL, peer.URL))
 	return primary, primaryServed.URL, got
 }
 
@@ -220,7 +220,7 @@ func TestASignatureAdmittedHereIsCarriedAsItsGrant(t *testing.T) {
 	require.NoError(t, err)
 	did := EncodeDIDKey(key.Public().(ed25519.PublicKey))
 	_, err = primary.tokens.Issue(IssuedToken{Hash: signedOnly(did), DID: did, Label: "ground on l", MintedBy: mastodonAccount,
-		Level: LevelAttestor, Namespaces: []string{NamespaceDefault}, ExpiresAt: NeverEnds()})
+		Level: LevelAttestor, Namespaces: []string{NamespaceDefault()}, ExpiresAt: NeverEnds()})
 	require.NoError(t, err)
 
 	r := toPeer("/api/attestations")
@@ -238,7 +238,7 @@ func TestASignatureAdmittedHereIsCarriedAsItsGrant(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, mastodonAccount, claims.Subject)
 	assert.Equal(t, string(LevelAttestor), claims.Level, "the grant was carried wider than it reaches here")
-	assert.Equal(t, []string{NamespaceDefault}, claims.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, claims.Namespaces)
 }
 
 // A grant reaching none of the namespaces the peer serves carries none there.
@@ -301,7 +301,7 @@ func TestThePrimarySignsAndTheAdmittedGoToThePeerThemselves(t *testing.T) {
 	require.NoError(t, err)
 	did := EncodeDIDKey(key.Public().(ed25519.PublicKey))
 	_, err = primary.tokens.Issue(IssuedToken{Hash: signedOnly(did), DID: did, Label: "ground on l", MintedBy: mastodonAccount,
-		Level: LevelAttestor, Namespaces: []string{NamespaceDefault}, ExpiresAt: NeverEnds()})
+		Level: LevelAttestor, Namespaces: []string{NamespaceDefault()}, ExpiresAt: NeverEnds()})
 	require.NoError(t, err)
 
 	r := httptest.NewRequest(http.MethodPost, peerPath+peerName, nil)

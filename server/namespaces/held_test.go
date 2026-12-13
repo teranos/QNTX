@@ -187,7 +187,7 @@ func TestPublicWritesNeverReachSystemOrDefault(t *testing.T) {
 	held.SetDefault(mustMake("default", nothing{}, nil))
 	held.SetSystem(mustMake("system", nothing{}, nil))
 
-	for _, asked := range []string{auth.NamespaceSystem, auth.NamespaceDefault, ""} {
+	for _, asked := range []string{auth.NamespaceSystem, auth.NamespaceDefault(), ""} {
 		_, err := held.WriteAsPublic(asked)
 		require.Errorf(t, err, "a public write reached %q", asked)
 	}

@@ -62,7 +62,7 @@ func (h *Handler) claimable(route string) (setupIdentity, bool) {
 	// reason it is written that way. google: carries no host because Google is
 	// never asked for one, so the provider says where its ceremony happens.
 	if colon := strings.Index(route, ":"); colon > 0 {
-		if p, known := h.providerAt(NamespaceDefault, route[:colon]); known {
+		if p, known := h.providerAt(NamespaceDefault(), route[:colon]); known {
 			if route[colon+1:] == "" || p.Kind != kindRedirect || p.HostDefault == "" {
 				return setupIdentity{}, false
 			}
@@ -133,7 +133,7 @@ func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		if !ok || seen[identity.provider] {
 			continue
 		}
-		p, known := h.providerAt(NamespaceDefault, identity.provider)
+		p, known := h.providerAt(NamespaceDefault(), identity.provider)
 		if !known {
 			continue
 		}
@@ -192,7 +192,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 		return
 	}
 
-	p, known := h.providerAt(NamespaceDefault, identity.provider)
+	p, known := h.providerAt(NamespaceDefault(), identity.provider)
 	if !known || p.Kind != kindRedirect {
 		h.writeError(w, http.StatusBadRequest, identity.provider+" is not a redirect provider", nil)
 		return

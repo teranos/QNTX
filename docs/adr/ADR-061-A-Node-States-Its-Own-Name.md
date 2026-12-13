@@ -25,6 +25,13 @@
 
 - 「[Opus 5.5] A QNTX whose am.toml says no `node.name`, or an empty one, does not start.」
 
+"instead it would be default-{node_name} ffrom now on."
+
+"and during a new node, you set the name only once,"
+
+- 「[Opus 5.5] A node keeps the name it was made with, beside its key. A node made before names were kept takes the one am.toml says at its next start. A node whose am.toml names it otherwise does not start.」
+- 「[Opus 5.5] Its default namespace is named after it ([ADR-026](ADR-026-Namespaces.md)).」
+
 "i say no two Nodes may hold the same name"
 
 - 「[Opus 5.5] A name is read only from a card whose signature is the key the card names. One name said by two keys is held by neither: a primary refuses `/n/<label>` for each peer saying it, and a peer saying the primary's own name.」
