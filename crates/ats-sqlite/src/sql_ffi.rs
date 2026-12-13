@@ -470,10 +470,10 @@ pub extern "C" fn read_conn_sql_query(
 }
 
 // ============================================================================
-// The job store (crate::jobs)
+// 「[Opus 5.5] The job store (crate::jobs)」
 // ============================================================================
 
-/// A job row from Go, as JSON (`crate::jobs::JobRow`), handed to `write`.
+/// 「[Opus 5.5] A job row from Go, as JSON (`crate::jobs::JobRow`), handed to `write`.」
 fn job_write(
     name: &'static str,
     store: *mut SqliteStore,
@@ -504,7 +504,7 @@ fn job_write(
     })
 }
 
-/// pulse/async Store.CreateJob.
+/// 「[Opus 5.5] pulse/async Store.CreateJob.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn job_create(store: *mut SqliteStore, job_json: *const c_char) -> ExecResultC {
@@ -513,14 +513,14 @@ pub extern "C" fn job_create(store: *mut SqliteStore, job_json: *const c_char) -
     })
 }
 
-/// pulse/async Store.UpdateJob: rows_affected is 0 for a job that is not there.
+/// 「[Opus 5.5] pulse/async Store.UpdateJob: rows_affected is 0 for a job that is not there.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn job_update(store: *mut SqliteStore, job_json: *const c_char) -> ExecResultC {
     job_write("job_update", store, job_json, crate::jobs::update)
 }
 
-/// pulse/async Store.ForgetPayloads: rows_affected is how many were forgotten.
+/// 「[Opus 5.5] pulse/async Store.ForgetPayloads: rows_affected is how many were forgotten.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn job_forget_payloads(
