@@ -300,14 +300,14 @@ func ready(ctx context.Context, core herdr.Core, name string) (hcTerminal, error
 }
 
 // "the session qntx-d9aa534217f147a9b175646c478 in herdr-core waits on a person (): dialog open"
-// rendererOffers is how often Claude Code offers its fullscreen renderer
-// before it stops: at that count in .claude.json it offers it no more
-// (2.1.322: fullscreenUpsellSeenCount below 3 opens the dialog).
+// 「[Fable 5.2] rendererOffers is how often Claude Code offers its fullscreen renderer」
+// 「[Fable 5.2] before it stops: at that count in .claude.json it offers it no more」
+// 「[Fable 5.2] (2.1.322: fullscreenUpsellSeenCount below 3 opens the dialog).」
 const rendererOffers = 3
 
-// onboarded marks config's Claude Code as set up, at as trusted and the
-// fullscreen renderer as offered, so a session started there asks nobody
-// anything before it is said to.
+// 「[Fable 5.2] onboarded marks config's Claude Code as set up, at as trusted and the」
+// 「[Fable 5.2] fullscreen renderer as offered, so a session started there asks nobody」
+// 「[Fable 5.2] anything before it is said to.」
 func onboarded(config, at string) error {
 	path := filepath.Join(config, ".claude.json")
 	held := map[string]any{}
