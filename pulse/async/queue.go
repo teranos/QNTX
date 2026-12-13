@@ -399,14 +399,6 @@ func (q *Queue) ListJobs(status JobStatus, limit int) ([]*Job, error) {
 	return q.store.ListJobs(status, limit)
 }
 
-// FailedWith is the newest failed jobs of handler whose error holds text, up to limit.
-func (q *Queue) FailedWith(handler, text string, limit int) ([]*Job, error) {
-	q.mu.RLock()
-	defer q.mu.RUnlock()
-
-	return q.store.FailedWith(handler, text, limit)
-}
-
 // ListEveryJob is the newest jobs in every status, up to limit.
 func (q *Queue) ListEveryJob(limit int) ([]*Job, error) {
 	q.mu.RLock()

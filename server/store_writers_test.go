@@ -233,6 +233,7 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"github_forward.go:forwarder":                 "the deliveries this node hands to the nodes it forwards to, kept in the node's own file until they are delivered",
 	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
 	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
 	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
