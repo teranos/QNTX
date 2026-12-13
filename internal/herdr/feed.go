@@ -223,6 +223,11 @@ func (f *Feed) apply(e event) {
 		}
 	case "removed":
 		delete(f.terminals, e.Terminal)
+	case "foreground", "doc":
+		// 「[Opus 5.5] What runs in front in a terminal, and a document, are no field of the」
+		// 「[Opus 5.5] terminal: a foreground change names the program and its pid, and taken」
+		// 「[Opus 5.5] in, it named the terminal "sleep" (CI, 2026-12-13).」
+		return
 	default:
 		t, held := f.terminals[e.Terminal]
 		if !held {
