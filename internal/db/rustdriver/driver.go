@@ -118,8 +118,9 @@ type RustConn struct {
 	readConn *C.ReadConn
 	muWrite  *sync.Mutex
 	muRead   *sync.Mutex
-	inTx     bool   // true while Begin() holds muWrite — Exec/Query skip write lock
-	caller   string // flight recorder caller tag
+	inTx     bool    // true while Begin() holds muWrite — Exec/Query skip write lock
+	caller   string  // flight recorder caller tag
+	tx       *txHold // the transaction running, while inTx
 }
 
 func (c *RustConn) Prepare(query string) (driver.Stmt, error) {
@@ -150,6 +151,7 @@ func (c *RustConn) Begin() (driver.Tx, error) {
 	}
 	// muWrite stays locked — Commit/Rollback will unlock it.
 	c.inTx = true
+	c.tx = &txHold{held: held, begunBy: begunBy("database/sql.", driverPackage)}
 	return &RustTx{store: c.store, muWrite: c.muWrite, conn: c, held: held}, nil
 }
 
@@ -173,7 +175,7 @@ func (tx *RustTx) Commit() error {
 	defer tx.muWrite.Unlock()
 	tx.conn.inTx = false
 	result := C.sql_commit(tx.store)
-	timed("write", tx.conn.caller, "a transaction, BEGIN to COMMIT", tx.held, tx.held, time.Now())
+	tx.told("a transaction, BEGIN to COMMIT")
 	success := bool(result.success)
 	var errMsg string
 	if !success {
@@ -192,7 +194,7 @@ func (tx *RustTx) Rollback() error {
 	defer tx.muWrite.Unlock()
 	tx.conn.inTx = false
 	result := C.sql_rollback(tx.store)
-	timed("write", tx.conn.caller, "a transaction, BEGIN to ROLLBACK", tx.held, tx.held, time.Now())
+	tx.told("a transaction, BEGIN to ROLLBACK")
 	success := bool(result.success)
 	var errMsg string
 	if !success {
@@ -204,6 +206,24 @@ func (tx *RustTx) Rollback() error {
 		return errors.Newf("ROLLBACK failed: %s", errMsg)
 	}
 	return nil
+}
+
+// told tells of the transaction's hold, as it ends with what.
+func (tx *RustTx) told(what string) {
+	hold := tx.conn.tx
+	tx.conn.tx = nil
+	if hold == nil {
+		hold = &txHold{held: tx.held}
+	}
+	timedTx(tx.conn.caller, what, hold, time.Now())
+}
+
+// insideTx counts a statement that ran from held to done, when it ran inside
+// the connection's transaction.
+func (c *RustConn) insideTx(held, done time.Time) {
+	if c.inTx && c.tx != nil {
+		c.tx.ran(held, done)
+	}
 }
 
 // RustStmt implements driver.Stmt.
@@ -248,7 +268,9 @@ func (s *RustStmt) Exec(args []driver.Value) (driver.Result, error) {
 		setCaller(s.caller)
 	}
 	result := C.sql_exec(s.store, cSQL, cParams)
-	timed("write", s.caller, s.query, asked, held, time.Now())
+	done := time.Now()
+	timed("write", s.caller, s.query, asked, held, done)
+	s.conn.insideTx(held, done)
 	success := bool(result.success)
 	var errMsg string
 	var lastID, affected int64
@@ -294,10 +316,14 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 	var result C.QueryResultC
 	if s.readConn != nil {
 		result = C.read_conn_sql_query(s.readConn, cSQL, cParams)
-		timed("read", s.caller, s.query, asked, held, time.Now())
+		done := time.Now()
+		timed("read", s.caller, s.query, asked, held, done)
+		s.conn.insideTx(held, done)
 	} else {
 		result = C.sql_query(s.store, cSQL, cParams)
-		timed("write", s.caller, s.query, asked, held, time.Now())
+		done := time.Now()
+		timed("write", s.caller, s.query, asked, held, done)
+		s.conn.insideTx(held, done)
 	}
 	var success bool
 	var errMsg, colsJSON, rowsJSON string
