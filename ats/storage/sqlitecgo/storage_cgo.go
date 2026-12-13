@@ -1178,8 +1178,8 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 	return 0, 0, 0, nil
 }
 
-// WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its
-// own, holding no lock of the store's: writes go on while it copies.
+// 「[Opus 5.5] WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's: writes go on while it copies.」
 // 「[Opus 5.5] On K one under muWrite ran 182,268 ms and a store write waited 182,187 ms.」
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
 	if rs.dbPath == "" {
