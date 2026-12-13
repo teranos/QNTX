@@ -208,6 +208,7 @@ StorageResultC duckdb_tokens_set_scope(TokenStore *store, const char *id,
 
 /** Record that the token with this hash was used at now_ms. */
 StorageResultC duckdb_tokens_touch(TokenStore *store, const char *hash, int64_t now_ms);
+StorageResultC duckdb_tokens_forget(TokenStore *store, const char *hash);
 
 /* Users (ADR-031). One object per User under <location>/system/users/,
  * rewritten whole. They sit in system because a User lives in namespaces
