@@ -298,8 +298,8 @@ impl FfiResult for CheckpointResultC {
     }
 }
 
-/// A PASSIVE checkpoint of the database at `path` on a connection of its own:
-/// the caller holds no lock of the store's, and writes go on while it runs.
+/// 「[Opus 5.5] A PASSIVE checkpoint of the database at `path` on a connection of its own:」
+/// 「[Opus 5.5] the caller holds no lock of the store's, and writes go on while it runs.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn storage_wal_checkpoint_passive_at(path: *const c_char) -> CheckpointResultC {
