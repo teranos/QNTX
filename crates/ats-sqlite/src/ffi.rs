@@ -331,6 +331,40 @@ pub extern "C" fn storage_wal_checkpoint_passive_at(path: *const c_char) -> Chec
     })
 }
 
+/// Run a RESTART checkpoint on a connection of its own, waiting up to
+/// `wait_ms` for the readers there are: the caller holds no lock of the
+/// store's.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn storage_wal_checkpoint_restart_at(path: *const c_char, wait_ms: u32) -> CheckpointResultC {
+    qntx_ffi_common::guarded_result("storage_wal_checkpoint_restart_at", || {
+        let failed = |msg: String| CheckpointResultC {
+            success: false,
+            error_msg: cstring_new_or_empty(&msg),
+            busy: 0,
+            wal_pages: 0,
+            checkpointed_pages: 0,
+        };
+        if path.is_null() {
+            return failed("null path".into());
+        }
+        let path = match unsafe { CStr::from_ptr(path) }.to_str() {
+            Ok(p) => p,
+            Err(e) => return failed(format!("path is not UTF-8: {e}")),
+        };
+        match SqliteStore::wal_checkpoint_restart_at(path, wait_ms) {
+            Ok((busy, wal_pages, checkpointed_pages)) => CheckpointResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                busy,
+                wal_pages,
+                checkpointed_pages,
+            },
+            Err(e) => failed(e.to_string()),
+        }
+    })
+}
+
 /// Run a TRUNCATE checkpoint. Closes all provided read connections first,
 /// runs the checkpoint on the write connection, then reopens read connections
 /// and writes new pointers back to the array.
