@@ -64,6 +64,7 @@ type QNTXServer struct {
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
+	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)

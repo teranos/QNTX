@@ -63,13 +63,15 @@ func agentPurpose(namespace, model string) string {
 // agentHome is where the node keeps a namespace's agent: beside ROOT's, by the
 // namespace and the model. The agent subsystem sets this directory even when no Node Agent is named.
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
+	// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent lives where」
+	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's:」
+	// 「[Opus 5.5] whether the core serves yet is not asked, so one held while the node」
+	// 「[Opus 5.5] boots is not kept in root's home for as long as the node runs.」
+	if s.agentsCore {
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
+	}
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
-	}
-	// 「[Opus 5.5] Once the agents' core serves, a namespace's agent lives where」
-	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's.」
-	if s.herdrCore != nil && herdr.AgentsServing() {
-		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
 	}
 	return filepath.Join(s.agentsDir, slug.Of(namespace), slug.Of(model)), nil
 }
