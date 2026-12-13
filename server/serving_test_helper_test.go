@@ -73,6 +73,6 @@ type stubWatchers struct{ storage.Watchers }
 // than about what lands.
 type stubStore struct{ ats.AttestationStore }
 
-// A sqlite node reads what it knows of itself in its default, so a read
-// reaches the stand-in: it holds no lines.
+// 「[Opus 5.5, Fable 5.2] A sqlite node reads what it knows of itself in its default, so a read」
+// 「[Opus 5.5, Fable 5.2] reaches the stand-in: it holds no lines.」
 func (stubStore) GetAttestations(ats.AttestationFilter) ([]*types.As, error) { return nil, nil }

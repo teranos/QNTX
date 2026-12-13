@@ -470,8 +470,8 @@ func TestAnEndedNamespaceReachesTheBackend(t *testing.T) {
 	assert.Equal(t, []string{"pond"}, opener.ended)
 }
 
-// A sqlite node keeps no system: what the node knows of itself is written and
-// read in its default, where TheNodesOwnRecords keeps it (ADR-027).
+// 「[Opus 5.5, Fable 5.2] A sqlite node keeps no system: what the node knows of itself is written and」
+// 「[Opus 5.5, Fable 5.2] read in its default, where TheNodesOwnRecords keeps it (ADR-027).」
 func TestANodeWithoutSystemWritesAndReadsWhatItKnowsOfItselfInDefault(t *testing.T) {
 	held := &Held{}
 	dflt := mustMake("default", nothing{}, nil)

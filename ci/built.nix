@@ -1,5 +1,5 @@
 # 「[Fable 5.2] The Built workflow. .github/workflows/built.yml is emitted from this and is」
-# 「[Fable 5.2] never edited by hand:」
+# 「[] never edited by hand:」
 #
 #   「[Fable 5.2] nix eval --json --file ci/built.nix | jq . > .github/workflows/built.yml」
 #
@@ -172,7 +172,7 @@ in
         uses = "actions/checkout@v5";
         "with" = {
           ref = commit;
-          # The tags, so git describe names the build by the one it is past.
+          # 「[Fable 5.2] The tags, so git describe names the build by the one it is past.」
           fetch-depth = 0;
         };
       }

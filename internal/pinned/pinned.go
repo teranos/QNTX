@@ -98,9 +98,9 @@ func Extract(src io.Reader, product, member, target string) error {
 }
 
 // ExtractBeside is Extract for an archive that also holds the regular files
-// named beside, such as a LICENSE, and the directories named beside with a
-// closing slash. They are read past and not written; any other member still
-// refuses the archive.
+// 「[Opus 5.5, Fable 5.2] named beside, such as a LICENSE, and the directories named beside with a」
+// 「[Opus 5.5, Fable 5.2] closing slash. They are read past and not written; any other member still」
+// 「[Opus 5.5, Fable 5.2] refuses the archive.」
 func ExtractBeside(src io.Reader, product, member, target string, beside ...string) error {
 	gz, err := gzip.NewReader(src)
 	if err != nil {

@@ -67,8 +67,8 @@ func TestTheNodeAgentIsRootsKindAndItsOwnDID(t *testing.T) {
 
 // "i want the strructutural forever solution and not have to think about it"
 //
-// A node that knows no ROOT yet still names its Node Agent. It speaks for
-// nobody and reaches nothing, until the node hears who ROOT is.
+// 「[Opus 5.5, Fable 5.2] A node that knows no ROOT yet still names its Node Agent. It speaks for」
+// 「[Opus 5.5, Fable 5.2] nobody and reaches nothing, until the node hears who ROOT is.」
 func TestTheNodeAgentSpeaksForRootOnceTheNodeKnowsOne(t *testing.T) {
 	h, _ := nodeAgentHandler()
 	did := nodeAgentDID(t)
@@ -78,7 +78,7 @@ func TestTheNodeAgentSpeaksForRootOnceTheNodeKnowsOne(t *testing.T) {
 	status, _ := throughDoor(h, grant, Reach{})
 	assert.Equal(t, http.StatusUnauthorized, status, "an agent speaking for nobody was admitted")
 
-	// The primary says who the roots are, after the agent was named.
+	// 「[Opus 5.5, Fable 5.2] The primary says who the roots are, after the agent was named.」
 	h.identities.setFromPrimary([]string{mastodonAccount})
 	now, err := h.ForRootNow(grant)
 	require.NoError(t, err)
@@ -88,7 +88,7 @@ func TestTheNodeAgentSpeaksForRootOnceTheNodeKnowsOne(t *testing.T) {
 	assert.Equal(t, did, admitted.ActsAs())
 }
 
-// A grant that is not of ROOT's kind is never made ROOT's.
+// 「[Opus 5.5, Fable 5.2] A grant that is not of ROOT's kind is never made ROOT's.」
 func TestOnlyRootsKindSpeaksForRootNow(t *testing.T) {
 	h, _ := nodeAgentHandler(mastodonAccount)
 	grant := Grant{DID: nodeAgentDID(t), Label: "somebody's", MintedBy: "somebody", Level: LevelToken, Namespaces: []string{"garden"}}

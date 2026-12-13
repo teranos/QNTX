@@ -61,16 +61,16 @@ func (h *Handler) ElementAgentGrant(did, element string) (Grant, error) {
 // 「[Fable 5.2] agent that is ROOT's is named whether or not the node knows its ROOT yet. Who」
 // 「[Fable 5.2] it speaks for is asked each time something arrives at its door (ForRootNow).」
 
-// rootsAgent is an agent that is ROOT's, labelled label. It speaks for the
-// ROOT the node knows now, and for nobody on a node that knows none yet.
+// 「[Opus 5.5, Fable 5.2] rootsAgent is an agent that is ROOT's, labelled label. It speaks for the」
+// 「[Opus 5.5, Fable 5.2] ROOT the node knows now, and for nobody on a node that knows none yet.」
 func (h *Handler) rootsAgent(did, label string) (Grant, error) {
 	return h.ForRootNow(Grant{DID: did, Label: label, Level: LevelRoot})
 }
 
-// ForRootNow is grant speaking for who ROOT is now, when grant is of an agent
-// that is ROOT's. Every entry reaches the one User that is ROOT (ADR-031). With
-// no ROOT known it speaks for nobody, and the gate admits nobody's agent
-// nowhere. Any other grant is itself.
+// 「[Opus 5.5, Fable 5.2] ForRootNow is grant speaking for who ROOT is now, when grant is of an agent」
+// 「[Opus 5.5, Fable 5.2] that is ROOT's. Every entry reaches the one User that is ROOT (ADR-031). With」
+// 「[Opus 5.5, Fable 5.2] no ROOT known it speaks for nobody, and the gate admits nobody's agent」
+// 「[Opus 5.5, Fable 5.2] nowhere. Any other grant is itself.」
 func (h *Handler) ForRootNow(grant Grant) (Grant, error) {
 	if grant.Level != LevelRoot {
 		return grant, nil

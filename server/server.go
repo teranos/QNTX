@@ -120,6 +120,8 @@ type QNTXServer struct {
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
 	sentryCall     sentryTool
+	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
+	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
