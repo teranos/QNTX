@@ -64,20 +64,27 @@ func AgentsSocket() string {
 	return filepath.Join(CoreHome, ".local", "state", "herdr-core", "default", "default.sock")
 }
 
+// 「[Opus 5.5] KeepsAgents is whether this node keeps an agents' core: one run as root,」
+// 「[Opus 5.5] under systemd. Where it does, every agent but the Node Agent runs there.」
+func KeepsAgents() (bool, error) {
+	me, err := user.Current()
+	if err != nil {
+		return false, errors.Wrap(err, "who runs the node did not read")
+	}
+	if me.Uid != "0" {
+		return false, nil
+	}
+	booted, err := os.Stat("/run/systemd/system")
+	return err == nil && booted.IsDir(), nil
+}
+
 // 「[Opus 5.5] KeepAgents has the agents' core listen, made where it is missing: the」
 // 「[Opus 5.5] user, its quiet config, the binary it may run and the unit it runs in.」
 // 「[Opus 5.5] Only a node run as root, under systemd, keeps one; ran is whether this one」
 // 「[Opus 5.5] does, and started whether it started the core now.」
 func KeepAgents(ctx context.Context, binary string) (ran, started bool, err error) {
-	me, err := user.Current()
-	if err != nil {
-		return false, false, errors.Wrap(err, "who runs the node did not read")
-	}
-	if me.Uid != "0" {
-		return false, false, nil
-	}
-	if booted, err := os.Stat("/run/systemd/system"); err != nil || !booted.IsDir() {
-		return false, false, nil
+	if keeps, err := KeepsAgents(); err != nil || !keeps {
+		return false, false, err
 	}
 	if _, err := systemUser(AgentsUser, AgentsHome); err != nil {
 		return true, false, err

@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/claudecode"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -150,6 +151,13 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	// Every node with a Node Agent holds herdr-core, the terminal runtime its
 	// agents are to live in, at the release Parity pins.
 	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger)
+	// "Kill all other agents, they are disposable. Do Phase Three now"
+	//
+	// 「[Opus 5.5] Where this node keeps an agents' core, every agent but the Node Agent」
+	// 「[Opus 5.5] lives and runs there, as qntx-agents, and nowhere else.」
+	if s.agentsCore, err = herdr.KeepsAgents(); err != nil {
+		return err
+	}
 	// No node holds Pi itself: "disable Pi tmp as a Namespace Agent and as a
 	// Node Agent". Pi is the pi plugin's to run (ADR-059), and an agent runs
 	// in it where that plugin does.

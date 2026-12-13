@@ -390,12 +390,15 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
 				Started: t.started,
 			}
-			// "Start phase 2"
+			// "Kill all other agents, they are disposable. Do Phase Three now"
 			//
-			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
-			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
-			if s.herdrCore != nil && herdr.AgentsServing() &&
-				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+			// 「[Opus 5.5] Where the node keeps an agents' core, every agent but the Node Agent」
+			// 「[Opus 5.5] is said there, as qntx-agents, and nowhere else: a core that does not」
+			// 「[Opus 5.5] serve refuses the turn, and no claude -p runs it as root instead.」
+			if s.agentsCore && agent != s.nodeAgent {
+				if !strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+					return nil, errors.Newf("%s lives in %s, where qntx-agents cannot enter, so it is not said in the agents' core", agent.called, agent.home)
+				}
 				said.Apart, said.Agents = true, true
 			}
 			if said.Apart && s.herdrCore != nil {
