@@ -3,17 +3,24 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/teranos/QNTX/ats"
+	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	qntxtest "github.com/teranos/QNTX/internal/testing"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
+	"go.uber.org/zap"
 )
 
 // 「[Fable 5.2] The files of an export as LinkedIn writes them, of people who do not exist.」
@@ -344,5 +351,64 @@ func TestIxLinkedinIsReachedAsAWriteOfAttestations(t *testing.T) {
 	}
 	if !slices.Equal(reached[ixLinkedinPath], reached["/api/attestations"]) {
 		t.Fatalf("%s is reached by %v, and /api/attestations by %v", ixLinkedinPath, reached[ixLinkedinPath], reached["/api/attestations"])
+	}
+}
+
+// 「[Opus 5.5] A file of more rows than one write takes is kept whole, to the byte, and a row」
+// 「[Opus 5.5] kept before, as a send the node stopped under, is not kept twice.」
+func TestAFileOfManyRowsIsKeptWholeOverSeveralWrites(t *testing.T) {
+	s, _, _ := standServer(t, "pond")
+	store := storage.NewAtsStore(storage.NewSQLRawStore(qntxtest.CreateTestDB(t)), zap.NewNop().Sugar(), "pond")
+	var sent strings.Builder
+	sent.WriteString("From,To,Sent At,Message,Direction,inviterProfileUrl,inviteeProfileUrl\n")
+	many := 2*linkedinTogether + 3
+	var line2 string
+	for i := 1; i <= many; i++ {
+		line := fmt.Sprintf("Jordan Ellis,Riley Okafor,\"9/%d/25, 10:00 AM\",,OUTGOING,https://www.linkedin.com/in/jordan-ellis-000,https://www.linkedin.com/in/riley-okafor-%03d\n", i%28+1, i)
+		if i == 2 {
+			line2 = line
+		}
+		sent.WriteString(line)
+	}
+	export := linkedinZip(t, "Invitations.csv", sent.String())
+	sum := sha256.Sum256(export)
+	name := sha256.Sum256([]byte("Invitations.csv"))
+	exportName := hex.EncodeToString(sum[:])[:16]
+	before := &types.As{
+		ID:         "AS-linkedin-" + exportName + "-" + hex.EncodeToString(name[:4]) + "-2",
+		Subjects:   []string{"linkedin:Invitations.csv"},
+		Predicates: []string{predicateLinkedinRow},
+		Contexts:   []string{"linkedin:export:" + exportName},
+		Timestamp:  time.Now(),
+		Attributes: map[string]any{"file": "Invitations.csv", "row": 2, "raw": line2},
+	}
+	if err := store.CreateAttestation(before); err != nil {
+		t.Fatalf("the row kept before was not kept: %v", err)
+	}
+
+	keep := func() map[string]any {
+		t.Helper()
+		zipped, err := zip.NewReader(bytes.NewReader(export), int64(len(export)))
+		if err != nil {
+			t.Fatalf("zip: %v", err)
+		}
+		said, err := s.keepLinkedin(pondToken("*"), store, hex.EncodeToString(sum[:]), len(export), zipped)
+		if err != nil {
+			t.Fatalf("keepLinkedin: %v", err)
+		}
+		return said
+	}
+	said := keep()
+	if said["rows"] != many || said["kept"] != many-1 {
+		t.Fatalf("the answer counts %v rows and %v kept, want %d and %d", said["rows"], said["kept"], many, many-1)
+	}
+	if held := linkedinRowsKept(t, store, "Invitations.csv"); len(held) != many {
+		t.Fatalf("pond holds %d rows of Invitations.csv, want %d", len(held), many)
+	}
+	if again := linkedinWrittenAgain(t, store, "Invitations.csv"); again[strings.Index(again, "\n")+1:] != sent.String()[strings.Index(sent.String(), "\n")+1:] {
+		t.Fatal("the rows kept are not the file's rows, to the byte")
+	}
+	if said := keep(); said["kept"] != 0 {
+		t.Fatalf("sent again, %v rows are kept, want 0", said["kept"])
 	}
 }

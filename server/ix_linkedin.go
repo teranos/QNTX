@@ -34,6 +34,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/teranos/QNTX/ats"
+	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -46,6 +47,8 @@ const (
 	// 「[Fable 5.2] ixLinkedinFileMost is the most one file of an export may weigh, unzipped.」
 	ixLinkedinFileMost = 256 << 20
 	linkedinSource     = "ix/linkedin"
+	// 「[Opus 5.5] linkedinTogether is how many rows go to the store in one write.」
+	linkedinTogether = 250
 
 	// 「[Fable 5.2] as linkedin is linkedin:export of linkedin:export:<export>, written last:」
 	// 「[Fable 5.2] an export that has one was taken in to its end.」
@@ -143,6 +146,52 @@ func (s *QNTXServer) keepLinkedin(admitted auth.Admission, store ats.Attestation
 		}
 	}
 
+	// "if k took the list in memory and wrote it in one transaction, the drain would go far faster"
+	// 「[Opus 5.5] A file's rows go to the store linkedinTogether at a time, each lot one write: on」
+	// 「[Opus 5.5] L a put for each row held the write lock until the node stopped itself.」
+	keepRows := func(lines []*types.As) (int, error) {
+		creator, together := store.(storage.ManyCreator)
+		if !together {
+			made := 0
+			for _, as := range lines {
+				one, err := keep(as)
+				if err != nil {
+					return made, err
+				}
+				if one {
+					made++
+				}
+			}
+			return made, nil
+		}
+		var fresh []*types.As
+		for _, as := range lines {
+			if store.AttestationExists(as.ID) {
+				continue
+			}
+			as.Actors, as.Timestamp, as.CreatedAt, as.Source = actors, now, now, linkedinSource
+			fresh = append(fresh, as)
+		}
+		made := 0
+		for from := 0; from < len(fresh); from += linkedinTogether {
+			lot := fresh[from:min(from+linkedinTogether, len(fresh))]
+			answers, err := creator.CreateAttestations(lot)
+			if err != nil {
+				return made, errors.Wrapf(err, "%s to %s were not kept", lot[0].ID, lot[len(lot)-1].ID)
+			}
+			for i, said := range answers {
+				switch {
+				case said == nil:
+					made++
+				case ats.AlreadyExists(said):
+				default:
+					return made, errors.Wrapf(said, "%s was not kept", lot[i].ID)
+				}
+			}
+		}
+		return made, nil
+	}
+
 	var files []map[string]any
 	rows, kept := 0, 0
 	for _, entry := range export.File {
@@ -157,21 +206,19 @@ func (s *QNTXServer) keepLinkedin(admitted auth.Admission, store ats.Attestation
 		fileSum := sha256.Sum256([]byte(file.name))
 		id := "AS-linkedin-" + name + "-" + hex.EncodeToString(fileSum[:4])
 		subject := "linkedin:" + file.name
-		keptOfFile := 0
+		lines := make([]*types.As, len(file.rows))
 		for at, row := range file.rows {
-			made, err := keep(&types.As{
+			lines[at] = &types.As{
 				ID:         id + "-" + strconv.Itoa(at+1),
 				Subjects:   []string{subject},
 				Predicates: []string{predicateLinkedinRow},
 				Contexts:   []string{of},
 				Attributes: map[string]any{"file": file.name, "row": at + 1, "line": row.line, "header": file.header, "fields": row.fields, "raw": row.raw},
-			})
-			if err != nil {
-				return nil, err
 			}
-			if made {
-				keptOfFile++
-			}
+		}
+		keptOfFile, err := keepRows(lines)
+		if err != nil {
+			return nil, err
 		}
 		said := map[string]any{"file": file.name, "bytes": file.bytes, "sha256": file.sum, "rows": len(file.rows)}
 		if !file.modified.IsZero() {
