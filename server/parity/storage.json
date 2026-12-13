@@ -28,6 +28,17 @@
     ]
   },
   {
+    "name": "async_ix_job_payloads",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "pulse/async/scan.go",
+      "pulse/async/store.go"
+    ]
+  },
+  {
     "name": "async_ix_jobs",
     "sqlite": true,
     "duckdb": false,
