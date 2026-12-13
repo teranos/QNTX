@@ -455,7 +455,7 @@ func (h *Held) WriteAsPublic(namespace string) (ats.AttestationStore, error) {
 func PublicMay(namespace string) bool {
 	return namespace != "" &&
 		namespace != auth.NamespaceSystem &&
-		namespace != auth.NamespaceDefault
+		namespace != auth.NamespaceDefault()
 }
 
 // Ended removes what an ended namespace kept on this node, after Forget and
@@ -486,7 +486,7 @@ func (h *Held) universeIn(namespace string) (*Universe, error) {
 	h.mu.Lock()
 
 	switch namespace {
-	case auth.NamespaceDefault:
+	case auth.NamespaceDefault():
 		defer h.mu.Unlock()
 		return h.dflt, nil
 	case auth.NamespaceSystem:

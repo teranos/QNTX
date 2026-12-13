@@ -250,7 +250,7 @@ func New(db *sql.DB, rpID string, rpOrigins []string, serverPort, frontendPort i
 	// am.toml names any other. SetDoors with nothing to add cannot fail — it
 	// only reads what webauthn.New already accepted above.
 	if err := h.SetDoors(nil); err != nil {
-		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault, rpID)
+		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault(), rpID)
 	}
 	return h, nil
 }

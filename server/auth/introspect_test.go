@@ -53,13 +53,13 @@ func issuedIn(t *testing.T, store *memTokenStore, label, namespace string) strin
 // A token acting where the asking node was registered: live, and who.
 func TestANodeLearnsWhoATokenInItsNamespaceIs(t *testing.T) {
 	h, store, key, did := registered(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 
 	answer := introspected(t, h, key, did, "one", token)
 	assert.True(t, answer.Active)
 	assert.Equal(t, nodeOrigin, answer.Issuer)
 	assert.Equal(t, mastodonAccount, answer.Subject)
-	assert.Equal(t, []string{NamespaceDefault}, answer.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, answer.Namespaces)
 	assert.Equal(t, "ground-writer", answer.Label)
 	assert.Equal(t, string(LevelToken), answer.Level)
 	assert.Equal(t, "Bearer", answer.TokenType)
@@ -72,7 +72,7 @@ func tokenOf(t *testing.T, h *Handler, store *memTokenStore, here User) string {
 	require.NoError(t, h.users.Put(here))
 	raw, _, err := store.issueThroughClient(NewToken{
 		Label: "ground-writer", MintedBy: mastodonAccount, MintedByUser: here.ID, Level: LevelToken,
-		Namespaces: []string{NamespaceDefault}, ExpiresAt: NeverEnds(),
+		Namespaces: []string{NamespaceDefault()}, ExpiresAt: NeverEnds(),
 	})
 	require.NoError(t, err)
 	return raw
@@ -136,7 +136,7 @@ func TestANodeLearnsNothingOfATokenElsewhere(t *testing.T) {
 // Revoked here is revoked wherever it is presented.
 func TestARevokedTokenIsInactiveToTheAskingNode(t *testing.T) {
 	h, store, key, did := registered(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 	grant, live := store.Lookup(sha256Hex(token))
 	require.True(t, live)
 	require.NoError(t, store.Revoke(grant.ID))
@@ -155,7 +155,7 @@ func TestAPeerLearnsWhoATokenInTheNamespaceItServesIs(t *testing.T) {
 	assert.True(t, answer.Active)
 	assert.Equal(t, []string{"Ground"}, answer.Namespaces)
 
-	assert.False(t, introspected(t, h, key, did, "two", issuedIn(t, store, "default-writer", NamespaceDefault)).Active)
+	assert.False(t, introspected(t, h, key, did, "two", issuedIn(t, store, "default-writer", NamespaceDefault())).Active)
 }
 
 // A peer serving two namespaces is told about the tokens acting in either.
@@ -168,7 +168,7 @@ func TestAPeerServingTwoNamespacesLearnsOfATokenInEither(t *testing.T) {
 	answer := introspected(t, h, key, did, "two", issuedIn(t, store, "pond-writer", "pond"))
 	assert.True(t, answer.Active)
 	assert.Equal(t, []string{"pond"}, answer.Namespaces)
-	assert.False(t, introspected(t, h, key, did, "three", issuedIn(t, store, "default-writer", NamespaceDefault)).Active)
+	assert.False(t, introspected(t, h, key, did, "three", issuedIn(t, store, "default-writer", NamespaceDefault())).Active)
 }
 
 // A bearer issued through no client is inactive to the asking node, as it is
@@ -177,7 +177,7 @@ func TestABearerIssuedThroughNoClientIsInactiveToTheAskingNode(t *testing.T) {
 	h, store, key, did := registered(t)
 	raw, _, err := store.Create(NewToken{
 		Label: "ground-writer", MintedBy: mastodonAccount, Level: LevelAttestor,
-		Namespaces: []string{NamespaceDefault}, ExpiresAt: NeverEnds(),
+		Namespaces: []string{NamespaceDefault()}, ExpiresAt: NeverEnds(),
 	})
 	require.NoError(t, err)
 
@@ -195,7 +195,7 @@ func TestATokenNobodyIssuedIsInactive(t *testing.T) {
 // Only a node that proves itself asks.
 func TestAskingWithoutSigningIsRefused(t *testing.T) {
 	h, store, _, _ := registered(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 	form := url.Values{}
 	form.Set("token", token)
 	r := httptest.NewRequest(http.MethodPost, introspectPath, strings.NewReader(form.Encode()))
@@ -209,7 +209,7 @@ func TestAskingWithoutSigningIsRefused(t *testing.T) {
 func TestAskingAsANodeWithAnotherKeyIsRefused(t *testing.T) {
 	h, store, _, did := registered(t)
 	stranger, _ := otherNode(t)
-	token := issuedIn(t, store, "ground-writer", NamespaceDefault)
+	token := issuedIn(t, store, "ground-writer", NamespaceDefault())
 	w := httptest.NewRecorder()
 	h.handleIntrospect(w, introspectRequest(did, assertion(t, stranger, did, nodeOrigin+tokenPath, "one", time.Now().Add(time.Minute)), token))
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
