@@ -75,7 +75,7 @@ type TokenRecordStore interface {
 	Records() ([]TokenRecord, error)
 	// PutRecord writes one token whole, replacing what was there.
 	PutRecord(TokenRecord) error
-	// Forget deletes the token with this hash from the record.
+	// 「[Opus 5.5] Forget deletes the token with this hash from the record.」
 	Forget(hash string) error
 }
 
