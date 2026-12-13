@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,17 +49,13 @@ func (s *QNTXServer) sessionsBlocked(ctx context.Context) ([]herdr.Terminal, err
 	if s.herdrCore == nil {
 		return []herdr.Terminal{}, nil
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, errors.Wrap(err, "whose herdr-core the agents' sessions are in did not read")
-	}
-	socket := herdr.Socket(home)
-	if !herdr.Serving(socket) {
+	hc, arrived, err := s.herdrCore.Now()
+	if !arrived || err != nil {
 		return []herdr.Terminal{}, nil
 	}
 	within, done := context.WithTimeout(ctx, shownWithin)
 	defer done()
-	terminals, err := herdr.Terminals(within, socket)
+	terminals, err := herdr.Core{HC: hc}.Terminals(within)
 	if err != nil {
 		return nil, err
 	}
@@ -216,12 +211,12 @@ func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusConflict, sent.Terminal+" waits on something else now: "+sessionSays(blocked[i]))
 		return
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+	hc, arrived, err := s.herdrCore.Now()
+	if !arrived || err != nil {
+		writeError(w, http.StatusServiceUnavailable, "no herdr-core serves this node to answer "+sent.Terminal+" in")
 		return
 	}
-	if err := herdr.Call(r.Context(), herdr.Socket(home), "terminal.keys", map[string]any{"terminal": sent.Terminal, "keys": keys}, nil); err != nil {
+	if err := (herdr.Core{HC: hc}).Call(r.Context(), "terminal.keys", map[string]any{"terminal": sent.Terminal, "keys": keys}, nil); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

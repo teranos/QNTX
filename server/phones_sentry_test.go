@@ -199,3 +199,75 @@ func TestSentryIsAskedWithTheLatestErrorBehindManyWarnings(t *testing.T) {
 	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
 	assert.Equal(t, []string{"a failure"}, asked)
 }
+
+// 「[Opus 5.5] CodeRabbit on #2015: a project's full day that ended, after +10, and fills again the same day stands」
+// 「[Opus 5.5] again at once, though its since, the day's start, is the same.」
+func TestAFullDayEndedStandsAgainTheSameDay(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	apple := &told{}
+	srv.shows = apple
+	code, said := handsOver(t, srv, inROOTsSession(), naming(aPhone))
+	require.Equal(t, http.StatusOK, code, said)
+	sentryStartedOn.Clear()
+	t.Cleanup(sentryStartedOn.Clear)
+	ctx := context.Background()
+
+	at := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
+	full, _ := fullStanding([]dayFull{{Project: "qntx-app", Took: 100, PerDay: 100, CountedBy: "sentry"}}, at)
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, full, at, alertsSaid{}))
+	require.Len(t, apple.sent, 1)
+	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
+
+	// 「[Opus 5.5] +10, and nothing of Sentry stands: the one on the phone ends.」
+	live := map[string]started{anActivity: {Waits: sentryWaits, Phone: aPhone}}
+	later := at.Add(24 * time.Hour * 365)
+	require.NoError(t, srv.moveWhatStands(ctx, live, nil, false, nil, later, alertsSaid{}))
+	require.Len(t, apple.sent, 2)
+	assert.Equal(t, apns.ActivityEnds, apple.sent[1].Event)
+
+	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, full, at.Add(time.Hour), alertsSaid{}))
+	require.Len(t, apple.sent, 3, "the same day full again is started again")
+	assert.Equal(t, apns.ActivityStarts, apple.sent[2].Event)
+}
+
+// 「[Opus 5.5] CodeRabbit on #2024: the push itself, not only the fingerprint. What stands of one full project,」
+// 「[Opus 5.5] shown already, is not pushed again; a second project full the same UTC day is, with both rows.」
+func TestASecondFullProjectIsPushedToTheIsland(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	apple := &told{}
+	srv.shows = apple
+	code, said := handsOver(t, srv, inROOTsSession(), naming(aPhone))
+	require.Equal(t, http.StatusOK, code, said)
+	sentryStartedOn.Clear()
+	t.Cleanup(sentryStartedOn.Clear)
+	ctx := context.Background()
+
+	at := time.Date(2026, 12, 13, 5, 0, 0, 0, time.UTC)
+	one, _ := fullStanding([]dayFull{{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"}}, at)
+	two, _ := fullStanding([]dayFull{
+		{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"},
+		{Project: "qntx-go", Took: 101, PerDay: 100, CountedBy: "sentry"},
+	}, at)
+	now := one
+	srv.sentryStands = func(context.Context, time.Time) (sentryStanding, bool) { return now, true }
+
+	shownOne, _ := sentryShown(srv.latestErrors, one, at)
+	live := map[string]started{anActivity: {Waits: sentryWaits, Shows: shownAs(shownOne), Phone: aPhone}}
+	require.NoError(t, srv.moveWhatStands(ctx, live, nil, false, nil, at.Add(time.Minute), alertsSaid{}))
+	assert.Empty(t, apple.sent, "one project full, shown already: nothing is pushed")
+
+	now = two
+	require.NoError(t, srv.moveWhatStands(ctx, live, nil, false, nil, at.Add(2*time.Minute), alertsSaid{}))
+	require.Len(t, apple.sent, 1, "a second project full is pushed")
+	assert.Equal(t, apns.ActivityMoves, apple.sent[0].Event)
+	assert.Equal(t, anActivity, apple.sent[0].Token)
+	raw, err := json.Marshal(apple.sent[0].State)
+	require.NoError(t, err)
+	var state struct {
+		Rows []string `json:"rows"`
+		Link string   `json:"link"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &state))
+	assert.Equal(t, []string{"qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 101 of 100 (counted by sentry)"}, state.Rows)
+	assert.Equal(t, sentryDayLink, state.Link)
+}
