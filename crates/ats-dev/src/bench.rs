@@ -149,7 +149,7 @@ fn number(flag: &str, v: Option<&&String>) -> Result<u64, Box<Error>> {
 }
 
 pub fn run(o: &Opts, tail: &[&String]) -> Result<(), Box<Error>> {
-    let usage = "ats-dev bench load N [--step S] [--batch K] [--replace] | probe N | query";
+    let usage = "ats-dev bench load N [--step S] [--batch K] [--replace] | probe N | query | jobs [N] [--body BYTES] [--replace]";
     let mut it = tail.iter();
     let sub = it
         .next()
@@ -158,6 +158,7 @@ pub fn run(o: &Opts, tail: &[&String]) -> Result<(), Box<Error>> {
     match sub.as_str() {
         "load" => load(o, &rest),
         "probe" => probe(o, rest.first().copied().copied()),
+        "jobs" => crate::jobs::run(o, &rest),
         "query" => {
             let s = open_sqlite(o)?;
             let rows = s.count().map_err(|e| fail("count failed", e))?;

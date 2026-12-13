@@ -58,6 +58,7 @@
 
 mod backend;
 mod bench;
+mod jobs;
 mod sign;
 
 use std::io::{BufRead, Write};
