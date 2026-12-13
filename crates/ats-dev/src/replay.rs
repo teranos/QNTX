@@ -3,7 +3,7 @@
 //! That replaces guessing at production query shapes, which is today's open
 //! risk on #2042."
 //!
-//! 「[Opus 5.5] ```text」
+//! 「[] ```text」
 //! 「[Opus 5.5] ats-dev --db FILE bench replay STREAM [--runs N] [--drop-index NAME]...」
 //! ```
 //!
