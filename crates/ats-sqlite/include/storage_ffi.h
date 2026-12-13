@@ -433,6 +433,12 @@ typedef struct {
  */
 CheckpointResultC storage_wal_checkpoint(SqliteStore *store, ReadConn **read_conns, size_t count);
 
+/**
+ * A PASSIVE WAL checkpoint of the database at path, on a connection of its own.
+ * The caller holds no lock of the store's; writes go on while it runs.
+ */
+CheckpointResultC storage_wal_checkpoint_passive_at(const char *path);
+
 // ============================================================================
 // Backup
 // ============================================================================

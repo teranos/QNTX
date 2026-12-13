@@ -1178,37 +1178,22 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 	return 0, 0, 0, nil
 }
 
-// WALCheckpointPassive runs a PASSIVE WAL checkpoint on the write connection.
-// It copies the pages no reader still holds and waits on none, so the read
-// pool stays open. Acquires muWrite, which the write connection is held by.
+// WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its
+// own, holding no lock of the store's: writes go on while it copies.
+// 「[Opus 5.5] On K one under muWrite ran 182,268 ms and a store write waited 182,187 ms.」
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
-	rs.muWrite.Lock()
-	rs.SetWriteHolder("wal-checkpoint")
-	defer func() { rs.ClearWriteHolder(); rs.muWrite.Unlock() }()
-
-	if rs.closed {
-		return 0, 0, 0, errors.New("store is closed")
+	if rs.dbPath == "" {
+		return 0, 0, 0, nil
 	}
-
-	cSQL := C.CString("PRAGMA wal_checkpoint(PASSIVE)")
-	defer C.free(unsafe.Pointer(cSQL))
-	cParams := C.CString("[]")
-	defer C.free(unsafe.Pointer(cParams))
-
-	result := C.sql_query(rs.store, cSQL, cParams)
-	defer C.query_result_free(result)
+	cPath := C.CString(rs.dbPath)
+	defer C.free(unsafe.Pointer(cPath))
+	result := C.storage_wal_checkpoint_passive_at(cPath)
 	if !result.success {
-		return 0, 0, 0, errors.Newf("PASSIVE WAL checkpoint failed: %s", C.GoString(result.error_msg))
+		msg := C.GoString(result.error_msg)
+		C.storage_string_free(result.error_msg)
+		return 0, 0, 0, errors.Newf("PASSIVE WAL checkpoint of %s failed: %s", rs.dbPath, msg)
 	}
-
-	var rows [][3]int
-	if err := json.Unmarshal([]byte(C.GoString(result.rows_json)), &rows); err != nil {
-		return 0, 0, 0, errors.Wrap(err, "the PASSIVE WAL checkpoint answered rows that do not parse")
-	}
-	if len(rows) != 1 {
-		return 0, 0, 0, errors.Newf("the PASSIVE WAL checkpoint answered %d rows, want 1", len(rows))
-	}
-	return rows[0][0], rows[0][1], rows[0][2], nil
+	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
 }
 
 // WALCheckpoint is TRUNCATE once this file's WAL has reached truncateAt, and
