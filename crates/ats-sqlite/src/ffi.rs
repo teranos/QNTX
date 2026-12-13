@@ -331,9 +331,9 @@ pub extern "C" fn storage_wal_checkpoint_passive_at(path: *const c_char) -> Chec
     })
 }
 
-/// Run a RESTART checkpoint on a connection of its own, waiting up to
-/// `wait_ms` for the readers there are: the caller holds no lock of the
-/// store's.
+/// 「[Opus 5.5] Run a RESTART checkpoint on a connection of its own, waiting up to」
+/// 「[Opus 5.5] `wait_ms` for the readers there are: the caller holds no lock of the」
+/// 「[Opus 5.5] store's.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn storage_wal_checkpoint_restart_at(path: *const c_char, wait_ms: u32) -> CheckpointResultC {
