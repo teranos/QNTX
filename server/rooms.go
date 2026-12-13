@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +40,19 @@ func (s *QNTXServer) roomsSignum() sigil.Signum {
 					Answer: "protocol.ListRoomsResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: roomsPath},
 				},
+				// "+"
+				// "and then i see my own telegram groups, and i pick one of them to see as a room going forwards"
+				{
+					Name: "create",
+					Does: "Makes a room of the provider named: a Telegram group picked to be a room, say.",
+					Takes: []*protocol.Param{provider,
+						{Name: "name", Says: "What the room is called."},
+						{Name: "description", Says: "What the room is for."},
+						{Name: "connected", Says: "What the room is connected to, as its provider names it: a Telegram group's id, say."},
+					},
+					Answer: "protocol.CreateRoomResponse",
+					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: roomsPath},
+				},
 				{
 					Name:   "get",
 					Does:   "One room: what it is, what it is connected to, and the agents in it.",
@@ -76,7 +88,7 @@ func (s *QNTXServer) roomsSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.roomsList, "get": s.roomsGet, "read": s.roomsRead, "post": s.roomsPost, "wake": s.roomsWake,
+			"list": s.roomsList, "create": s.roomsCreate, "get": s.roomsGet, "read": s.roomsRead, "post": s.roomsPost, "wake": s.roomsWake,
 		},
 	}
 }
@@ -163,9 +175,12 @@ func roomsFailed(err error) *protocol.Refusal {
 
 // roomsList answers one provider's rooms, or, none named, every provider's.
 func (s *QNTXServer) roomsList(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+roomsQuery(sent, "provider"), &protocol.ListRoomsResponse{}); asked {
-		return answer, refused
-	}
+	here, refused := s.roomsListHere(ctx, sent)
+	return s.roomsListed(ctx, sent, here, refused)
+}
+
+// 「[Opus 5.5] roomsListHere is the rooms this node's own plugins hold.」
+func (s *QNTXServer) roomsListHere(ctx context.Context, sent sigil.Sent) (*protocol.ListRoomsResponse, *protocol.Refusal) {
 	if sent["provider"] != "" {
 		provider, rooms, refused := s.roomsOf(sent["provider"])
 		if refused != nil {
@@ -199,7 +214,7 @@ func (s *QNTXServer) roomsList(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsGet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+"/"+url.PathEscape(sent["room"])+roomsQuery(sent, "provider"), &protocol.GetRoomResponse{}); asked {
+	if answer, refused, asked := s.roomsElsewhere(ctx, sent, http.MethodGet, roomPath(sent, roomsQuery(sent, "provider")), &protocol.GetRoomResponse{}); asked {
 		return answer, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -228,7 +243,7 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: "limit is a whole number from 0 to " + strconv.Itoa(math.MaxInt32) + ", and " + sent["limit"] + " is not"}
 		}
 	}
-	if answer, refused, asked := s.roomsElsewhere(ctx, roomsPath+"/"+url.PathEscape(sent["room"])+"/read"+roomsQuery(sent, "provider", "limit", "since", "before"), &protocol.ReadRoomResponse{}); asked {
+	if answer, refused, asked := s.roomsElsewhere(ctx, sent, http.MethodGet, roomPath(sent, "/read"+roomsQuery(sent, "provider", "limit", "since", "before")), &protocol.ReadRoomResponse{}); asked {
 		return answer, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -246,6 +261,9 @@ func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *prot
 	if refused := throughLaye(ctx, "posting in a room"); refused != nil {
 		return nil, refused
 	}
+	if answer, refused, asked := s.roomsElsewhere(ctx, sent, http.MethodPost, roomPath(sent, "/post"), &protocol.PostToRoomResponse{}); asked {
+		return answer, refused
+	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
 		return nil, refused
@@ -260,6 +278,9 @@ func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *prot
 func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	if refused := throughLaye(ctx, "waking agents in a room"); refused != nil {
 		return nil, refused
+	}
+	if answer, refused, asked := s.roomsElsewhere(ctx, sent, http.MethodPost, roomPath(sent, "/wake"), &protocol.WakeInRoomResponse{}); asked {
+		return answer, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
@@ -286,5 +307,24 @@ func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *prot
 			s.roomAgentAs(woken.GetAgent())
 		}
 	}
+	return answer, nil
+}
+
+func (s *QNTXServer) roomsCreate(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "making a room"); refused != nil {
+		return nil, refused
+	}
+	if answer, refused, asked := s.roomsElsewhere(ctx, sent, http.MethodPost, roomsPath, &protocol.CreateRoomResponse{}); asked {
+		return answer, refused
+	}
+	provider, rooms, refused := s.roomsOf(sent["provider"])
+	if refused != nil {
+		return nil, refused
+	}
+	answer, err := rooms.CreateRoom(ctx, &protocol.CreateRoomRequest{Provider: provider, By: roomsBy(ctx), Name: sent["name"], Description: sent["description"], Connected: sent["connected"]})
+	if err != nil {
+		return nil, roomsFailed(err)
+	}
+	s.roomOfNode(answer.GetCreated())
 	return answer, nil
 }

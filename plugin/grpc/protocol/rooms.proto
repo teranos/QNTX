@@ -111,6 +111,10 @@ message Room {
   // What the room is connected to beyond its provider, as the provider names
   // it: a Telegram group, say. Empty is nothing.
   string connected = 7;
+  // "when i close the lid of the laptop, i wont be able to get to the tg rooms anymore, the are diagonal crosshatched, and that is okay"
+  //
+  // 「[Opus 5.5] The node that holds its kind did not answer: the room as that node last said it.」
+  bool away = 8;
 }
 
 message RegisterRoomAgentRequest {
@@ -137,6 +141,10 @@ message CreateRoomRequest {
   RoomOf of = 6;
   // 「[Fable 5.1] Who is in it from the start.」
   repeated RoomAgent agents = 7;
+  // "i press a group, for example the QNTX group"
+  //
+  // 「[Opus 5.5] What the room is connected to, as its provider names it: Room.connected.」
+  string connected = 8;
 }
 
 message CreateRoomResponse {

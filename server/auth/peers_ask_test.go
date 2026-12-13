@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -121,4 +122,37 @@ func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
 	primary.Present = func(string) (bool, bool) { return false, false }
 	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
 	assert.Equal(t, "/am/statusline", got.path, "while nobody can say, the peer is asked")
+}
+
+// "in my imagination, when i type, and i press send, it is me, not the node, and not an agent"
+// 「[Opus 5.5] What is said is carried to the peer as the person: the method, the JSON body,」
+// 「[Opus 5.5] and the primary's signature for them, as a GET is.」
+func TestWhatIsSaidIsCarriedToThePeerAsThePerson(t *testing.T) {
+	_, did := otherNode(t)
+	primary, _, _ := authorizingHandler(t)
+	var method, body, authorization, kind string
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		read, _ := io.ReadAll(r.Body)
+		method, body, authorization, kind = r.Method, string(read), r.Header.Get("Authorization"), r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	t.Cleanup(peer.Close)
+	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault}, peer.URL, peer.URL))
+	admitted := Admitted(LevelRoot)
+	admitted.Identity = mastodonAccount
+
+	answer := primary.CarryToPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault, http.MethodPost, "/api/rooms/r-1/post", []byte(`{"body":"hi"}`), time.Second, 1<<10)
+	require.NoError(t, answer.Err)
+	assert.Equal(t, http.StatusTeapot, answer.Status)
+	assert.Equal(t, http.MethodPost, method)
+	assert.Equal(t, `{"body":"hi"}`, body)
+	assert.Equal(t, "application/json", kind)
+
+	signed, carried := strings.CutPrefix(authorization, signedScheme)
+	require.True(t, carried, "the person was not carried by a signature: %q", authorization)
+	var claims carriedClaims
+	_, _, err := jwt.NewParser().ParseUnverified(signed, &claims)
+	require.NoError(t, err)
+	assert.Equal(t, mastodonAccount, claims.Subject)
+	assert.Equal(t, did, claims.Client, "the peer admits a signature naming itself as its client as the person (admittedAsThePerson)")
 }

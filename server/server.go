@@ -48,6 +48,7 @@ type QNTXServer struct {
 	deps                  *serverDependencies // Initialization dependencies (available during subsystem init)
 	store                 string              // Configured storage backend, "sqlite" or "parquet" (ADR-023)
 	held                  *namespaces.Held    // The node's universes, and the only way to reach one
+	roomsAtPeers          roomsRemembered     // 「[Opus 5.5] The rooms each peer last listed, by its DID (rooms_peers.go)」
 	carrier               fileCarrier         // Files kept here that a peer is to hold, and the one worker bringing them
 	looking               lookingAt           // The picture the reader is looking at now, and since when
 	bindAddress           string              // Network interface (e.g., "127.0.0.1" or "0.0.0.0")

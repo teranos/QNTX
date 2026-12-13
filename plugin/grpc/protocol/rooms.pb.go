@@ -367,7 +367,11 @@ type Room struct {
 	Of           *RoomOf `protobuf:"bytes,6,opt,name=of,proto3" json:"of,omitempty"`
 	// What the room is connected to beyond its provider, as the provider names
 	// it: a Telegram group, say. Empty is nothing.
-	Connected     string `protobuf:"bytes,7,opt,name=connected,proto3" json:"connected,omitempty"`
+	Connected string `protobuf:"bytes,7,opt,name=connected,proto3" json:"connected,omitempty"`
+	// "when i close the lid of the laptop, i wont be able to get to the tg rooms anymore, the are diagonal crosshatched, and that is okay"
+	//
+	// 「[Opus 5.5] The node that holds its kind did not answer: the room as that node last said it.」
+	Away          bool `protobuf:"varint,8,opt,name=away,proto3" json:"away,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -449,6 +453,13 @@ func (x *Room) GetConnected() string {
 		return x.Connected
 	}
 	return ""
+}
+
+func (x *Room) GetAway() bool {
+	if x != nil {
+		return x.Away
+	}
+	return false
 }
 
 type RegisterRoomAgentRequest struct {
@@ -569,7 +580,11 @@ type CreateRoomRequest struct {
 	Instructions string     `protobuf:"bytes,5,opt,name=instructions,proto3" json:"instructions,omitempty"`
 	Of           *RoomOf    `protobuf:"bytes,6,opt,name=of,proto3" json:"of,omitempty"`
 	// 「[Fable 5.1] Who is in it from the start.」
-	Agents        []*RoomAgent `protobuf:"bytes,7,rep,name=agents,proto3" json:"agents,omitempty"`
+	Agents []*RoomAgent `protobuf:"bytes,7,rep,name=agents,proto3" json:"agents,omitempty"`
+	// "i press a group, for example the QNTX group"
+	//
+	// 「[Opus 5.5] What the room is connected to, as its provider names it: Room.connected.」
+	Connected     string `protobuf:"bytes,8,opt,name=connected,proto3" json:"connected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -651,6 +666,13 @@ func (x *CreateRoomRequest) GetAgents() []*RoomAgent {
 		return x.Agents
 	}
 	return nil
+}
+
+func (x *CreateRoomRequest) GetConnected() string {
+	if x != nil {
+		return x.Connected
+	}
+	return ""
 }
 
 type CreateRoomResponse struct {
@@ -2174,7 +2196,7 @@ const file_plugin_grpc_protocol_rooms_proto_rawDesc = "" +
 	"\x02ofJ\x04\b\x03\x10\x04\"C\n" +
 	"\tElementOf\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x18\n" +
-	"\aelement\x18\x02 \x01(\tR\aelement\"\xcc\x01\n" +
+	"\aelement\x18\x02 \x01(\tR\aelement\"\xe0\x01\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x12\n" +
@@ -2182,7 +2204,8 @@ const file_plugin_grpc_protocol_rooms_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\"\n" +
 	"\finstructions\x18\x05 \x01(\tR\finstructions\x12 \n" +
 	"\x02of\x18\x06 \x01(\v2\x10.protocol.RoomOfR\x02of\x12\x1c\n" +
-	"\tconnected\x18\a \x01(\tR\tconnected\"\x83\x01\n" +
+	"\tconnected\x18\a \x01(\tR\tconnected\x12\x12\n" +
+	"\x04away\x18\b \x01(\bR\x04away\"\x83\x01\n" +
 	"\x18RegisterRoomAgentRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12)\n" +
 	"\x05agent\x18\x02 \x01(\v2\x13.protocol.RoomAgentR\x05agent\x12 \n" +
@@ -2190,7 +2213,7 @@ const file_plugin_grpc_protocol_rooms_proto_rawDesc = "" +
 	"\x19RegisterRoomAgentResponse\x123\n" +
 	"\n" +
 	"registered\x18\x01 \x01(\v2\x13.protocol.RoomAgentR\n" +
-	"registered\"\xfd\x01\n" +
+	"registered\"\x9b\x02\n" +
 	"\x11CreateRoomRequest\x12\x1a\n" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12#\n" +
 	"\x02by\x18\x02 \x01(\v2\x13.protocol.RoomAgentR\x02by\x12\x12\n" +
@@ -2198,7 +2221,8 @@ const file_plugin_grpc_protocol_rooms_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\"\n" +
 	"\finstructions\x18\x05 \x01(\tR\finstructions\x12 \n" +
 	"\x02of\x18\x06 \x01(\v2\x10.protocol.RoomOfR\x02of\x12+\n" +
-	"\x06agents\x18\a \x03(\v2\x13.protocol.RoomAgentR\x06agents\">\n" +
+	"\x06agents\x18\a \x03(\v2\x13.protocol.RoomAgentR\x06agents\x12\x1c\n" +
+	"\tconnected\x18\b \x01(\tR\tconnected\">\n" +
 	"\x12CreateRoomResponse\x12(\n" +
 	"\acreated\x18\x01 \x01(\v2\x0e.protocol.RoomR\acreated\"S\n" +
 	"\x10ListRoomsRequest\x12\x1a\n" +
