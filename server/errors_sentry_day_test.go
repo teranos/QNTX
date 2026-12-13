@@ -3,6 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -66,22 +69,75 @@ func TestAProjectSentryCountsPastItsCapStandsOnTheIsland(t *testing.T) {
 	assert.True(t, standing.since.Equal(time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)))
 	assert.True(t, standing.until.Equal(time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)), "until the next UTC midnight")
 
-	shown, failure := sentryShown(func() []insight { return nil }, standing, now)
-	require.Len(t, shown.Presses, 1)
-	assert.Equal(t, waitsPress{
-		Says: "+10 qntx-app", Does: "approve", Path: sentryRaisePath, Sent: map[string]string{"project": "qntx-app"},
-		Then: "qntx-app takes 110 today; its latest 10 held back are sent",
-	}, shown.Presses[0])
+	// "I said the +10 ui should be in QNTX WEB"
+	// "One row per violating project and a link to the App and an element for it in Web"
+	shown, failure := sentryShown(someErrors, standing, now)
+	assert.Empty(t, shown.Presses, "+10 is pressed in QNTX-Web, not on the island")
+	assert.Equal(t, []string{"qntx-app took 123 of 100 (counted by sentry)"}, shown.rows)
+	assert.Equal(t, sentryDayLink, shown.link)
+	assert.Empty(t, shown.shows, "the latest errors are in the element, not under the full day")
 	starts := sentryStarts("token", shown, failure, standing)
 	assert.True(t, apns.Fits(starts), "Apple takes its start")
 	assert.True(t, apns.Fits(sentryMoves("token", shown, failure, standing)), "and its moves")
 	assert.Equal(t, "Sentry took 123 of qntx-app's 100 errors today", starts.Title)
 
-	// 「[Opus 5.5] The press is carried as A2UI's action names it: its option is +10 qntx-app, to the raise.」
+	// 「[Opus 5.5] The phone is said the row and where a tap opens, and no option.」
 	state, err := json.Marshal(starts.State)
 	require.NoError(t, err)
-	assert.Contains(t, string(state), `"label":"+10 qntx-app"`)
-	assert.Contains(t, string(state), `"path":"/api/sentry/raise"`)
+	assert.Contains(t, string(state), `"rows":["qntx-app took 123 of 100 (counted by sentry)"]`)
+	assert.Contains(t, string(state), `"link":"sentry-day"`)
+	assert.Contains(t, string(state), `"options":[]`)
+	assert.NotContains(t, string(state), `/api/sentry/raise`)
+}
+
+// "One row per violating project"
+// 「[Opus 5.5] Two projects full are two rows, each its own, not one line joined.」
+func TestEachFullProjectIsARowOfItsOwn(t *testing.T) {
+	now := time.Date(2026, 12, 12, 15, 30, 0, 0, time.UTC)
+	standing, stands := fullStanding([]dayFull{
+		{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"},
+		{Project: "qntx-go", Took: 140, PerDay: 110, CountedBy: "node"},
+	}, now)
+	require.True(t, stands)
+	assert.Equal(t, "Sentry's day is full for qntx-app, qntx-go", standing.failure.Title)
+	shown, _ := sentryShown(someErrors, standing, now)
+	assert.Equal(t, []string{"qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 140 of 110 (counted by node)"}, shown.rows)
+}
+
+// "an element for it in Web"
+// 「[Opus 5.5] The element reads each capped project's day: what it took, of what, by whose count, and whether full.」
+func TestTheSentryDayIsReadForTheElement(t *testing.T) {
+	now := time.Now()
+	s, _ := dayServer(t, &now, map[string]int{"qntx-app": 123, "qntx-go": 37, "qntx-island": 5})
+	w := httptest.NewRecorder()
+	s.HandleSentryDay(w, httptest.NewRequest(http.MethodGet, sentryDayPath, nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var said struct {
+		Day      string `json:"day"`
+		RaisedBy int    `json:"raised_by"`
+		Projects []struct {
+			Project   string `json:"project"`
+			Took      int    `json:"took"`
+			PerDay    int    `json:"per_day"`
+			CountedBy string `json:"counted_by"`
+			Full      bool   `json:"full"`
+		} `json:"projects"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &said))
+	assert.Equal(t, now.UTC().Format(time.DateOnly), said.Day)
+	assert.Equal(t, 10, said.RaisedBy)
+	require.Len(t, said.Projects, 3)
+	assert.Equal(t, "qntx-app", said.Projects[0].Project)
+	assert.Equal(t, 123, said.Projects[0].Took)
+	assert.Equal(t, 100, said.Projects[0].PerDay)
+	assert.Equal(t, "sentry", said.Projects[0].CountedBy)
+	assert.True(t, said.Projects[0].Full)
+	assert.Equal(t, "qntx-go", said.Projects[1].Project)
+	assert.False(t, said.Projects[1].Full)
+
+	post := httptest.NewRecorder()
+	s.HandleSentryDay(post, httptest.NewRequest(http.MethodPost, sentryDayPath, nil))
+	assert.Equal(t, http.StatusMethodNotAllowed, post.Code)
 }
 
 // "Set daily limit of 100 errors for the island per day owned by QNTX"
@@ -247,4 +303,16 @@ func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, map[string]int{"island-0": 1, "island-1": 0, "island-2": 0}, sent)
+}
+
+// 「[Opus 5.5] A second project full the same UTC day changes only the rows: the island is pushed again for it.」
+func TestASecondFullProjectChangesWhatTheIslandWasShown(t *testing.T) {
+	one := waitsShown{Segments: []waitsSegment{}, Presses: []waitsPress{}, rows: []string{"qntx-app took 173 of 100 (counted by sentry)"}, link: sentryDayLink}
+	two := one
+	two.rows = append(slices.Clone(one.rows), "qntx-go took 101 of 100 (counted by sentry)")
+	assert.NotEqual(t, shownAs(one), shownAs(two))
+	unlinked := one
+	unlinked.link = ""
+	assert.NotEqual(t, shownAs(one), shownAs(unlinked))
+	assert.Equal(t, shownAs(one), shownAs(one))
 }
