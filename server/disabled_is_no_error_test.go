@@ -54,8 +54,8 @@ func standServerWithOneOff(t *testing.T, off string, names ...string) (*QNTXServ
 	return s, sys, written
 }
 
-// A namespace ROOT disabled holds no push being waited on. The re-arm at boot
-// does not ask it and says nothing about it. Before, every boot said
+// 「[Opus 5.5] A namespace ROOT disabled holds no push being waited on. The re-arm at boot」
+// 「[Opus 5.5] does not ask it and says nothing about it. Before, every boot said」
 // "ci.watch could not re-arm" with "pond is disabled" and put it on the row.
 func TestTheReArmAtBootSaysNothingOfANamespaceRootDisabled(t *testing.T) {
 	s, _, written := standServerWithOneOff(t, "pond", "orchard", "pond")
@@ -73,8 +73,8 @@ func TestTheReArmAtBootSaysNothingOfANamespaceRootDisabled(t *testing.T) {
 	assert.Empty(t, s.handlerFailures.Since(time.Hour), "a disabled namespace was put on the row as a failing handler")
 }
 
-// A pixel hit for a market ROOT disabled is not kept, as ROOT chose. The node
-// failed at nothing, so nothing is said as an error.
+// 「[Opus 5.5] A pixel hit for a market ROOT disabled is not kept, as ROOT chose. The node」
+// 「[Opus 5.5] failed at nothing, so nothing is said as an error.」
 func TestAnArrivalAtADisabledMarketIsNoError(t *testing.T) {
 	s, sys, written := standServerWithOneOff(t, "pond", "pond")
 	define(t, sys, "pond", "boutique", time.Now().Add(-time.Minute))
