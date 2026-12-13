@@ -21,20 +21,20 @@ import (
 // 「[Opus 5.5] pulse/async's Store finds these on the *sql.DB's driver and writes its jobs」
 // 「[Opus 5.5] through crates/ats-sqlite/src/jobs.rs, under the same write lock as Exec.」
 
-// CreateJob writes one job, row being crates/ats-sqlite's JobRow as JSON.
+// 「[Opus 5.5] CreateJob writes one job, row being crates/ats-sqlite's JobRow as JSON.」
 func (d *RustDriver) CreateJob(row []byte) error {
 	_, err := d.writeJob("job_create", row, func(j *C.char) C.ExecResultC { return C.job_create(d.store, j) })
 	return err
 }
 
-// UpdateJob writes one job's status row, and its payload only if row holds a
-// different one; it says how many jobs it updated, 0 for one that is not there.
+// 「[Opus 5.5] UpdateJob writes one job's status row, and its payload only if row holds a」
+// 「[Opus 5.5] different one; it says how many jobs it updated, 0 for one that is not there.」
 func (d *RustDriver) UpdateJob(row []byte) (int64, error) {
 	return d.writeJob("job_update", row, func(j *C.char) C.ExecResultC { return C.job_update(d.store, j) })
 }
 
-// ForgetPayloads removes the payloads of at most atMost of handler's completed
-// or cancelled jobs, and says how many.
+// 「[Opus 5.5] ForgetPayloads removes the payloads of at most atMost of handler's completed」
+// 「[Opus 5.5] or cancelled jobs, and says how many.」
 func (d *RustDriver) ForgetPayloads(handler string, atMost int) (int64, error) {
 	cHandler := C.CString(handler)
 	defer C.free(unsafe.Pointer(cHandler))
