@@ -1245,6 +1245,26 @@ func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages i
 	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
 }
 
+// WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its
+// own, holding no lock of the store's, waiting up to wait for the readers
+// there are. Readers that always overlap never leave the WAL a moment to start
+// over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had
+// 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.
+func (rs *RustStore) WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error) {
+	if rs.dbPath == "" {
+		return 0, 0, 0, nil
+	}
+	cPath := C.CString(rs.dbPath)
+	defer C.free(unsafe.Pointer(cPath))
+	result := C.storage_wal_checkpoint_restart_at(cPath, C.uint32_t(wait.Milliseconds()))
+	if !result.success {
+		msg := C.GoString(result.error_msg)
+		C.storage_string_free(result.error_msg)
+		return 0, 0, 0, errors.Newf("RESTART WAL checkpoint of %s failed: %s", rs.dbPath, msg)
+	}
+	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
+}
+
 // WALCheckpoint is TRUNCATE once this file's WAL has reached truncateAt, and
 // PASSIVE before that: TRUNCATE closes every reader for its length.
 func (rs *RustStore) WALCheckpoint(truncateAt int64) (busy, walPages, checkpointedPages int, err error) {
