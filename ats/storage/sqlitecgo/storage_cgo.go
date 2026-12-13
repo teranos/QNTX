@@ -1196,11 +1196,11 @@ func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages i
 	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
 }
 
-// WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its
-// own, holding no lock of the store's, waiting up to wait for the readers
-// there are. Readers that always overlap never leave the WAL a moment to start
-// over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had
-// 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.
+// 「[Opus 5.5] WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's, waiting up to wait for the readers」
+// 「[Opus 5.5] there are. Readers that always overlap never leave the WAL a moment to start」
+// 「[Opus 5.5] over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had」
+// 「[Opus 5.5] 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.」
 func (rs *RustStore) WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error) {
 	if rs.dbPath == "" {
 		return 0, 0, 0, nil
