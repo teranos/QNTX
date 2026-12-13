@@ -80,7 +80,10 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	}
 
 	// Operational tables on disk. Runs migrations; attestations never land here.
+	// "make sure QNTX can boot under a minute": each step says what it took.
+	step := bootStep()
 	rustStore, err := sqlitecgo.NewFileStore(dbPath)
+	step("operational store opened")
 	if err != nil {
 		return nil, nil, "", nil, errors.Wrapf(err,
 			"failed to open the operational store at %s for the parquet backend", dbPath)
@@ -96,11 +99,13 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	// The parquet-backed attestation store is the record. A write lands in
 	// the namespace's own operational file, and is sent from there (ADR-037).
 	duckStore, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceDefault)
+	step("default record opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open parquet store at %s", location)
 	}
 	defaultLanding, err := openLanding(dbPath, duckdbcgo.NamespaceDefault, parquetRecord{duckStore})
+	step("default landing opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, err
@@ -110,11 +115,13 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	// A node's own records — who was admitted, refused, released. system is a
 	// node itself, so these belong to its store rather than a project's.
 	systemDuck, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceSystem)
+	step("system record opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open the system store at %s", location)
 	}
 	systemLanding, err := openLanding(dbPath, duckdbcgo.NamespaceSystem, parquetRecord{systemDuck})
+	step("system landing opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, err
@@ -124,6 +131,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	// Watchers live here too: a declaration is an object, a fire is a row in a
 	// stream, and neither belongs in the operational SQLite above.
 	watcherStore, err := duckdbcgo.NewWatcherStore(location, duckdbcgo.NamespaceDefault)
+	step("watchers opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open watchers at %s", location)
@@ -155,6 +163,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	// what they were finding, and adds the watchers on top.
 	// Spans every namespace at the location.
 	namespaces, err := duckdbcgo.NewNamespaceStore(location)
+	step("namespaces opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open namespaces at %s", location)
@@ -892,5 +901,16 @@ func flushWatcherFires(watchers *duckdbcgo.WatcherStore, interval time.Duration)
 				failures = 0
 			}
 		}()
+	}
+}
+
+// bootStep is a step of the open that says, at info, how long it took since
+// the step before it: the open said nothing for minutes on Q.
+func bootStep() func(string) {
+	last := time.Now()
+	return func(what string) {
+		now := time.Now()
+		logger.Logger.Infow("Boot step", "step", what, "took_ms", now.Sub(last).Milliseconds())
+		last = now
 	}
 }
