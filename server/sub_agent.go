@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/claudecode"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
