@@ -215,6 +215,15 @@ a delay; the node logs each decision with who made it.
 - Pressing the collection to open the receiver's chat with the overlay.
 - Approval packs.
 - A proof in the iPhone Simulator in CI, so a change is shown working without a phone. A push does not start a Live Activity in CI's Simulator (QNTX-App#31): the test starts it in the app, with what the node would send, and everything after runs for real.
+- What was released, standing until its turn ended:
+
+  "the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
+
+  "and i see the first sentence of the last message of an agent in the live activity as the last thing"
+
+  "and that is the thing to dismiss or be dismissed automatically after 25 minutes"
+
+  「[Fable 5.2] Not seen on a phone. laye says it for an agent a node runs (Ground-Institute/laye#127). The app leaves its activity standing after such a press from teranos/ios-common v0.4.18 (teranos/ios-common#30); an app on an older tag ends it a minute after the press. Once it is seen on a phone, "How long it stands" above says it.」
 
 ## Open defect
 
