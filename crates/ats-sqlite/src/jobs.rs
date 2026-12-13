@@ -1,5 +1,5 @@
-//! The job store's writes: pulse/async's Store calls these through `job_*` in
-//! `sql_ffi.rs`.
+//! 「[Opus 5.5] The job store's writes: pulse/async's Store calls these through `job_*` in」
+//! 「[Opus 5.5] `sql_ffi.rs`.」
 //!
 //! "The job store moves into ats-sqlite, with the payload written once and a
 //! small status row that gets updated."
@@ -14,8 +14,8 @@ use serde::Deserialize;
 
 use crate::error::{Result, SqliteError};
 
-/// One async_ix_jobs row as pulse/async's Store writes it, each column the
-/// value Go has already decided (NULL or not, its time as RFC 3339).
+/// 「[Opus 5.5] One async_ix_jobs row as pulse/async's Store writes it, each column the」
+/// 「[Opus 5.5] value Go has already decided (NULL or not, its time as RFC 3339).」
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct JobRow {
     pub id: String,
@@ -42,8 +42,8 @@ pub struct JobRow {
     pub updated_at: String,
 }
 
-/// A job's writes land together or not at all. A savepoint, not BEGIN: Go may
-/// already hold a transaction on this connection.
+/// 「[Opus 5.5] A job's writes land together or not at all. A savepoint, not BEGIN: Go may」
+/// 「[Opus 5.5] already hold a transaction on this connection.」
 fn together<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
     conn.execute_batch("SAVEPOINT ats_job")?;
     match f() {
@@ -82,8 +82,8 @@ fn keep_payload(conn: &Connection, job: &JobRow) -> Result<()> {
     Ok(())
 }
 
-/// CreateJob. exec_trace_* is absent on purpose: it is written when the job
-/// runs, and a job being created has not run.
+/// 「[Opus 5.5] CreateJob. exec_trace_* is absent on purpose: it is written when the job」
+/// 「[Opus 5.5] runs, and a job being created has not run.」
 pub fn create(conn: &Connection, job: &JobRow) -> Result<()> {
     together(conn, || {
         conn.execute(
@@ -126,9 +126,9 @@ pub fn create(conn: &Connection, job: &JobRow) -> Result<()> {
     })
 }
 
-/// UpdateJob: the small row, and the payload only if `job` holds a different
-/// one. The trace columns are not written: what caused a job is true once, at
-/// creation. Says how many rows it updated, 0 for a job that is not there.
+/// 「[Opus 5.5] UpdateJob: the small row, and the payload only if `job` holds a different」
+/// 「[Opus 5.5] one. The trace columns are not written: what caused a job is true once, at」
+/// 「[Opus 5.5] creation. Says how many rows it updated, 0 for a job that is not there.」
 pub fn update(conn: &Connection, job: &JobRow) -> Result<usize> {
     together(conn, || {
         let n = conn.execute(
