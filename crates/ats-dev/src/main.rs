@@ -18,7 +18,7 @@
 //! ats-dev [--db FILE] stats
 //! ats-dev [--db FILE] key                       # the signing key's did:key and file
 //! ats-dev [--db FILE] push NODE [ID...]         # send rows to a node, the request signed by the key; one JSON line per row
-//! ats-dev [--db FILE] bench load N [--step S] [--batch K] [--replace] | probe N | query | replay STREAM   # see bench/README.md
+//! 「[Opus 5.5] ats-dev [--db FILE] bench load N [--step S] [--batch K] [--replace] | probe N | query | replay STREAM   # see bench/README.md」
 //! ats-dev [--db FILE] verify [ID]               # valid / invalid / unsigned, one line each; exit 1 if any is invalid
 //! ats-dev [--db FILE] alias add A B | rm A B | ls | resolve X
 //! ```
