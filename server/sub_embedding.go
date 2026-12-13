@@ -31,7 +31,6 @@ func (embeddingSubsystem) Init(s *QNTXServer) error {
 		Invalidator: s.embeddingClusterInvalidator,
 	}
 	s.setupCheckpointSchedule()
-	s.setupCIWatch()
 	s.setupWeeklyReport(s.deps.cfg)
 	s.setupReading(s.deps.cfg)
 	// The node's mail is held from setupWeeklyReport on.
