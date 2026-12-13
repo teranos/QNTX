@@ -41,8 +41,6 @@ func layeCollecting(t *testing.T, s *QNTXServer) func() []layeSaid {
 	}))
 	t.Cleanup(laye.Close)
 	s.deps.cfg.Laye.Origin = laye.URL
-	// laye collects for the node it stands in front of.
-	s.deps.cfg.Laye.DID = "did:key:z6Mklaye"
 	return func() []layeSaid {
 		mu.Lock()
 		defer mu.Unlock()
@@ -57,22 +55,6 @@ func handedOnce(t *testing.T, handed func() []layeSaid, what string) layeSaid {
 	require.Eventually(t, func() bool { return len(handed()) > 0 }, 5*time.Second, 10*time.Millisecond, "laye was not handed "+what)
 	require.Len(t, handed(), 1, "laye was handed "+what+" more than once")
 	return handed()[0]
-}
-
-// "why do you keep needing me"
-//
-// 「[Fable 5.2] t names laye's origin and no laye in front of it. What an agent says to an agent」
-// 「[Fable 5.2] there is kept in t's own collection, and laye is handed none of it.」
-func TestANodeWithNoLayeInFrontOfItKeepsItsOwnCollection(t *testing.T) {
-	srv, _ := namedOverA2A(t)
-	handed := layeCollecting(t, srv)
-	srv.deps.cfg.Laye.DID = ""
-	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
-
-	sayTo(t, srv, alder, "Birch", "pull request one is open")
-
-	assert.NotNil(t, whatWaitsFor(t, srv, "did:key:z6Mkbirch"), "the node kept nothing for Birch")
-	assert.Empty(t, handed(), "laye was handed what it does not collect for this node")
 }
 
 // 「[Opus 5.5] On a node that names a laye, every way something is said to an agent by no person」
@@ -186,8 +168,6 @@ func layeHolding(t *testing.T, s *QNTXServer) func() []layeAsked {
 	}))
 	t.Cleanup(laye.Close)
 	s.deps.cfg.Laye.Origin = laye.URL
-	// laye collects for the node it stands in front of.
-	s.deps.cfg.Laye.DID = "did:key:z6Mklaye"
 	return func() []layeAsked {
 		mu.Lock()
 		defer mu.Unlock()

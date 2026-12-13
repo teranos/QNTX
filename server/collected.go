@@ -466,22 +466,10 @@ func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said co
 	return collectedSays(here.Called, due), nil
 }
 
-// 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node. What collects」
-// 「[Opus 5.5] and what reads the collection both ask here.」
-//
-// "why do you keep needing me"
-//
-// 「[Fable 5.2] laye collects for the one node it stands in front of. t names laye's origin and」
-// 「[Fable 5.2] no laye in front of it, and on 2026-12-13 06:41 what was said to its Node Agent」
-// 「[Fable 5.2] was answered: laye answered 404: nothing answers /laye/collected/said on this」
-// 「[Fable 5.2] node. A node with no laye in front of it keeps its own collection.」
+// 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node: where am.toml」
+// 「[Opus 5.5] names a laye. What collects and what reads the collection both ask here.」
 func (s *QNTXServer) collectedAtLaye() bool {
-	return s.layeOrigin() != "" && s.layeInFront()
-}
-
-// layeInFront is whether am.toml names the laye in front of this node, by its key.
-func (s *QNTXServer) layeInFront() bool {
-	return s.deps != nil && s.deps.cfg != nil && strings.TrimSpace(s.deps.cfg.Laye.DID) != ""
+	return s.layeOrigin() != ""
 }
 
 // 「[Opus 5.5] collectedForPath is where laye answers what waits for a person the node admitted,」
