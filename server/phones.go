@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
-	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -413,14 +412,18 @@ var leavesAfter = time.Minute
 func (s *QNTXServer) keepShowingWhatWaits() {
 	tick := time.NewTicker(collectedLooked)
 	defer tick.Stop()
+	// 「[Opus 5.5] A session that begins to wait on a person is shown as the core says it」
+	// 「[Opus 5.5] (herdr phase 4), not at the next look.」
+	sessionsChanged := s.coreFeeds.told()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
-			if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
-				s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
-			}
+		case <-sessionsChanged:
+		}
+		if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
+			s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
 		}
 	}
 }
@@ -666,7 +669,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 	var sentryWears *errors.Error
 	var sentryStale time.Time
 	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
-	var blocked []herdr.Terminal
+	var blocked []blockedSession
 	var sessionsErr error
 	sessionsRead := false
 	for token, stands := range live {
