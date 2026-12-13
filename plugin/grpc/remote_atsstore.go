@@ -9,6 +9,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // RemoteATSStore is a gRPC client wrapper for the attestation store.
@@ -71,9 +72,9 @@ func (r *RemoteATSStore) GenerateAndCreateAttestation(ctx context.Context, cmd *
 
 // "if k took the list in memory and wrote it in one transaction, the drain would go far faster"
 //
-// 「[Opus 5.5] BatchGenerateAndCreateAttestations creates many attestations in one write, the」
-// 「[Opus 5.5] node naming each, and says how many it created: on a failure, how many were」
-// 「[Opus 5.5] created before it.」
+// 「[Opus 5.5] BatchGenerateAndCreateAttestations creates many attestations, one write for each」
+// 「[Opus 5.5] call the node takes in whole, the node naming each, and says how many it」
+// 「[Opus 5.5] created: on a failure, how many were created before it.」
 func (r *RemoteATSStore) BatchGenerateAndCreateAttestations(ctx context.Context, cmds []*types.AsCommand) (int, error) {
 	if len(cmds) == 0 {
 		return 0, nil
@@ -87,17 +88,51 @@ func (r *RemoteATSStore) BatchGenerateAndCreateAttestations(ctx context.Context,
 		protoCmds[i] = protoCmd
 	}
 
-	resp, err := r.client.BatchGenerateAndCreateAttestations(ctx, &protocol.BatchGenerateAttestationRequest{
-		AuthToken: r.authToken,
-		Commands:  protoCmds,
-	})
+	lots, err := callsUnder(atsStoreCallMost, r.authToken, protoCmds)
 	if err != nil {
-		return 0, errors.Wrap(err, "gRPC BatchGenerateAndCreateAttestations failed")
+		return 0, err
 	}
-	if !resp.Success {
-		return int(resp.Created), errors.Newf("%d of %d attestations were created: %s", resp.Created, len(cmds), resp.Error)
+
+	created := 0
+	for _, lot := range lots {
+		resp, err := r.client.BatchGenerateAndCreateAttestations(ctx, &protocol.BatchGenerateAttestationRequest{
+			AuthToken: r.authToken,
+			Commands:  lot,
+		})
+		if err != nil {
+			return created, errors.Wrapf(err, "gRPC BatchGenerateAndCreateAttestations failed after %d of %d attestations were created", created, len(cmds))
+		}
+		created += int(resp.Created)
+		if !resp.Success {
+			return created, errors.Newf("%d of %d attestations were created: %s", created, len(cmds), resp.Error)
+		}
 	}
-	return int(resp.Created), nil
+	return created, nil
+}
+
+// callsUnder splits commands, in order, into calls of at most most bytes each.
+// A command no call can hold is refused before any is sent.
+func callsUnder(most int, authToken string, cmds []*protocol.AttestationCommand) ([][]*protocol.AttestationCommand, error) {
+	bare := proto.Size(&protocol.BatchGenerateAttestationRequest{AuthToken: authToken})
+	var calls [][]*protocol.AttestationCommand
+	var call []*protocol.AttestationCommand
+	size := bare
+	for i, cmd := range cmds {
+		each := proto.Size(&protocol.BatchGenerateAttestationRequest{Commands: []*protocol.AttestationCommand{cmd}})
+		if bare+each > most {
+			return nil, errors.Newf("command %d of %d is %d bytes on the wire, more than the %d one call to the node holds; none is sent", i+1, len(cmds), each, most)
+		}
+		if size+each > most {
+			calls = append(calls, call)
+			call, size = nil, bare
+		}
+		call = append(call, cmd)
+		size += each
+	}
+	if len(call) > 0 {
+		calls = append(calls, call)
+	}
+	return calls, nil
 }
 
 // sayCommand says a command on the wire: who made it, when, and its version,

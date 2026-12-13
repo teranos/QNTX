@@ -337,6 +337,10 @@ func (m *ServicesManager) serve(
 	})
 }
 
+// atsStoreCallMost is the most one call to the node's ATSStore holds: what its
+// server takes in, and what a batch from a plugin is split under.
+const atsStoreCallMost = 4 << 20
+
 // startATSStoreService starts the ATSStore gRPC service
 func (m *ServicesManager) startATSStoreService(ctx context.Context) (string, error) {
 	listener, err := listenLocal()
@@ -345,7 +349,7 @@ func (m *ServicesManager) startATSStoreService(ctx context.Context) (string, err
 	}
 
 	// Create gRPC server
-	m.atsStoreServer = grpc.NewServer()
+	m.atsStoreServer = grpc.NewServer(grpc.MaxRecvMsgSize(atsStoreCallMost))
 	protocol.RegisterATSStoreServiceServer(m.atsStoreServer, m.atsStore)
 
 	return m.serveAt(ctx, "ATSStore", m.atsStoreServer, listener, &m.endpoints.ATSStore), nil

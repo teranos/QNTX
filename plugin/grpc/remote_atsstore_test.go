@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func startATSStoreServer(t *testing.T, store ats.AttestationStore, authToken str
 	listener, err := net.Listen("tcp", "localhost:0")
 	require.NoError(t, err)
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(grpc.MaxRecvMsgSize(atsStoreCallMost))
 	protocol.RegisterATSStoreServiceServer(grpcServer, server)
 
 	go func() {
@@ -246,4 +247,52 @@ func TestRemoteATSStore_BatchGenerateAndCreateAttestations(t *testing.T) {
 	created, err = client.BatchGenerateAndCreateAttestations(ctx, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 0, created)
+}
+
+// A batch larger than one call to the node holds is sent as several calls, each taken in whole.
+func TestRemoteATSStore_ABatchOverOneCallIsSentAsSeveral(t *testing.T) {
+	store, _ := qntxtest.CreateTestStore(t)
+	logger := zaptest.NewLogger(t).Sugar()
+	addr, cleanup := startATSStoreServer(t, store, "test-token")
+	defer cleanup()
+	ctx := context.Background()
+
+	version, err := named.TextOf("version", "0.1.0")
+	require.NoError(t, err)
+	row := func(n string, raw int) *types.AsCommand {
+		return &types.AsCommand{
+			Subjects:      []string{"linkedin:messages.csv"},
+			Predicates:    []string{"linkedin:row"},
+			Contexts:      []string{"linkedin:export:pond"},
+			Attributes:    map[string]any{"row": n, "raw": strings.Repeat("a", raw)},
+			When:          types.Now{},
+			By:            types.ByNode{},
+			Source:        "ix-linkedin",
+			SourceVersion: types.VersionNamed{Version: version},
+		}
+	}
+
+	client, err := NewRemoteATSStore(ctx, addr, "test-token", logger)
+	require.NoError(t, err)
+	defer client.Close()
+
+	var cmds []*types.AsCommand
+	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
+		cmds = append(cmds, row(n, 1<<20))
+	}
+	created, err := client.BatchGenerateAndCreateAttestations(ctx, cmds)
+	require.NoError(t, err)
+	assert.Equal(t, 6, created)
+
+	created, err = client.BatchGenerateAndCreateAttestations(ctx, []*types.AsCommand{row("7", 1), row("8", atsStoreCallMost)})
+	require.Error(t, err)
+	assert.Equal(t, 0, created)
+
+	held, err := store.GetAttestations(ats.AttestationFilter{Predicates: []string{"linkedin:row"}, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded()})
+	require.NoError(t, err)
+	rows := map[any]bool{}
+	for _, as := range held {
+		rows[as.Attributes["row"]] = true
+	}
+	assert.Equal(t, map[any]bool{"1": true, "2": true, "3": true, "4": true, "5": true, "6": true}, rows)
 }
