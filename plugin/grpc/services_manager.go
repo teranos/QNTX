@@ -337,8 +337,8 @@ func (m *ServicesManager) serve(
 	})
 }
 
-// atsStoreCallMost is the most one call to the node's ATSStore holds: what its
-// server takes in, and what a batch from a plugin is split under.
+// 「[Opus 5.5] atsStoreCallMost is the most one call to the node's ATSStore holds: what its」
+// 「[Opus 5.5] server takes in, and what a batch from a plugin is split under.」
 const atsStoreCallMost = 4 << 20
 
 // startATSStoreService starts the ATSStore gRPC service
