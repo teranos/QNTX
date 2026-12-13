@@ -29,7 +29,7 @@
 
 - 「[Opus 5.5] A name is read only from a card whose signature is the key the card names. One name said by two keys is held by neither: a primary refuses `/n/<label>` for each peer saying it, and a peer saying the primary's own name.」
 
-## 「[Fable 5.2] What a caller signs for」
+## 「[Opus 5.5] What a caller signs for」
 
 "i mean like, what the node names itself right?"
 
