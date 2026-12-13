@@ -344,6 +344,7 @@
     "sites": [
       "server/errors_sentry.go",
       "server/errors_sentry_day.go",
+      "server/phones_sentry.go",
       "server/sentry_refusal_kept.go"
     ]
   },
