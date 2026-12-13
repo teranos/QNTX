@@ -25,11 +25,7 @@ func (s *QNTXServer) runClaude(ctx context.Context, said claudecode.Said, each f
 	if !runs {
 		return said.Run(ctx, each)
 	}
-	run := claudeharness.Run{
-		Home: said.Home, Session: said.Session, Resumes: said.Resumes,
-		Model: said.Model, Effort: said.Effort, Token: said.Token, System: said.System,
-		MCP: said.MCP, Mode: said.Mode, Allow: said.Allow, Env: said.Env, Apart: said.Apart, Herdr: said.Herdr,
-	}
+	run := claudeharness.RunOf(said)
 	var answer claudeharness.Answer
 	ended, err := saidInBackend(ctx, backend, said.Says, run, func(event a2asdk.Event) error {
 		var record claudeharness.Record

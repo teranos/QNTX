@@ -77,6 +77,9 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(phonesPath, s.HandlePhone)
 	// 「[Opus 5.5] A press on the island, as A2UI's action, carried to what it names (phones_island.go).」
 	s.answer(phonesActionPath, s.HandlePhoneAction)
+	// 「[Opus 5.5] +10 of a project's full day with Sentry, as the island presses it (errors_sentry_day.go).」
+	s.answer(sentryRaisePath, s.HandleSentryRaise)
+	s.answer(sentryDayPath, s.HandleSentryDay)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.
