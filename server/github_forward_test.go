@@ -101,7 +101,7 @@ func TestOnlyAForwardNobodyAnsweredIsSentAgain(t *testing.T) {
 	status = http.StatusNotFound
 	answered := fail("answered")
 
-	swept, err := sweepForwards(queue, zap.NewNop().Sugar())
+	swept, err := sweepForwards(queue, &handler.silent, zap.NewNop().Sugar())
 	require.NoError(t, err)
 	assert.Equal(t, 1, swept)
 
@@ -186,4 +186,53 @@ func TestAForwardNodeThatStoppedAnsweringIsSaidOnceAndItsReturnOnce(t *testing.T
 	if assert.Len(t, back, 1, "the node's return is said once") {
 		assert.EqualValues(t, 3, back[0].ContextMap()["missed"])
 	}
+}
+
+// "yo, more PERFotunities ?"
+//
+// 「[Opus 5.5] A node still silent is sent one forward a pass; once it takes that one, the」
+// 「[Opus 5.5] next pass sends it the rest.」
+func TestASilentNodeIsSentOneForwardUntilItTakesOne(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer far.Close()
+	queue := async.NewQueue(qntxtest.CreateTestDB(t))
+	handler := &forwardHandler{client: far.Client(), logger: zap.NewNop().Sugar()}
+	for _, guid := range []string{"a", "b", "c"} {
+		job, err := forwardJob(far.URL, "push", guid, "sha256=abc", []byte(`{}`))
+		require.NoError(t, err)
+		require.NoError(t, queue.Enqueue(job))
+		failure := handler.Execute(context.Background(), job)
+		require.Error(t, failure)
+		require.NoError(t, queue.FailJob(job.ID, failure))
+	}
+	queued := func() []*async.Job {
+		jobs, err := queue.ListJobs(async.JobStatusQueued, 10)
+		require.NoError(t, err)
+		return jobs
+	}
+
+	swept, err := sweepForwards(queue, &handler.silent, zap.NewNop().Sugar())
+	require.NoError(t, err)
+	assert.Equal(t, 1, swept, "the node is silent: one forward goes")
+	swept, err = sweepForwards(queue, &handler.silent, zap.NewNop().Sugar())
+	require.NoError(t, err)
+	assert.Zero(t, swept, "the one sent is queued still: none more")
+
+	down.Store(false)
+	probe := queued()
+	require.Len(t, probe, 1)
+	require.NoError(t, handler.Execute(context.Background(), probe[0]))
+	require.NoError(t, queue.CompleteJob(probe[0].ID))
+
+	swept, err = sweepForwards(queue, &handler.silent, zap.NewNop().Sugar())
+	require.NoError(t, err)
+	assert.Equal(t, 2, swept, "the node took one: the rest go")
 }
