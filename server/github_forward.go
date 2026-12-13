@@ -176,6 +176,8 @@ type forwardHandler struct {
 type forwardSilence struct {
 	mu     sync.Mutex
 	missed map[string]int
+	// 「[Opus 5.5] probing is each silent node the sweep has sent one forward to, until it is run.」
+	probing map[string]bool
 }
 
 // 「[Opus 5.5] went says a delivery to `to` was not taken, and whether `to` answered the」
@@ -188,6 +190,7 @@ func (f *forwardSilence) went(to string) (wasAnswering bool) {
 	}
 	n, silent := f.missed[to]
 	f.missed[to] = n + 1
+	delete(f.probing, to)
 	return !silent
 }
 
@@ -198,7 +201,32 @@ func (f *forwardSilence) answered(to string) (missed int, silent bool) {
 	defer f.mu.Unlock()
 	missed, silent = f.missed[to]
 	delete(f.missed, to)
+	delete(f.probing, to)
 	return missed, silent
+}
+
+// "yo, more PERFotunities ?"
+//
+// 「[Opus 5.5] send is whether the sweep sends `to` a forward again. A node that has taken」
+// 「[Opus 5.5] nothing since it went silent is sent one, and no other until that one is run;」
+// 「[Opus 5.5] once it takes one, it is sent the rest.」
+func (f *forwardSilence) send(to string) bool {
+	if f == nil {
+		return true
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, silent := f.missed[to]; !silent {
+		return true
+	}
+	if f.probing[to] {
+		return false
+	}
+	if f.probing == nil {
+		f.probing = map[string]bool{}
+	}
+	f.probing[to] = true
+	return true
 }
 
 func (h *forwardHandler) notTaken(p forwardPayload, why string) {
@@ -248,8 +276,10 @@ func (h *forwardHandler) Execute(ctx context.Context, job *async.Job) error {
 }
 
 // 「[Opus 5.5] sweepForwards queues again every forward the far node never answered, and」
-// 「[Opus 5.5] says how many.」
-func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
+// 「[Opus 5.5] says how many. A node still silent is sent one of them: every job queued」
+// 「[Opus 5.5] again is a row written three times, its whole delivery with it, and on q each」
+// 「[Opus 5.5] holds 9.6 KB to 76 KB of webhook body.」
+func sweepForwards(queue *async.Queue, silence *forwardSilence, logger *zap.SugaredLogger) (int, error) {
 	failed, err := queue.ListJobs(async.JobStatusFailed, forwardsSwept)
 	if err != nil {
 		return 0, errors.Wrap(err, "the failed jobs were not read")
@@ -271,6 +301,9 @@ func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
 			dropped++
 			continue
 		}
+		if !silence.send(forwardTarget(job)) {
+			continue
+		}
 		job.Status, job.Error, job.Completed = async.JobStatusQueued, "", async.NotYet()
 		if err := queue.UpdateJob(job); err != nil {
 			return swept, errors.Wrapf(err, "the forward %s was not queued again", job.ID)
@@ -284,6 +317,15 @@ func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
 		logger.Infow("Forwards the far node did not take were dropped", "forwards", dropped, "kept_for", forwardKeptFor.String())
 	}
 	return swept, nil
+}
+
+// 「[Opus 5.5] forwardTarget is the node a forward's job goes to, read from its payload.」
+func forwardTarget(job *async.Job) string {
+	var p struct {
+		URL string `json:"url"`
+	}
+	_ = json.Unmarshal(job.Payload, &p)
+	return p.URL
 }
 
 // 「[Fable 5.1] dropStaleForwards cancels every queued forward older than forwardKeptFor, in」
@@ -312,17 +354,19 @@ func dropStaleForwards(ctx context.Context, queue *async.Queue, logger *zap.Suga
 	return dropped, nil
 }
 
-// 「[Opus 5.5] registerForwards makes the handler known to the daemon.」
-func (s *QNTXServer) registerForwards() {
+// 「[Opus 5.5] registerForwards makes the handler known to the daemon, and gives it to the sweep.」
+func (s *QNTXServer) registerForwards() *forwardHandler {
 	if s.daemon == nil {
-		return
+		return nil
 	}
-	s.daemon.Registry().Register(&forwardHandler{client: &http.Client{Timeout: forwardWait}, logger: s.logger.Named("forward")})
+	h := &forwardHandler{client: &http.Client{Timeout: forwardWait}, logger: s.logger.Named("forward")}
+	s.daemon.Registry().Register(h)
+	return h
 }
 
 // 「[Opus 5.5] SweepForwards runs the sweep for as long as the node does.」
-func (s *QNTXServer) SweepForwards() {
-	if s.daemon == nil {
+func (s *QNTXServer) SweepForwards(h *forwardHandler) {
+	if s.daemon == nil || h == nil {
 		return
 	}
 	ticker := time.NewTicker(forwardSweepEvery)
@@ -332,7 +376,7 @@ func (s *QNTXServer) SweepForwards() {
 		case <-s.lifetime().Done():
 			return
 		case <-ticker.C:
-			if _, err := sweepForwards(s.daemon.GetQueue(), s.logger.Named("forward")); err != nil {
+			if _, err := sweepForwards(s.daemon.GetQueue(), &h.silent, s.logger.Named("forward")); err != nil {
 				s.logger.Errorw("The forwards nobody answered were not swept", "error", err)
 			}
 		}
