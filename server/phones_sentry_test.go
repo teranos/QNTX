@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -473,4 +474,43 @@ func TestWhenSentryRunsOutIsSaid(t *testing.T) {
 	from, to := sentryPeriod(time.Date(2027, 1, 3, 0, 0, 0, 0, time.UTC))
 	assert.Equal(t, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), from)
 	assert.Equal(t, time.Date(2027, 1, 11, 0, 0, 0, 0, time.UTC), to)
+}
+
+// "Sentry Usage / 1200/2000" and "140 per day / 6 days till quota"
+func TestSlotOneSaysSentrysUsageAndWhenItRunsOut(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	head, side := usageSaid(1064, 9.2, now)
+	if got, want := strings.Join(head, " / "), "Sentry Usage / 1064/2000"; got != want {
+		t.Fatalf("head is %q, want %q", got, want)
+	}
+	if got, want := strings.Join(side, " / "), "221 per day / 4 days till quota"; got != want {
+		t.Fatalf("side is %q, want %q", got, want)
+	}
+	for _, at := range []struct {
+		took    int
+		perHour float64
+		want    string
+	}{
+		{2000, 9.2, "out until 11 Jan"},
+		{1064, 0, "lasts to 11 Jan"},
+		{1064, 0.5, "lasts to 11 Jan"},
+		{1990, 20, "out within 1 hour"},
+		{1064, 40, "23 h till quota"},
+		{0, 3.0, "27 days till quota"},
+	} {
+		head, side := usageSaid(at.took, at.perHour, now)
+		if side[1] != at.want {
+			t.Errorf("took %d at %v an hour: side says %q, want %q", at.took, at.perHour, side[1], at.want)
+		}
+		for _, line := range head {
+			if len(line) > 12 {
+				t.Errorf("head line %q is over 12 characters: it is cut left of the camera", line)
+			}
+		}
+		for _, line := range side {
+			if len(line) > 18 {
+				t.Errorf("side line %q is over 18 characters: it is cut right of the camera", line)
+			}
+		}
+	}
 }

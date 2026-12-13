@@ -43,7 +43,9 @@ type sentryStanding struct {
 	// 「[Opus 5.5] rows are what the island draws under it in place of the latest errors: a project's full day,」
 	// 「[Opus 5.5] one row each. link is what a tap opens in the app: the element +10 is pressed in.」
 	rows []string
-	link string
+	// 「[Fable 5.2] head and side are slot 1 of the expanded island, left and right of the camera (usageSaid).」
+	head, side []string
+	link       string
 	// "And are those errors on the rows errors that belong to the quota breaking project?"
 	// 「[Opus 5.5] owns is which of the latest errors are this standing's own, the only ones drawn under it: a」
 	// 「[Opus 5.5] full project's, or a source the shade holds back. nil owns every error: Sentry refusing refuses」
@@ -102,6 +104,10 @@ func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notR
 	if out := runsOutSaid(took, perHour, now); out != "" && notRead == nil {
 		rows, said = append([]string{out}, rows...), append([]string{out}, said...)
 	}
+	var head, side []string
+	if notRead == nil {
+		head, side = usageSaid(took, perHour, now)
+	}
 	whose := func(source string) bool { return projectOf != nil && sends[projectOf(source)] }
 	says := strings.Join(said, ", ")
 	switch {
@@ -113,7 +119,7 @@ func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notR
 		rows = append(rows, none)
 		says = strings.Join(rows, ", ")
 	}
-	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, rows: rows, link: sentryDayLink, owns: countsAgainstTheMonth(whose), failure: errors.What{
+	return sentryStanding{since: since, until: now.Add(time.Hour), says: says, rows: rows, head: head, side: side, link: sentryDayLink, owns: countsAgainstTheMonth(whose), failure: errors.What{
 		Severity: severity,
 		Context:  errors.Context{Surface: "sentry", Region: "month"},
 		Title:    shadeTitle,
@@ -248,6 +254,8 @@ func sentryShown(latest func() []insight, standing sentryStanding, now time.Time
 		Segments: []waitsSegment{},
 		Presses:  []waitsPress{},
 		rows:     standing.rows,
+		head:     standing.head,
+		side:     standing.side,
 		link:     standing.link,
 	}
 	fits := func(shown waitsShown) bool {
