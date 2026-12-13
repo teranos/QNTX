@@ -66,6 +66,7 @@ func TestTheReArmAtBootSaysNothingOfANamespaceRootDisabled(t *testing.T) {
 	s.handlerFailures = statusline.NewHandlerFailureLog()
 
 	s.setupCIWatch()
+	s.wg.Wait() // 「[Opus 5.5] The re-arm runs after boot, a namespace at a time apart.」
 
 	assert.Zero(t, written.FilterMessage("ci.watch could not re-arm").Len(),
 		"a disabled namespace was said as a re-arm that failed")

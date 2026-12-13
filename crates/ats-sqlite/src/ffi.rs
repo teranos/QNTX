@@ -9,6 +9,7 @@
 //! - String results are owned by caller and must be freed with `storage_string_free()`
 //! - JSON strings passed to functions are copied, caller retains ownership
 
+use std::ffi::CStr;
 use std::os::raw::c_char;
 use std::path::Path;
 use std::ptr;
@@ -295,6 +296,73 @@ impl FfiResult for CheckpointResultC {
             checkpointed_pages: 0,
         }
     }
+}
+
+/// A PASSIVE checkpoint of the database at `path` on a connection of its own:
+/// the caller holds no lock of the store's, and writes go on while it runs.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn storage_wal_checkpoint_passive_at(path: *const c_char) -> CheckpointResultC {
+    qntx_ffi_common::guarded_result("storage_wal_checkpoint_passive_at", || {
+        let failed = |msg: String| CheckpointResultC {
+            success: false,
+            error_msg: cstring_new_or_empty(&msg),
+            busy: 0,
+            wal_pages: 0,
+            checkpointed_pages: 0,
+        };
+        if path.is_null() {
+            return failed("null path".into());
+        }
+        let path = match unsafe { CStr::from_ptr(path) }.to_str() {
+            Ok(p) => p,
+            Err(e) => return failed(format!("path is not UTF-8: {e}")),
+        };
+        match SqliteStore::wal_checkpoint_passive_at(path) {
+            Ok((busy, wal_pages, checkpointed_pages)) => CheckpointResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                busy,
+                wal_pages,
+                checkpointed_pages,
+            },
+            Err(e) => failed(e.to_string()),
+        }
+    })
+}
+
+/// Run a RESTART checkpoint on a connection of its own, waiting up to
+/// `wait_ms` for the readers there are: the caller holds no lock of the
+/// store's.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn storage_wal_checkpoint_restart_at(path: *const c_char, wait_ms: u32) -> CheckpointResultC {
+    qntx_ffi_common::guarded_result("storage_wal_checkpoint_restart_at", || {
+        let failed = |msg: String| CheckpointResultC {
+            success: false,
+            error_msg: cstring_new_or_empty(&msg),
+            busy: 0,
+            wal_pages: 0,
+            checkpointed_pages: 0,
+        };
+        if path.is_null() {
+            return failed("null path".into());
+        }
+        let path = match unsafe { CStr::from_ptr(path) }.to_str() {
+            Ok(p) => p,
+            Err(e) => return failed(format!("path is not UTF-8: {e}")),
+        };
+        match SqliteStore::wal_checkpoint_restart_at(path, wait_ms) {
+            Ok((busy, wal_pages, checkpointed_pages)) => CheckpointResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                busy,
+                wal_pages,
+                checkpointed_pages,
+            },
+            Err(e) => failed(e.to_string()),
+        }
+    })
 }
 
 /// Run a TRUNCATE checkpoint. Closes all provided read connections first,

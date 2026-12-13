@@ -166,11 +166,15 @@ impl UserStore {
     /// fact the location answered and never an empty list standing in.
     pub fn all(&self) -> Result<Vec<UserRecord>> {
         let mut users = Vec::new();
-        for path in self.objects.list(Object::Users, &self.prefix)? {
-            if !path.ends_with(".json") {
-                continue;
-            }
-            let Some(bytes) = self.objects.get(Object::User, &path)? else {
+        let wanted: Vec<String> = self
+            .objects
+            .list(Object::Users, &self.prefix)?
+            .into_iter()
+            .filter(|path| path.ends_with(".json"))
+            .collect();
+        let fetched = self.objects.get_all(Object::User, &wanted)?;
+        for (path, bytes) in wanted.into_iter().zip(fetched) {
+            let Some(bytes) = bytes else {
                 continue;
             };
             let record: UserRecord =
