@@ -49,7 +49,7 @@ func TestTheRustStoreKeepsAJobsPayloadThroughItsStatuses(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, started)
 
-	// A caller handing back a different payload has it kept; none removes it.
+	// 「[Opus 5.5] A caller handing back a different payload has it kept; none removes it.」
 	failed.Payload = []byte(`{"checkpoint":2}`)
 	require.NoError(t, q.UpdateJob(failed))
 	got, err := q.GetJob(job.ID)
