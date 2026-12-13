@@ -36,7 +36,7 @@ location = "s3://bucket/prefix"
 
 `location` is a URL. Supported schemes: `s3://` (production, AWS Lightsail with S3), `file://` (development). No credentials field: the AWS SDK's default credential chain resolves them (IAM role on Lightsail, env vars, `~/.aws/credentials`, etc.). QNTX does not read secrets from `am.toml`.
 
-**Namespace is the top-level prefix.** Every path below is `<location>/<namespace>/<kind>/…` — "everything is part of a namespace", "nothing falls outside of it", "namespace isnt, pick and choose". A deployment always has two: `system` and `default`. That makes isolation structural rather than remembered — a watcher in namespace B does not fire on an attestation in A because it has no path that reaches A, and a schedule created in A stays in A for the same reason.
+「[Opus 5.5] **Namespace is the top-level prefix.** Every path below is `<location>/<namespace>/<kind>/…` — "everything is part of a namespace", "nothing falls outside of it", "namespace isnt, pick and choose". A deployment always has two: `system` and its default, named as [ADR-026](ADR-026-Namespaces.md) says. That makes isolation structural rather than remembered — a watcher in namespace B does not fire on an attestation in A because it has no path that reaches A, and a schedule created in A stays in A for the same reason.」
 
 **Attestations** are Parquet files under `<location>/<namespace>/attestations/`, flat. Accepted writes sit in an in-memory buffer; `flush` copies the buffer to a new file named `{millis}-{uuid}.parquet` and empties it. Files are immutable once written. Reads union the buffer with every file under the prefix.
 
