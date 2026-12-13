@@ -1,4 +1,4 @@
-//! `ats-dev --db FILE [--sync full|normal] bench jobs [N] [--body BYTES] [--replace]`
+//! 「[Opus 5.5] `ats-dev --db FILE [--sync full|normal] bench jobs [N] [--body BYTES] [--replace]`」
 //!
 //! "Then ats-dev bench jobs replays Q's forward sweep."
 //!
@@ -7,8 +7,8 @@
 //! 「[Opus 5.5] sweep, taken by the worker and failed: three writes a job, each its own commit,」
 //! 「[Opus 5.5] through ats_sqlite::jobs, which pulse/async's Store writes through.」
 //!
-//! CSV: `shape,sync,n,body,took_s,updates_per_s,p50_ms,p99_ms,max_ms,wal_MB,written_MB`;
-//! `written_MB` is `/proc/self/io` `write_bytes`, `-` without /proc.
+//! 「[Opus 5.5] CSV: `shape,sync,n,body,took_s,updates_per_s,p50_ms,p99_ms,max_ms,wal_MB,written_MB`;」
+//! 「[Opus 5.5] `written_MB` is `/proc/self/io` `write_bytes`, `-` without /proc.」
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -18,7 +18,7 @@ use sacred_error::Error;
 use crate::{fail, open_sqlite, Opts};
 
 const FORWARD: &str = "github.forward";
-/// server/github_forward.go forwardUnanswered.
+/// 「[Opus 5.5] server/github_forward.go forwardUnanswered.」
 const UNANSWERED: &str = "the far node did not answer";
 const FAR: &str = "http://10.88.0.2:8770/github/webhook";
 
@@ -37,8 +37,8 @@ fn now() -> String {
     )
 }
 
-/// A forwardPayload (server/github_forward.go) of about `bytes`: its body is
-/// []byte, so it travels base64.
+/// 「[Opus 5.5] A forwardPayload (server/github_forward.go) of about `bytes`: its body is」
+/// 「[Opus 5.5] []byte, so it travels base64.」
 fn payload(i: u64, bytes: usize) -> String {
     let head = format!(
         r#"{{"url":"{FAR}","event":"push","delivery":"{i:08x}-0000-0000-0000-000000000000","signature":"sha256={}","body":""#,
