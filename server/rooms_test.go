@@ -13,6 +13,14 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 )
 
+// 「[Opus 5.5] The signum says what it holds, so it is served. On t, 2026-12-13 17:50, the」
+// 「[Opus 5.5] node stopped 25 times because the sigil create gave created and said nothing of it.」
+func TestTheRoomsSignumIsServed(t *testing.T) {
+	signum, err := answeredOf(bareNode().roomsSignum())
+	require.NoError(t, err)
+	require.NoError(t, signum.Check())
+}
+
 // A read past what a provider's int32 holds is refused, not sent on negative.
 func TestARoomReadPastInt32IsRefused(t *testing.T) {
 	s := servedForTest(t)

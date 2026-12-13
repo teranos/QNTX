@@ -170,6 +170,7 @@
   "protocol.CreateRoomRequest.agents": "「[Fable 5.1] Who is in it from the start.」",
   "protocol.CreateRoomRequest.by": "「[Fable 5.1] Who makes it.」",
   "protocol.CreateRoomRequest.connected": "\"i press a group, for example the QNTX group\"\n\n「[Opus 5.5] What the room is connected to, as its provider names it: Room.connected.」",
+  "protocol.CreateRoomResponse.created": "「[Opus 5.5] The room made.」",
   "protocol.DaemonStatusMessage": "DaemonStatusMessage represents daemon status update sent to clients. Mirrors server.DaemonStatusMessage.",
   "protocol.DeleteVectorsResponse.deleted": "How many ids were handed to the index to take out.",
   "protocol.ElementAgent": "ElementAgent is one element whose agent this node holds (ADR-054): named, and in a session when one was kept.",

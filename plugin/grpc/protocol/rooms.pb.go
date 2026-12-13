@@ -676,8 +676,9 @@ func (x *CreateRoomRequest) GetConnected() string {
 }
 
 type CreateRoomResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Created       *Room                  `protobuf:"bytes,1,opt,name=created,proto3" json:"created,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Opus 5.5] The room made.」
+	Created       *Room `protobuf:"bytes,1,opt,name=created,proto3" json:"created,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

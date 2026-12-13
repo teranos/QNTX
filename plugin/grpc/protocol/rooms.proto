@@ -148,6 +148,7 @@ message CreateRoomRequest {
 }
 
 message CreateRoomResponse {
+  // 「[Opus 5.5] The room made.」
   Room created = 1;
 }
 
