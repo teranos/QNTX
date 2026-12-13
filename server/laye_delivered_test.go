@@ -44,6 +44,8 @@ func TestTheNodeTellsLayeHowAReleasedTurnEnded(t *testing.T) {
 	}))
 	t.Cleanup(laye.Close)
 	srv.deps.cfg.Laye.Origin = laye.URL
+	// laye collects for the node it stands in front of.
+	srv.deps.cfg.Laye.DID = "did:key:z6Mklaye"
 	asked := layeTurnAsked
 	layeTurnAsked = 10 * time.Millisecond
 	t.Cleanup(func() { layeTurnAsked = asked })
