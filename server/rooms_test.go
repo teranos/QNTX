@@ -22,7 +22,7 @@ func TestARoomReadPastInt32IsRefused(t *testing.T) {
 	assert.Equal(t, "limit", refused.GetParam())
 }
 
-// With rooms on and no plugin holding them, every room sigil says so.
+// 「[Opus 5.5] With rooms on and no plugin holding them, every room sigil says so.」
 func TestNoPluginHoldingRoomsIsSaid(t *testing.T) {
 	s := servedForTest(t)
 	s.rooms.hold(true)
