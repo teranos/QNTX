@@ -24,6 +24,10 @@ message AskSigilRequest {
   string sigil = 3;
   // 「[Opus 5.5] What the sigil takes, as a JSON object.」
   string arrived = 4;
+  // 「[Opus 5.5] The X-Qntx-Store-Token of the sigil call the plugin is answering: the sigil is」
+  // 「[Opus 5.5] asked as that call's caller, through the gate. Without one the plugin asks as」
+  // 「[Opus 5.5] nobody, and reaches what the lines open to anyone.」
+  string store_token = 5;
 }
 
 message AskSigilResponse {

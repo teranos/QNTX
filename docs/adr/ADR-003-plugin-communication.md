@@ -27,7 +27,11 @@ Plugins need to share data and coordinate work. How should plugins communicate?
 
 "are sigils not exposed to plugin's via gRPC ?"
 
-「[Opus 5.5] A plugin asks a sigil by its signum and its name, as a subsystem linked into the node does ([ADR-056](./ADR-056-Subsystems.md)). Core answers it; the plugin that serves it is asked by core.」
+「[Opus 5.5] A plugin asks a sigil by its signum and its name. Core answers it; the plugin that serves it is asked by core.」
+
+"isnt all of it alreay owned and covered s a reachtable thing?"
+
+「[Opus 5.5] A plugin crosses, so its asking passes the gate over the plugin surface, held to the lines as every caller is. Within a sigil call it answers, it asks as that call's caller (`store_token`); without one, as nobody.」
 
 No direct plugin-to-plugin calls exist. Core mediates everything.
 
