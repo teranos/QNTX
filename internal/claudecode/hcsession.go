@@ -183,7 +183,11 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			if err != nil {
 				return false, err
 			}
-			if err := herdr.Room(ctx, core, m, name, roomSaid); err != nil {
+			said := roomSaid
+			if s.Waits != nil {
+				said = func(line string) { roomSaid(line); s.Waits(line) }
+			}
+			if err := herdr.Room(ctx, core, m, name, said); err != nil {
 				return false, err
 			}
 			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome

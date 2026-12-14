@@ -7,9 +7,14 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -34,7 +39,7 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "what is collected is laye's, and laye is asked for a person: nobody the node admitted asks"}
 	}
 	person := admitted.Identity
-	all, refused := s.layeShows(ctx, person)
+	all, refused := s.layeShows(ctx, person, false)
 	if refused != nil || act == "list" {
 		return all, refused
 	}
@@ -75,11 +80,47 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 	}
 	by, client := decidedBy(ctx)
 	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "by", by, "client_named_itself", client)
-	return s.layeShows(ctx, person)
+	return s.layeShows(ctx, person, true)
 }
 
-// 「[Opus 5.5] layeShows is what waits for person at laye, as collected list says it.」
-func (s *QNTXServer) layeShows(ctx context.Context, person string) (*protocol.CollectedAll, *protocol.Refusal) {
+// "/api/collected/release: HTTP 500 laye answered /laye/collected/for/release 429 Too Many Requests: error code: 1015"
+//
+// 「[Opus 5.5] Every chat with the Node Agent asks what is collected every five seconds」
+// 「[Opus 5.5] (QNTX-Web collected-element.ts), and each ask was laye asked again. On」
+// 「[Opus 5.5] 2026-12-14 from 07:39 to 07:42 laye's Cloudflare refused q (1015), two」
+// 「[Opus 5.5] chats asking every five seconds through it, and ROOT's press to send was」
+// 「[Opus 5.5] refused with them.」
+
+// 「[Opus 5.5] layeShowsFor is how long what laye showed for a person is what is shown to」
+// 「[Opus 5.5] everyone who asks, before laye is asked again: as often as a chat looks.」
+var layeShowsFor = 5 * time.Second
+
+// 「[Opus 5.5] layeQuietFor is how long laye is not asked after it said too many requests」
+// 「[Opus 5.5] and named no Retry-After.」
+var layeQuietFor = time.Minute
+
+// 「[Opus 5.5] layeHeld is what laye last showed for each person, and until when laye is」
+// 「[Opus 5.5] not asked after it said too many requests.」
+type layeHeld struct {
+	mu         sync.Mutex
+	shown      map[string]layeShown
+	quietUntil atomic.Int64
+}
+
+type layeShown struct {
+	all *protocol.CollectedAll
+	at  time.Time
+}
+
+// 「[Opus 5.5] layeShows is what waits for person at laye, as collected list says it. One」
+// 「[Opus 5.5] asks laye at a time, and what laye showed within layeShowsFor is what everyone」
+// 「[Opus 5.5] who asks after is shown; fresh asks laye whatever it showed, as after a press.」
+func (s *QNTXServer) layeShows(ctx context.Context, person string, fresh bool) (*protocol.CollectedAll, *protocol.Refusal) {
+	s.laye.mu.Lock()
+	defer s.laye.mu.Unlock()
+	if held, ok := s.laye.shown[person]; ok && !fresh && time.Since(held.at) < layeShowsFor {
+		return proto.Clone(held.all).(*protocol.CollectedAll), nil
+	}
 	answered, refused := s.askLaye(ctx, collectedForPath, map[string]any{"person": person})
 	if refused != nil {
 		return nil, refused
@@ -92,6 +133,10 @@ func (s *QNTXServer) layeShows(ctx context.Context, person string) (*protocol.Co
 		all.Collected = []*protocol.Collected{}
 	}
 	slices.SortFunc(all.Collected, func(a, b *protocol.Collected) int { return strings.Compare(a.GetTo(), b.GetTo()) })
+	if s.laye.shown == nil {
+		s.laye.shown = map[string]layeShown{}
+	}
+	s.laye.shown[person] = layeShown{all: proto.Clone(all).(*protocol.CollectedAll), at: time.Now()}
 	return all, nil
 }
 
@@ -105,6 +150,11 @@ func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]
 	}
 	if s.authHandler == nil {
 		return nil, failed(errors.New("this node has no key to sign as, so laye is not asked what is collected"))
+	}
+	// 「[Opus 5.5] A laye that said too many requests is not asked again until its wait is over:」
+	// 「[Opus 5.5] each ask in it is refused, and asked, it waits longer.」
+	if until := time.Unix(0, s.laye.quietUntil.Load()); time.Now().Before(until) {
+		return nil, failed(errors.Newf("laye said this node asks too many requests, so laye is not asked %s until %s UTC", path, until.UTC().Format(time.TimeOnly)))
 	}
 	signed, err := s.authHandler.SignedAsNode(origin)
 	if err != nil {
@@ -133,6 +183,15 @@ func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]
 	}
 	if resp.StatusCode == http.StatusOK {
 		return answered, nil
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		wait := layeQuietFor
+		if seconds, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && seconds > 0 {
+			wait = time.Duration(seconds) * time.Second
+		}
+		until := time.Now().Add(wait)
+		s.laye.quietUntil.Store(until.UnixNano())
+		return nil, failed(errors.Newf("laye answered %s %s: %s; laye is not asked again until %s UTC", path, resp.Status, strings.TrimSpace(string(answered)), until.UTC().Format(time.TimeOnly)))
 	}
 	why := sigil.Failed
 	switch resp.StatusCode {

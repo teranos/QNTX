@@ -285,8 +285,8 @@ func errorOf(key, source, severity, title string) insight {
 		whole: json.RawMessage(`{"source":"` + source + `","severity":"` + severity + `","title":"` + title + `"}`)}
 }
 
-// hoursBy is a Sentry MCP server that says each project took what took holds in each hour, the last the hour
-// asked up to, as find_dropped_events says it by the hour.
+// 「[Fable 5.2] hoursBy is a Sentry MCP server that says each project took what took holds in each hour, the last the hour」
+// 「[Fable 5.2] asked up to, as find_dropped_events says it by the hour.」
 func hoursBy(took map[string][sentryHoursDrawn]int) sentryTool {
 	return func(_ context.Context, tool string, arguments map[string]any) (json.RawMessage, error) {
 		if tool != "find_dropped_events" || arguments["interval"] != "1h" {

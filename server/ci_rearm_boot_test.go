@@ -9,7 +9,7 @@ import (
 	"github.com/teranos/QNTX/server/namespaces"
 )
 
-// slowGardens is gardens whose namespaces take until opened is closed to open.
+// 「[Opus 5.5] slowGardens is gardens whose namespaces take until opened is closed to open.」
 type slowGardens struct {
 	gardens
 	opened chan struct{}

@@ -173,6 +173,31 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 // elementNameFile is where an element agent's name is kept, beside its sessions.
 const elementNameFile = "element"
 
+// "What is the change and why are you asking permission for it?"
+//
+// 「[Opus 5.5] elementOfDID is the element whose agent did is, among those this node」
+// 「[Opus 5.5] keeps: an agent the node runs the turns of, whatever name it took.」
+func (s *QNTXServer) elementOfDID(did string) (string, bool) {
+	if s.nodeDID == nil || s.nodeAgent == nil || did == "" {
+		return "", false
+	}
+	names, err := filepath.Glob(filepath.Join(s.elementsHome(), "*", elementNameFile))
+	if err != nil {
+		return "", false
+	}
+	for _, name := range names {
+		held, err := os.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		element := strings.TrimSpace(string(held))
+		if agent, err := theAgent(s.nodeDID.PrivateKey, elementPurpose(element), ""); err == nil && agent.did == did {
+			return element, true
+		}
+	}
+	return "", false
+}
+
 // elementsList is every element agent this node holds, by the names kept under
 // its home.
 func (s *QNTXServer) elementsList(_ context.Context, _ sigil.Sent) (any, *protocol.Refusal) {

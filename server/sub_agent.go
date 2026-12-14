@@ -150,7 +150,7 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	}
 	// Every node with a Node Agent holds herdr-core, the terminal runtime its
 	// agents are to live in, at the release Parity pins.
-	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger)
+	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger, s.followCore)
 	// "Kill all other agents, they are disposable. Do Phase Three now"
 	//
 	// 「[Opus 5.5] Where this node keeps an agents' core, every agent but the Node Agent」

@@ -97,8 +97,8 @@ func (s *QNTXServer) startBackgroundServices() {
 	s.startHostGauges()
 }
 
-// startStep says how long each part of Start took, the way "Boot step" says
-// it for the stores: "make sure QNTX can boot under a minute".
+// 「[Opus 5.5] startStep says how long each part of Start took, the way "Boot step" says」
+// 「[Opus 5.5] it for the stores: "make sure QNTX can boot under a minute".」
 func (s *QNTXServer) startStep() func(string) {
 	last := time.Now()
 	return func(what string) {

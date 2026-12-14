@@ -163,6 +163,10 @@ REACH is '/api/roles'                                                     of ROO
 REACH is '/api/rooms' '/api/rooms/{room}' '/api/rooms/{room}/read'        of ROOT
 REACH is '/api/rooms/{room}/post' '/api/rooms/{room}/wake'              of ROOT
 
+# "dq {node} {project} {PR}"
+# A deploy asked of a machine of the cluster, in its etcd (the deploys signum).
+REACH is '/api/deploys'                                                   of ROOT
+
 # Who reaches what at runtime, granted and revoked (the reach signum).
 REACH is '/api/reach'                                                     of ROOT
 

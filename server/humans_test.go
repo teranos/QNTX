@@ -170,7 +170,7 @@ func TestConversationsThatDifferInCaseAloneAreTwo(t *testing.T) {
 	assert.Equal(t, "Riley: the deck", riley.GetLast())
 	assert.NotEqual(t, jordan.GetHuman(), riley.GetHuman(), "two conversations that differ in case are one human's")
 
-	// The next look meets a third, and knows the first.
+	// 「[Fable 5.2] The next look meets a third, and knows the first.」
 	answer, refusal = s.humansLooked(ctx, sigil.Sent{"platform": "linkedin",
 		"found": "2-ABCD==\tSam Whitlock\t09:15\tSam: hi\n2-AbCd==\tJordan Ellis\tDec 11\tJordan: again\n"})
 	require.Nil(t, refusal, refusal.GetSays())
