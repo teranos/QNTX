@@ -77,11 +77,24 @@ func (s *QNTXServer) humansSignum() sigil.Signum {
 					Answer: "protocol.HumansUnread",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: humansPath + "/looked"},
 				},
+				{
+					Name: "met",
+					Does: "The human a source names: one the node knows by the address or the conversation sent, or one made now under the name sent. The address and the conversation are kept as theirs.",
+					Takes: []*protocol.Param{
+						{Name: "platform", Required: true, Says: "Where the source knows them, in lowercase letters: linkedin."},
+						{Name: "name", Required: true, Says: "Their name, as the source shows it."},
+						{Name: "address", Says: "Where the platform reaches them: a LinkedIn profile URL."},
+						{Name: "conversation", Says: "A conversation of theirs, by the platform's own id."},
+					},
+					Answer: "protocol.HumanMet",
+					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: humansPath + "/met"},
+				},
 			},
 		},
 		Answers: map[string]sigil.Answer{
 			"unread": s.humansUnread,
 			"looked": s.humansLooked,
+			"met":    s.humansMet,
 		},
 	}
 }
@@ -225,6 +238,102 @@ func humanOfConversation(store ats.AttestationStore, platform, conversation stri
 		return latest.Contexts[0], nil
 	}
 	return "", nil
+}
+
+// 「[Opus 5.5] humanOfAddress is the human a platform's address is of, as」
+// 「[Opus 5.5] <platform>:address:<address> is <platform>:address of <human>, and "" when the」
+// 「[Opus 5.5] node knows it of nobody yet.」
+func humanOfAddress(store ats.AttestationStore, platform, address string) (string, error) {
+	subject := platform + ":address:" + address
+	held, err := store.GetAttestations(everyTime(ats.AttestationFilter{
+		Subjects: []string{subject}, Predicates: []string{platform + ":address"}}))
+	if err != nil {
+		return "", errors.Wrapf(err, "whose %s address %s is did not read", platform, address)
+	}
+	if latest := latestOf(ofSubject(held, subject)); latest != nil && len(latest.Contexts) > 0 {
+		return latest.Contexts[0], nil
+	}
+	return "", nil
+}
+
+// 「[Opus 5.5] aWord is one an address or a conversation can be: something, with no space or」
+// 「[Opus 5.5] control in it.」
+func aWord(said string) bool {
+	return said != "" && !strings.ContainsFunc(said, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) })
+}
+
+// "Who should become a Human?"
+// "the people a live look meets"
+// "also everyone the export names"
+//
+// 「[Opus 5.5] humansMet answers the human a source names: known by the address, then by the」
+// 「[Opus 5.5] conversation, else made now under the name. What was sent that the node did not」
+// 「[Opus 5.5] know of them is kept as theirs.」
+func (s *QNTXServer) humansMet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	of, by, store, refusal := s.humansAsking(ctx)
+	if refusal != nil {
+		return nil, refusal
+	}
+	platform, name := strings.TrimSpace(sent["platform"]), strings.TrimSpace(sent["name"])
+	address, conversation := strings.TrimSpace(sent["address"]), strings.TrimSpace(sent["conversation"])
+	switch {
+	case !aPlatform(platform):
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "platform", Says: strconv.Quote(sent["platform"]) + " is no platform: lowercase letters, as linkedin"}
+	case name == "":
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: "a human is met under a name"}
+	case address != "" && !aWord(address):
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "address", Says: strconv.Quote(address) + " holds a space or a control"}
+	case conversation != "" && !aWord(conversation):
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "conversation", Says: strconv.Quote(conversation) + " holds a space or a control"}
+	}
+	failed := func(err error) (any, *protocol.Refusal) {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+	}
+
+	// 「[Opus 5.5] One human for one person: a look and a source meeting them at once make one.」
+	s.humansLooking.Lock()
+	defer s.humansLooking.Unlock()
+
+	byAddress, byConversation := "", ""
+	var err error
+	if address != "" {
+		if byAddress, err = humanOfAddress(store, platform, address); err != nil {
+			return failed(err)
+		}
+	}
+	if conversation != "" {
+		if byConversation, err = humanOfConversation(store, platform, conversation); err != nil {
+			return failed(err)
+		}
+	}
+	human, made, now := byAddress, false, time.Now()
+	if human == "" {
+		human = byConversation
+	}
+	if human == "" {
+		// "and not every Human is a User"
+		if human, err = identity.GenerateHumanID(name); err != nil {
+			return failed(errors.Wrapf(err, "no id was made for %s met on %s", name, platform))
+		}
+		if _, err := humansWrite(store, by, now, human, predicateHuman, of, map[string]any{"name": name, "platform": platform}); err != nil {
+			return failed(err)
+		}
+		made = true
+	}
+	if address != "" && byAddress != human {
+		if _, err := humansWrite(store, by, now, platform+":address:"+address, platform+":address", human, map[string]any{"name": name}); err != nil {
+			return failed(err)
+		}
+	}
+	if conversation != "" && byConversation != human {
+		if _, err := humansWrite(store, by, now, platform+":conversation:"+conversation, platform+":conversation", human, map[string]any{"name": name}); err != nil {
+			return failed(err)
+		}
+	}
+	if made {
+		s.logger.Infow("A human was met and made", "platform", platform, "human", human, "of", of, "by", by)
+	}
+	return &protocol.HumanMet{Human: human, Name: name, Made: made}, nil
 }
 
 // 「[Fable 5.2] humansLooked takes what a look found, and answers what is unread after it.」
