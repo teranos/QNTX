@@ -20,8 +20,8 @@ import (
 // laye hands it here, and it is the Node Agent's turn: said over the node's
 // own A2A, as what was collected here was (collected.go, deliverCollected).
 
-// layeDelivered runs what laye hands for the Node Agent, or for an element's
-// agent the node runs. It answers the Task the turn is.
+// 「[Opus 5.5] layeDelivered runs what laye hands for the Node Agent, or for an element's」
+// 「[Opus 5.5] agent the node runs. It answers the Task the turn is.」
 func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDelivered) (string, error) {
 	// 「[Opus 5.5] An element's agent is said to at its own tenant, as the Node Agent is at none.」
 	tenant := ""
