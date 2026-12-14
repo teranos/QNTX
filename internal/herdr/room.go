@@ -227,6 +227,8 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 	deadline := time.Now().Add(roomWaits)
 	waited := false
 	for {
+		// 「[Opus 5.5] Taken before the core is read, so no change after it is missed.」
+		changed := FeedOf(core).Changed()
 		r, at, err := read(ctx, m)
 		if err != nil {
 			return err
@@ -254,9 +256,15 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s waits for an agent in the agents' core to finish: %s", name, r))
 			waited = true
 		}
+		// "In terms of making a big push on the herdr-core phases work."
+		//
+		// 「[Opus 5.5] An agent that finishes is heard on the core's feed as it does, and looked」
+		// 「[Opus 5.5] at then (herdr phase 4); what the machine has is looked at again in」
+		// 「[Opus 5.5] roomPolls as well, as mycelia reads it apart from the core.」
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-changed:
 		case <-time.After(roomPolls):
 		}
 	}
