@@ -46,5 +46,4 @@ Status: Cemented
   embeddings 13, canvas 11, pulse 5, auth tokens and users 4, watchers 3, and attestations, files, types, prose, prompt, python execute, semantic search,
   element config, plugin config and logs, openrouter proxy, am statusline, i
   picture, a2a, debug, dev, crash test.
-- server/a2a_card.go builds a card's skills from signa alone, so none of
-  these is reached over A2A until it is a sigil.
+- server/a2a_card.go builds a card's skills from signa alone, so none of these is reached over A2A until it is a sigil.
