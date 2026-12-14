@@ -393,6 +393,7 @@ func TestTheElementSaysOfAProject(t *testing.T) {
 	assert.Equal(t, "qntx-go", day.Project)
 	assert.Equal(t, 76, day.Took)
 	assert.Equal(t, 150, day.PerDay)
+	assert.Equal(t, 150, day.Cap)
 	assert.True(t, day.Paused)
 
 	assert.Equal(t, http.StatusBadRequest, ask(`{"project": "qntx-go"}`).Code, "it says nothing")

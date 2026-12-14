@@ -360,16 +360,18 @@ func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
 			writeWrappedError(w, s.logger, err, "the day of "+project+" was not read", http.StatusInternalServerError)
 			return
 		}
-		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full()})
+		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full(), Cap: s.capOf(r.Context(), project)})
 	}
 	slices.SortFunc(projects, func(a, b sentryDayOf) int { return strings.Compare(a.Project, b.Project) })
 	writeJSON(w, http.StatusOK, map[string]any{"day": now.UTC().Format(time.DateOnly), "raised_by": sentryRaisedBy, "projects": projects})
 }
 
-// 「[Opus 5.5] sentryDayOf is one project's day as the element reads it.」
+// 「[Opus 5.5] sentryDayOf is one project's day as the element reads it. Cap is its cap a day before today's」
+// 「[Opus 5.5] +10s: PerDay less Cap is what +10 raised it today.」
 type sentryDayOf struct {
 	dayFull
 	Full bool `json:"full"`
+	Cap  int  `json:"cap"`
 }
 
 // "In the expanded row, you can either pause sending to sentry for that project, set a different daily cap, add 10 to the current daily cap"
@@ -427,5 +429,5 @@ func (s *QNTXServer) HandleSentryProject(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.logger.Named("errors").Infow("What a project sends Sentry was said", "project", today.Project, "paused", today.Paused, "per_day", today.PerDay)
-	writeJSON(w, http.StatusOK, sentryDayOf{dayFull: today, Full: today.full()})
+	writeJSON(w, http.StatusOK, sentryDayOf{dayFull: today, Full: today.full(), Cap: s.capOf(r.Context(), today.Project)})
 }
