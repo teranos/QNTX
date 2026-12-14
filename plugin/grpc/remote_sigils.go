@@ -70,7 +70,7 @@ func (r *RemoteSigils) Ask(ctx context.Context, storeToken, signum, sigil string
 	return json.RawMessage(said.GetAnswer()), nil, nil
 }
 
-// Close closes the gRPC connection.
+// 「[Opus 5.5] Close closes the gRPC connection.」
 func (r *RemoteSigils) Close() error {
 	return r.conn.Close()
 }
