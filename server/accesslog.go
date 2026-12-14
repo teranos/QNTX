@@ -262,8 +262,8 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		// A node asked for a credential it does not serve answers 404 each time
-		// by design: that is the caller's fallback, not the node's fault.
+		// 「[Sonnet 5.5] A node asked for a credential it does not serve answers 404 each time」
+		// 「[Sonnet 5.5] by design: that is the caller's fallback, not the node's fault.」
 		if r.URL.Path == "/api/github/credential" && recorder.status == http.StatusNotFound {
 			return
 		}
