@@ -227,7 +227,7 @@ impl aws_credential_types::provider::ProvideCredentials for Rotating {
     }
 }
 
-/// How many GETs `get_all` keeps in flight together.
+/// 「[Opus 5.5] How many GETs `get_all` keeps in flight together.」
 const AT_ONCE: usize = 32;
 
 /// Which request it was.
@@ -418,9 +418,9 @@ impl Objects {
         }
     }
 
-    /// Read every object in `paths`, answers in the order asked. The same
-    /// GETs `get` makes, AT_ONCE in flight together: one after another, Q's
-    /// 440 tokens took 11 s of every boot.
+    /// 「[Opus 5.5] Read every object in `paths`, answers in the order asked. The same」
+    /// 「[Opus 5.5] GETs `get` makes, AT_ONCE in flight together: one after another, Q's」
+    /// 「[Opus 5.5] 440 tokens took 11 s of every boot.」
     pub(crate) fn get_all(&self, what: Object, paths: &[String]) -> Result<Vec<Option<Vec<u8>>>> {
         let Objects::S3(bucket) = self else {
             return paths.iter().map(|p| self.get(what.clone(), p)).collect();
@@ -481,8 +481,8 @@ impl Objects {
                             source: Box::new(failure),
                         })
                     }
-                    // The task did not come back: asked again on its own, so
-                    // its answer or its failure is S3's and not a lost one.
+                    // 「[Opus 5.5] The task did not come back: asked again on its own, so」
+                    // 「[Opus 5.5] its answer or its failure is S3's and not a lost one.」
                     None => answers.push(self.get(what.clone(), path)?),
                 }
             }

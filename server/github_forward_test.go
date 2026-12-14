@@ -5,12 +5,17 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -57,6 +62,23 @@ func TestAForwardNamesAnHTTPURLWithAHost(t *testing.T) {
 	}
 }
 
+// 「[Opus 5.5] forwarderOn is a forwarder on a store of its own, posting through client.」
+func forwarderOn(t *testing.T, client *http.Client, logger *zap.SugaredLogger) *forwarder {
+	t.Helper()
+	return &forwarder{db: qntxtest.CreateTestDB(t), client: client, logger: logger, nudged: make(chan struct{}, 1)}
+}
+
+func payloadTo(url, guid string) forwardPayload {
+	return forwardPayload{URL: url, Event: "push", Delivery: guid, Signature: "sha256=abc", Body: []byte(`{}`)}
+}
+
+// 「[Opus 5.5] forwardRow is one forward's state, whether it holds its body, and its tries.」
+func forwardRow(t *testing.T, db *sql.DB, guid, url string) (state string, body bool, tries int) {
+	t.Helper()
+	require.NoError(t, db.QueryRow(`SELECT state, body IS NOT NULL, tries FROM github_forwards WHERE delivery = ? AND target = ?`, guid, url).Scan(&state, &body, &tries))
+	return state, body, tries
+}
+
 // 「[Opus 5.5] What the far node verifies is what GitHub signed: the body and the signature」
 // 「[Opus 5.5] arrive untouched, so a node holding the App's secret takes the delivery.」
 func TestAForwardCarriesTheDeliveryUntouched(t *testing.T) {
@@ -69,9 +91,8 @@ func TestAForwardCarriesTheDeliveryUntouched(t *testing.T) {
 	}))
 	defer far.Close()
 
-	job, err := forwardJob(far.URL, "push", "guid-1", "sha256=abc", body)
-	require.NoError(t, err)
-	require.NoError(t, (&forwardHandler{client: far.Client(), logger: zap.NewNop().Sugar()}).Execute(context.Background(), job))
+	f := forwarderOn(t, far.Client(), zap.NewNop().Sugar())
+	require.NoError(t, f.send(context.Background(), forwardPayload{URL: far.URL, Event: "push", Delivery: "guid-1", Signature: "sha256=abc", Body: body}))
 
 	assert.Equal(t, body, gotBody)
 	assert.Equal(t, "push", got.Header.Get("X-GitHub-Event"))
@@ -80,37 +101,138 @@ func TestAForwardCarriesTheDeliveryUntouched(t *testing.T) {
 }
 
 // 「[Opus 5.5] A status the far node gave itself is an answer, and sending it again changes」
-// 「[Opus 5.5] nothing. Only silence is swept.」
+// 「[Opus 5.5] nothing: it is settled and its body let go. Only silence waits on.」
 func TestOnlyAForwardNobodyAnsweredIsSentAgain(t *testing.T) {
-	status := http.StatusServiceUnavailable
-	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) }))
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-GitHub-Delivery") == "silent" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
 	defer far.Close()
-	queue := async.NewQueue(qntxtest.CreateTestDB(t))
-	handler := &forwardHandler{client: far.Client(), logger: zap.NewNop().Sugar()}
+	f := forwarderOn(t, far.Client(), zap.NewNop().Sugar())
+	at := time.Now()
+	require.NoError(t, f.wait(payloadTo(far.URL, "answered"), at))
+	require.NoError(t, f.wait(payloadTo(far.URL, "silent"), at.Add(time.Second)))
 
-	fail := func(guid string) string {
-		job, err := forwardJob(far.URL, "push", guid, "sha256=abc", []byte(`{}`))
-		require.NoError(t, err)
-		require.NoError(t, queue.Enqueue(job))
-		failure := handler.Execute(context.Background(), job)
-		require.Error(t, failure)
-		require.NoError(t, queue.FailJob(job.ID, failure))
-		return job.ID
+	f.pass(context.Background(), []string{far.URL})
+
+	state, body, _ := forwardRow(t, f.db, "answered", far.URL)
+	assert.Equal(t, forwardRefused, state)
+	assert.False(t, body, "a settled forward lets its body go")
+	state, body, tries := forwardRow(t, f.db, "silent", far.URL)
+	assert.Equal(t, forwardWaiting, state)
+	assert.True(t, body)
+	assert.Equal(t, 1, tries)
+}
+
+// "but you need to realise L is my laptop, so its expected to go down sometimes"
+//
+// 「[Opus 5.5] A far node that is silent is asked with one forward a pass; once it」
+// 「[Opus 5.5] answers, what it missed goes. A forward past forwardKeptFor is dropped, and a」
+// 「[Opus 5.5] forward to a node not passed over is not touched.」
+func TestASilentFarNodeIsAskedWithOneForwardAndGetsTheRestOnceItAnswers(t *testing.T) {
+	var down atomic.Bool
+	var asked atomic.Int32
+	down.Store(true)
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if down.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+	}))
+	defer far.Close()
+	f := forwarderOn(t, far.Client(), zap.NewNop().Sugar())
+	at := time.Now()
+	for i := range 4 {
+		require.NoError(t, f.wait(payloadTo(far.URL, fmt.Sprintf("missed-%d", i)), at.Add(time.Duration(i)*time.Second)))
 	}
-	silent := fail("silent")
-	status = http.StatusNotFound
-	answered := fail("answered")
+	require.NoError(t, f.wait(payloadTo(far.URL, "stale"), at.Add(-forwardKeptFor-time.Hour)))
+	const elsewhere = "https://k.example/github/webhook"
+	require.NoError(t, f.wait(payloadTo(elsewhere, "elsewhere"), at))
 
-	swept, err := sweepForwards(queue, zap.NewNop().Sugar())
-	require.NoError(t, err)
-	assert.Equal(t, 1, swept)
+	f.pass(context.Background(), []string{far.URL})
+	assert.EqualValues(t, 1, asked.Load(), "a node that does not answer is asked once and no more")
+	state, _, _ := forwardRow(t, f.db, "stale", far.URL)
+	assert.Equal(t, forwardDroppedState, state, "past forwardKeptFor it is dropped")
 
-	job, err := queue.GetJob(silent)
+	f.pass(context.Background(), []string{far.URL})
+	assert.EqualValues(t, 2, asked.Load(), "a silent node is asked with one forward a pass")
+
+	down.Store(false)
+	f.pass(context.Background(), []string{far.URL})
+	assert.EqualValues(t, 3, asked.Load(), "the one it is asked with goes first")
+	f.pass(context.Background(), []string{far.URL})
+	assert.EqualValues(t, 6, asked.Load(), "once it answers, the rest go")
+	for i := range 4 {
+		state, body, _ := forwardRow(t, f.db, fmt.Sprintf("missed-%d", i), far.URL)
+		assert.Equal(t, forwardDelivered, state)
+		assert.False(t, body)
+	}
+	state, _, tries := forwardRow(t, f.db, "elsewhere", elsewhere)
+	assert.Equal(t, forwardWaiting, state)
+	assert.Zero(t, tries)
+}
+
+// 「[Opus 5.5] A 429 is the far node saying later: the forward was not taken, and waits on.」
+func TestAForwardRefusedWith429IsSentAgain(t *testing.T) {
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer far.Close()
+	f := forwarderOn(t, far.Client(), zap.NewNop().Sugar())
+	assert.ErrorIs(t, f.send(context.Background(), payloadTo(far.URL, "later")), errNotTaken)
+}
+
+// 「[Opus 5.5] Forwards go to one far node no faster than forwardsPerSecond.」
+func TestForwardsGoToAFarNodeAtTheirPace(t *testing.T) {
+	var took atomic.Int32
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { took.Add(1) }))
+	defer far.Close()
+	f := forwarderOn(t, far.Client(), zap.NewNop().Sugar())
+	began := time.Now()
+	for i := range forwardsPerSecond + 1 {
+		require.NoError(t, f.send(context.Background(), payloadTo(far.URL, fmt.Sprintf("paced-%d", i))))
+	}
+	assert.EqualValues(t, forwardsPerSecond+1, took.Load())
+	assert.GreaterOrEqual(t, time.Since(began), time.Second-50*time.Millisecond, "%d forwards went faster than %d a second", forwardsPerSecond+1, forwardsPerSecond)
+}
+
+// "but we dont need ot keep them forever"
+//
+// 「[Opus 5.5] A settled forward's row goes after forwardRemembered; one that waits stays.」
+func TestASettledForwardIsLetGoAfterItIsRemembered(t *testing.T) {
+	f := forwarderOn(t, http.DefaultClient, zap.NewNop().Sugar())
+	at := time.Now()
+	require.NoError(t, f.wait(payloadTo("https://l.example/github/webhook", "settled"), at))
+	require.NoError(t, f.settle(context.Background(), payloadTo("https://l.example/github/webhook", "settled"), forwardDelivered, ""))
+	require.NoError(t, f.wait(payloadTo("https://l.example/github/webhook", "waits"), at))
+
+	_, gone, err := f.tidy(context.Background(), at.Add(forwardRemembered-time.Minute))
 	require.NoError(t, err)
-	assert.Equal(t, async.JobStatusQueued, job.Status)
-	job, err = queue.GetJob(answered)
+	assert.Zero(t, gone, "remembered until forwardRemembered")
+	_, gone, err = f.tidy(context.Background(), at.Add(forwardRemembered+time.Minute))
 	require.NoError(t, err)
-	assert.Equal(t, async.JobStatusFailed, job.Status)
+	assert.EqualValues(t, 1, gone)
+	var left int
+	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM github_forwards`).Scan(&left))
+	assert.Equal(t, 1, left)
+}
+
+// 「[Opus 5.5] A forward queued as a job before github_forwards is moved into it, made when」
+// 「[Opus 5.5] its job was.」
+func TestAForwardQueuedAsAJobMovesIntoTheTable(t *testing.T) {
+	f := forwarderOn(t, http.DefaultClient, zap.NewNop().Sugar())
+	payload, err := json.Marshal(payloadTo("https://l.example/github/webhook", "from-a-job"))
+	require.NoError(t, err)
+	made := time.Date(2026, 12, 13, 21, 39, 15, 0, time.UTC)
+	require.NoError(t, legacyForwards{f}.Execute(context.Background(), &async.Job{HandlerName: forwardHandlerName, Payload: payload, CreatedAt: made}))
+
+	var state, created string
+	require.NoError(t, f.db.QueryRow(`SELECT state, created_at FROM github_forwards WHERE delivery = 'from-a-job'`).Scan(&state, &created))
+	assert.Equal(t, forwardWaiting, state)
+	assert.Equal(t, made.Format(keptTime), created)
 }
 
 // 「[Opus 5.5] The forward is written before the delivery is handled, so the far node gets」
@@ -126,18 +248,22 @@ func TestTheWebhookForwardsWhatItVerifiedAndNothingElse(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.HandleGitHubWebhook(w, signedDelivery(t, "not the secret", "workflow_run", "forged", body))
 	require.Equal(t, http.StatusUnauthorized, w.Code)
-	jobs, err := s.daemon.GetQueue().ListEveryJob(10)
-	require.NoError(t, err)
-	assert.Empty(t, jobs, "a delivery the node refused went on to another node")
+	assert.Zero(t, forwardsWritten(t, s), "a delivery the node refused went on to another node")
 
 	w = httptest.NewRecorder()
 	s.HandleGitHubWebhook(w, signedDelivery(t, secret, "workflow_run", "guid-2", body))
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	jobs, err = s.daemon.GetQueue().ListEveryJob(10)
-	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	assert.Equal(t, forwardHandlerName, jobs[0].HandlerName)
-	assert.Equal(t, async.JobStatusQueued, jobs[0].Status)
+	require.Equal(t, 1, forwardsWritten(t, s))
+	state, held, _ := forwardRow(t, s.nodeDB, "guid-2", "http://10.88.0.2:8770/github/webhook")
+	assert.Equal(t, forwardWaiting, state)
+	assert.True(t, held, "a forward that waits holds its body")
+}
+
+func forwardsWritten(t *testing.T, s *QNTXServer) int {
+	t.Helper()
+	var n int
+	require.NoError(t, s.nodeDB.QueryRow(`SELECT COUNT(*) FROM github_forwards`).Scan(&n))
+	return n
 }
 
 // 「[Opus 5.5] A node the App's webhook does not point at holds the secret of the node it does.」
@@ -165,11 +291,9 @@ func TestAForwardNodeThatStoppedAnsweringIsSaidOnceAndItsReturnOnce(t *testing.T
 	}))
 	defer far.Close()
 	core, said := observer.New(zap.DebugLevel)
-	handler := &forwardHandler{client: far.Client(), logger: zap.New(core).Sugar()}
+	f := forwarderOn(t, far.Client(), zap.New(core).Sugar())
 	deliver := func(guid string) error {
-		job, err := forwardJob(far.URL, "push", guid, "sha256=abc", []byte(`{}`))
-		require.NoError(t, err)
-		return handler.Execute(context.Background(), job)
+		return f.send(context.Background(), payloadTo(far.URL, guid))
 	}
 
 	for _, guid := range []string{"a", "b", "c"} {
@@ -212,9 +336,7 @@ func TestADeliveryArrivingAgainIsNotHandledTwiceAndIsSaidOnceForItsSender(t *tes
 		assert.JSONEq(t, `{"already":"guid-once"}`, again.Body.String())
 	}
 
-	jobs, err := s.daemon.GetQueue().ListEveryJob(10)
-	require.NoError(t, err)
-	assert.Len(t, jobs, 1, "the delivery was forwarded once")
+	assert.Equal(t, 1, forwardsWritten(t, s), "the delivery was forwarded once")
 	arrived := said.FilterMessage("A delivery this node already took arrived again; it is not handled twice")
 	if assert.Equal(t, 1, arrived.FilterLevelExact(zap.WarnLevel).Len(), "said once for its sender") {
 		assert.Contains(t, arrived.FilterLevelExact(zap.WarnLevel).All()[0].ContextMap()["from"], " at 192.0.2.1")
@@ -239,7 +361,7 @@ func TestADeliveryThatWasNotHandledIsHandledWhenSentAgain(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, again.Code, "handled again, not answered as already taken: %s", again.Body.String())
 }
 
-// 「[Opus 5.5] A forward whose job stands already is the delivery queued for that node: said at debug, as」
+// 「[Opus 5.5] A forward that waits already is the delivery queued for that node: said at debug, as」
 // 「[Opus 5.5] what it is, and not as a delivery that was not queued.」
 func TestAForwardQueuedAlreadyIsSaidAsQueuedAndIsNoError(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -248,14 +370,37 @@ func TestAForwardQueuedAlreadyIsSaidAsQueuedAndIsNoError(t *testing.T) {
 	s.logger = zap.New(core).Sugar()
 	require.NoError(t, s.nodeRecords().SetForward(rootAccount, GitHubForward{URL: "http://10.88.0.2:8770/github/webhook", Enabled: true}))
 
-	job, err := forwardJob("http://10.88.0.2:8770/github/webhook", "push", "guid-held", "sha256=abc", []byte(`{}`))
-	require.NoError(t, err)
-	require.NoError(t, s.enqueueForward(job))
-	again, err := forwardJob("http://10.88.0.2:8770/github/webhook", "push", "guid-held", "sha256=abc", []byte(`{}`))
-	require.NoError(t, err)
-	assert.ErrorIs(t, s.enqueueForward(again), errForwardQueued)
+	require.NoError(t, s.waitForward(payloadTo("http://10.88.0.2:8770/github/webhook", "guid-held")))
+	assert.ErrorIs(t, s.waitForward(payloadTo("http://10.88.0.2:8770/github/webhook", "guid-held")), errForwardQueued)
 
 	s.gh().forward("push", "guid-held", "sha256=abc", []byte(`{}`))
 	assert.Zero(t, said.FilterLevelExact(zap.ErrorLevel).Len())
 	assert.Equal(t, 1, said.FilterMessage("A delivery was already queued for the node it is forwarded to").FilterLevelExact(zap.DebugLevel).Len())
+}
+
+// 「[Opus 5.5] Each read the forwarder makes is held by its partial index, so a store」
+// 「[Opus 5.5] holding three days of settled forwards is not read through for one pass.」
+func TestTheForwardersReadsAreHeldByTheirIndexes(t *testing.T) {
+	f := forwarderOn(t, http.DefaultClient, zap.NewNop().Sugar())
+	for query, index := range map[string]string{
+		forwardsWaitingSQL: "idx_github_forwards_waiting",
+		forwardsDropSQL:    "idx_github_forwards_waiting",
+		forwardsLetGoSQL:   "idx_github_forwards_settled",
+	} {
+		args := make([]any, strings.Count(query, "?"))
+		for i := range args {
+			args[i] = "x"
+		}
+		rows, err := f.db.Query("EXPLAIN QUERY PLAN "+query, args...)
+		require.NoError(t, err)
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+			plan = append(plan, detail)
+		}
+		require.NoError(t, rows.Close())
+		assert.Contains(t, strings.Join(plan, "; "), index, "%s is read as %v", query, plan)
+	}
 }

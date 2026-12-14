@@ -2,6 +2,7 @@ package sigil
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -215,6 +216,11 @@ func TestWhatArrivesIsReadAsWhatTheSigilTakes(t *testing.T) {
 	sent, refusal = Read(breakdown, map[string]any{"market": "clean", "limit": "5"})
 	require.Nil(t, refusal)
 	require.Equal(t, Sent{"market": "clean", "limit": "5"}, sent)
+
+	// 「[Opus 5.5] A number decoded with its digits kept is read as those digits.」
+	sent, refusal = Read(breakdown, map[string]any{"market": "clean", "limit": json.Number("9007199254740993")})
+	require.Nil(t, refusal)
+	require.Equal(t, Sent{"market": "clean", "limit": "9007199254740993"}, sent)
 
 	for _, tc := range []struct {
 		name    string

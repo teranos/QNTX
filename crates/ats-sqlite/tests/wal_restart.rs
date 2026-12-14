@@ -1,11 +1,11 @@
 //! "make sure QNTX can boot under a minute"
 //!
-//! A boot after an unclean exit reads the whole live WAL before its first
-//! statement: on Q that was 2 min 36 s, over a WAL of 19 GB. A WAL starts over
-//! only at a write no reader holds a snapshot in it for. It does not when
-//! a write comes while a reader from before the checkpoint still reads, and on
-//! Q one always does. PASSIVE copies every frame and the WAL still grows;
-//! RESTART holds writes off while it waits that reader out.
+//! 「[Opus 5.5] A boot after an unclean exit reads the whole live WAL before its first」
+//! 「[Opus 5.5] statement: on Q that was 2 min 36 s, over a WAL of 19 GB. A WAL starts over」
+//! 「[Opus 5.5] only at a write no reader holds a snapshot in it for. It does not when」
+//! 「[Opus 5.5] a write comes while a reader from before the checkpoint still reads, and on」
+//! 「[Opus 5.5] Q one always does. PASSIVE copies every frame and the WAL still grows;」
+//! 「[Opus 5.5] RESTART holds writes off while it waits that reader out.」
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -38,8 +38,8 @@ fn write(store: &mut SqliteStore, rows: usize) {
     }
 }
 
-/// A reader that began before the checkpoint and is still inside its read
-/// transaction: at Q's write rate the next write always comes while one is.
+/// 「[Opus 5.5] A reader that began before the checkpoint and is still inside its read」
+/// 「[Opus 5.5] transaction: at Q's write rate the next write always comes while one is.」
 fn reader_from_before(path: &str) -> Connection {
     let r = Connection::open(path).unwrap();
     r.execute_batch("BEGIN").unwrap();

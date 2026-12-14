@@ -49,6 +49,7 @@ type QNTXServer struct {
 	deps                  *serverDependencies // Initialization dependencies (available during subsystem init)
 	store                 string              // Configured storage backend, "sqlite" or "parquet" (ADR-023)
 	held                  *namespaces.Held    // The node's universes, and the only way to reach one
+	roomsAtPeers          roomsRemembered     // 「[Opus 5.5] The rooms each peer last listed, by its DID (rooms_peers.go)」
 	carrier               fileCarrier         // Files kept here that a peer is to hold, and the one worker bringing them
 	looking               lookingAt           // The picture the reader is looking at now, and since when
 	bindAddress           string              // Network interface (e.g., "127.0.0.1" or "0.0.0.0")
@@ -64,6 +65,9 @@ type QNTXServer struct {
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
+	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
+	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
+	laye                  layeHeld            // what laye last showed for each person, and until when laye is not asked after too many requests
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)
@@ -122,7 +126,10 @@ type QNTXServer struct {
 	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
-	sentryCall     sentryTool
+	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
+	sentryHoursRead  map[string]hoursRead
+	sentryPeriodRead map[string]periodRead
+	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin
@@ -215,6 +222,10 @@ type QNTXServer struct {
 	rlPublic *rateLimitGroup
 	rlStaand *rateLimitGroup // keyed per stand (market/slug), not per IP
 	rlOpened *rateLimitGroup // keyed per caller and path, on plugin paths a line opened to strangers
+
+	// forwards hands GitHub deliveries to other nodes; forwarder makes it.
+	forwards     *forwarder
+	forwardsOnce sync.Once
 
 	// staandDrops counts arrivals each stand's rate limit refused, keyed
 	// market/slug, so the market view shows recorded against rate-limited.

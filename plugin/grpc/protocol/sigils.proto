@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
+
+import "plugin/grpc/protocol/sigil.proto";
+
+// 「[Opus 5.5] Every sigil the node serves, asked by a plugin: what a subsystem linked into the」
+// 「[Opus 5.5] node asks (ADR-056), over gRPC (ADR-003).」
+//
+// "are sigils not exposed to plugin's via gRPC ?"
+service SigilService {
+  // 「[Opus 5.5] One sigil the node serves, asked by its signum and its name.」
+  rpc Ask(AskSigilRequest) returns (AskSigilResponse);
+}
+
+message AskSigilRequest {
+  // 「[Opus 5.5] The token the node handed the plugin at Initialize.」
+  string auth_token = 1;
+  // 「[Opus 5.5] The signum that holds the sigil, as datapunt.」
+  string signum = 2;
+  // 「[Opus 5.5] The sigil, as observe.」
+  string sigil = 3;
+  // 「[Opus 5.5] What the sigil takes, as a JSON object.」
+  string arrived = 4;
+}
+
+message AskSigilResponse {
+  // 「[Opus 5.5] What the sigil gives, as JSON, when it answered.」
+  string answer = 1;
+  // 「[Opus 5.5] The sigil's no, when it said one.」
+  Refusal refused = 2;
+}

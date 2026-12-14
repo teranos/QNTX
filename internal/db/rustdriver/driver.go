@@ -151,7 +151,7 @@ func (c *RustConn) Begin() (driver.Tx, error) {
 	}
 	// muWrite stays locked — Commit/Rollback will unlock it.
 	c.inTx = true
-	c.tx = &txHold{held: held, begunBy: begunBy("database/sql.", driverPackage)}
+	c.tx = &txHold{held: held, begunBy: outsideDriver()}
 	return &RustTx{store: c.store, muWrite: c.muWrite, conn: c, held: held}, nil
 }
 
@@ -208,7 +208,7 @@ func (tx *RustTx) Rollback() error {
 	return nil
 }
 
-// told tells of the transaction's hold, as it ends with what.
+// 「[Opus 5.5] told tells of the transaction's hold, as it ends with what.」
 func (tx *RustTx) told(what string) {
 	hold := tx.conn.tx
 	tx.conn.tx = nil
@@ -218,8 +218,8 @@ func (tx *RustTx) told(what string) {
 	timedTx(tx.conn.caller, what, hold, time.Now())
 }
 
-// insideTx counts a statement that ran from held to done, when it ran inside
-// the connection's transaction.
+// 「[Opus 5.5] insideTx counts a statement that ran from held to done, when it ran inside」
+// 「[Opus 5.5] the connection's transaction.」
 func (c *RustConn) insideTx(held, done time.Time) {
 	if c.inTx && c.tx != nil {
 		c.tx.ran(held, done)
@@ -301,8 +301,17 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 
 	// Lock appropriately: readConn uses muRead, write conn uses muWrite.
 	// Inside a transaction, muWrite is already held — skip locking.
+	//
+	// "insane right, how often the metrics readers have fucked us over so hard"
+	//
+	// 「[Opus 5.5] A read inside a transaction runs on the write connection the transaction」
+	// 「[Opus 5.5] holds. On the read connection it waited for whatever read held that, with」
+	// 「[Opus 5.5] the write lock held: q's watcher dequeue held every writer up to 14 s on a」
+	// 「[Opus 5.5] read of 1 ms, behind the stats refresher's scans. On the write connection」
+	// 「[Opus 5.5] it also sees what its own transaction wrote.」
+	onRead := s.readConn != nil && !s.conn.inTx
 	asked := time.Now()
-	if s.readConn != nil {
+	if onRead {
 		s.muRead.Lock()
 		defer s.muRead.Unlock()
 	} else if !s.conn.inTx {
@@ -314,7 +323,7 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 		setCaller(s.caller)
 	}
 	var result C.QueryResultC
-	if s.readConn != nil {
+	if onRead {
 		result = C.read_conn_sql_query(s.readConn, cSQL, cParams)
 		done := time.Now()
 		timed("read", s.caller, s.query, asked, held, done)
