@@ -253,7 +253,6 @@ var nodeReaders = map[string]string{
 	"phones_insights.go:alerted":                  "which of the node's own errors the island alerted of, and when",
 	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
 	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
-	"phones_sentry.go:heldBack":                   "which sources the shade held back from Sentry today, as the island names them",
 	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",

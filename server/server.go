@@ -65,6 +65,7 @@ type QNTXServer struct {
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
+	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)
@@ -123,7 +124,10 @@ type QNTXServer struct {
 	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
-	sentryCall     sentryTool
+	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
+	sentryHoursRead  map[string]hoursRead
+	sentryPeriodRead map[string]periodRead
+	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin

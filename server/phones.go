@@ -87,7 +87,10 @@ type waitsShown struct {
 	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
 	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
 	rows []string
-	link string
+	// 「[Fable 5.2] head and side are the two short lines left and right of the camera in slot 1 of the expanded」
+	// 「[Fable 5.2] island (ios-common, head and side).」
+	head, side []string
+	link       string
 	// "Alert on new."
 	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
 	alerts []insight
