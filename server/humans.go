@@ -240,9 +240,9 @@ func humanOfConversation(store ats.AttestationStore, platform, conversation stri
 	return "", nil
 }
 
-// 「[Opus 5.5] humanOfAddress is the human a platform's address is of, as」
-// 「[Opus 5.5] <platform>:address:<address> is <platform>:address of <human>, and "" when the」
-// 「[Opus 5.5] node knows it of nobody yet.」
+// 「[] humanOfAddress is the human a platform's address is of, as」
+// 「[] <platform>:address:<address> is <platform>:address of <human>, and "" when the」
+// 「[] node knows it of nobody yet.」
 func humanOfAddress(store ats.AttestationStore, platform, address string) (string, error) {
 	subject := platform + ":address:" + address
 	held, err := store.GetAttestations(everyTime(ats.AttestationFilter{
@@ -256,7 +256,7 @@ func humanOfAddress(store ats.AttestationStore, platform, address string) (strin
 	return "", nil
 }
 
-// 「[Opus 5.5] aWord is one an address or a conversation can be: something, with no space or」
+// 「[] aWord is one an address or a conversation can be: something, with no space or」
 // 「[Opus 5.5] control in it.」
 func aWord(said string) bool {
 	return said != "" && !strings.ContainsFunc(said, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) })
@@ -266,9 +266,9 @@ func aWord(said string) bool {
 // "the people a live look meets"
 // "also everyone the export names"
 //
-// 「[Opus 5.5] humansMet answers the human a source names: known by the address, then by the」
-// 「[Opus 5.5] conversation, else made now under the name. What was sent that the node did not」
-// 「[Opus 5.5] know of them is kept as theirs.」
+// 「[] humansMet answers the human a source names: known by the address, then by the」
+// 「[] conversation, else made now under the name. What was sent that the node did not」
+// 「[] know of them is kept as theirs.」
 func (s *QNTXServer) humansMet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	of, by, store, refusal := s.humansAsking(ctx)
 	if refusal != nil {
@@ -290,7 +290,7 @@ func (s *QNTXServer) humansMet(ctx context.Context, sent sigil.Sent) (any, *prot
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 
-	// 「[Opus 5.5] One human for one person: a look and a source meeting them at once make one.」
+	// 「[] One human for one person: a look and a source meeting them at once make one.」
 	s.humansLooking.Lock()
 	defer s.humansLooking.Unlock()
 
