@@ -194,3 +194,47 @@ func TestAFeedSaysWhyItHearsNoCoreAndFindsItAgain(t *testing.T) {
 	}()
 	heldUntil(t, f, func(ts []Terminal, err error) bool { return err == nil && len(ts) == 1 })
 }
+
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] A core that answers the subscription with no terminals named is no core's」
+// 「[Opus 5.5] snapshot: the feed holds nothing, and Heard asks the core.」
+func TestAnAnswerNamingNoTerminalsIsNoSnapshot(t *testing.T) {
+	core := (&agentsCore{terminals: []Terminal{agent("qntx-a", "idle", 1)}}).serve(t)
+	f := FeedOf(core)
+	time.Sleep(200 * time.Millisecond)
+	_, err := f.Terminals()
+	require.Error(t, err, "an empty answer was taken for a snapshot")
+	heard, err := core.Heard(context.Background())
+	require.NoError(t, err)
+	require.Len(t, heard, 1)
+	assert.Equal(t, "qntx-a", heard[0].Name)
+	assert.Same(t, f, FeedOf(core), "one core is followed on one feed")
+}
+
+// 「[Opus 5.5] A terminal by its name is the live one of that name, or the last started.」
+func TestATerminalByItsNameIsTheLiveOneOrTheLast(t *testing.T) {
+	socket := coreSaying(t, func(int) []string {
+		return []string{`{"id":1,"jsonrpc":"2.0","result":{"seq":1,"terminals":[` +
+			`{"address":"t1","name":"qntx-s","state":"finished","created_ms":1},` +
+			`{"address":"t2","name":"qntx-s","state":"live","created_ms":2},` +
+			`{"address":"t3","name":"qntx-s","state":"finished","created_ms":3},` +
+			`{"address":"t4","name":"qntx-gone","state":"finished","created_ms":4},` +
+			`{"address":"t5","name":"qntx-gone","state":"finished","created_ms":5}]}}`}
+	})
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	f := Follow(ctx, Core{Socket: socket})
+	heldUntil(t, f, func(ts []Terminal, err error) bool { return err == nil && len(ts) == 5 })
+	live, held, err := f.Terminal("qntx-s")
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.Equal(t, "t2", live.Address)
+	last, held, err := f.Terminal("qntx-gone")
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.Equal(t, "t5", last.Address)
+	_, held, err = f.Terminal("qntx-never")
+	require.NoError(t, err)
+	assert.False(t, held)
+}
