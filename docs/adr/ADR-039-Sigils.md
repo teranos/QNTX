@@ -39,6 +39,11 @@ Status: Cemented
 
 "and have more of the old api surface be properly sigil"
 
+---
+
+[[signa]]
+
+---
 
 
 - server/mcp.go offers every served route no sigil answers as an `http_<path>`
