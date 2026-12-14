@@ -514,3 +514,119 @@ func TestSlotOneSaysSentrysUsageAndWhenItRunsOut(t *testing.T) {
 		}
 	}
 }
+
+// "Yesterday Sentry itself said 1064 of 2000 with about 4 days left." / "It means things are in fact / Not fine"
+// 「[Fable 5.2] 14 December 2026: the node held nothing back, so its shade was the first, and the island was told」
+// 「[Fable 5.2] every error goes to Sentry again while Sentry's own count ran out on the 17th. At the first shade」
+// 「[Fable 5.2] the island stands as a warning wherever Sentry's count ends before the quota is whole again, as a」
+// 「[Fable 5.2] panic once it is out, and not at all where it lasts or where Sentry was not read.」
+func TestTheIslandStandsWhileSentrysOwnCountRunsOut(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	first := sentryLadder{Shade: priorityPlugin, Sent: 254, PerMonth: 2000}
+	sending := []projectSending{{Project: "qntx-go", PerHour: 7.9}, {Project: "qntx-app", PerHour: 1.3}}
+
+	standing, stands := shadeStanding(first, 1064, sending, nil, nil, now, now)
+	require.True(t, stands, "1064 of 2000 at 9.2 an hour is out on 17 December, before 11 January")
+	assert.Equal(t, errors.Warn, standing.failure.Severity)
+	assert.Equal(t, "Sentry runs out 17 Dec, in 4 days", standing.rows[0])
+	assert.Equal(t, []string{"Sentry Usage", "1064/2000"}, standing.head)
+
+	standing, stands = shadeStanding(first, 2000, sending, nil, nil, now, now)
+	require.True(t, stands)
+	assert.Equal(t, errors.Panic, standing.failure.Severity)
+
+	_, stands = shadeStanding(first, 100, []projectSending{{Project: "qntx-go", PerHour: 0.5}}, nil, nil, now, now)
+	assert.False(t, stands, "100 of 2000 at half an error an hour lasts to 11 January")
+	_, stands = shadeStanding(first, 0, nil, errors.New("Sentry was not asked"), nil, now, now)
+	assert.False(t, stands, "what Sentry took is not known")
+}
+
+// 「[Fable 5.2] The ladder's month is Sentry's own count of its quota period, of every project, projected to the」
+// 「[Fable 5.2] 11th; where Sentry cannot be asked it is the node's count of the calendar month, and it says which.」
+func TestTheLadderCountsWhatSentrySaysItTook(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return now })
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		accepted := []any{}
+		if arguments["projectSlug"] == nil {
+			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": 1064})
+		}
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
+	}
+	ladder, err := s.ladder(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 1064, ladder.Sent)
+	assert.Equal(t, "sentry", ladder.CountedBy)
+
+	asked := keptServer(t, func() time.Time { return now })
+	asked.sentryCall = func(context.Context, string, map[string]any) (json.RawMessage, error) {
+		return nil, errors.New("Sentry does not answer")
+	}
+	ladder, err = asked.ladder(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 0, ladder.Sent)
+	assert.Equal(t, "node", ladder.CountedBy)
+}
+
+// 「[Fable 5.2] What Sentry said is minutes old and asked only of projects with a cap: what the node sent since it」
+// 「[Fable 5.2] was asked is added, and the count is never less than what the node itself sent this period.」
+func TestTheLadderAddsWhatTheNodeSentSinceSentryWasAsked(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	clock := now
+	s := keptServer(t, func() time.Time { return clock })
+	took := 1999
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		accepted := []any{}
+		if arguments["projectSlug"] == nil {
+			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": took})
+		}
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
+	}
+	sent := func(key string, at time.Time) {
+		_, err := s.nodeDB.Exec(`INSERT INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, 0, 1)`,
+			key, at.Format(time.DateOnly), at.Format(keptTime))
+		require.NoError(t, err)
+	}
+	// 「[Fable 5.2] Sent before the period began: in nobody's count of this period.」
+	sent("before", time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC))
+	ladder, err := s.ladder(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 1999, ladder.Sent)
+
+	clock = now.Add(time.Minute)
+	sent("since", clock)
+	ladder, err = s.ladder(context.Background(), clock)
+	require.NoError(t, err)
+	assert.Equal(t, 2000, ladder.Sent, "Sentry's answer is a minute old; the node sent one since")
+
+	// 「[Fable 5.2] Sentry asked of the capped projects says less than the node itself sent: the node's count stands.」
+	took = 0
+	clock = now.Add(time.Hour)
+	for i := range 3 {
+		sent("uncapped-"+string(rune('a'+i)), clock.Add(-time.Duration(i+1)*time.Minute*10))
+	}
+	ladder, err = s.ladder(context.Background(), clock)
+	require.NoError(t, err)
+	assert.Equal(t, 4, ladder.Sent)
+	assert.Equal(t, "sentry", ladder.CountedBy)
+}
+
+// 「[Fable 5.2] The quota is the organization's: Sentry is asked of every project at once, naming none.」
+func TestThePeriodCountsEveryProjectOfTheOrganization(t *testing.T) {
+	now := time.Date(2026, 12, 14, 14, 5, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return now })
+	asked := 0
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		asked++
+		_, named := arguments["projectSlug"]
+		assert.False(t, named, "no project is named")
+		day := func(d, count int) map[string]any {
+			return map[string]any{"start": time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": count}
+		}
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": []any{day(11, 691), day(12, 296), day(13, 156), day(14, 68)}})
+	}
+	took, err := s.sentryTookThisPeriod(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 1211, took)
+	assert.Equal(t, 1, asked)
+}

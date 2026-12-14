@@ -43,6 +43,7 @@ type QNTXServer struct {
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
+	rooms                 roomsSwitch         // Whether the node offers rooms (ADR-057), as the ROOMS line says
 	startedAt             time.Time           // When this process began answering; zero until New runs
 	dbPath                string              // Database file path (for display in banner)
 	logPath               string              // File log path (for banner)

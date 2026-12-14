@@ -88,7 +88,8 @@ func (s *QNTXServer) roomsSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.roomsList, "create": s.roomsCreate, "get": s.roomsGet, "read": s.roomsRead, "post": s.roomsPost, "wake": s.roomsWake,
+			"list": s.offeringRooms(s.roomsList), "create": s.offeringRooms(s.roomsCreate), "get": s.offeringRooms(s.roomsGet), "read": s.offeringRooms(s.roomsRead),
+			"post": s.offeringRooms(s.roomsPost), "wake": s.offeringRooms(s.roomsWake),
 		},
 	}
 }

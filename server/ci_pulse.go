@@ -1028,6 +1028,11 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 		if ns.Name == auth.NamespaceDefault() || ns.Name == auth.NamespaceSystem {
 			continue
 		}
+		// "That's not an error, I disabled them, the node still bitches"
+		// 「[Opus 5.5] A namespace ROOT switched off is not asked: it holds no push being waited on.」
+		if d := ns.Definition; d != nil && !d.Enabled {
+			continue
+		}
 		s.wg.Go("ci.watch.rearm "+ns.Name, func() {
 			s.rearmIn(h, ns.Name, since, func() (namespaces.Reading, error) { return s.held.Read(ns.Name) })
 		})
@@ -1037,6 +1042,10 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 // 「[Opus 5.5] rearmIn re-arms ci.watch on the pushes one namespace holds since since.」
 func (s *QNTXServer) rearmIn(h *ciWatchHandler, namespace string, since time.Time, open func() (namespaces.Reading, error)) {
 	store, err := open()
+	var off namespaces.Disabled
+	if errors.As(err, &off) {
+		return
+	}
 	if err != nil {
 		s.rearmFailed(namespace, err)
 		return

@@ -87,8 +87,22 @@ const shadeTitle = "Sentry by the hour"
 // 「[Fable 5.2] every error that counts against the month is under it, since whose they are is not known.」
 func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
 	severity, holds := shadesSaid[ladder.Shade]
+	perHourNow := 0.0
+	for _, one := range sending {
+		perHourNow += one.PerHour
+	}
+	// "Your ownership is island / And it needs to tell me the truth"
+	// 「[Fable 5.2] At the first shade the node holds nothing back, and the island still stands where Sentry's own」
+	// 「[Fable 5.2] count says the quota ends before it is whole again (phones_sentry_hours.go, runsOutBeforeWhole):」
+	// 「[Fable 5.2] a warning, and a panic once it is out. Only where it lasts does nothing stand.」
 	if !holds {
-		return sentryStanding{}, false
+		if notRead != nil || !runsOutBeforeWhole(took, perHourNow, now) {
+			return sentryStanding{}, false
+		}
+		severity = errors.Warn
+		if took >= logger.SentryPerMonth {
+			severity = errors.Panic
+		}
 	}
 	// "Up to three slots on lock screen" / "Up to four slots when expanded."
 	// 「[Fable 5.2] Slots 2 and 3 are the two projects fastest now (ios-common AXIOMAS.md); every project is in says.」

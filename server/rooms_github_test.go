@@ -63,6 +63,7 @@ func (commentsHost) deliveries(context.Context, string, []byte) map[string]any {
 // "Visibly so"
 func TestSignedPRCommentIsSaidIntoTheNodeRoom(t *testing.T) {
 	s := githubKnowingServer(t)
+	s.rooms.hold(true)
 	secret, err := s.authHandler.NewGitHubWebhook(rootAccount)
 	require.NoError(t, err)
 	g := &gitHub{host: commentsHost{QNTXServer: s}}
@@ -104,6 +105,7 @@ func TestSignedPRCommentIsSaidIntoTheNodeRoom(t *testing.T) {
 
 func TestPRCommentStorageFailureRefusesTheWebhook(t *testing.T) {
 	s := githubKnowingServer(t)
+	s.rooms.hold(true)
 	secret, err := s.authHandler.NewGitHubWebhook(rootAccount)
 	require.NoError(t, err)
 	g := &gitHub{host: commentsHost{QNTXServer: s, keepError: errors.New("disk unavailable")}}

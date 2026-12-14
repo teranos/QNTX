@@ -24,6 +24,11 @@ type agentsCore struct {
 	mu        sync.Mutex
 	terminals []Terminal
 	killed    []string
+	// 「[Opus 5.5] follows answers events.subscribe with a snapshot, and says each status」
+	// 「[Opus 5.5] set after on every subscription, as herdr-core does.」
+	follows     bool
+	subscribers []net.Conn
+	seq         int64
 }
 
 func (a *agentsCore) serve(t *testing.T) Core {
@@ -39,6 +44,13 @@ func (a *agentsCore) serve(t *testing.T) Core {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
+	t.Cleanup(func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		for _, conn := range a.subscribers {
+			_ = conn.Close()
+		}
+	})
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -52,6 +64,19 @@ func (a *agentsCore) serve(t *testing.T) Core {
 			}
 			_ = json.Unmarshal(line, &call)
 			a.mu.Lock()
+			if call.Method == "events.subscribe" && a.follows {
+				for i := range a.terminals {
+					if a.terminals[i].Address == "" {
+						a.terminals[i].Address = a.terminals[i].Name
+					}
+				}
+				a.seq++
+				snapshot, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{"seq": a.seq, "terminals": a.terminals}})
+				_, _ = conn.Write(append(snapshot, '\n'))
+				a.subscribers = append(a.subscribers, conn)
+				a.mu.Unlock()
+				continue
+			}
 			var result any = map[string]any{}
 			switch call.Method {
 			case "terminal.list":
@@ -62,6 +87,12 @@ func (a *agentsCore) serve(t *testing.T) Core {
 				for i := range a.terminals {
 					if a.terminals[i].Name == name {
 						a.terminals[i].State = "finished"
+						a.seq++
+						said, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "event", "params": map[string]any{
+							"type": "finished", "terminal": a.terminals[i].Address, "seq": a.seq, "data": map[string]any{"reason": "killed"}}})
+						for _, sub := range a.subscribers {
+							_, _ = sub.Write(append(said, '\n'))
+						}
 					}
 				}
 			}
@@ -87,6 +118,13 @@ func (a *agentsCore) set(name, state string) {
 		if a.terminals[i].Name == name {
 			a.terminals[i].Status = &Status{State: state}
 			a.terminals[i].StatusMS = time.Now().UnixMilli()
+			a.seq++
+			said, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "event", "params": map[string]any{
+				"type": "status", "terminal": a.terminals[i].Address, "seq": a.seq,
+				"data": map[string]any{"status": a.terminals[i].Status, "status_ms": a.terminals[i].StatusMS}}})
+			for _, conn := range a.subscribers {
+				_, _ = conn.Write(append(said, '\n'))
+			}
 		}
 	}
 }
@@ -365,5 +403,37 @@ func TestRelievingClosesTheIdlestOnlyWhileMemoryStandsStill(t *testing.T) {
 	}
 	if killed := held.wereKilled(); strings.Join(killed, ",") != "qntx-idle" {
 		t.Errorf("closed %v", killed)
+	}
+}
+
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] A turn that waits for an agent to finish hears it finish on the core's feed,」
+// 「[Opus 5.5] and takes its room then: not at its next look, which here is a minute away.」
+func TestATurnWaitingHearsTheAgentFinishOnTheFeed(t *testing.T) {
+	quick(t)
+	roomPolls, roomWaits = time.Minute, 10*time.Second
+	held := &agentsCore{terminals: []Terminal{agent("qntx-answering", "working", 1)}, follows: true}
+	core := held.serve(t)
+	heldUntil(t, FeedOf(core), func(ts []Terminal, err error) bool { return err == nil && len(ts) == 1 })
+	m := &standInMycelia{available: 300 * mib, agentHeld: 249 * mib}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		held.set("qntx-answering", "idle")
+	}()
+	started := time.Now()
+	err := Room(context.Background(), core, m, "qntx-new", func(line string) {
+		if strings.Contains(line, "was closed") {
+			m.give(249 * mib)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(started); took > 5*time.Second {
+		t.Errorf("the turn took its room %s after the agent finished, not as the feed said it", took)
+	}
+	if killed := held.wereKilled(); strings.Join(killed, ",") != "qntx-answering" {
+		t.Errorf("closed %v once it finished, not the agent it waited for", killed)
 	}
 }

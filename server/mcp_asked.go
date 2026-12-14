@@ -283,7 +283,7 @@ func (a *mcpAsked) ends(wrote *writtenBack) {
 	case "unwritten":
 		a.logger.Warnw("an MCP tool call was answered, and the answer was not written back", fields...)
 	default:
-		a.logger.Infow("an MCP tool call was answered", fields...)
+		a.logger.Debugw("an MCP tool call was answered", fields...)
 	}
 }
 
