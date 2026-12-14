@@ -131,5 +131,5 @@ func TestWhatWakesNobodyIsDueAtNoTimeAndGoesWithWhatWakes(t *testing.T) {
 	// It stands now, and shows both.
 	require.NoError(t, srv.showWhatWaits(context.Background(), time.Now()))
 	require.Len(t, apple.sent, 1)
-	assert.Equal(t, "2 wait", apple.sent[0].State.(waitsShown).Says)
+	assert.Equal(t, "2 wait", apple.sent[0].State.(islandShown).Shown.Says)
 }

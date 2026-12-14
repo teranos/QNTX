@@ -168,12 +168,22 @@ const (
 	PluginCalled = "qntx.plugin.called"
 	PluginTook   = "qntx.plugin.took"
 
+	// "STOPPING A PLUGIN DUE TO MEMORY PRESSUE IS NORMAL STATE OF AFFAIRS, ITS NOT WORTH AN ERROR"
+	// 「[agent] PluginGaveWay is one per plugin that yields, stopped for memory pressure,」
+	// 「[agent] sliced by the plugin and the outcome: stopped, or not stopped.」
+	PluginGaveWay = "qntx.plugin.gave_way"
+
 	// MCPToolTook is how long one MCP tool call ran, from its request arriving
 	// to the MCP server being done with it, sliced by the tool and by how it
 	// ended: answered, refused (a tool error), unwritten (answered, and nothing
 	// was written back) or unanswered (the request ended first). Admitted counts
 	// a call at the gate; this is the call at its end.
 	MCPToolTook = "qntx.mcp.tool.took"
+
+	// 「[Opus 5.5] HTTPTook is how long the node took to answer one request, from its arriving」
+	// 「[Opus 5.5] at the access log to the handler returning, sliced by the route the mux」
+	// 「[Opus 5.5] matched and the status it answered. What a person waited on the node for.」
+	HTTPTook = "qntx.http.took"
 
 	// 「[Opus 5.5] LinesServed is one per time the primary answered a peer asking for its」
 	// 「[Opus 5.5] lines, sliced by the peer and by how it ended: served, or refused. A peer」
@@ -216,7 +226,7 @@ const (
 	// before this is set (ADR-035), so an invented event cannot grow the series.
 	AttrEvent = "event"
 
-	// AttrSubsystem is which boot step: the names in server/subsystem.go, eleven of them.
+	// 「[Opus 5.5] AttrSubsystem is which boot step: the names in server/subsystem.go, twelve of them.」
 	AttrSubsystem = "subsystem"
 
 	// AttrRoute is the path a request was gated on, as the reach table names
@@ -242,6 +252,10 @@ const (
 	// AttrMethod is the request's HTTP verb. Bounded: a handful of methods,
 	// never a caller-chosen string.
 	AttrMethod = "method"
+
+	// 「[Opus 5.5] AttrStatus is the HTTP status a request was answered with, as a word: "200".」
+	// 「[Opus 5.5] Bounded: the statuses net/http writes, never a caller-chosen string.」
+	AttrStatus = "status"
 
 	// AttrKind is what a refusal was: expected, a client asking what the node
 	// does not answer, or a defect, the node failing what it should answer.

@@ -76,8 +76,9 @@ impl Crosses for StoreError {
         // 「[Opus 5.5] A Backend error was made inside the crate with no call; it names
         // the one it leaves through here (CodeRabbit on #1765).」
         if let StoreError::Backend(json) = &self {
-            if let Ok(mut sacred) = serde_json::from_str::<sacred_error::Error>(json) {
-                sacred.ffi_call = Some(call.to_string());
+            if let Ok(sacred) = serde_json::from_str::<sacred_error::Error>(json) {
+                // 「[Opus 5.5] A hop adds its line and writes no field of the Error.」
+                let sacred = sacred.pass(format!("left through {call}"));
                 return serde_json::to_string(&sacred).unwrap_or_else(|_| json.clone());
             }
         }
@@ -487,6 +488,78 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
     })
 }
 
+/// 「[Opus 5.5] The prefix holds `name` as `value` while `lease` is kept alive (see」
+/// 「[Opus 5.5] `EtcdKeys::present`), answered as {"lease": id}. Freed with」
+/// 「[Opus 5.5] `etcd_held_result_free`.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_keys_present(
+    keys: *mut EtcdKeys,
+    name: *const c_char,
+    value: *const c_char,
+    ttl: i64,
+    lease: i64,
+) -> HeldResultC {
+    qntx_ffi_common::guarded_result("etcd_keys_present", || {
+        const CALL: &str = "etcd_keys_present";
+        if keys.is_null() {
+            return HeldResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "keys",
+                }
+                .crosses(CALL),
+            );
+        }
+        let args = || -> Result<(&str, &str), EtcdError> {
+            Ok((unsafe { argument(CALL, "name", name) }?, unsafe {
+                argument(CALL, "value", value)
+            }?))
+        };
+        let (name, value) = match args() {
+            Ok(a) => a,
+            Err(e) => return HeldResultC::error(e.crosses(CALL)),
+        };
+        let keys = unsafe { &*keys };
+        match keys.present(name, value.as_bytes(), ttl, lease) {
+            Ok(held) => HeldResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+                json: qntx_ffi_common::cstring_new_or_empty(
+                    &serde_json::json!({ "lease": held }).to_string(),
+                ),
+            },
+            Err(e) => HeldResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
+/// 「[Opus 5.5] The key held under `lease` goes now: the lease is revoked.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_keys_absent(keys: *mut EtcdKeys, lease: i64) -> StorageResultC {
+    qntx_ffi_common::guarded_result("etcd_keys_absent", || {
+        const CALL: &str = "etcd_keys_absent";
+        if keys.is_null() {
+            return StorageResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "keys",
+                }
+                .crosses(CALL),
+            );
+        }
+        let keys = unsafe { &*keys };
+        match keys.absent(lease) {
+            Ok(()) => StorageResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+            },
+            Err(e) => StorageResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn etcd_keys_open_result_free(result: KeysOpenResultC) {
     qntx_ffi_common::guarded(
@@ -551,7 +624,10 @@ mod tests {
         );
         let crossed: sacred_error::Error =
             serde_json::from_str(&backend.crosses("etcd_storage_put")).unwrap();
-        assert_eq!(crossed.ffi_call.as_deref(), Some("etcd_storage_put"));
+        assert_eq!(
+            crossed.trace().last().map(String::as_str),
+            Some("left through etcd_storage_put")
+        );
     }
 
     /// 「[Opus 5.5] A null store is a sacred error naming its call, not a sentence
@@ -561,7 +637,7 @@ mod tests {
         let result = etcd_storage_put(ptr::null_mut(), c"{}".as_ptr());
         assert!(!result.success);
         let said = sacred_of(result.error_msg);
-        assert_eq!(said.ffi_call.as_deref(), Some("etcd_storage_put"));
+        assert_eq!(said.ffi_call(), Some("etcd_storage_put"));
         etcd_storage_result_free(result);
     }
 
@@ -571,14 +647,14 @@ mod tests {
         let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr());
         assert!(!set.success);
         assert_eq!(
-            sacred_of(set.error_msg).ffi_call.as_deref(),
+            sacred_of(set.error_msg).ffi_call(),
             Some("etcd_keys_set")
         );
         etcd_storage_result_free(set);
         let held = etcd_keys_held(ptr::null_mut());
         assert!(!held.success);
         assert_eq!(
-            sacred_of(held.error_msg).ffi_call.as_deref(),
+            sacred_of(held.error_msg).ffi_call(),
             Some("etcd_keys_held")
         );
         etcd_held_result_free(held);
@@ -595,7 +671,7 @@ mod tests {
         let result = etcd_storage_put(&mut store, long.as_ptr());
         assert!(!result.success);
         let said = sacred_of(result.error_msg);
-        assert_eq!(said.ffi_call.as_deref(), Some("etcd_storage_put"));
+        assert_eq!(said.ffi_call(), Some("etcd_storage_put"));
         etcd_storage_result_free(result);
     }
 }

@@ -3,6 +3,7 @@ package logger
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,47 @@ import (
 
 // issuesPerDay is the most issues the node raises to Sentry in one UTC day.
 const issuesPerDay = 100
+
+// "Sentry takes at most 2K errors per month"
+// 「[Opus 5.5] SentryPerMonth is the most errors Sentry is sent in one UTC month (server/errors_sentry.go).」
+const SentryPerMonth = 2000
+
+// "Set daily limit of 100 errors for the island per day owned by QNTX"
+// "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
+// 「[Opus 5.5] sentryPerDay is the most errors a Sentry project takes in one UTC day, as the node holds it by」
+// 「[Opus 5.5] default: 100 each. [sentry.per_day] in am.toml says it otherwise, by project slug. A project not」
+// 「[Opus 5.5] in it has no cap of its own: the month's alone holds.」
+var sentryPerDay = map[string]int{"qntx-island": 100, "qntx-app": 100, "qntx-go": 100}
+
+// 「[Opus 5.5] sentryPerDayMu guards sentryPerDay, said once at start and read on every offer.」
+var sentryPerDayMu sync.RWMutex
+
+// 「[Opus 5.5] SentryPerDayOf is the cap of a project's day before it is raised, or 0 for none.」
+func SentryPerDayOf(project string) int {
+	sentryPerDayMu.RLock()
+	defer sentryPerDayMu.RUnlock()
+	return sentryPerDay[project]
+}
+
+// 「[Opus 5.5] SentryPerDay is every project with a cap of its own, and its cap.」
+func SentryPerDay() map[string]int {
+	sentryPerDayMu.RLock()
+	defer sentryPerDayMu.RUnlock()
+	return maps.Clone(sentryPerDay)
+}
+
+// 「[Opus 5.5] SayPerDay lays what am.toml says over the node's own caps; 0 is no cap of the project's own.」
+func SayPerDay(said map[string]int) {
+	sentryPerDayMu.Lock()
+	defer sentryPerDayMu.Unlock()
+	for project, most := range said {
+		if most <= 0 {
+			delete(sentryPerDay, project)
+			continue
+		}
+		sentryPerDay[project] = most
+	}
+}
 
 // Issue is one issue's day: what the node counted, and what of it went to Sentry.
 // Occurrences minus Raised is what Sentry did not get.

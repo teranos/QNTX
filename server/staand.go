@@ -269,6 +269,13 @@ func (s *QNTXServer) HandleStaand(w http.ResponseWriter, r *http.Request) {
 	subject := arrival.Path
 
 	store, err := s.held.WriteAsPublic(market)
+	// "That's not an error, I disabled them, the node still bitches"
+	// 「[Opus 5.5] A market ROOT switched off keeps no arrival, as ROOT chose; the node failed at nothing.」
+	var off namespaces.Disabled
+	if errors.As(err, &off) {
+		s.logger.Debugw("Stand arrival not kept: its market is disabled", "market", market, "slug", slug)
+		return
+	}
 	if err != nil {
 		s.logger.Errorw("Stand arrival lost: its market is not served",
 			"market", market, "slug", slug, "error", err)
@@ -1237,6 +1244,11 @@ func (t *staandTally) sites() []string {
 func (s *QNTXServer) staandActivity(market string, since, until types.TimeBound) map[string]*staandTally {
 	tally := map[string]*staandTally{}
 	store, err := s.held.Read(market)
+	var off namespaces.Disabled
+	if errors.As(err, &off) {
+		// 「[Opus 5.5] A disabled market has no activity to read; that is its state, not a failure.」
+		return tally
+	}
 	if err != nil {
 		s.logger.Errorw("could not open a market for activity", "market", market, "error", err)
 		return tally

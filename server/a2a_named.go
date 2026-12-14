@@ -113,35 +113,29 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	// Not handed over now: held until it is due, or a person releases it.
 	// Said by no person, it is collected for the agent (collected.go), and
 	// its Task ends when what was collected is delivered.
-	if !aPersonSpeaks(call.request) && e.s.layeOrigin() == "" {
-		due, err := e.s.collect(
+	// 「[Opus 5.5] What a connector says is collected only where a laye collects it; with none it」
+	// 「[Opus 5.5] goes on to the status row as it did before laye collected (CodeRabbit on #1822).」
+	// 「[Opus 5.5] Where it is collected is collectSaid's to choose.」
+	fromDID, connector := aConnectorSpeaks(call.request)
+	byNoPerson := !aPersonSpeaks(call.request)
+	if byNoPerson {
+		fromDID = spokenBy(call.request)
+	}
+	if byNoPerson || connector && e.s.layeOrigin() != "" {
+		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: e.s.calledBy(fromDID), Says: says, Context: ec.ContextID}
+		// 「[Opus 5.5] An element's agent that took a name is the node's, as the Node Agent is:」
+		// 「[Opus 5.5] laye keeps what waits for it on ROOT's row and hands it back to the node.」
+		// 「[Opus 5.5] Kept on nobody's row, what was said to Loam (chat:node) was not delivered:」
+		// 「[Opus 5.5] "is not admitted at laye, so laye knows nobody's row to deliver to" (q, 2026-12-14).」
+		if _, runs := e.s.elementOfDID(ta.did); runs {
+			atLaye.ToDID, atLaye.Person, atLaye.Node = ta.did, e.s.nodesPerson(), true
+		}
+		said, err := e.s.collectSaid(ctx,
 			collectedFor{DID: ta.did, Called: ta.called, Tenant: ta.called},
-			collectedSaid{From: e.s.calledBy(spokenBy(call.request)), FromDID: spokenBy(call.request), Says: says, At: time.Now(), Task: string(id)})
+			collectedSaid{From: e.s.calledBy(fromDID), FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
+			atLaye)
 		if err != nil {
 			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "it was not collected for "+ta.called+", and was not said: "+err.Error())), nil)
-			return
-		}
-		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateInputRequired, failedWhy(id, ec.ContextID, collectedSays(ta.called, due))), nil)
-		return
-	}
-	// Handed to laye where am.toml names one; else the node keeps it, on the
-	// status row, as it did before laye collected (CodeRabbit on #1822).
-	// What an agent says to a name is laye's too, where am.toml names one: it
-	// waits beside everything else on the person, and laye delivers it.
-	if !aPersonSpeaks(call.request) && e.s.layeOrigin() != "" {
-		fromDID := spokenBy(call.request)
-		said, err := e.s.handToLaye(ctx, ta.called, fromDID, e.s.calledBy(fromDID), says, ec.ContextID)
-		if err != nil {
-			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "it was not collected by laye for "+ta.called+", and was not said: "+err.Error())), nil)
-			return
-		}
-		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateInputRequired, failedWhy(id, ec.ContextID, said)), nil)
-		return
-	}
-	if fromDID, connector := aConnectorSpeaks(call.request); connector && e.s.layeOrigin() != "" {
-		said, err := e.s.handToLaye(ctx, ta.called, fromDID, e.s.calledBy(fromDID), says, ec.ContextID)
-		if err != nil {
-			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "it was not collected by laye for "+ta.called+", and was not said: "+err.Error())), nil)
 			return
 		}
 		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateInputRequired, failedWhy(id, ec.ContextID, said)), nil)

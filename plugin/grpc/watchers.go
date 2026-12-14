@@ -77,7 +77,7 @@ func SetupPluginWatchers(db *sql.DB, pluginName string, registrations []*protoco
 		// Stale watcher — plugin no longer declares it. One that is not
 		// pruned keeps firing for a declaration withdrawn.
 		if err := ws.Delete(ctx, w.ID); err != nil {
-			return errors.Wrapf(err, "failed to prune stale watcher %s of plugin %s — it will keep firing", w.ID, pluginName)
+			return errors.Wrapf(err, "pruning stale watcher %s of plugin %s", w.ID, pluginName)
 		}
 		logger.Infow("Pruned stale plugin watcher", "plugin", pluginName, "watcher_id", w.ID)
 	}

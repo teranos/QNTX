@@ -70,6 +70,8 @@ impl EtcdError {
 /// 「[Opus 5.5] The surface every error from this crate names.」
 pub const SURFACE: &str = "ats-etcd";
 
+static HERE: sacred_error::Origin = sacred_error::Origin::new(SURFACE, qntx_ffi_common::store::now);
+
 impl EtcdError {
     fn region(&self) -> &'static str {
         match self {
@@ -158,30 +160,21 @@ impl EtcdError {
     /// 「[Opus 5.5] The one typed value this crosses every layer as. `ffi_call` names the
     /// 「[Opus 5.5] C function it left through, and is None inside the crate.」」
     pub fn sacred(self, ffi_call: Option<&str>) -> sacred_error::Error {
-        let at = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-            Ok(since) => since.as_millis().to_string(),
-            Err(before) => format!("-{}", before.duration().as_millis()),
-        };
-        sacred_error::Error {
-            id: format!("err-{SURFACE}-{at}"),
-            severity: sacred_error::Severity::Error,
-            context: sacred_error::Context {
-                surface: SURFACE.to_string(),
-                region: Some(self.region().to_string()),
-                anchor: None,
-            },
-            title: self.title(),
-            why: self.why(),
-            trace: Vec::new(),
-            raw: Some(format!("{self:?}")),
-            at,
-            source: self.spoke().map(str::to_string),
-            ffi_call: ffi_call.map(str::to_string),
-            location: None,
-            js_stack: None,
-            raw_stderr: None,
-            requires_reload: false,
+        let mut what = sacred_error::What::new(
+            sacred_error::Severity::Error,
+            SURFACE,
+            self.title(),
+            self.why(),
+        );
+        what.context.region = Some(self.region().to_string());
+        what.ffi_call = ffi_call.map(str::to_string);
+        // 「[Opus 5.5] Who said the why, when it is not this crate.」
+        if let Some(spoke) = self.spoke() {
+            what.trace.push(format!("{spoke} said so"));
         }
+        // 「[Opus 5.5] The whole value, so nothing in it is lost on the way.」
+        what.raw = Some(format!("{self:?}"));
+        HERE.make(what)
     }
 
     /// 「[Opus 5.5] The sacred value as JSON. An error that does not serialize is a
@@ -192,7 +185,7 @@ impl EtcdError {
             Ok(json) => json,
             Err(e) => serde_json::Value::String(format!(
                 "{} (and the error itself did not serialize: {e})",
-                sacred.title
+                sacred.title()
             ))
             .to_string(),
         }

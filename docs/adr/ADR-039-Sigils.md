@@ -34,6 +34,7 @@ Status: Proposed
 
 - One AgentExtension on the card carries what AgentCard has no field for.
 - params.did is the node's DID, as /.well-known/did.json serves it.
+- params.origin is the origin a request signed for this node names. The card's name is the node's `[node] name`. "The Node should state their own name right?"
 - params.health is ok, degraded or down, as /health says it.
 - params.syscap is what am syscap answers.
 - params.mcp is where the node's MCP answers, and the MCP version it speaks. An AgentInterface declares a URL, transport and protocol version for interacting with the agent (a2a.proto line 334), so the MCP is said here.

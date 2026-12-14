@@ -56,9 +56,9 @@ func revokeFrom(name, role string) string {
 // its name holds what system says it holds, and its words are the roles'.
 func tokenHolding(s *QNTXServer, name, did string) auth.Admission {
 	s.authHandler.ForgetRoles()
-	roles := s.authHandler.RolesOfToken(name, auth.NamespaceDefault)
-	a := auth.Admitted(auth.LevelToken, auth.NamespaceDefault)
-	a.Grant = &auth.Grant{Label: name, DID: did, Level: auth.LevelAttestor, Namespaces: []string{auth.NamespaceDefault}}
+	roles := s.authHandler.RolesOfToken(name, auth.NamespaceDefault())
+	a := auth.Admitted(auth.LevelToken, auth.NamespaceDefault())
+	a.Grant = &auth.Grant{Label: name, DID: did, Level: auth.LevelAttestor, Namespaces: []string{auth.NamespaceDefault()}}
 	a = auth.Holding(a, roles...)
 	return auth.Saying(a, s.authHandler.WordsOf(roles))
 }

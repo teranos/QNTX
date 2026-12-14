@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"net/http"
 	"os"
@@ -950,13 +951,17 @@ func (h *CanvasHandler) writeJSON(w http.ResponseWriter, data any) {
 }
 
 func (h *CanvasHandler) writeError(w http.ResponseWriter, err error, status int) {
+	made := answered.With("canvas", err, status, "writeError")
+	body, unmade := answered.Body(made, err.Error())
+	if unmade != nil {
+		h.logger.Errorw("The Error of a canvas answer was not written", "status", status, "error", err, "encode_error", unmade)
+	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-QNTX-Error-Id", made.ID())
 	w.WriteHeader(status)
 	// The status is already sent, so a failed body leaves the client with a
 	// bare status and no reason. This is the last place that still knows it.
-	if encErr := json.NewEncoder(w).Encode(map[string]string{
-		"error": err.Error(),
-	}); encErr != nil {
-		h.logger.Warnw("Error body not delivered", "status", status, "error", err, "encode_error", encErr)
+	if _, unsent := w.Write(body); unsent != nil {
+		h.logger.Warnw("Error body not delivered", "error_id", made.ID(), "status", status, "error", err, "send_error", unsent)
 	}
 }

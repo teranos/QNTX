@@ -142,7 +142,7 @@ func (h *Handler) admitPublic(w http.ResponseWriter, r *http.Request, vouched []
 		// logged as well or it is lost with it.
 		h.logger.Errorw("a public registration was not written",
 			"door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer")
+		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer", nil)
 		return true
 	}
 
@@ -153,7 +153,7 @@ func (h *Handler) admitPublic(w http.ResponseWriter, r *http.Request, vouched []
 	if err != nil {
 		h.logger.Errorw("a public registration was written but no session could be made for it",
 			"user", u.ID, "door", arrived.namespace, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the session was not created")
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", err)
 		return true
 	}
 	h.setSessionCookie(w, token)

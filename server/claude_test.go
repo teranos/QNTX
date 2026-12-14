@@ -27,6 +27,7 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap/zaptest"
+	"google.golang.org/protobuf/proto"
 )
 
 // The stream a stand-in for Claude Code prints: a run that reached for one
@@ -136,7 +137,40 @@ func TestTheNodeAgentIsSaidNothingUntilItRunsUnderGround(t *testing.T) {
 	_, refused := saying(s, sigil.Sent{"says": "how long has the box been up?"})
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.Says, "is said nothing until it runs under ground")
-	assert.Contains(t, refused.Says, "its ground is not built")
+	// 「[Opus 5.5] The turn waited for the ground build it started, and says what that build came to.」
+	assert.Contains(t, refused.Says, "its ground build ended without it")
+	assert.Contains(t, refused.Says, "its last ground build failed")
+}
+
+// 「[Opus 5.5] A caller that leaves while the turn gets ready, as while the agent's ground」
+// 「[Opus 5.5] builds, does not take what it said with it: the turn is said and answered.」
+func TestACallerThatLeavesWhileTheTurnGetsReadyLeavesItSaid(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	caller := httptest.NewRequest(http.MethodPost, "/api/agent/say", nil)
+	asking, leave := context.WithCancel(sigil.WithCaller(context.Background(), caller))
+	defer leave()
+	ran := make(chan string, 1)
+	turn := aTurn{
+		withoutClaude: true,
+		in:            &inHarness{file: claudeSessionFile, turn: make(chan struct{}, 1)},
+		called:        "Claude Code",
+		ready: func(ctx context.Context, _ string, _ bool) (bool, *protocol.Refusal) {
+			leave()
+			if ctx.Err() != nil {
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the caller left while the turn got ready: " + ctx.Err().Error()}
+			}
+			return false, nil
+		},
+		run: func(r turnRun) (proto.Message, error) {
+			ran <- r.says
+			return &protocol.ClaudeSaid{Answer: "Up 3 days.", Session: r.session}, nil
+		},
+	}
+
+	answer, refused := s.sayInHarness(asking, caller, s.nodeAgent, "how long has the box been up?", turn)
+	require.Nil(t, refused)
+	assert.Equal(t, "Up 3 days.", answer.(*protocol.ClaudeSaid).GetAnswer())
+	assert.Contains(t, <-ran, "how long has the box been up?")
 }
 
 // runningTheNodeAgent is a node whose am.toml names the Node Agent, holding a
@@ -183,7 +217,7 @@ func saying(s *QNTXServer, sent sigil.Sent) (*protocol.ClaudeSaid, *protocol.Ref
 }
 
 var opusLow = appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{
-	Model: "claude-opus-5-5", Effort: "low", Mode: "dontAsk", Allow: []string{"Bash", "Read", "mcp__qntx"},
+	Model: "claude-opus-5-5", Mode: "dontAsk", Allow: []string{"Bash", "Read", "mcp__qntx"},
 }}
 
 // What is said to the node is said to Claude Code, run as am.toml names it,
@@ -204,7 +238,7 @@ func TestWhatIsSaidToTheNodeAgentIsAnsweredByClaudeCode(t *testing.T) {
 	assert.Equal(t, []string{"how long has the box been up?"}, ranWith(t, ran, "0", "stdin"))
 	assert.Contains(t, args, "-p")
 	assert.Equal(t, "claude-opus-5-5", after(args, "--model"))
-	assert.Equal(t, "low", after(args, "--effort"))
+	assert.Equal(t, "high", after(args, "--effort"), "the Node Agent runs at the effort the node gives it, not one am.toml names")
 	assert.Equal(t, "dontAsk", after(args, "--permission-mode"))
 	assert.Equal(t, "Bash,Read,mcp__qntx", after(args, "--allowedTools"))
 	assert.Equal(t, answer.GetSession(), after(args, "--session-id"))
@@ -289,11 +323,60 @@ func TestTheNodeAgentIsOneSessionWhereverItsSpeakersStand(t *testing.T) {
 	assert.Equal(t, []string{"from the browser", "from the phone"}, told)
 }
 
+// 「[Opus 5.5] On the phone the chat waited 20 s for a session of 5000 turns, 4.6 MB, and drew them all:」
+// 「[Opus 5.5] asked for its newest turns, it is given those, and its whole span all the same.」
+func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	_, refused := saying(s, sigil.Sent{"says": "how long has the box been up?"})
+	require.Nil(t, refused)
+
+	var takes *protocol.Param
+	for _, each := range s.nodeAgentSignum().GetSigils() {
+		if each.GetName() == "session" {
+			takes = paramNamed(each, "last")
+		}
+	}
+	require.NotNil(t, takes, "session takes no last")
+	assert.Equal(t, sigil.Count, takes.GetKind())
+	assert.False(t, takes.GetRequired())
+
+	whole, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude"})
+	require.Nil(t, refused)
+	newest, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "2"})
+	require.Nil(t, refused)
+	holds(t, s.nodeAgentSignum(), "session", newest)
+
+	all, two := whole.(*protocol.SessionTranscript).GetTranscript(), newest.(*protocol.SessionTranscript).GetTranscript()
+	require.Len(t, all.GetTurns(), 4)
+	var said [][2]string
+	for _, turn := range two.GetTurns() {
+		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
+	}
+	assert.Equal(t, [][2]string{{"tool", "uptime"}, {"assistant", "Up 3 days."}}, said)
+	assert.Equal(t, all.GetStarted(), two.GetStarted(), "the session's start is its first turn's, not the first given")
+	assert.Equal(t, all.GetEnded(), two.GetEnded())
+	assert.Equal(t, int32(1), two.GetSpoken(), "the person spoke once in the session, though none of it is given")
+
+	more, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "50"})
+	require.Nil(t, refused)
+	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 4, "asking for more than there are gives them all")
+}
+
+// 「[Opus 5.5] paramNamed is the param of sig named name, or nil.」
+func paramNamed(sig *protocol.Sigil, name string) *protocol.Param {
+	for _, param := range sig.GetTakes() {
+		if param.GetName() == name {
+			return param
+		}
+	}
+	return nil
+}
+
 // sessionSaid is the agent's session as claude session reads it: each turn's
 // speaker and text.
 func sessionSaid(t *testing.T, s *QNTXServer) [][2]string {
 	t.Helper()
-	answer, refused := s.harnessSession(s.claudeHarness())
+	answer, refused := s.harnessSession(s.claudeHarness(), 0)
 	require.Nil(t, refused)
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
@@ -313,7 +396,7 @@ func TestThePermissionModeIsNamedByWhoeverSpeaks(t *testing.T) {
 	assert.Equal(t, "plan", after(ranWith(t, ran, "0", "args"), "--permission-mode"))
 
 	// am.toml that gives none leaves it to the speaker, and nothing is assumed.
-	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{Model: "claude-opus-5-5", Effort: "low"}})
+	bare, _ := runningTheNodeAgent(t, appcfg.NodeAgentConfig{Claude: appcfg.ClaudeConfig{Model: "claude-opus-5-5"}})
 	_, refused = saying(bare, sigil.Sent{"says": "hello"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.Missing, refused.GetWhy())
@@ -393,7 +476,7 @@ func TestTheNodeAgentSaysWhoItIs(t *testing.T) {
 	is := before.(*protocol.ClaudeAm)
 	assert.Equal(t, s.nodeAgent.did, is.GetDid())
 	assert.Equal(t, "claude-opus-5-5", is.GetModel())
-	assert.Equal(t, "low", is.GetEffort())
+	assert.Equal(t, "high", is.GetEffort(), "the effort it runs at, which the node gives it")
 	assert.Equal(t, "dontAsk", is.GetPermissionMode())
 	assert.Equal(t, appcfg.PermissionModes, is.GetPermissionModes())
 	assert.Equal(t, "", is.GetSession())
@@ -437,9 +520,9 @@ func TestTheNodeAgentIsItself(t *testing.T) {
 
 	nodePub, _ := node.Public().(ed25519.PublicKey)
 	assert.NotEqual(t, access.EncodeDIDKey(nodePub), agent.did)
-	_, did, err := access.DeriveToken(node, nodeAgentPurpose)
+	derived, err := access.DeriveKey(node, nodeAgentPurpose)
 	require.NoError(t, err)
-	assert.Equal(t, did, agent.did)
+	assert.Equal(t, access.EncodeDIDKey(derived.Public().(ed25519.PublicKey)), agent.did)
 }
 
 func TestTheClaudeSignumSaysWhatItHolds(t *testing.T) {

@@ -145,8 +145,29 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	// TODO(forge): The event names (workflow_run, push, pull_request, check_run, check_suite) are GitHub's. The handler decodes forge events, and the adapter names its own.
 	event := r.Header.Get("X-GitHub-Event")
+	delivery := r.Header.Get("X-GitHub-Delivery")
+	if delivery != "" {
+		if !g.delivered.take(delivery) {
+			sender := deliverySender(r)
+			logger := g.host.log().Named("webhook")
+			if g.delivered.firstFrom(r.UserAgent()) {
+				logger.Warnw("A delivery this node already took arrived again; it is not handled twice", "delivery", delivery, "event", event, "from", sender)
+			} else {
+				logger.Debugw("A delivery this node already took arrived again; it is not handled twice", "delivery", delivery, "event", event, "from", sender)
+			}
+			respond(w, logger, http.StatusOK, map[string]string{"already": delivery})
+			return
+		}
+		answer := &answeredStatus{ResponseWriter: w}
+		defer func() {
+			if answer.answered() >= http.StatusMultipleChoices {
+				g.delivered.forget(delivery)
+			}
+		}()
+		w = answer
+	}
 	// 「[Opus 5.5] Before the delivery is handled: this node being slow over it holds nobody else back.」
-	g.forward(event, r.Header.Get("X-GitHub-Delivery"), r.Header.Get("X-Hub-Signature-256"), body)
+	g.forward(event, delivery, r.Header.Get("X-Hub-Signature-256"), body)
 	comment, err := roomcomments.Parse(event, body)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -165,6 +186,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "the workflow_run is not readable JSON: "+err.Error())
 			return
 		}
+		g.host.islandOfRun(run)
 		taking, err := g.host.buildsOfRun(run)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -202,11 +224,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		g.dispatchApp(tag)
 	}
 	names := g.host.buildsMovedBy(landed)
-	filling := g.host.vaultsMovedBy(landed)
 	dispatching := g.followsMovedBy(landed)
 	rebuilding := g.host.cometsMovedBy(landed)
 	fixed := g.fixturesOf(r.Context(), event, body)
-	answer := map[string]any{"building": names, "filling": filling, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
+	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
 	g.deliveredInto(answer, r.Context(), event, body)
 	respond(w, g.host.log(), http.StatusOK, answer)
 }

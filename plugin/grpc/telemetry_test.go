@@ -18,7 +18,7 @@ var node = NodeTelemetry{DSN: "https://tim@example.com/2", Environment: "product
 func TestAPluginNamingSentryIsHandedTheNodes(t *testing.T) {
 	config := map[string]string{"namespace": "Clean"}
 
-	handNodeTelemetry(config, namesSentry, node)
+	handNodeTelemetry(config, namesSentry, node, "pyre")
 
 	assert.Equal(t, node.DSN, config[SentryDSNKey])
 	assert.Equal(t, node.Environment, config[SentryEnvironmentKey])
@@ -29,7 +29,7 @@ func TestAPluginNamingSentryIsHandedTheNodes(t *testing.T) {
 func TestAPluginNotNamingSentryIsHandedNothing(t *testing.T) {
 	config := map[string]string{}
 
-	handNodeTelemetry(config, map[string]*protocol.ConfigFieldSchema{"namespace": {Type: "string"}}, node)
+	handNodeTelemetry(config, map[string]*protocol.ConfigFieldSchema{"namespace": {Type: "string"}}, node, "pyre")
 
 	assert.Empty(t, config)
 }
@@ -38,7 +38,7 @@ func TestAPluginNotNamingSentryIsHandedNothing(t *testing.T) {
 func TestANodeWithNoDSNHandsNothing(t *testing.T) {
 	config := map[string]string{}
 
-	handNodeTelemetry(config, namesSentry, NodeTelemetry{Environment: "production"})
+	handNodeTelemetry(config, namesSentry, NodeTelemetry{Environment: "production"}, "pyre")
 
 	assert.Empty(t, config)
 }
@@ -47,7 +47,7 @@ func TestANodeWithNoDSNHandsNothing(t *testing.T) {
 func TestARecordsSentryKeysAreKept(t *testing.T) {
 	config := map[string]string{SentryDSNKey: "https://spike@example.com/9", SentryEnvironmentKey: "laptop"}
 
-	handNodeTelemetry(config, namesSentry, node)
+	handNodeTelemetry(config, namesSentry, node, "pyre")
 
 	assert.Equal(t, "https://spike@example.com/9", config[SentryDSNKey])
 	assert.Equal(t, "laptop", config[SentryEnvironmentKey])
@@ -57,8 +57,19 @@ func TestARecordsSentryKeysAreKept(t *testing.T) {
 func TestANodeWithNoEnvironmentHandsTheDSNAlone(t *testing.T) {
 	config := map[string]string{}
 
-	handNodeTelemetry(config, namesSentry, NodeTelemetry{DSN: node.DSN})
+	handNodeTelemetry(config, namesSentry, NodeTelemetry{DSN: node.DSN}, "pyre")
 
 	assert.Equal(t, node.DSN, config[SentryDSNKey])
 	assert.NotContains(t, config, SentryEnvironmentKey)
+}
+
+// "so what if that dsn is our own node, and it forwards?"
+// 「[Opus 5.5] A node that keeps errors hands a plugin itself as its DSN, under the plugin's name.」
+func TestANodeThatKeepsErrorsHandsItselfUnderThePluginsName(t *testing.T) {
+	config := map[string]string{}
+
+	handNodeTelemetry(config, namesSentry, NodeTelemetry{DSN: node.DSN, Environment: "production", Keeps: "http://127.0.0.1:8770"}, "pyre")
+
+	assert.Equal(t, "http://pyre@127.0.0.1:8770/ix/sentry/1", config[SentryDSNKey])
+	assert.Equal(t, "production", config[SentryEnvironmentKey])
 }

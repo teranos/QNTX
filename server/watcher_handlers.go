@@ -314,7 +314,7 @@ func (s *QNTXServer) initWatcherEngine() error {
 	// default — so it is notified of that one and no other. "A watcher in
 	// namespace A does not fire on an attestation in namespace B. They are not
 	// the same world." (ADR-026)
-	storage.RegisterObserver(auth.NamespaceDefault, s.watcherEngine)
+	storage.RegisterObserver(auth.NamespaceDefault(), s.watcherEngine)
 
 	// Start the engine
 	if err := s.watcherEngine.Start(); err != nil {

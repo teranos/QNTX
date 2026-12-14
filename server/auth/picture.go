@@ -44,29 +44,29 @@ var pictureClient = providerClient
 // GET /i/picture
 func (h *Handler) HandlePicture(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 	admitted, gated := AdmissionFrom(r.Context())
 	if !gated {
-		h.writeError(w, http.StatusInternalServerError, "this route was served without a gate")
+		h.writeError(w, http.StatusInternalServerError, "this route was served without a gate", nil)
 		return
 	}
 	u, status, err := h.theUser(admitted)
 	if err != nil {
-		h.writeError(w, status, err.Error())
+		h.writeError(w, status, err.Error(), nil)
 		return
 	}
 	src := u.Picture()
 	if src == "" {
-		h.writeError(w, http.StatusNotFound, "no provider has shown this person")
+		h.writeError(w, http.StatusNotFound, "no provider has shown this person", nil)
 		return
 	}
 
 	held, err := fetchPicture(src)
 	if err != nil {
 		h.logger.Warnw("the picture a provider showed was not fetched", "user", u.ID, "error", err)
-		h.writeError(w, http.StatusBadGateway, err.Error())
+		h.writeError(w, http.StatusBadGateway, err.Error(), nil)
 		return
 	}
 	w.Header().Set("Content-Type", held.contentType)

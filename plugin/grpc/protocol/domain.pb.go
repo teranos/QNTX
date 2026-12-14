@@ -1212,7 +1212,7 @@ func (x *ScheduleInfo) GetDescription() string {
 type InitializeResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Handler names this plugin can execute
-	// Examples: ["python.script", "python.webhook", "ixgest.git"]
+	// 「[Opus 5.5] Examples: ["python.script", "python.webhook"]」
 	// Empty list means plugin provides no async handlers (backward compatible)
 	HandlerNames []string `protobuf:"bytes,1,rep,name=handler_names,json=handlerNames,proto3" json:"handler_names,omitempty"`
 	// Schedules this plugin wants QNTX to create

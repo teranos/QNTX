@@ -32,9 +32,9 @@ func TestTheNodeKeepsWhatAPluginHandsIt(t *testing.T) {
 	}
 
 	// "k would be storing media assets": held of this node, by the plugin that brought it.
-	said := saidOf(t, srv, kept.Asset)
+	said := heldOf(t, srv, kept.Asset)
 	if len(said) != 1 {
-		t.Fatalf("%d lines about %s, want 1", len(said), kept.Asset)
+		t.Fatalf("%d held lines about %s, want 1", len(said), kept.Asset)
 	}
 	line := said[0]
 	if len(line.Predicates) != 1 || line.Predicates[0] != "held" {

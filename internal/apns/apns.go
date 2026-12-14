@@ -154,6 +154,7 @@ type Activity struct {
 	// State is what it shows now, in the shape of the type's ContentState.
 	State any
 	// Title and Body are what the phone says as it begins: Apple starts none unannounced.
+	// 「[Opus 5.5] On a move they are an alert: the island is lit with what it says now. A move without is silent.」
 	Title, Body string
 	// Stale is when what it shows is no longer so, were nothing said after this.
 	Stale time.Time
@@ -180,22 +181,9 @@ func (s *Sender) Show(ctx context.Context, a Activity) (string, error) {
 	case a.Event == ActivityStarts && (a.Type == "" || a.Attributes == nil || a.Title == ""):
 		return "", errors.New("a Live Activity that starts names its type, its attributes and what the phone says as it begins")
 	}
-	aps := map[string]any{"timestamp": s.Now().Unix(), "event": a.Event, "content-state": a.State}
-	if a.Event == ActivityStarts {
-		aps["attributes-type"], aps["attributes"] = a.Type, a.Attributes
-		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
-		// iOS 18 hands the app the started activity's own token only when asked: it is what moves and ends it.
-		aps["input-push-token"] = 1
-	}
-	if !a.Stale.IsZero() {
-		aps["stale-date"] = a.Stale.Unix()
-	}
-	if a.Event == ActivityEnds && !a.Gone.IsZero() {
-		aps["dismissal-date"] = a.Gone.Unix()
-	}
-	body, err := json.Marshal(map[string]any{"aps": aps})
+	body, err := a.body(s.Now().Unix())
 	if err != nil {
-		return "", errors.Wrap(err, "what the Live Activity is told did not marshal")
+		return "", err
 	}
 	if len(body) > atMost {
 		return "", errors.Newf("what the Live Activity is told is %d bytes, and Apple takes %d at most", len(body), atMost)
@@ -207,6 +195,37 @@ func (s *Sender) Show(ctx context.Context, a Activity) (string, error) {
 	return s.post(ctx, a.Token, map[string]string{
 		"apns-push-type": "liveactivity", "apns-topic": s.BundleID + ".push-type.liveactivity", "apns-expiration": expires,
 	}, body)
+}
+
+// Fits is whether Apple takes what a is told, by its size: a start is told the most, so one that fits
+// as a start fits as each move after it.
+func Fits(a Activity) bool {
+	body, err := a.body(time.Now().Unix())
+	return err == nil && len(body) <= atMost
+}
+
+// body is what a is told, as it goes to Apple at the time at.
+func (a Activity) body(at int64) ([]byte, error) {
+	aps := map[string]any{"timestamp": at, "event": a.Event, "content-state": a.State}
+	if a.Event == ActivityStarts {
+		aps["attributes-type"], aps["attributes"] = a.Type, a.Attributes
+		// iOS 18 hands the app the started activity's own token only when asked: it is what moves and ends it.
+		aps["input-push-token"] = 1
+	}
+	if a.Event != ActivityEnds && a.Title != "" {
+		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
+	}
+	if !a.Stale.IsZero() {
+		aps["stale-date"] = a.Stale.Unix()
+	}
+	if a.Event == ActivityEnds && !a.Gone.IsZero() {
+		aps["dismissal-date"] = a.Gone.Unix()
+	}
+	body, err := json.Marshal(map[string]any{"aps": aps})
+	if err != nil {
+		return nil, errors.Wrap(err, "what the Live Activity is told did not marshal")
+	}
+	return body, nil
 }
 
 // post hands Apple one body for one token, and answers Apple's id for it. What Apple refuses is a *Refused.

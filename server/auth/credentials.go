@@ -30,7 +30,7 @@ func keyOf(credID []byte) string {
 // save enrols a credential at the node's own door, which is the one onto
 // default, under the handle every passkey made before per-User handles carries.
 func (s *credentialStore) save(cred webauthn.Credential, ownerDID, admittedAs string) error {
-	return s.saveAt(cred, ownerDID, admittedAs, NamespaceDefault, legacyUserHandle)
+	return s.saveAt(cred, ownerDID, admittedAs, NamespaceDefault(), legacyUserHandle)
 }
 
 // saveAt enrols a credential at one door, under the user handle it was made

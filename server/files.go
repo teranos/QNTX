@@ -44,6 +44,8 @@ var allowedContentTypes = map[string]bool{
 	"audio/ogg":         true,
 	"image/heic":        true,
 	"image/x-adobe-dng": true,
+	"video/quicktime":   true,
+	"video/mp4":         true,
 }
 
 // allowedExtensions is the set of file extensions accepted for upload.
@@ -63,6 +65,8 @@ var allowedExtensions = map[string]bool{
 	".ogg":  true,
 	".heic": true,
 	".dng":  true,
+	".mov":  true,
+	".mp4":  true,
 }
 
 // 「[Fable 5.2] m4aBrands are the brands an ftyp box names for the sound a phone records, besides」
@@ -279,7 +283,7 @@ func (s *QNTXServer) keepFile(by, filename string, file io.ReadSeeker, meantFor 
 	if startsAs, recording := recordingStartsAs[ext]; recording && (detectedType == startsAs || startsAsRecording(ext, buf[:n])) {
 		detectedType = mimeByExtension[ext]
 	}
-	if startsAsPhoto(ext, buf[:n]) {
+	if startsAsPhoto(ext, buf[:n]) || startsAsVideo(ext, buf[:n]) {
 		detectedType = mimeByExtension[ext]
 	}
 
@@ -350,6 +354,18 @@ func (s *QNTXServer) keepFile(by, filename string, file io.ReadSeeker, meantFor 
 			s.logger.Errorw("Failed to remove a file nothing attests", "path", destPath, "error", rmErr)
 		}
 		return nil, &notKept{http.StatusInternalServerError, "failed to attest file"}
+	}
+
+	// "it is always attest, regardless of the asset supplying its own metadata"
+	// 「[Fable 5.2] The file is kept either way: one whose EXIF was not attested here says so.」
+	if err := s.attestEXIF(asset, destPath); err != nil {
+		s.logger.Errorw("The EXIF of a kept file was not attested", "path", destPath, "asset", asset, "error", err)
+	}
+
+	if isVideo(detectedType) {
+		if err := s.attestQuickTime(asset, destPath); err != nil {
+			s.logger.Errorw("The QuickTime keys of a kept video were not attested", "path", destPath, "asset", asset, "error", err)
+		}
 	}
 
 	s.logger.Infow("File kept", "id", id, "asset", asset, "by", by, "filename", filename, "size", written, "content_type", detectedType)
@@ -517,6 +533,8 @@ var mimeByExtension = map[string]string{
 	".ogg":  "audio/ogg",
 	".heic": "image/heic",
 	".dng":  "image/x-adobe-dng",
+	".mov":  "video/quicktime",
+	".mp4":  "video/mp4",
 }
 
 // storedFile is where the file with this ID is kept, by the ID alone or with

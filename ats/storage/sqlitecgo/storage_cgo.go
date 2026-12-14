@@ -47,6 +47,11 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
+// "each adding things only they can now"
+// 「[Fable 5.2] here is this side of the FFI. What the store answered is received as the」
+// 「[Fable 5.2] store made it; an answer that is no Error is this side's finding, kept whole.」
+var here = errors.From("ats/storage/sqlitecgo")
+
 // readConnEntry is a pooled read connection with its own mutex.
 // Each connection can serve one reader at a time; multiple entries
 // allow concurrent reads without blocking each other.
@@ -57,20 +62,25 @@ type readConnEntry struct {
 	// 「[Opus 5.5] Who holds this connection and since when, as writeHolder says it」
 	// 「[Opus 5.5] for the write lock: on k an existence check waited 2m56s for a」
 	// 「[Opus 5.5] read connection, and nothing said who held all four.」
-	holder atomic.Value // string: who holds mu (empty = free)
-	since  atomic.Int64 // unix nanos when mu was taken
+	// 「[Opus 5.5] Who and since when are one record, read whole: two loads could pair one」
+	// 「[Opus 5.5] holder's name with the next holder's time across a handoff.」
+	held atomic.Pointer[heldBy] // nil = free
+}
+
+// heldBy is who took a connection, and when.
+type heldBy struct {
+	caller string
+	since  time.Time
 }
 
 // hold says who took the connection.
 func (e *readConnEntry) hold(caller string) {
-	e.holder.Store(caller)
-	e.since.Store(time.Now().UnixNano())
+	e.held.Store(&heldBy{caller: caller, since: time.Now()})
 }
 
 // free says nobody holds the connection.
 func (e *readConnEntry) free() {
-	e.holder.Store("")
-	e.since.Store(0)
+	e.held.Store(nil)
 }
 
 // RustStore wraps the Rust SqliteStore via CGO.
@@ -248,13 +258,12 @@ func (rs *RustStore) freeEveryReadConn() {
 func (rs *RustStore) ReadHolders() []string {
 	held := make([]string, 0, len(rs.readPool))
 	for _, entry := range rs.readPool {
-		holder, _ := entry.holder.Load().(string)
-		since := entry.since.Load()
-		if holder == "" || since == 0 {
+		by := entry.held.Load()
+		if by == nil || by.caller == "" {
 			held = append(held, "free")
 			continue
 		}
-		held = append(held, holder+" for "+time.Since(time.Unix(0, since)).Round(time.Millisecond).String())
+		held = append(held, by.caller+" for "+time.Since(by.since).Round(time.Millisecond).String())
 	}
 	return held
 }
@@ -366,7 +375,7 @@ func (rs *RustStore) createAttestationWithPriority(as *types.As, high bool) erro
 		result := C.storage_put(rs.store, cJSON)
 		defer C.storage_result_free(result)
 		if !result.success {
-			return errors.Decode(C.GoString(result.error_msg))
+			return here.Receive("storage_put", C.GoString(result.error_msg))
 		}
 		return nil
 	})
@@ -406,7 +415,7 @@ func (rs *RustStore) CreateAttestations(attestations []*types.As) ([]error, erro
 		result := C.storage_put_many(rs.store, cJSON)
 		defer C.attestation_result_free(result)
 		if !result.success {
-			return errors.Decode(C.GoString(result.error_msg))
+			return here.Receive("storage_put_many", C.GoString(result.error_msg))
 		}
 		return json.Unmarshal([]byte(C.GoString(result.attestation_json)), &said)
 	})
@@ -419,7 +428,7 @@ func (rs *RustStore) CreateAttestations(attestations []*types.As) ([]error, erro
 	answers := make([]error, len(said))
 	for i, one := range said {
 		if one != nil {
-			answers[i] = errors.Decode(*one)
+			answers[i] = here.Receive("storage_put_many", *one)
 		}
 	}
 	return answers, nil
@@ -566,7 +575,7 @@ func (rs *RustStore) UpdateAttestation(as *types.As) error {
 	defer C.storage_result_free(result)
 
 	if !result.success {
-		return errors.Decode(C.GoString(result.error_msg))
+		return here.Receive("storage_update", C.GoString(result.error_msg))
 	}
 
 	return nil
@@ -666,7 +675,7 @@ func (rs *RustStore) putLocked(jsonBytes []byte) error {
 	result := C.storage_put(rs.store, cJSON)
 	defer C.storage_result_free(result)
 	if !result.success {
-		return errors.Decode(C.GoString(result.error_msg))
+		return here.Receive("storage_put", C.GoString(result.error_msg))
 	}
 	return nil
 }
@@ -1169,37 +1178,42 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 	return 0, 0, 0, nil
 }
 
-// WALCheckpointPassive runs a PASSIVE WAL checkpoint on the write connection.
-// It copies the pages no reader still holds and waits on none, so the read
-// pool stays open. Acquires muWrite, which the write connection is held by.
+// 「[Opus 5.5] WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's: writes go on while it copies.」
+// 「[Opus 5.5] On K one under muWrite ran 182,268 ms and a store write waited 182,187 ms.」
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
-	rs.muWrite.Lock()
-	rs.SetWriteHolder("wal-checkpoint")
-	defer func() { rs.ClearWriteHolder(); rs.muWrite.Unlock() }()
-
-	if rs.closed {
-		return 0, 0, 0, errors.New("store is closed")
+	if rs.dbPath == "" {
+		return 0, 0, 0, nil
 	}
-
-	cSQL := C.CString("PRAGMA wal_checkpoint(PASSIVE)")
-	defer C.free(unsafe.Pointer(cSQL))
-	cParams := C.CString("[]")
-	defer C.free(unsafe.Pointer(cParams))
-
-	result := C.sql_query(rs.store, cSQL, cParams)
-	defer C.query_result_free(result)
+	cPath := C.CString(rs.dbPath)
+	defer C.free(unsafe.Pointer(cPath))
+	result := C.storage_wal_checkpoint_passive_at(cPath)
 	if !result.success {
-		return 0, 0, 0, errors.Newf("PASSIVE WAL checkpoint failed: %s", C.GoString(result.error_msg))
+		msg := C.GoString(result.error_msg)
+		C.storage_string_free(result.error_msg)
+		return 0, 0, 0, errors.Newf("PASSIVE WAL checkpoint of %s failed: %s", rs.dbPath, msg)
 	}
+	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
+}
 
-	var rows [][3]int
-	if err := json.Unmarshal([]byte(C.GoString(result.rows_json)), &rows); err != nil {
-		return 0, 0, 0, errors.Wrap(err, "the PASSIVE WAL checkpoint answered rows that do not parse")
+// 「[Opus 5.5] WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's, waiting up to wait for the readers」
+// 「[Opus 5.5] there are. Readers that always overlap never leave the WAL a moment to start」
+// 「[Opus 5.5] over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had」
+// 「[Opus 5.5] 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.」
+func (rs *RustStore) WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error) {
+	if rs.dbPath == "" {
+		return 0, 0, 0, nil
 	}
-	if len(rows) != 1 {
-		return 0, 0, 0, errors.Newf("the PASSIVE WAL checkpoint answered %d rows, want 1", len(rows))
+	cPath := C.CString(rs.dbPath)
+	defer C.free(unsafe.Pointer(cPath))
+	result := C.storage_wal_checkpoint_restart_at(cPath, C.uint32_t(wait.Milliseconds()))
+	if !result.success {
+		msg := C.GoString(result.error_msg)
+		C.storage_string_free(result.error_msg)
+		return 0, 0, 0, errors.Newf("RESTART WAL checkpoint of %s failed: %s", rs.dbPath, msg)
 	}
-	return rows[0][0], rows[0][1], rows[0][2], nil
+	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
 }
 
 // WALCheckpoint is TRUNCATE once this file's WAL has reached truncateAt, and

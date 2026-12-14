@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/sigil"
 )
 
 // A connector's token speaks as itself, beside its client; a person's own
@@ -33,6 +34,46 @@ func TestAConnectorSpeaksByItsOwnToken(t *testing.T) {
 			t.Errorf("%s: spoke as %q, want its token %q", c.name, did, c.admitted.TokenDID)
 		}
 	}
+}
+
+// "i want the ChatGPT message to be collected right? as in, not sent immediately?"
+//
+// 「[Fable 5.2] What a connector says to the Node Agent is collected for it, as what it says」
+// 「[Fable 5.2] to a session is; what a person says in their own session is said at once.」
+func TestWhatAConnectorSaysToTheNodeAgentIsCollected(t *testing.T) {
+	agent := &rootAgent{}
+	s := &QNTXServer{nodeAgent: agent}
+	cases := []struct {
+		name      string
+		admitted  auth.Admission
+		collected bool
+	}{
+		{"claude.ai's connector", auth.Admission{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"}, true},
+		{"a person's own session", auth.Admission{Identity: "apple:x"}, false},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("POST", "/api/agent/say", nil)
+		r = r.WithContext(auth.WithAdmission(r.Context(), c.admitted))
+		assert.Equal(t, c.collected, s.collectsFor(agent, r), c.name)
+	}
+	assert.False(t, s.collectsFor(&rootAgent{}, httptest.NewRequest("POST", "/api/agent/say", nil)), "an agent that is not the Node Agent")
+}
+
+// 「[Fable 5.2] What waits is released, held, put off, canceled and edited by a person in」
+// 「[Fable 5.2] their own session. Through a connector each press is refused, whoever」
+// 「[Fable 5.2] signed the connector in.」
+func TestAConnectorPressesNothingOfWhatWaits(t *testing.T) {
+	connector := auth.Admission{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"}
+	r := httptest.NewRequest("POST", "/api/collected/release", nil)
+	r = r.WithContext(auth.WithAdmission(r.Context(), connector))
+	asConnector := sigil.WithCaller(r.Context(), r)
+	for _, press := range []string{"hold", "release", "later", "cancel", "edit"} {
+		refused := aPersonsToSay(asConnector, press)
+		require.NotNil(t, refused, "a connector's %s was let through", press)
+		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), press)
+		assert.Contains(t, refused.GetSays(), "through a connector", press)
+	}
+	assert.Nil(t, aPersonsToSay(asAPerson(), "release"), "a person's own press was refused")
 }
 
 // What a person said and the node's signature go to laye over HTTPS, or to

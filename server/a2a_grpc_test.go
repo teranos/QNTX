@@ -30,7 +30,7 @@ func a2aOverGRPCAsked(t *testing.T) (a2apb.A2AServiceClient, map[auth.Level]stri
 	held := filepath.Join(t.TempDir(), "held")
 	require.NoError(t, os.WriteFile(held, nil, 0o600))
 	srv, tokens, _ := nodeAgentOverA2A(t, held)
-	node := httptest.NewUnstartedServer(srv.served)
+	node := httptest.NewUnstartedServer(onThePersonsWord(srv.served))
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
@@ -46,7 +46,7 @@ func a2aOverGRPCAsked(t *testing.T) (a2apb.A2AServiceClient, map[auth.Level]stri
 // as is ctx carrying token as gRPC carries a credential: the authorization
 // metadata, which is the HTTP header the gate reads.
 func asOverGRPC(token string) context.Context {
-	return metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token, "a2a-version", "1.0")
+	return metadata.AppendToOutgoingContext(context.Background(), "authorization", authorizationFor(token), "a2a-version", "1.0")
 }
 
 func saidOverGRPC(text string) *a2apb.SendMessageRequest {
@@ -102,7 +102,7 @@ func TestTheCardListsGRPCWhereItIsReached(t *testing.T) {
 	srv, _, _ := nodeAgentOverA2A(t, "")
 	bindings := func() string {
 		w := httptest.NewRecorder()
-		srv.served.ServeHTTP(w, httptest.NewRequest(http.MethodGet, agentCardPath, nil))
+		onThePersonsWord(srv.served).ServeHTTP(w, httptest.NewRequest(http.MethodGet, agentCardPath, nil))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		return w.Body.String()
 	}

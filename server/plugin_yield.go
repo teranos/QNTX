@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/teranos/QNTX/internal/measure"
 	plugingrpc "github.com/teranos/QNTX/plugin/grpc"
 )
 
@@ -57,13 +58,14 @@ func (s *QNTXServer) yieldLoop() {
 		if pressed >= yieldPressedTimes {
 			for _, name := range pm.Yielding() {
 				if err := pm.DisablePlugin(stops, name, s.pluginRegistry); err != nil {
-					s.logger.Errorw("A plugin that yields did not stop for memory pressure", "plugin", name, "pressure_avg10", avg10, "error", err)
+					measure.Count(measure.PluginGaveWay, 1, measure.String(measure.AttrPlugin, name), measure.String(measure.AttrOutcome, "not stopped"))
+					s.logger.Warnw("Stopping a plugin that yields to memory pressure", "plugin", name, "error", err)
 					continue
 				}
 				s.pluginMuxes.Delete(name)
 				s.pluginMuxInit.Delete(name)
 				gaveWay[name] = time.Now()
-				s.logger.Warnw("A plugin gave way to memory pressure", "plugin", name, "pressure_avg10", avg10, "pressure_avg60", avg60)
+				measure.Count(measure.PluginGaveWay, 1, measure.String(measure.AttrPlugin, name), measure.String(measure.AttrOutcome, "stopped"))
 			}
 			calmSince = time.Time{}
 			continue

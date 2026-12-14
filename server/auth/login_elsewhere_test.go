@@ -116,6 +116,51 @@ func TestTheFirstListedRouteBackFromTheIssuerClaimsTheNode(t *testing.T) {
 	assert.Empty(t, held[0].Keys, "the route was written as a key")
 }
 
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] One human is one User where they log in, whichever node they are on. The」
+// 「[Fable 5.2] node keeps its own User, and writes on it the id the issuer keeps for the」
+// 「[Fable 5.2] same human, so its part of a person can be found by who they are there.」
+func TestTheIssuersUserIsKeptOnThisNodesUser(t *testing.T) {
+	issuer, node := loginElsewhere(t)
+	// 「[Fable 5.2] The issuer says the User its own record holds for the route, so that」
+	// 「[Fable 5.2] is where the test puts one.」
+	there := User{
+		ID:       "the-user-the-issuer-keeps",
+		Level:    LevelRoot,
+		Accounts: []UserAccount{{Provider: "mastodon", CanonicalID: mastodonAccount}},
+	}
+	require.NoError(t, issuer.users.Put(there))
+
+	for range 2 {
+		back := sentToTheIssuer(t, issuer, node, "/")
+		w := httptest.NewRecorder()
+		node.handleElsewhereBack(w, httptest.NewRequest(http.MethodGet, elsewhereBackPath+"?"+back.RawQuery, nil))
+		require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+	}
+
+	held, err := node.users.List()
+	require.NoError(t, err)
+	require.Len(t, held, 1, "a second return made a second User")
+	assert.Equal(t, there.ID, held[0].AtIssuer)
+	assert.NotEqual(t, there.ID, held[0].ID, "this node's own id for them is its own")
+	assert.Equal(t, LevelRoot, held[0].Level, "what they are on this node is this node's to say")
+}
+
+// 「[Fable 5.2] An issuer that says no User leaves this node's User as it was.」
+func TestAnIssuerThatSaysNoUserLeavesThisNodesUserAsItWas(t *testing.T) {
+	issuer, node := loginElsewhere(t)
+	back := sentToTheIssuer(t, issuer, node, "/")
+	w := httptest.NewRecorder()
+	node.handleElsewhereBack(w, httptest.NewRequest(http.MethodGet, elsewhereBackPath+"?"+back.RawQuery, nil))
+	require.Equal(t, http.StatusSeeOther, w.Code, w.Body.String())
+
+	held, err := node.users.List()
+	require.NoError(t, err)
+	require.Len(t, held, 1)
+	assert.Empty(t, held[0].AtIssuer)
+}
+
 // The issuer says who somebody is. Whether they are let in is this node's list.
 func TestTheNodesOwnListDecidesWhoLogsInElsewhere(t *testing.T) {
 	issuer, node := loginElsewhere(t)

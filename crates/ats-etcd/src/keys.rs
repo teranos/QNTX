@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use etcd_client::{Client, Compare, CompareOp, ConnectOptions, GetOptions, Txn, TxnOp};
+use etcd_client::{Client, Compare, CompareOp, ConnectOptions, GetOptions, PutOptions, Txn, TxnOp};
 use tokio::runtime::Runtime;
 
 use crate::error::{EtcdError, Result};
@@ -350,6 +350,75 @@ impl EtcdKeys {
             self.runtime.block_on(async {
                 let done = client.txn(Txn::new().when(compares).and_then(ops)).await?;
                 Ok(done.succeeded())
+            })
+        })
+    }
+}
+
+// "lease based node presence ?"
+// "yeah, go ahead."
+impl EtcdKeys {
+    /// 「[Opus 5.5] The prefix holds `name` as `value` while `lease` is kept alive: `lease` is」
+    /// 「[Opus 5.5] renewed for another `ttl` seconds, and while it is not alive, a new one is」
+    /// 「[Opus 5.5] granted and the key put under it. The lease the key is held under is」
+    /// 「[Opus 5.5] answered, to be renewed with at the next call. Etcd deletes the key itself」
+    /// 「[Opus 5.5] once nobody renews it for `ttl` seconds, so its being there is the holder's」
+    /// 「[Opus 5[1m]] being there.」
+    pub fn present(&self, name: &str, value: &[u8], ttl: i64, lease: i64) -> Result<i64> {
+        let key = format!("{}{name}", self.prefix);
+        self.asked(|| {
+            let mut client = self.client();
+            let (key, value) = (key.clone(), value.to_vec());
+            self.runtime.block_on(async {
+                if lease != 0 {
+                    let renewed = async {
+                        let (mut keeper, mut answers) = client.lease_keep_alive(lease).await?;
+                        keeper.keep_alive().await?;
+                        Ok::<_, etcd_client::Error>(
+                            answers
+                                .message()
+                                .await?
+                                .is_some_and(|answer| answer.ttl() > 0),
+                        )
+                    }
+                    .await;
+                    // 「[Opus 5.5] A lease etcd no longer holds is answered with a ttl of 0, or」
+                    // 「[Opus 5.5] refused as not found: either way it is granted anew below.」
+                    match renewed {
+                        Ok(true) => return Ok(lease),
+                        Ok(false) => {}
+                        Err(etcd_client::Error::LeaseKeepAliveError(why))
+                            if why.contains("lease not found") => {}
+                        Err(e) => return Err(e.into()),
+                    }
+                }
+                let granted = client.lease_grant(ttl, None).await?.id();
+                client
+                    .put(key, value, Some(PutOptions::new().with_lease(granted)))
+                    .await?;
+                Ok(granted)
+            })
+        })
+    }
+
+    /// 「[Opus 5.5] The key held under `lease` goes now, and not `ttl` seconds after its holder」
+    /// 「[Opus 5.5] stopped: the lease is revoked. One etcd no longer holds is gone already.」
+    pub fn absent(&self, lease: i64) -> Result<()> {
+        if lease == 0 {
+            return Ok(());
+        }
+        self.asked(|| {
+            let mut client = self.client();
+            self.runtime.block_on(async {
+                match client.lease_revoke(lease).await {
+                    Ok(_) => Ok(()),
+                    Err(etcd_client::Error::GRpcStatus(status))
+                        if status.message().contains("requested lease not found") =>
+                    {
+                        Ok(())
+                    }
+                    Err(e) => Err(e.into()),
+                }
             })
         })
     }

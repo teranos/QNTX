@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -75,6 +76,23 @@ type waitsShown struct {
 	Due      float64        `json:"due"`
 	Segments []waitsSegment `json:"segments"`
 	Presses  []waitsPress   `json:"presses"`
+	// 「[Opus 5.5] opens is the whole Error a tap opens in the app, where it is not the one worn: the error」
+	// 「[Opus 5.5] shown under Sentry's refusal. Not written with the rest, and marked by shownAs.」
+	opens json.RawMessage
+	// "Don't we have room for a third one if you used space more efficiently?"
+	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
+	shows []json.RawMessage
+	// "One row per violating project and a link to the App and an element for it in Web"
+	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
+	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
+	rows []string
+	// 「[Fable 5.2] head and side are the two short lines left and right of the camera in slot 1 of the expanded」
+	// 「[Fable 5.2] island (ios-common, head and side).」
+	head, side []string
+	link       string
+	// "Alert on new."
+	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
+	alerts []insight
 }
 
 // waitsSegment is one part of what waits and the state it is drawn in.
@@ -163,21 +181,36 @@ type started struct {
 	// Phone is the token the phone it stands on starts Live Activities by, as
 	// the app said it with the activity's own. Empty, the app did not say.
 	Phone string
+	// 「[Opus 5.5] Since is when the node first wrote of it: about when it was started on the phone.」
+	Since time.Time
 }
 
-// shownAs marks all one shows, so that what stands is said again only when it changed.
+// shownAs marks all one shows, so that what stands is said again only when it changed: the Error a
+// 「[Opus 5.5] tap opens, and each the expanded island shows, which are not written with the rest.」
 func shownAs(shown waitsShown) string {
 	raw, err := json.Marshal(shown)
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(raw)
+	for _, one := range shown.shows {
+		raw = append(raw, one...)
+	}
+	// 「[Opus 5.5] A row or the link changed is the island changed: a second project full the same day is pushed.」
+	for _, row := range shown.rows {
+		raw = append(append(raw, 0), row...)
+	}
+	raw = append(append(raw, 0), shown.link...)
+	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
 
 // activities is every started Live Activity that is not over, by its own token.
 func (s *QNTXServer) activities() (map[string]started, error) {
 	newest, err := newestLines(s, activitiesSubject, "Live Activities")
+	if err != nil {
+		return nil, err
+	}
+	first, err := firstTimes(s, activitiesSubject, "Live Activities")
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +222,7 @@ func (s *QNTXServer) activities() (map[string]started, error) {
 		waits, _ := line.Attributes["waits"].(string)
 		shows, _ := line.Attributes["shows"].(string)
 		phone, _ := line.Attributes["phone"].(string)
-		live[token] = started{Waits: waits, Shows: shows, Phone: phone}
+		live[token] = started{Waits: waits, Shows: shows, Phone: phone, Since: first[token]}
 	}
 	return live, nil
 }
@@ -232,7 +265,7 @@ func (s *QNTXServer) HandlePhone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "a phone is named by the logged-in human, and nobody is logged in")
 		return
 	case !theHumanThemselves(r, admitted):
-		writeError(w, http.StatusForbidden, "a phone is named by the logged-in human, not by a token or an agent ("+admitted.ActsAs()+")")
+		writeError(w, http.StatusForbidden, "a phone is named by the logged-in human, not by "+admitted.ActsAs())
 		return
 	case !admitted.IsRoot():
 		writeError(w, http.StatusForbidden, "what waits on ROOT stands on ROOT's phone, and this session is "+admitted.LevelName())
@@ -379,14 +412,18 @@ var leavesAfter = time.Minute
 func (s *QNTXServer) keepShowingWhatWaits() {
 	tick := time.NewTicker(collectedLooked)
 	defer tick.Stop()
+	// 「[Opus 5.5] A session that begins to wait on a person is shown as the core says it」
+	// 「[Opus 5.5] (herdr phase 4), not at the next look.」
+	sessionsChanged := s.coreFeeds.told()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
-			if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
-				s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
-			}
+		case <-sessionsChanged:
+		}
+		if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
+			s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
 		}
 	}
 }
@@ -465,7 +502,9 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 		failed = append(failed, err.Error())
 		live = nil
 	}
-	if kept, err := s.theCollection(); err == nil {
+	// 「[Opus 5.5] Where laye holds what is collected, the node knows none of its batches, and leaves」
+	// 「[Opus 5.5] what stands as it is.」
+	if kept, err := s.theCollection(); err == nil && !s.collectedAtLaye() {
 		kept.mu.Lock()
 		read, err := kept.read()
 		kept.mu.Unlock()
@@ -482,19 +521,36 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 			}
 		}
 	}
+	// 「[Opus 5.5] What the look alerts of on any phone, written once after every phone was told (alertsSaid).」
+	said := alertsSaid{}
+	alerted := func() {
+		if err := s.alerted(ctx, said.all(), now); err != nil {
+			failed = append(failed, err.Error())
+		}
+	}
+	// 「[Opus 5.5] Sentry refusing this node's errors stands red on ROOT's phone (phones_sentry.go).」
+	if err := s.showSentryRefusing(ctx, live, now, said); err != nil {
+		failed = append(failed, err.Error())
+	}
+	// A session of an agent's that waits on a person stands on ROOT's phone (phones_sessions.go).
+	if err := s.showSessionsBlocked(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
 	if len(live) > 0 {
 		open, err := s.openApprovals()
 		if err != nil {
+			alerted()
 			return err
 		}
 		// "I SEE IT AS PART OF THE COLLECTION, APPROVABLE IN IT"
 		// An approval is not started on its own: it is an item in the collection
 		// of whoever it is going to, and stands with that (ADR-060). One that
 		// stands from before is still moved and ended below.
-		if err := s.moveWhatStands(ctx, live, held, batchesKnown, open, now); err != nil {
+		if err := s.moveWhatStands(ctx, live, held, batchesKnown, open, now, said); err != nil {
 			failed = append(failed, err.Error())
 		}
 	}
+	alerted()
 	if len(failed) > 0 {
 		slices.Sort(failed)
 		return errors.New(strings.Join(slices.Compact(failed), "; "))
@@ -553,7 +609,7 @@ func (s *QNTXServer) startBatch(ctx context.Context, kept *collection, live map[
 			Token: token, Event: apns.ActivityStarts,
 			Type:       waitsType,
 			Attributes: waitsOf{Waits: batchWaits(did), Kind: "collected", Title: "for " + waits.Called},
-			State:      shown,
+			State:      islandShown{Waits: batchWaits(did), Shown: shown},
 			Title:      shown.Says + " for " + waits.Called, Body: shown.Preview,
 			// A phone that is not reached before it goes is not shown it afterwards.
 			Stale: until, Expires: until,
@@ -598,7 +654,7 @@ func (s *QNTXServer) startBatch(ctx context.Context, kept *collection, live map[
 // moveWhatStands says to each started Live Activity what it is of now, where
 // that is not what it shows, and ends one whose thing no longer waits, saying
 // what became of it.
-func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started, held map[string]*collectedFor, batchesKnown bool, open []*approvalState, now time.Time) error {
+func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started, held map[string]*collectedFor, batchesKnown bool, open []*approvalState, now time.Time, said alertsSaid) error {
 	if len(live) == 0 {
 		return nil
 	}
@@ -607,11 +663,40 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		return err
 	}
 	failed := []string{}
+	// 「[Opus 5.5] What stands of Sentry is read once in a look: every phone is shown the same errors.」
+	var sentryRead, sentryStands bool
+	var sentryNow waitsShown
+	var sentryWears *errors.Error
+	var sentryStale time.Time
+	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
+	var blocked []blockedSession
+	var sessionsErr error
+	sessionsRead := false
 	for token, stands := range live {
 		var waits *waitsShown
+		var wears *errors.Error
 		var stale time.Time
 		became := ""
-		if did, aBatch := strings.CutPrefix(stands.Waits, "collected/"); aBatch {
+		if stands.Waits == sentryWaits {
+			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
+			if !sentryRead {
+				var standing sentryStanding
+				if standing, sentryStands = s.whatStandsOfSentry(ctx, now); sentryStands {
+					sentryNow, sentryWears = sentryShown(s.latestErrors, standing, now)
+					sentryStale = standing.until
+				}
+				sentryRead = true
+			}
+			if sentryStands {
+				shown := sentryNow
+				waits, wears, stale = &shown, sentryWears, sentryStale
+			} else if logger.SentryTookAnError() || logger.SentryQuiet(now) {
+				became = "every error goes to Sentry again"
+			} else {
+				// 「[Opus 5.5] Just started: whether Sentry still refuses is not known, and what stands is left.」
+				continue
+			}
+		} else if did, aBatch := strings.CutPrefix(stands.Waits, "collected/"); aBatch {
 			if !batchesKnown {
 				continue
 			}
@@ -659,6 +744,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			default:
 				became = "canceled"
 			}
+		} else if terminal, aSession := strings.CutPrefix(stands.Waits, sessionWaitsPrefix); aSession {
+			if !sessionsRead {
+				blocked, sessionsErr = s.sessionsBlocked(ctx)
+				sessionsRead = true
+			}
+			if sessionsErr != nil {
+				continue
+			}
+			waits, became = sessionStandsAs(blocked, terminal)
 		} else if subject, anApproval := strings.CutPrefix(stands.Waits, "approval/"); anApproval {
 			i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == subject })
 			switch {
@@ -677,13 +771,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		recorded := map[string]any{"platform": "ios", "waits": stands.Waits, "phone": stands.Phone}
 		if waits != nil {
 			as := shownAs(*waits)
-			if stands.Shows == as {
+			// 「[Opus 5.5] Shown already, and nothing to alert of: nothing is said.」
+			if stands.Shows == as && len(waits.alerts) == 0 {
 				continue
 			}
-			says.Event, says.State, says.Stale = apns.ActivityMoves, *waits, stale
+			says.Event, says.State, says.Stale = apns.ActivityMoves, islandShown{Waits: stands.Waits, Shown: *waits, Failure: wears}, stale
+			says = alertOn(says, waits.alerts)
 			recorded["gone"], recorded["shows"] = false, as
 		} else {
-			says.Event, says.State, says.Gone = apns.ActivityEnds, ended(became), now.Add(leavesAfter)
+			says.Event, says.State, says.Gone = apns.ActivityEnds, islandShown{Waits: stands.Waits, Shown: ended(became)}, now.Add(leavesAfter)
 			if became == "delayed" {
 				// Dismissed at once: it is not over, it stands again later.
 				says.Gone = now
@@ -705,6 +801,15 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 		}
 		if err := s.nodeRecords().nodeRecord(s.nodeActor(), activitiesSubject, token, "_", recorded); err != nil {
 			failed = append(failed, err.Error())
+		}
+		// 「[Opus 5.5] CodeRabbit on #2015: what stands of Sentry, ended, is started again when it stands again,」
+		// 「[Opus 5.5] the same day's full day too, whose since is the same.」
+		if stands.Waits == sentryWaits && waits == nil {
+			sentryStartedOn.Delete(stands.Phone)
+		}
+		// 「[Opus 5.5] Alerted of on a phone: written once in the look, however many phones it was said to.」
+		if err == nil && waits != nil {
+			said.add(waits.alerts)
 		}
 	}
 	if len(failed) > 0 {

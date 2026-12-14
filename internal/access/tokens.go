@@ -33,6 +33,10 @@ type Grant struct {
 	// A token speaks on behalf of a person; this is who.
 	MintedByUser        string `json:"minted_by_user"`
 	MintedByDisplayName string `json:"minted_by_display_name"`
+	// 「[Fable 5.2] UserAtIssuer is the id the issuer keeps for the person the token」
+	// 「[Fable 5.2] speaks for, as the issuer said it. MintedByUser is this node's own.」
+	// 「[Fable 5.2] Empty on a token this node issued, and where the issuer said none.」
+	UserAtIssuer string `json:"user_at_issuer,omitempty"`
 	// Level is what kind of token this is, chosen at minting.
 	Level Level `json:"level,omitempty"`
 	// Namespaces is where the token may act, named by the record rather than by

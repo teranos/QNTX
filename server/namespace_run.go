@@ -19,6 +19,7 @@ func (s *QNTXServer) startNamespace(u *namespaces.Universe) {
 	if u == nil || u.Store() == nil {
 		return
 	}
+	began := time.Now()
 
 	for _, entry := range namespaceSubsystems {
 		started := time.Now()
@@ -36,4 +37,5 @@ func (s *QNTXServer) startNamespace(u *namespaces.Universe) {
 		s.logger.Warnw("A namespace started without one of its steps",
 			"namespace", u.Name(), "step", entry.sub.Name(), "error", err)
 	}
+	s.logger.Infow("A namespace started", "namespace", u.Name(), "took_ms", time.Since(began).Milliseconds())
 }

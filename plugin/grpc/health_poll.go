@@ -194,7 +194,7 @@ func (m *PluginManager) pollAllPlugins(registry *plugin.Registry, services plugi
 			if err := m.restartLoaded(m.shutdownCtx, pluginName, registry, services); err != nil {
 				// Structured, not interpolated: the "plugin" field is what lets
 				// Sentry raise one issue per plugin instead of one per statement.
-				m.logger.Errorw("Plugin failed consecutive health checks and did not restart",
+				m.logger.Errorw("Restarting a plugin that failed consecutive health checks",
 					"plugin", pluginName, "message", why, "consecutive_failures", failures, "error", err)
 				return
 			}

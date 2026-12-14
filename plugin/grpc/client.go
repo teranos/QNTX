@@ -476,12 +476,12 @@ func (c *ExternalDomainProxy) doInitialize(ctx context.Context, services plugin.
 	// The node's Sentry goes to a plugin whose schema names it. A plugin that
 	// cannot say its schema is handed no DSN; its events are not worth failing
 	// the Initialize for.
-	if node := nodeTelemetry(); node.DSN != "" && c.client != nil {
+	if node := nodeTelemetry(); (node.DSN != "" || node.Keeps != "") && c.client != nil {
 		if schema, err := c.ConfigSchema(ctx); err != nil {
 			c.logger.Warnw("The node's Sentry was not handed: the plugin's config schema was not read",
 				"plugin", c.metadata.Name, "error", err)
 		} else {
-			handNodeTelemetry(config, schema.GetFields(), node)
+			handNodeTelemetry(config, schema.GetFields(), node, c.metadata.Name)
 		}
 	}
 

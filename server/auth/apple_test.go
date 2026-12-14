@@ -298,11 +298,11 @@ func TestAppleExchangeRefusesAKeyThatCannotSign(t *testing.T) {
 // same button.
 func TestAppleIsOfferedOnlyOnceConfigured(t *testing.T) {
 	h := &Handler{users: &memUsers{}, logger: testLogger()}
-	_, known := h.providerAt(NamespaceDefault, "apple")
+	_, known := h.providerAt(NamespaceDefault(), "apple")
 	assert.False(t, known, "apple before it is configured")
 
 	h.SetAppleClient("com.example.qntx.web", "DEF123GHIJ", "ABC123DEFG", "-----BEGIN PRIVATE KEY-----")
-	p, known := h.providerAt(NamespaceDefault, "apple")
+	p, known := h.providerAt(NamespaceDefault(), "apple")
 	require.True(t, known, "apple once configured")
 	assert.Equal(t, kindRedirect, p.Kind)
 	assert.Empty(t, p.HostPrompt, "Apple's ceremony is at one place; nobody is asked where")
@@ -316,7 +316,7 @@ func TestAppleIsOfferedOnlyOnceConfigured(t *testing.T) {
 		"no client": {"", "DEF123GHIJ", "ABC123DEFG", "key"},
 	} {
 		h.SetAppleClient(halves[0], halves[1], halves[2], halves[3])
-		_, known = h.providerAt(NamespaceDefault, "apple")
+		_, known = h.providerAt(NamespaceDefault(), "apple")
 		assert.False(t, known, "apple with %s", what)
 	}
 }
@@ -328,7 +328,7 @@ func TestAppleAndGoogleAreOfferedTogether(t *testing.T) {
 	h.SetGoogleClient("client-id", "client-secret")
 	h.SetAppleClient("com.example.qntx.web", "DEF123GHIJ", "ABC123DEFG", "key")
 
-	offered := h.offeredAt(NamespaceDefault)
+	offered := h.offeredAt(NamespaceDefault())
 	ids := make([]string, 0, len(offered))
 	for _, p := range offered {
 		ids = append(ids, p.ID)
@@ -429,7 +429,7 @@ func TestTheNameApplePostsRidesBesideTheBinding(t *testing.T) {
 		ceremony:    "the-starting-browser",
 		state:       k.state("the-nonce"),
 		redirectURI: "https://api.example.com/auth/binding/callback",
-		door:        NamespaceDefault,
+		door:        NamespaceDefault(),
 	})
 	require.NoError(t, err)
 
@@ -456,7 +456,7 @@ func TestTheNameApplePostsRidesBesideTheBinding(t *testing.T) {
 		ceremony:    "the-starting-browser",
 		state:       k.state("the-nonce"),
 		redirectURI: "https://api.example.com/auth/binding/callback",
-		door:        NamespaceDefault,
+		door:        NamespaceDefault(),
 		name:        "Ada Lovelace",
 	})
 	require.NoError(t, err)

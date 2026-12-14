@@ -36,6 +36,11 @@ const SessionCookie = sessionCookieName
 
 // Handler provides WebAuthn authentication endpoints and middleware.
 type Handler struct {
+	// 「[Opus 5.5] Present says of a peer, by its did, whether it holds its presence in etcd」
+	// 「[Opus 5.5] (server/nodes_present.go); known is false while nobody can say. Nil asks」
+	// 「[Opus 5.5] every peer.」
+	Present func(did string) (present, known bool)
+
 	webauthn *webauthn.WebAuthn
 	// ownOrigins is rp_origins as am.toml gave it: the door onto default. The
 	// relying party above holds only the web ones; an app's scheme is here.
@@ -118,6 +123,8 @@ type Handler struct {
 	// What laye's etcd says a key is: the person whose passkey said yes to it
 	// (laye_says.go). Nil asks nobody.
 	layeSays LayeSays
+	// 「[Fable 5.2] laye's record of whose User a route is (laye_says.go).」
+	layeUserOf LayeUserOf
 	// outOfReach is told of each request refused for reach, the route and who
 	// was refused, so the reach it lacked waits on a person (out_of_reach.go). Nil tells nobody.
 	outOfReach func(admitted Admission, route string)
@@ -127,6 +134,8 @@ type Handler struct {
 	unknownKeys unknownKeys
 	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
 	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
+	// 「[Fable 5.2] layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.」
+	layeHandedTo func(ctx context.Context) (string, error)
 	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
 	loginAt string
@@ -139,6 +148,8 @@ type Handler struct {
 	githubLocationForPeers GitHubLocate
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
+	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
+	peerNames peerNames
 	// 「[Opus 5.5] auth.grants: a live grant for each key it lists, by did:key, re-read」
 	// 「[Opus 5.5] when am.toml changes.」
 	declared atomic.Pointer[map[string]TokenInfo]
@@ -239,7 +250,7 @@ func New(db *sql.DB, rpID string, rpOrigins []string, serverPort, frontendPort i
 	// am.toml names any other. SetDoors with nothing to add cannot fail — it
 	// only reads what webauthn.New already accepted above.
 	if err := h.SetDoors(nil); err != nil {
-		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault, rpID)
+		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault(), rpID)
 	}
 	return h, nil
 }
@@ -370,7 +381,9 @@ func (h *Handler) Middleware(route string, reach Reach, next http.HandlerFunc) h
 			measure.String(measure.AttrRoute, route),
 		)
 		span.SetAttributes(attribute.String("qntx.level", admitted.LevelName()))
-		next(w, r.WithContext(WithAdmission(r.Context(), admitted)))
+		ctx := WithAdmission(r.Context(), admitted)
+		ctx = context.WithValue(ctx, gatedKey{}, p)
+		next(w, r.WithContext(ctx))
 	}
 }
 
@@ -468,20 +481,6 @@ func (h *Handler) admissionOf(p Presented) (Admission, bool) {
 		}
 		// 「[Opus 5.5] A token holds roles by its label, its name.」
 		holder := grant.Label
-		// 「[Opus 5.5] An agent's token is the token it runs under, under a DID of its own」
-		// 「[Opus 5.5] Its level, its namespaces and its roles are that token's,」
-		// 「[Opus 5.5] read now, and it stands while that token does.」
-		if asking, isAgents, stands := h.runsUnder(grant.Label, grant.DID); isAgents {
-			if !stands {
-				h.logger.Infow("Bearer token refused",
-					"did", grant.DID,
-					"reason", "named as an agent's token, and not one this node derived for a token that is live")
-				return Admission{}, false
-			}
-			agents := *grant
-			agents.Level, agents.Namespaces = asking.Level, asking.Namespaces
-			grant, holder = &agents, asking.Label
-		}
 		// What kind of token this is was decided when it was minted, so it is
 		// read off the record rather than settled here for all of them.
 		admitted := Admission{
@@ -692,6 +691,8 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	mux.answer(admitPath, h.handleAdmit)
 	// A node asks whether a token this node issued is live, signing as itself.
 	mux.answer(introspectPath, h.handleIntrospect)
+	// 「[Opus 5.5] A node whose primary this is asks who the roots are, signing as itself.」
+	mux.answer(rootsPath, h.handlePrimaryRoots)
 	// A peer asks for the lines about the namespaces it serves, signing as itself.
 	mux.answer(linesPath, h.handleLines)
 	// A peer asks GitHub through this node, signing as itself.
@@ -814,7 +815,7 @@ func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 		identity, ok := p.Admitted()
 		if !ok || !h.stillAdmitted(identity) {
 			h.refused.note(p.bearerPresented)
-			h.writeError(w, http.StatusUnauthorized, "no session")
+			h.writeError(w, http.StatusUnauthorized, "no session", nil)
 			return
 		}
 		// A person who is off mints nothing, for the same reason.
@@ -875,6 +876,12 @@ func (h *Handler) rejectUnauthenticated(w http.ResponseWriter, r *http.Request, 
 	said, why := "no session", "no-session"
 	if p.bearerPresented {
 		said, why = "the token is not held here", "token-not-held"
+	}
+	if p.signatureRefused != "" {
+		said, why = "the signature was not admitted: "+p.signatureRefused, "signature-refused"
+	}
+	if p.notThroughAClient {
+		said, why = "the bearer presented was issued through no client", "bearer-through-no-client"
 	}
 	if p.Bearer != nil {
 		said, why = "the identity is not listed", "identity-not-listed"
@@ -943,7 +950,7 @@ func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, mes
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, a2aPrefix) {
-		h.writeError(w, status, message)
+		h.writeError(w, status, message, nil)
 		return
 	}
 	w.Header().Set("Content-Type", "application/a2a+json")

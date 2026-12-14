@@ -77,3 +77,6 @@ ctp/Voor/_build/
 
 # What the deploy last stamped as live — a local readout, not a fact about the tree
 LIVE.json
+
+# Written by the dev shell (pre-commit-hooks.nix) as a link into this machine's nix store
+.pre-commit-config.yaml

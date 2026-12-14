@@ -111,7 +111,7 @@ func a2aStreamedOver(t *testing.T, srv *QNTXServer, token, method, rpc string, s
 		r.Header.Set("Content-Type", "application/json")
 	}
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	var events []map[string]any
 	for _, line := range strings.Split(w.Body.String(), "\n") {
 		data, isData := strings.CutPrefix(line, "data: ")
@@ -214,7 +214,7 @@ func a2aCalledOver(t *testing.T, srv *QNTXServer, token, method, rpc string, sen
 		r.Header.Set("Content-Type", "application/json")
 	}
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	var answered map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
 	return w.Code, answered
@@ -238,7 +238,7 @@ func TestACallItsCallerStopsWaitingOnIsNotTheAgentsTimeRunOut(t *testing.T) {
 	waits, stop := context.WithTimeout(r.Context(), 100*time.Millisecond)
 	defer stop()
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r.WithContext(waits))
+	onThePersonsWord(srv.served).ServeHTTP(w, r.WithContext(waits))
 
 	assert.NotEqual(t, http.StatusOK, w.Code, w.Body.String())
 	assert.NotContains(t, w.Body.String(), "within "+agentTurnTimeout.String())

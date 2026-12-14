@@ -70,6 +70,16 @@ type User struct {
 	Keys       []UserKey     `json:"keys"`
 	Accounts   []UserAccount `json:"accounts"`
 	CreatedAt  int64         `json:"created_at"`
+	// "laye owns identity, laye owns login, laye owns A2A"
+	//
+	// 「[Fable 5.2] AtIssuer is the id the node this User's people log in at keeps for the」
+	// 「[Fable 5.2] same human: laye's, when laye is the primary. One human is one User」
+	// 「[Fable 5.2] there, whichever node they are on, and this node's part of them, the」
+	// 「[Fable 5.2] level, the namespace and where they stand, is found by it. Empty on a」
+	// 「[Fable 5.2] node whose people log in here, and until the issuer has said one. Held in」
+	// 「[Fable 5.2] the operational db and not in the record: the issuer says it again at」
+	// 「[Fable 5.2] every login.」
+	AtIssuer string `json:"at_issuer,omitempty"`
 }
 
 // SwitchedOff reports whether this User is off. A switched-off User still

@@ -137,6 +137,18 @@ func (t tasksOnLines) Get(ctx context.Context, id a2asdk.TaskID) (*taskstore.Sto
 		return nil, err
 	}
 	if !held {
+		// 「[Fable 5.2] Asked after, a Task the node does not hold is laye's where laye」
+		// 「[Fable 5.2] collected it (laye_task.go). Only GetTask asks: what cancels or adds」
+		// 「[Fable 5.2] to a Task writes it, and the node writes none of laye's.」
+		if exchange, at := a2aExchangeFrom(ctx); at && exchange.operation == "GetTask" {
+			kept, collected, err := t.s.layesTask(ctx, call.agent, string(id))
+			if err != nil {
+				return nil, a2aRefusal(a2asdk.ErrInternalError, "task "+string(id)+" is none the node holds, and laye was not asked after it: "+err.Error())
+			}
+			if collected {
+				return &taskstore.StoredTask{Task: kept, Version: taskstore.TaskVersion(1)}, nil
+			}
+		}
 		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, "task "+string(id)+" is no task of "+call.agent.called)
 	}
 	return &taskstore.StoredTask{Task: task, Version: taskstore.TaskVersion(version)}, nil

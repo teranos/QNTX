@@ -32,7 +32,7 @@ func declaredNamespacesOf(cfg *appcfg.Config) ([]declaredNamespace, error) {
 		if name == "" {
 			return nil, errors.New("storage.parquet.namespaces names a namespace without a name")
 		}
-		if slug.Of(name) == slug.Of(auth.NamespaceSystem) || slug.Of(name) == slug.Of(auth.NamespaceDefault) {
+		if slug.Of(name) == slug.Of(auth.NamespaceSystem) || slug.Of(name) == slug.Of(auth.NamespaceDefault()) {
 			return nil, errors.Newf("storage.parquet.namespaces names %s, which every node serves already", name)
 		}
 		if slices.ContainsFunc(declared, func(d declaredNamespace) bool { return slug.Of(d.name) == slug.Of(name) }) {

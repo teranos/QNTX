@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/statusline"
 	errors "github.com/teranos/sacred-error"
@@ -96,4 +97,29 @@ func TestKeysEtcdDoesNotTakeAreSaid(t *testing.T) {
 		}
 	}
 	assert.True(t, said, "etcd refused the keys and nothing said so")
+}
+
+// "but l's instability is normal"
+// 「[Opus 5.5] On a node that says it is ephemeral, etcd away is as its use expects, and」
+// 「[Opus 5.5] no failure is said of it; what was said is collected all the same.」
+func TestKeysEtcdDoesNotTakeOnAnEphemeralNodeAreNoFailure(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	cfg := appcfg.Config{}
+	if srv.deps.cfg != nil {
+		cfg = *srv.deps.cfg
+	}
+	cfg.Node.Ephemeral = true
+	srv.deps.cfg = &cfg
+	srv.handlerFailures = statusline.NewHandlerFailureLog()
+	srv.collectedKeys = &keysHeld{refuses: errors.New("etcd is down")}
+	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
+	sayTo(t, srv, alder, "Birch", "pull request one is open")
+
+	all, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
+	require.Nil(t, refused, refused.GetSays())
+	require.Len(t, all.GetCollected(), 1)
+
+	for _, f := range srv.handlerFailures.Since(statusline.HandlerFailureWindow) {
+		assert.NotEqual(t, "etcd-collected", f.Handler, "an ephemeral node away from etcd is no failure")
+	}
 }

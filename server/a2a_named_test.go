@@ -116,7 +116,7 @@ func TestANameIsServedToWhoeverReachesA2AWhereverTheyAct(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, served, "a name nobody holds was served")
 
-	served, err = srv.a2aServed(r, auth.NamespaceDefault)
+	served, err = srv.a2aServed(r, auth.NamespaceDefault())
 	require.NoError(t, err)
 	assert.False(t, served, "a namespace the caller does not act in was served")
 }
@@ -209,12 +209,12 @@ func TestAStreamToANameArrivesAsItIsWritten(t *testing.T) {
 	toldWithin = 3 * time.Second
 	t.Cleanup(func() { toldWithin = within })
 
-	node := httptest.NewServer(srv.served)
+	node := httptest.NewServer(onThePersonsWord(srv.served))
 	t.Cleanup(node.Close)
 	body := `{"tenant": "Birch", "message": "{\"messageId\": \"m1\", \"role\": \"ROLE_USER\", \"parts\": [{\"text\": \"are you there\"}]}"}`
 	r, err := http.NewRequest(http.MethodPost, node.URL+"/api/a2a/SendStreamingMessage", strings.NewReader(body))
 	require.NoError(t, err)
-	r.Header.Set("Authorization", "Bearer "+root)
+	r.Header.Set("Authorization", authorizationFor(root))
 	r.Header.Set("Content-Type", "application/json")
 	asked := time.Now()
 	answered, err := http.DefaultClient.Do(r)

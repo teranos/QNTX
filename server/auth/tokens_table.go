@@ -392,6 +392,57 @@ func (t *TokenTable) change(id string, apply func(*TokenRecord)) error {
 	return nil
 }
 
+// 「[Opus 5.5] DropExpired forgets every token past its expiry at nowMS: the record first,」
+// 「[Opus 5.5] then the row, so a token whose record was not deleted is still a row, and」
+// 「[Opus 5.5] the next open still leaves it unread. It answers how many went.」
+//
+// "22,110 access tokens for 23 users"
+// "THEY REALLY DONT NEED THAT MANY, WE DONT NEED TO KEEP SO MANY, NOT ALL ARE ALIVE"
+// "ITS NOT WORTH KEEPING"
+func (t *TokenTable) DropExpired(nowMS int64) (int, error) {
+	t.mu.RLock()
+	var dead []string
+	for hash, row := range t.rows {
+		var held struct {
+			ExpiresAt *int64 `json:"expires_at"`
+		}
+		if err := json.Unmarshal(row.record, &held); err != nil {
+			continue
+		}
+		if held.ExpiresAt != nil && *held.ExpiresAt <= nowMS {
+			dead = append(dead, hash)
+		}
+	}
+	t.mu.RUnlock()
+
+	dropped := 0
+	for _, hash := range dead {
+		if t.record != nil {
+			if err := t.record.Forget(hash); err != nil {
+				return dropped, errors.Wrapf(err, "an expired access token's record was not deleted, so its row stays")
+			}
+		}
+		if err := t.drop(hash); err != nil {
+			return dropped, err
+		}
+		dropped++
+	}
+	if dropped == 0 {
+		return 0, nil
+	}
+	return dropped, t.load()
+}
+
+// 「[Opus 5.5] drop deletes one row.」
+func (t *TokenTable) drop(hash string) error {
+	t.writing.Lock()
+	defer t.writing.Unlock()
+	if _, err := t.db.Exec(`DELETE FROM access_tokens WHERE hash = ?`, hash); err != nil {
+		return errors.Wrap(err, "an expired access token was not deleted from the access_tokens table")
+	}
+	return nil
+}
+
 // put writes the table, then the record. Both are handed the token whole: the
 // record takes a list only as a list.
 func (t *TokenTable) put(held TokenRecord) error {

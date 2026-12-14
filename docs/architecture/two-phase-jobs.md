@@ -133,6 +133,6 @@ Parent-child job hierarchy:
 
 ## Related Documentation
 
-- [Pulse Async Architecture](pulse-async-ix.md)
+- [Pulse](../../pulse/README.md)
 - [GRACE](../adr/ADR-036-GRACE.md) - What shutdown does to a job mid-flight
 - [Job Type Definitions](https://github.com/teranos/QNTX/blob/main/pulse/async/job.go)

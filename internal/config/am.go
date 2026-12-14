@@ -90,16 +90,16 @@ type NodeAgentConfig struct {
 	// where it moved (MovedKeys).」
 	Moved ClaudeConfig `mapstructure:",squash"`
 
-	movedKeys []string // the keys of Moved am.toml said
-	folded    bool     // Moved is read as Claude
+	movedKeys  []string // the keys of Moved am.toml said
+	unreadKeys []string // the effortKeys am.toml still says
+	folded     bool     // Moved is read as Claude
 }
 
 // 「[Opus 5.5] ClaudeConfig names how the Node Agent runs in Claude Code. A node
 // that names no model does not run it there.」
 type ClaudeConfig struct {
-	Model    string `mapstructure:"model"`  // The Claude model it is, by its full name.
-	Effort   string `mapstructure:"effort"` // The effort it runs at: low, medium, high, xhigh or max.
-	TokenRef string `mapstructure:"token"`  // ssm:// or env: reference to the Claude plan token — a literal is rejected
+	Model    string `mapstructure:"model"` // The Claude model it is, by its full name.
+	TokenRef string `mapstructure:"token"` // ssm:// or env: reference to the Claude plan token — a literal is rejected
 	// Mode is the permission mode it runs in when whoever speaks to it names
 	// none, and Allow the tools it may use without being asked, by Claude
 	// Code's own names for them.
@@ -109,12 +109,20 @@ type ClaudeConfig struct {
 
 // 「[Opus 5.5] Named reports whether am.toml names Claude Code for the Node Agent.」
 func (c ClaudeConfig) Named() bool {
-	return c.Model != "" || c.Effort != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
+	return c.Model != "" || c.TokenRef != "" || c.Mode != "" || len(c.Allow) > 0
 }
+
+// 「[Fable 5.2, Opus 5.5] The owner, after effort low was banned from the node:」
+//
+// "Remove the ability to set it via am.toml"
+//
+// 「[Opus 5.5] effortKeys is each key am.toml once set an effort by. The node reads none of
+// them: the Node Agent runs at effort.Node. One still named is said and left unread.」
+var effortKeys = []string{"agent.root.effort", "agent.root.claude.effort", "agent.root.pi.thinking"}
 
 // 「[Opus 5.5] movedClaudeKeys is each key Claude Code was named by under
 // [agent.root], before it had [agent.root.claude].」
-var movedClaudeKeys = []string{"model", "effort", "token", "permission_mode", "allow"}
+var movedClaudeKeys = []string{"model", "token", "permission_mode", "allow"}
 
 // 「[Opus 5.5] foldMovedClaude reads Claude Code named the old way, under
 // [agent.root] itself, as [agent.root.claude], and keeps which keys moved so
@@ -122,6 +130,12 @@ var movedClaudeKeys = []string{"model", "effort", "token", "permission_mode", "a
 // refuses the rest.」
 func (c *Config) foldMovedClaude(isSet func(string) bool) {
 	root := &c.Agent.Root
+	root.unreadKeys = nil
+	for _, key := range effortKeys {
+		if isSet(key) {
+			root.unreadKeys = append(root.unreadKeys, key)
+		}
+	}
 	root.movedKeys = nil
 	for _, key := range movedClaudeKeys {
 		if isSet("agent.root." + key) {
@@ -138,6 +152,11 @@ func (c *Config) foldMovedClaude(isSet func(string) bool) {
 // under [agent.root] itself. Read as [agent.root.claude.*] until moved there.」
 func (r NodeAgentConfig) MovedKeys() []string {
 	return r.movedKeys
+}
+
+// 「[Opus 5.5] UnreadKeys is each effort key am.toml still says, which the node does not read.」
+func (r NodeAgentConfig) UnreadKeys() []string {
+	return r.unreadKeys
 }
 
 // 「[Opus 5.5] AgyConfig turns the Node Agent on in agy. It runs as the node's own identity at」
@@ -158,12 +177,8 @@ type CodexConfig struct {
 	Model string `mapstructure:"model"` // The model, by the id the gateway knows it as.
 	// Gateway is where every model call codex makes goes, over OpenAI's
 	// Responses API, the only wire codex speaks: a plugin on this node by its
-	// name, or another node's gateway by its /v1 URL.
+	// name, asked with the agent's DID, which the door admits.
 	Gateway string `mapstructure:"gateway"`
-	// TokenRef is what another node's gateway is reached with, ssm:// or env:,
-	// as the plan token is: that node knows nothing of this node's agent token.
-	// Empty is the agent's own token, for a gateway on this node.
-	TokenRef string `mapstructure:"token"`
 	// Sandbox is codex's own: read-only or workspace-write.
 	Sandbox string `mapstructure:"sandbox"`
 }
@@ -179,8 +194,7 @@ func (c CodexConfig) Named() bool {
 // PiConfig names how the Node Agent runs in Pi. A node that names no model
 // does not run it in Pi.
 type PiConfig struct {
-	Model    string `mapstructure:"model"`    // The model, by the id the gateway knows it as.
-	Thinking string `mapstructure:"thinking"` // off, minimal, low, medium, high, xhigh or max.
+	Model string `mapstructure:"model"` // The model, by the id the gateway knows it as.
 	// Gateway is the plugin whose /v1 answers OpenAI's chat completions, and
 	// which every model call Pi makes goes through.
 	Gateway string `mapstructure:"gateway"`
@@ -210,6 +224,11 @@ var PermissionModes = []string{"acceptEdits", "auto", "bypassPermissions", "manu
 type NodeConfig struct {
 	Name        string `mapstructure:"name"`        // What the node is called.
 	Description string `mapstructure:"description"` // What the node is for, in words.
+	// "right, some f42d and a laptop node, are in a sense the same, they are both ephemeral"
+	// "a node will say so about itself"
+	// 「[Opus 5.5] Ephemeral is a node that comes and goes, as its use expects: its being」
+	// 「[Opus 5.5] away is no failure, here or on the primary's row.」
+	Ephemeral bool `mapstructure:"ephemeral"`
 }
 
 // NodesConfig is the other nodes this one knows. A node with neither stands on its own.
@@ -271,13 +290,12 @@ type ApnsConfig struct {
 //
 // An empty DSN is off. Every other field here is read only when one is set.
 type SentryConfig struct {
-	DSN           string `mapstructure:"dsn"`            // Where logs go. Empty = nothing is shipped. A DSN is an ingest key, not a secret: it can only write, and it is meant to travel with the build.
-	Environment   string `mapstructure:"environment"`    // Which node this is, in Sentry's own vocabulary (e.g. "production", "laptop"). Empty = Sentry reads SENTRY_ENVIRONMENT, then nothing.
-	ServerName    string `mapstructure:"server_name"`    // Names the node inside the environment. Empty = the hostname.
-	MinLevel      string `mapstructure:"min_level"`      // Lowest level that leaves the process: debug, info, warn, error. Below it stays local.
-	CaptureErrors bool   `mapstructure:"capture_errors"` // Raise an issue, and not only a log line, at error and above. An issue is grouped across occurrences and carries the error's stack.
-	FlushSeconds  int    `mapstructure:"flush_seconds"`  // How long the process waits at exit for the batch to drain.
-	Debug         bool   `mapstructure:"debug"`          // Print what the SDK is doing to stderr. Answers "did it leave" without guessing.
+	DSN          string `mapstructure:"dsn"`           // Where logs go. Empty = nothing is shipped. A DSN is an ingest key, not a secret: it can only write, and it is meant to travel with the build.
+	Environment  string `mapstructure:"environment"`   // Which node this is, in Sentry's own vocabulary (e.g. "production", "laptop"). Empty = Sentry reads SENTRY_ENVIRONMENT, then nothing.
+	ServerName   string `mapstructure:"server_name"`   // Names the node inside the environment. Empty = the hostname.
+	MinLevel     string `mapstructure:"min_level"`     // Lowest level that leaves the process: debug, info, warn, error. Below it stays local.
+	FlushSeconds int    `mapstructure:"flush_seconds"` // How long the process waits at exit for the batch to drain.
+	Debug        bool   `mapstructure:"debug"`         // Print what the SDK is doing to stderr. Answers "did it leave" without guessing.
 
 	// TracesSampleRate is the share of job executions shipped as spans, 0 to 1.
 	// A span carries a duration as a number, which is what makes "is this
@@ -291,6 +309,13 @@ type SentryConfig struct {
 	API          string `mapstructure:"api"`          // The region the organization lives in (e.g. "https://de.sentry.io")
 	Organization string `mapstructure:"organization"` // The organization's slug
 	Project      string `mapstructure:"project"`      // The project's slug or id
+
+	// "QNTX can distribute error sentry projects because everything gets sent there anyways"
+	// 「[Opus 5.5] Projects is the DSN of each source's own project (island, page, laye); a source not in it goes to dsn.」
+	Projects map[string]string `mapstructure:"projects"`
+	// "Set daily limit of 100 errors for the island per day owned by QNTX"
+	// 「[Opus 5.5] PerDay is the most errors a Sentry project takes in a UTC day, by slug, over the node's own (100 each); 0 is none.」
+	PerDay map[string]int `mapstructure:"per_day"`
 }
 
 // LLMConfig configures LLM request queuing and rate limiting at the core routing layer.
@@ -486,10 +511,11 @@ type ServerConfig struct {
 	BindAddress    string          `mapstructure:"bind_address"`  // Network interface to bind: "127.0.0.1" (default, local only) or "0.0.0.0" (all interfaces)
 	FrontendPort   int             `mapstructure:"frontend_port"` // Frontend dev server port (default: 8820)
 	AllowedOrigins []string        `mapstructure:"allowed_origins"`
-	LogPath        string          `mapstructure:"log_path"`   // File log path when verbosity >= 2 (default: tmp/qntx.log)
-	LogTheme       string          `mapstructure:"log_theme"`  // Color theme: gruvbox, everforest
-	RateLimit      RateLimitConfig `mapstructure:"rate_limit"` // Per-IP rate limiting
-	PprofPort      int             `mapstructure:"pprof_port"` // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	LogPath        string          `mapstructure:"log_path"`       // File log path when verbosity >= 2 (default: tmp/qntx.log)
+	LogTheme       string          `mapstructure:"log_theme"`      // Color theme: gruvbox, everforest
+	RateLimit      RateLimitConfig `mapstructure:"rate_limit"`     // Per-IP rate limiting
+	PprofPort      int             `mapstructure:"pprof_port"`     // Port for /debug/pprof, always bound to 127.0.0.1 regardless of bind_address (default: 8771)
+	NamespaceIdle  string          `mapstructure:"namespace_idle"` // A namespace no door named for this long rests, such as "1h"; unset, none rests. default and system never do.
 }
 
 // RateLimitConfig configures per-IP token bucket rate limits.

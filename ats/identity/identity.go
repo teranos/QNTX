@@ -47,6 +47,13 @@ func GenerateUserID(name string) (string, error) {
 	return generateCompactASUID("US", name)
 }
 
+// 「[Fable 5.2] GenerateHumanID generates a Human ASUID (HU prefix). Format: HU-TIM-7K4M3B9X.」
+// 「[Fable 5.2] As a User's, the name segment is a snapshot taken at minting and the suffix」
+// 「[Fable 5.2] is what makes it unique: a human known by another name is the same human.」
+func GenerateHumanID(name string) (string, error) {
+	return generateCompactASUID("HU", name)
+}
+
 // GenerateJobID generates a Job ASUID (JB prefix).
 func GenerateJobID(jobType, source string) (string, error) {
 	return generateASUID("JB", jobType, "process", source)

@@ -202,19 +202,19 @@ func TestAPushMovesTheApprovalToItsNewHead(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, status, "%v", answered)
 }
 
-// "Approvals is human only" "approvals is ROOT only for now": a token is
+// "Approvals is human only" "approvals is ROOT only for now": an agent is
 // refused however ROOT it is, and so is a session below ROOT.
 func TestOnlyTheHumanAtROOTAnswers(t *testing.T) {
 	s, _ := approvingServer(t)
 	delivered(t, s, "pull_request", pullRequest("opened", 29, "abe92a9", ""))
 	checksPass(t, s, "abe92a9")
 
-	token := auth.Admitted(auth.LevelRoot, "garden")
-	token.Identity = rootAccount
-	token.Grant = &auth.Grant{Label: "Node Agent", DID: "did:key:z6Mkagent", MintedBy: rootAccount}
-	status, answered := press(s, auth.WithAdmission(context.Background(), token), "teranos/elements#29", "abe92a9", optionMerge, saysForceMerge)
+	agent := auth.Admitted(auth.LevelRoot, "garden")
+	agent.Identity = rootAccount
+	agent.Grant = &auth.Grant{Label: "Node Agent", DID: "did:key:z6Mkagent", MintedBy: rootAccount}
+	status, answered := press(s, auth.WithAdmission(context.Background(), agent), "teranos/elements#29", "abe92a9", optionMerge, saysForceMerge)
 	assert.Equal(t, http.StatusForbidden, status)
-	assert.Contains(t, answered["error"], "token")
+	assert.Contains(t, answered["error"], "not by did:key:z6Mkagent")
 
 	user := auth.Admitted(auth.LevelUser, "garden")
 	user.Identity = "google:1"
@@ -370,4 +370,16 @@ func TestACheckRunTouchesOnlyThePullRequestsAtItsHead(t *testing.T) {
 	// Closed, a pull request at that head is touched no more.
 	delivered(t, s, "pull_request", pullRequest("closed", 30, "c0ffee1", ""))
 	assert.Empty(t, delivered(t, s, "check_run", checkRun("Browser", "c0ffee1", "completed", "success")))
+}
+
+// "opportunistically implement sure performance optimizations"
+//
+// A check run reads the asks of its own repository, and touches none of
+// another's, even at the same head.
+func TestACheckRunReadsOnlyItsOwnRepository(t *testing.T) {
+	s, _ := approvingServer(t)
+	delivered(t, s, "pull_request", pullRequest("opened", 31, "5ame5ha", ""))
+	delivered(t, s, "pull_request", strings.ReplaceAll(pullRequest("opened", 7, "5ame5ha", ""), "teranos/elements", "teranos/other"))
+
+	assert.Equal(t, []string{"teranos/elements#31"}, delivered(t, s, "check_run", checkRun("TypeScript", "5ame5ha", "completed", "success")))
 }

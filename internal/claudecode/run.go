@@ -6,15 +6,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/teranos/QNTX/internal/agentenv"
+	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -52,13 +51,27 @@ type Said struct {
 	// Env is what the session's environment holds beyond what this sets, each
 	// NAME=value. What the session runs inherits it.
 	Env []string
-	// Apart is whether the process runs apart from the node's: in a systemd
-	// scope of its own where systemd keeps the node, and in a process group of
-	// its own elsewhere, so the node stopping is not the turn stopping.
+	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
+	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
+	// 「[Fable 5.2] Herdr is herdr-core's own client (hc), through which a turn apart is said.」
+	Herdr string
+	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
+	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
+	Agents bool
+	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
+	// 「[Opus 5.5] element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn」
+	// 「[Opus 5.5] point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」」
+	Own string
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Waits is told, before the turn's agent starts in the agents' core, each」
+	// 「[Opus 5.5] decision made of room for it and what it was made from: that it waits, what」
+	// 「[Opus 5.5] was closed for it, that it starts. Nil tells nobody.」
+	Waits func(said string)
 }
 
 // MCPServer is one MCP server the session reaches over HTTP, and the bearer it
@@ -93,6 +106,8 @@ type Message struct {
 	Denials []struct {
 		Tool string `json:"tool_name"`
 	} `json:"permission_denials"`
+	// On a session's cost-state, as Claude Code writes the session down.
+	TotalCostUSD float64 `json:"totalCostUSD"`
 }
 
 // Block is one part of what a message carries: text, a tool reached for, or
@@ -193,7 +208,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// over 131,072 bytes (MAX_ARG_STRLEN), and a turn that holds a room's
 	// digest, or a delivery of what was collected, is larger than that.
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--model", s.Model, "--effort", s.Effort, "--permission-mode", s.Mode}
+		"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 	if len(s.Allow) > 0 {
 		args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
 	}
@@ -224,6 +239,18 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 		return Answer{}, errors.Wrapf(err, "could not create %s", turns)
 	}
 	stream := newStream(s.Home, s.Session)
+	// 「[Opus 5.5] A turn apart is said in the session herdr-core keeps open, and nowhere」
+	// 「[Opus 5.5] else: herdr-core is what keeps it when the node stops.」
+	if s.Apart {
+		if s.Herdr == "" {
+			return Answer{}, errors.New("a turn apart is said in a session herdr-core keeps open, and this node keeps no herdr-core")
+		}
+		if _, err := s.sayInSession(ctx, config, at, env, stream); err != nil {
+			return Answer{}, errors.Wrap(err, "the turn was not said in a session in herdr-core")
+		}
+		s.Started(stream)
+		return follow(ctx, stream, func() bool { return pidRuns(stream) }, each)
+	}
 	out, err := os.OpenFile(stream, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return Answer{}, errors.Wrapf(err, "could not create the stream %s", stream)
@@ -245,16 +272,6 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	if err != nil {
 		return Answer{}, errors.WithSecondaryError(err, handedOver())
 	}
-	if s.Apart {
-		scope, bus, systemd, err := systemdScope("qntx-turn-" + strings.TrimSuffix(filepath.Base(stream), streamExt))
-		if err != nil {
-			return Answer{}, err
-		}
-		if systemd {
-			binary, argv = "systemd-run", append(append(scope, binary), argv...)
-			env = append(env, bus...)
-		}
-	}
 	// What is said is written whole to a file of the turn's before it starts,
 	// and the file is its stdin: copied in by a goroutine of the node's, a turn
 	// apart that outlives the node would read only what was copied before it
@@ -275,8 +292,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: s.Apart}
-	if err := cmd.Start(); err != nil {
+		if err := cmd.Start(); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "could not start %s", binary), letGo()), handedOver())
 	}
 	// Started, the turn is followed to its end whatever else fails: a failure
@@ -300,7 +316,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// What was not let go of is kept with the answer, never in its place: a
 	// turn that answered has answered, whatever else failed around it.
 	answer.NotLetGo = notLetGo
-	if ctxErr := ctx.Err(); ctxErr != nil && err != nil && !s.Apart {
+	if ctxErr := ctx.Err(); ctxErr != nil && err != nil {
 		signalled := cmd.Process.Signal(os.Interrupt)
 		stopped := errors.WithSecondaryError(errors.WithSecondaryError(err, signalled), <-waited)
 		// One that printed its result before the node stopped has answered.
@@ -373,49 +389,15 @@ func (s Said) writeMCP() (string, []string, error) {
 	if err != nil {
 		return "", nil, errors.Wrap(err, "the MCP servers did not marshal")
 	}
-	path := filepath.Join(s.Home, "mcp.json")
+	path := s.mcpConfig()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", nil, errors.Wrapf(err, "could not create %s", filepath.Dir(path))
+	}
 	if err := os.WriteFile(path, body, 0o600); err != nil {
 		return "", nil, errors.Wrapf(err, "could not write %s", path)
 	}
 	return path, bearers, nil
 }
 
-// systemdScope is how systemd-run puts a process in a scope of its own named unit, what it needs to
-// reach that systemd, and whether systemd keeps this machine's processes: a node whose processes
-// systemd keeps stops with every one in its cgroup.
-func systemdScope(unit string) ([]string, []string, bool, error) {
-	booted, err := os.Stat("/run/systemd/system")
-	if os.IsNotExist(err) {
-		return []string{}, []string{}, false, nil
-	}
-	if err != nil {
-		return []string{}, []string{}, false, errors.Wrap(err, "whether systemd keeps this machine's processes did not read")
-	}
-	me, err := user.Current()
-	if err != nil {
-		return []string{}, []string{}, false, errors.Wrap(err, "who runs the node did not read")
-	}
-	scope := []string{"--scope", "--quiet", "--collect", "--unit", unit}
-	if me.Username == "root" {
-		return scope, []string{}, booted.IsDir(), nil
-	}
-	bus, err := userBus(me.Username, filepath.Join(userRuntimeRoot, me.Uid))
-	if err != nil {
-		return []string{}, []string{}, false, err
-	}
-	return append([]string{"--user"}, scope...), bus, booted.IsDir(), nil
-}
-
-// userRuntimeRoot is where systemd keeps each user's runtime directory, by uid.
-const userRuntimeRoot = "/run/user"
-
-// userBus is how systemd-run --user reaches the user's own systemd from their runtime directory.
-// A system service hands a node neither variable: on k, 2026-10-19, every turn of the Node Agent
-// ended at systemd-run, which found no bus.
-func userBus(name, runtime string) ([]string, error) {
-	socket := filepath.Join(runtime, "bus")
-	if _, err := os.Stat(socket); err != nil {
-		return []string{}, errors.Wrapf(err, "a turn runs apart in %s's own systemd, whose bus %s is not there: it runs only while %s is logged in or lingers (loginctl enable-linger %s)", name, socket, name, name)
-	}
-	return []string{"XDG_RUNTIME_DIR=" + runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path=" + socket}, nil
-}
+// 「[Opus 5.5] mcpConfig is where the session's MCP servers are written: the agent's own.」
+func (s Said) mcpConfig() string { return filepath.Join(s.Home, s.Own, "mcp.json") }

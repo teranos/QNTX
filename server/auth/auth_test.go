@@ -89,7 +89,7 @@ func TestCredentialSaveAndRetrieve(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, exists)
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, creds, 1)
 	assert.Equal(t, cred.ID, creds[0].ID)
@@ -109,7 +109,7 @@ func TestAnOfferedCredentialCarriesTheTransportsItReported(t *testing.T) {
 	require.NoError(t, store.save(webauthn.Credential{ID: []byte("platform"), PublicKey: []byte("pub"), Transport: platform}, "did:key:zone", mastodonAccount))
 	require.NoError(t, store.save(webauthn.Credential{ID: []byte("key"), PublicKey: []byte("pub"), Transport: key}, "did:key:ztwo", mastodonAccount))
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	offered := map[string][]protocol.AuthenticatorTransport{}
 	for _, c := range creds {
@@ -126,7 +126,7 @@ func TestACredentialFromBeforeTransportsIsOfferedAsAPlatformPasskey(t *testing.T
 	_, err := db.Exec(`INSERT INTO webauthn_credentials (id, credential_id, public_key, attestation_type, owner_did, admitted_as) VALUES ('6f6c64', X'6f6c64', X'00', 'none', 'did:key:zold', ?)`, mastodonAccount)
 	require.NoError(t, err)
 
-	creds, err := newCredentialStore(db, testLogger()).doorCredentials(NamespaceDefault)
+	creds, err := newCredentialStore(db, testLogger()).doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, creds, 1)
 	assert.Equal(t, []protocol.AuthenticatorTransport{protocol.Internal, protocol.Hybrid}, creds[0].Transport)
@@ -152,7 +152,7 @@ func TestASignInRecordsWhatTheCredentialAnsweredWith(t *testing.T) {
 	cred.Flags.UserVerified = false
 	require.NoError(t, store.answered(cred))
 
-	creds, err := store.doorCredentials(NamespaceDefault)
+	creds, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	assert.Equal(t, uint32(10), creds[0].Authenticator.SignCount)
 	assert.True(t, creds[0].Flags.BackupState)
@@ -331,6 +331,19 @@ func (m *memTokenStore) Create(spec NewToken) (string, string, error) {
 	return raw, id, nil
 }
 
+// issueThroughClient writes spec as a token a client's flow issued: the one kind of
+// bearer the gate takes. Create is a minted one, which the gate does not.
+func (m *memTokenStore) issueThroughClient(spec NewToken) (string, string, error) {
+	raw, id, err := m.Create(spec)
+	if err != nil {
+		return "", "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.tokens[sha256Hex(raw)].grant.ClientDID = "did:key:zclient-of-" + id
+	return raw, id, nil
+}
+
 func (m *memTokenStore) Issue(spec IssuedToken) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -488,7 +501,7 @@ func (m *memTokenStore) setRevoked(id string, revoked bool) error {
 
 func TestMiddlewareAllowsValidBearerToken(t *testing.T) {
 	store := newMemTokenStore()
-	rawToken, _, err := store.Create(NewToken{Label: "laptop-cron", ExpiresAt: nil, MintedBy: mastodonAccount, Level: LevelAttestor})
+	rawToken, _, err := store.issueThroughClient(NewToken{Label: "laptop-cron", ExpiresAt: nil, MintedBy: mastodonAccount, Level: LevelAttestor})
 	require.NoError(t, err)
 
 	h := &Handler{users: &memUsers{},
@@ -513,7 +526,7 @@ func TestMiddlewareAllowsValidBearerToken(t *testing.T) {
 // Presenting a live token records the use, off the request's path.
 func TestPresentingABearerRecordsItsUse(t *testing.T) {
 	store := newMemTokenStore()
-	rawToken, _, err := store.Create(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
+	rawToken, _, err := store.issueThroughClient(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
 	require.NoError(t, err)
 
 	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: store, logger: testLogger()}
@@ -762,4 +775,36 @@ func TestEnableDoesNotResurrectAnExpiredToken(t *testing.T) {
 	require.NoError(t, store.Enable(id))
 
 	assert.False(t, store.lookupOK(sha256Hex(raw)))
+}
+
+// "Tokens are to be removed from QNTX except for third-party OAuth clients"
+// "I WANT TO KILL THIS IDEA, I DONT WANT TO MAINTAIN TOKENS, AGENNTS KEEP REACHING FOR IT AND CREATING MORE TOKENS, THIS ISNT SECURE"
+// 「[Opus 5.5] A bearer is taken only when a client's flow issued it: one a person or」
+// 「[Opus 5.5] an agent minted is not held here, whatever store still has it.」
+func TestABearerIsTakenOnlyFromAClientsFlow(t *testing.T) {
+	store := newMemTokenStore()
+	minted, _, err := store.Create(NewToken{Label: "laptop-cron", MintedBy: mastodonAccount, Level: LevelAttestor})
+	require.NoError(t, err)
+	issued := "qntx_issued_through_a_client"
+	_, err = store.Issue(IssuedToken{Hash: sha256Hex(issued), DID: "did:key:z6Mkissued", Label: "claude.ai",
+		MintedBy: mastodonAccount, Level: LevelAttestor, ClientDID: "did:key:z6Mkclient"})
+	require.NoError(t, err)
+
+	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: store, logger: testLogger()}
+	h.SetIdentities([]string{mastodonAccount}, nil)
+	handler := h.Middleware("/test", everyLevel, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	present := func(raw string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/pulse/jobs", nil)
+		req.Header.Set("Authorization", "Bearer "+raw)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	assert.Equal(t, http.StatusOK, present(issued).Code, "a token a client's flow issued is taken")
+	refused := present(minted)
+	assert.Equal(t, http.StatusUnauthorized, refused.Code, "a minted token is taken")
+	assert.Contains(t, refused.Body.String(), "the bearer presented was issued through no client")
 }

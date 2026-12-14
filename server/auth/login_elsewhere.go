@@ -85,22 +85,22 @@ func (h *Handler) handleElsewhere(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.logsInElsewhere {
-		h.writeError(w, http.StatusNotFound, "this node's people log in here")
+		h.writeError(w, http.StatusNotFound, "this node's people log in here", nil)
 		return
 	}
 	did, err := h.ownDID()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "this node cannot name itself to "+h.loginAt+": "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "this node cannot name itself to "+h.loginAt, shown{err})
 		return
 	}
 	verifier, err := randomTicket()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no code verifier was drawn")
+		h.writeError(w, http.StatusInternalServerError, "no code verifier was drawn", err)
 		return
 	}
 	state, err := randomTicket()
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no state was drawn")
+		h.writeError(w, http.StatusInternalServerError, "no state was drawn", err)
 		return
 	}
 	now := time.Now()
@@ -133,49 +133,50 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	held, found := h.elsewhere.byState.LoadAndDelete(asked.Get("state"))
 	gone, isGone := held.(goneElsewhere)
 	if !found || !isGone || time.Since(gone.startedAt) > homewardTTL {
-		h.writeError(w, http.StatusNotFound, "no journey for this state")
+		h.writeError(w, http.StatusNotFound, "no journey for this state", nil)
 		return
 	}
 	if said := asked.Get("error"); names(said) {
 		h.logger.Infow("The node logged in at refused somebody", "login_at", h.loginAt,
 			"error", said, "description", asked.Get("error_description"))
-		h.writeError(w, http.StatusUnauthorized, h.loginAt+" said "+said)
+		h.writeError(w, http.StatusUnauthorized, h.loginAt+" said "+said, nil)
 		return
 	}
 	now := time.Now()
 	raw, err := h.exchangeElsewhere(asked.Get("code"), gone.verifier, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "exchange a code", "error": err.Error()})
-		h.writeError(w, http.StatusBadGateway, "the code was not exchanged: "+err.Error())
+		h.writeError(w, http.StatusBadGateway, "the code was not exchanged", shown{err})
 		return
 	}
 	grant, live, err := h.askIssuer(h.loginAt, raw, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "say who logged in", "error": err.Error()})
-		h.writeError(w, http.StatusBadGateway, h.loginAt+" did not say who logged in: "+err.Error())
+		h.writeError(w, http.StatusBadGateway, h.loginAt+" did not say who logged in", shown{err})
 		return
 	}
 	did, err := h.ownDID()
 	if err != nil || !live || grant.ClientDID != did {
-		h.writeError(w, http.StatusUnauthorized, h.loginAt+" vouches for nobody this node sent")
+		h.writeError(w, http.StatusUnauthorized, h.loginAt+" vouches for nobody this node sent", nil)
 		return
 	}
 	if !h.stillAdmitted(grant.MintedBy) {
 		h.logger.Infow("Somebody logged in elsewhere is not admitted here",
 			"login_at", h.loginAt, "identity", quoteIdentity(grant.MintedBy))
 		h.attest(PredicateRefused, grant.MintedBy, map[string]any{"login_at": h.loginAt, "reason": "not listed here"})
-		h.writeError(w, http.StatusForbidden, "logged in at "+h.loginAt+", and not admitted here")
+		h.writeError(w, http.StatusForbidden, "logged in at "+h.loginAt+", and not admitted here", nil)
 		return
 	}
 	user, err := h.userFromThePrimary(grant.MintedBy)
 	if err != nil {
 		h.attest(PredicateUnanswered, grant.MintedBy, map[string]any{"asked": "User store", "doing": "join", "error": err.Error()})
-		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer: "+err.Error())
+		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
 		return
 	}
+	user = h.keptByTheIssuersUser(user, grant.UserAtIssuer)
 	token, err := h.sessions.create(grant.MintedBy, user)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "the session was not created: "+err.Error())
+		h.writeError(w, http.StatusInternalServerError, "the session was not created", shown{err})
 		return
 	}
 	h.setSessionCookie(w, token)
@@ -183,6 +184,32 @@ func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	h.logger.Infow("Logged in elsewhere, a session here", "login_at", h.loginAt, "identity", quoteIdentity(grant.MintedBy))
 	// To the page, which is not the node: the node serves none.
 	http.Redirect(w, r, h.homeOrigin()+gone.going, http.StatusSeeOther)
+}
+
+// "laye owns identity, laye owns login, laye owns A2A"
+//
+// 「[Fable 5.2] keptByTheIssuersUser writes the id the issuer keeps for a human onto this」
+// 「[Fable 5.2] node's User for them, the first time the issuer says it. Recording never」
+// 「[Fable 5.2] fails the thing it records (ADR-030): a login that worked stands, and the」
+// 「[Fable 5.2] next one writes it again. An id already written is not written over: two」
+// 「[Fable 5.2] humans at the issuer reaching one User here is said, and left as it was.」
+func (h *Handler) keptByTheIssuersUser(u User, there string) User {
+	if there == "" || u.ID == "" || u.AtIssuer == there {
+		return u
+	}
+	if u.AtIssuer != "" {
+		h.logger.Errorw("The issuer names another User for somebody this node already keeps by one",
+			"user", u.ID, "kept_by", u.AtIssuer, "issuer_says", there, "login_at", h.loginAt)
+		return u
+	}
+	known := u
+	known.AtIssuer = there
+	if err := h.users.Put(known); err != nil {
+		h.logger.Errorw("The issuer's User was not written onto this node's User",
+			"user", u.ID, "at_issuer", there, "login_at", h.loginAt, "error", err)
+		return u
+	}
+	return known
 }
 
 // exchangeElsewhere spends a code at the node logged in at, as this node, for

@@ -208,6 +208,7 @@ StorageResultC duckdb_tokens_set_scope(TokenStore *store, const char *id,
 
 /** Record that the token with this hash was used at now_ms. */
 StorageResultC duckdb_tokens_touch(TokenStore *store, const char *hash, int64_t now_ms);
+StorageResultC duckdb_tokens_forget(TokenStore *store, const char *hash);
 
 /* Users (ADR-031). One object per User under <location>/system/users/,
  * rewritten whole. They sit in system because a User lives in namespaces
@@ -260,7 +261,7 @@ typedef struct {
     char *namespaces_json;
 } NamespacesResultC;
 
-NamespaceStore *duckdb_namespaces_new(const char *location, char **error_out);
+NamespaceStore *duckdb_namespaces_new(const char *location, const char *default_namespace, char **error_out);
 void            duckdb_namespaces_free(NamespaceStore *store);
 
 /** Every namespace as a JSON array in namespaces_json — name, owner or null,
@@ -444,6 +445,20 @@ typedef struct {
 
 SchemaResultC duckdb_schema_tables(void);
 void duckdb_schema_result_free(SchemaResultC result);
+
+/*
+ * 「[Opus 5.5] Memory: every DuckDB open in this process, each as it says its memory」
+ * 「[Opus 5.5] (crates/ats-duckdb/src/memory.rs), as a JSON array. Free with」
+ * 「[Opus 5.5] duckdb_memory_result_free.」
+ */
+typedef struct {
+    bool  success;
+    char *error_msg;
+    char *said_json;
+} MemoryResultC;
+
+MemoryResultC duckdb_memory_said(void);
+void duckdb_memory_result_free(MemoryResultC result);
 
 /* A DuckDB a subsystem holds for itself (crates/ats-duckdb/src/held.rs): its
  * own tables, made by its own migrations, in one file of the node's. */

@@ -155,7 +155,7 @@ pub fn verify(a: &Attestation) -> Verdict {
             let check = || -> Result<bool, String> {
                 let pk = didkey::decode(did).map_err(|e| e.to_string())?;
                 let ed = ed25519::PublicKey::try_from_bytes(&pk).map_err(|e| e.to_string())?;
-                let bytes = canonical(a).map_err(|e| e.why)?;
+                let bytes = canonical(a).map_err(|e| e.why().to_string())?;
                 Ok(ed.verify(bytes.as_bytes(), sig))
             };
             match check() {

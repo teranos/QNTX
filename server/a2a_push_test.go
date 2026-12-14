@@ -115,7 +115,7 @@ func TestAPushConfigIsCreatedListedGotAndDeleted(t *testing.T) {
 		r := asBearer(http.MethodDelete, configs+"/c1", root)
 		r.Header.Set("A2A-Version", "1.0")
 		w := httptest.NewRecorder()
-		srv.served.ServeHTTP(w, r)
+		onThePersonsWord(srv.served).ServeHTTP(w, r)
 		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	}
 	code, _ = a2aAsked(t, srv, http.MethodGet, configs+"/c1", "", root)
@@ -183,7 +183,7 @@ func TestAConfigDeletedWhileAnotherIsToldIsToldNothing(t *testing.T) {
 	r := asBearer(http.MethodDelete, configs+"/b-fast", root)
 	r.Header.Set("A2A-Version", "1.0")
 	w := httptest.NewRecorder()
-	srv.served.ServeHTTP(w, r)
+	onThePersonsWord(srv.served).ServeHTTP(w, r)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	close(release)
 

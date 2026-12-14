@@ -74,6 +74,13 @@ func (l *identityLists) set(root, signers []string) {
 	l.signers = slices.Clone(signers)
 }
 
+// 「[Opus 5.5] heardFromPrimary is the roots the primary said, and none of am.toml's.」
+func (l *identityLists) heardFromPrimary() []string {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return slices.Clone(l.fromPrimary)
+}
+
 func (l *identityLists) roots() []string {
 	l.mu.RLock()
 	defer l.mu.RUnlock()

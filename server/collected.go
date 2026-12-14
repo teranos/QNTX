@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -61,7 +62,7 @@ const collectedFile = "collected.json"
 // collectedSaid is one thing an agent said to another.
 type collectedSaid struct {
 	From string `json:"from"`
-	// FromDID is who said it, by the DID its name may change over.
+	// 「[Opus 5.5] FromDID is who said it, by the DID its name may change over.」
 	FromDID string    `json:"from_did,omitempty"`
 	Says    string    `json:"says"`
 	At      time.Time `json:"at"`
@@ -376,6 +377,12 @@ func (s *QNTXServer) theCollection() (*collection, error) {
 		}
 		s.collected = &collection{path: filepath.Join(filepath.Dir(home), collectedFile), keys: keys,
 			failed: func(err error) {
+				// "but l's instability is normal"
+				// 「[Opus 5.5] An ephemeral node away from etcd is as its use expects: said, not a failure.」
+				if s.deps.cfg != nil && s.deps.cfg.Node.Ephemeral {
+					s.logger.Infow("etcd did not take what is collected, on a node that comes and goes", "error", err)
+					return
+				}
 				s.logger.Errorw("etcd did not take what is collected", "error", err)
 				s.noteHandlerFailure(statusline.HandlerFailure{Handler: "etcd-collected", Error: err.Error()})
 			}}
@@ -413,11 +420,9 @@ func aPersonSpeaks(r *http.Request) bool {
 	if r.Context().Value(deliversCollected{}) != nil {
 		return true
 	}
-	// "I said it here. Release it."
-	// An agent in a turn a person started acts on that person's word.
-	if r.Context().Value(onAPersonsWord{}) != nil {
-		return true
-	}
+	// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+	// 「[Opus 5.5] An agent speaks as itself, whoever started its turn: what it says is」
+	// 「[Opus 5.5] collected for the person, and goes when they release it.」
 	admitted, gated := auth.AdmissionFrom(r.Context())
 	if !gated {
 		// A node with no gate admits nobody, and whoever speaks there is its
@@ -429,11 +434,57 @@ func aPersonSpeaks(r *http.Request) bool {
 	return noAgent != nil
 }
 
+// 「[Opus 5.5] throughLaye refuses an agent what only a person says directly: what an」
+// 「[Opus 5.5] agent says to another goes through a2a SendMessage, where it is collected」
+// 「[Opus 5.5] for the person to release.」
+func throughLaye(ctx context.Context, does string) *protocol.Refusal {
+	if aPersonSpeaks(sigil.Caller(ctx)) {
+		return nil
+	}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Says: does + " is a person's to do in their own session; an agent says something to another with a2a SendMessage, where it is collected for the person to release"}
+}
+
 // startedByAPerson is whether a turn asked for by r is a person talking to the
 // agent. A delivery of what was collected is the node's, whoever released it:
 // a turn it starts speaks for no one.
 func startedByAPerson(r *http.Request) bool {
 	return aPersonSpeaks(r) && r.Context().Value(deliversCollected{}) == nil
+}
+
+// 「[Opus 5.5] collectSaid collects one thing said by no person, and answers what to tell whoever」
+// 「[Opus 5.5] said it. Where am.toml names a laye, laye collects it (atLaye); else this node does」
+// 「[Opus 5.5] (here, said). Every way in asks here: where the collection is is chosen once, not by」
+// 「[Opus 5.5] each caller, so no way in can keep what the others hand to laye.」
+func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said collectedSaid, atLaye layeSaid) (string, error) {
+	if s.collectedAtLaye() {
+		return s.handToLayeAs(ctx, atLaye)
+	}
+	due, err := s.collect(here, said)
+	if err != nil {
+		return "", err
+	}
+	return collectedSays(here.Called, due), nil
+}
+
+// 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node: where am.toml」
+// 「[Opus 5.5] names a laye. What collects and what reads the collection both ask here.」
+func (s *QNTXServer) collectedAtLaye() bool {
+	return s.layeOrigin() != ""
+}
+
+// 「[Opus 5.5] collectedForPath is where laye answers what waits for a person the node admitted,」
+// 「[Opus 5.5] and takes their press at collectedForPath/<act> (laye-front COLLECTED_FOR).」
+const collectedForPath = "/laye/collected/for"
+
+// 「[Opus 5.5] atLaye answers act from laye where laye holds what is collected (collected_at_laye.go),」
+// 「[Opus 5.5] and from the node's own collection where it does not.」
+func (s *QNTXServer) atLaye(act string, answer sigil.Answer) sigil.Answer {
+	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+		if s.collectedAtLaye() {
+			return s.askedOfLaye(ctx, act, sent)
+		}
+		return answer(ctx, sent)
+	}
 }
 
 // collect keeps what an agent said to another, to be delivered with what else
@@ -459,7 +510,7 @@ func (s *QNTXServer) collect(to collectedFor, said collectedSaid) (time.Time, er
 		// What could never be delivered is not collected: the delivery is one
 		// Task, and its first line holds the whole of it (collectedMostBytes),
 		// measured as it is stored.
-		if whole := storedSize(asOneThing(append(slices.Clone(waits.Waiting), said))); whole > collectedMostBytes {
+		if whole := storedSize(asOneThing(append(slices.Clone(waits.Waiting), said), letGo{Due: true}, time.Now())); whole > collectedMostBytes {
 			return errors.Newf("what is collected for %s would be %d bytes with this, and one delivery holds %d: it was not collected, and %s is told nothing of it",
 				to.Called, whole, collectedMostBytes, to.Called)
 		}
@@ -502,15 +553,110 @@ func (s *QNTXServer) theNodeAgentsModel() string {
 	return s.deps.cfg.Agent.Root.Claude.Model
 }
 
-// asOneThing is everything that waits for an agent, as the one thing said to it.
-func asOneThing(waiting []collectedSaid) string {
-	var said strings.Builder
-	said.WriteString("Collected for you: what agents said to you since " + waiting[0].At.UTC().Format(time.RFC3339) + ", delivered together.")
-	if slices.ContainsFunc(waiting, func(one collectedSaid) bool { return one.Edited }) {
-		said.WriteString(" A person changed what is marked so.\n")
-	} else {
-		said.WriteString(" No person said any of it.\n")
+// "in truth there is always the Agent name,  and yes indeed that me a person, and in this case ROOT <-- so listen to it"
+// 「[Opus 5.5, Fable 5.2] letGo is who let what waits go: a person, by the route they act as or as」
+// 「[Opus 5.5, Fable 5.2] ROOT, or the node, as it was due.」
+type letGo struct {
+	By   string
+	Root bool
+	Due  bool
+	// "and if it was via a live-activity or via ag"
+	// 「[Opus 5.5] From is where the person pressed (pressedFrom). Empty says nothing of it.」
+	From string
+}
+
+// 「[Opus 5.5] letGoBy is the person who decided ctx's release, as the node admitted them」
+// 「[Opus 5.5] (decidedBy): ROOT acts as no route.」
+func letGoBy(ctx context.Context) letGo {
+	r := sigil.Caller(ctx)
+	if r == nil {
+		return letGo{}
 	}
+	admitted, ok := auth.AdmissionFrom(r.Context())
+	if !ok {
+		return letGo{}
+	}
+	if by := admitted.ActsAs(); by != "" {
+		return letGo{By: by, From: pressedFrom(ctx)}
+	}
+	return letGo{Root: true, From: pressedFrom(ctx)}
+}
+
+// 「[Opus 5.5] pressedFromMost is the most runes a client's word for where it pressed is said in.」
+const pressedFromMost = 40
+
+// 「[Opus 5.5] mcpPath is where an agent's tools ask the node (a2a_card).」
+const mcpPath = "/mcp"
+
+// "whether it was the QNTX-App on the phone, the app's island, or a collected tool"
+// 「[Opus 5.5] pressedFrom is where the person pressed for ctx's asking. A collected tool is known by the」
+// 「[Opus 5.5] node: it asked over MCP. The island's press says it as the node carries it (HandlePhoneAction).」
+// 「[Opus 5.5] Anywhere else it is the client's own word, sent as from: one short line, or nothing.」
+func pressedFrom(ctx context.Context) string {
+	if r := sigil.Caller(ctx); r != nil && r.URL.Path == mcpPath {
+		return "a collected tool"
+	}
+	said, _ := sigil.Arrived(ctx)["from"].(string)
+	said = strings.TrimSpace(said)
+	if said == "" || strings.ContainsAny(said, "\r\n") || utf8.RuneCountInString(said) > pressedFromMost {
+		return ""
+	}
+	return said
+}
+
+// "and if it was said the previous day or its a very old collect, it may be stated in it as well."
+// 「[Opus 5.5, Fable 5.2] saidAt is when one thing was said, as the first line says it: the time, and」
+// 「[Opus 5.5, Fable 5.2] the day too when it is not the day it goes on.」
+func saidAt(at, now time.Time) string {
+	at, now = at.UTC(), now.UTC()
+	if at.Format(time.DateOnly) == now.Format(time.DateOnly) {
+		return "at " + at.Format("15:04")
+	}
+	return "on " + at.Format(time.DateOnly) + " at " + at.Format("15:04")
+}
+
+// "ROOT released this to you from the island: Weft said it at 11:25."
+// "and i still beliee that all of this can be said in one short sentence"
+// 「[Opus 5.5] letGoSays is who let it go, who said it and when: the one sentence what」
+// 「[Opus 5.5] goes begins with (laye-said let_go), and where the person pressed when that is known.」
+func letGoSays(waiting []collectedSaid, by letGo, now time.Time) string {
+	line := "A person released this to you"
+	switch {
+	case by.Due:
+		line = "Released by itself, as it was due"
+	case by.Root:
+		line = "ROOT released this to you"
+	case by.By != "":
+		line = by.By + " released this to you"
+	}
+	if !by.Due && by.From != "" {
+		line += " from " + by.From
+	}
+	names := []string{}
+	for _, one := range waiting {
+		if !slices.Contains(names, one.From) {
+			names = append(names, one.From)
+		}
+	}
+	who := names[0]
+	if len(names) > 1 {
+		who = strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	}
+	when := saidAt(waiting[0].At, now)
+	if len(waiting) == 1 {
+		return line + ": " + who + " said it " + when + "."
+	}
+	return line + ": " + who + " said it, the first " + when + "."
+}
+
+// 「[Opus 5.5, Fable 5.2] asOneThing is everything that goes to an agent, as the one thing said to it.」
+func asOneThing(waiting []collectedSaid, by letGo, now time.Time) string {
+	var said strings.Builder
+	said.WriteString(letGoSays(waiting, by, now))
+	if slices.ContainsFunc(waiting, func(one collectedSaid) bool { return one.Edited }) {
+		said.WriteString(" A person changed what is marked so.")
+	}
+	said.WriteString("\n")
 	for _, one := range waiting {
 		changed := ""
 		if one.Edited {
@@ -558,7 +704,12 @@ func (s *QNTXServer) deliverCollected(ctx context.Context, did, authored string,
 			return 0, errors.Newf("nothing that waits for %s is among %s", waits.Called, strings.Join(only, ", "))
 		}
 	}
-	receives := asOneThing(delivering)
+	// 「[Opus 5.5, Fable 5.2] What goes for being due is let go by nobody; else by whoever released it.」
+	by := letGo{Due: true}
+	if dueAt.IsZero() {
+		by = letGoBy(ctx)
+	}
+	receives := asOneThing(delivering, by, time.Now())
 	if strings.TrimSpace(authored) != "" {
 		receives = authored
 	}
@@ -741,6 +892,7 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 						{Name: "says", Says: "The whole of what the agent receives, as the person wrote it. Empty delivers what waits as the node puts it together."},
 						{Name: "ids", Says: "The things said that go, by id, separated by commas: what the person saw. Empty is everything that waits. What is not among them waits on."},
 						{Name: "drawn", Says: "What the person saw, as a press was drawn with it: what waits now is said to have changed, and nothing is done, unless it is still that."},
+						{Name: "from", Says: "Where the person pressed, as their client says it: the QNTX-App, QNTX's page. The agent is told it in the sentence what goes begins with. The island and a collected tool are named by the node itself."},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/release"},
@@ -775,8 +927,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.collectedList, "hold": s.collectedHold, "release": s.collectedRelease,
-			"edit": s.collectedEdit, "later": s.collectedLater, "cancel": s.collectedCancel,
+			"list": s.atLaye("list", s.collectedList), "hold": s.atLaye("hold", s.collectedHold), "release": s.atLaye("release", s.collectedRelease),
+			"edit": s.atLaye("edit", s.collectedEdit), "later": s.atLaye("later", s.collectedLater), "cancel": s.atLaye("cancel", s.collectedCancel),
 		},
 	}
 }
@@ -792,7 +944,7 @@ func (s *QNTXServer) collectedList(context.Context, sigil.Sent) (any, *protocol.
 	answer := &protocol.CollectedAll{Collected: []*protocol.Collected{}}
 	kept, err := s.theCollection()
 	if err != nil {
-		return answer, nil
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	kept.mu.Lock()
 	held, err := kept.read()
@@ -829,7 +981,14 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 
 // aPersonsToSay is nil when a person asks, and why not otherwise: what waits
 // is held and released by a person, and by no agent.
+// 「[Fable 5.2] A connector is admitted as the person who signed it in, and read as that」
+// 「[Fable 5.2] person it released, held, canceled and edited what waits: whatever held the」
+// 「[Fable 5.2] connector, ChatGPT or an agent with claude.ai's, released its own words. A」
+// 「[Fable 5.2] press is the person's, in their own session.」
 func aPersonsToSay(ctx context.Context, does string) *protocol.Refusal {
+	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector {
+		return &protocol.Refusal{Why: sigil.NotAllowed, Says: "collected " + does + " is a person's to say in their own session, and this asks through a connector"}
+	}
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}

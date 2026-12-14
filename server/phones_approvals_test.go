@@ -48,16 +48,16 @@ func TestAnApprovalThatStandsIsMovedAndEnded(t *testing.T) {
 	runs := apple.sent[0]
 	assert.Equal(t, anActivity, runs.Token)
 	assert.Equal(t, apns.ActivityMoves, runs.Event)
-	assert.Equal(t, "its checks run", runs.State.(waitsShown).Says)
-	assert.Equal(t, []waitsSegment{{Name: "TypeScript", State: checkRunning}}, runs.State.(waitsShown).Segments)
-	assert.Empty(t, runs.State.(waitsShown).Presses, "it could be pressed before it could be decided")
+	assert.Equal(t, "its checks run", runs.State.(islandShown).Shown.Says)
+	assert.Equal(t, []waitsSegment{{Name: "TypeScript", State: checkRunning}}, runs.State.(islandShown).Shown.Segments)
+	assert.Empty(t, runs.State.(islandShown).Shown.Presses, "it could be pressed before it could be decided")
 
 	// Every check passed: it waits on ROOT, with the yes and the no.
 	checksPass(t, s, "abe92a9")
 	require.NoError(t, s.showWhatWaits(context.Background(), time.Now()))
 	require.NoError(t, s.showWhatWaits(context.Background(), time.Now()))
 	require.Len(t, apple.sent, 2, "it was not moved once when its checks were done")
-	shown := apple.sent[1].State.(waitsShown)
+	shown := apple.sent[1].State.(islandShown).Shown
 	assert.Equal(t, "waits on you", shown.Says)
 	assert.Equal(t, []waitsSegment{{Name: "TypeScript", State: checkDone}, {Name: "Browser", State: checkDone}}, shown.Segments)
 	require.Len(t, shown.Presses, 2)
@@ -78,7 +78,7 @@ func TestAnApprovalThatStandsIsMovedAndEnded(t *testing.T) {
 	last := apple.sent[2]
 	assert.Equal(t, anActivity, last.Token)
 	assert.Equal(t, apns.ActivityEnds, last.Event)
-	assert.Equal(t, saysCancel, last.State.(waitsShown).Says)
+	assert.Equal(t, saysCancel, last.State.(islandShown).Shown.Says)
 	require.NoError(t, s.showWhatWaits(context.Background(), at.Add(time.Minute)))
 	assert.Len(t, apple.sent, 3, "something was said to an approval that is over")
 }

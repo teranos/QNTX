@@ -18,7 +18,7 @@ func TestAnAgentsGroundIsBuiltFromGroundsMain(t *testing.T) {
 	// test says so, where it would have waited for ever.
 	select {
 	case asked := <-node.asked:
-		assert.Equal(t, Source{Owner: "teranos", Repo: "ground", Branch: "main"}, asked)
+		assert.Equal(t, Source{Owner: "Ground-Institute", Repo: "Ground-Code", Branch: "main"}, asked)
 	default:
 		t.Fatalf("the build ended without asking for ground's source: %v", err)
 	}

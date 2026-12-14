@@ -69,6 +69,17 @@ var storeWriters = map[string]string{
 		"the asset, by the name its bytes have, held of the node's own DID by who brought it. " +
 		"Reached from /api/files, which the reach table gives to ROOT",
 
+	// "it is always attest, regardless of the asset supplying its own metadata"
+	"attestEXIF": "the EXIF an asset this node holds carries (ADR-058), what the node knows of itself: " +
+		"the asset, by the name its bytes have, with every EXIF tag read from those bytes, of and by the node's own DID. " +
+		"Written when a file is kept, from /api/files and the plugins' file service, and by the node's own pass " +
+		"over what it already holds; reached by no other route",
+
+	// "listen, if there's screenshot and photograph, there is also video, and other things,"
+	"attestQuickTime": "the QuickTime metadata keys a video this node holds carries (ADR-058), what the node knows of itself: " +
+		"the asset, by the name its bytes have, with every key read from the file, of and by the node's own DID. " +
+		"Written when a video is kept, from /api/files and the plugins' file service; reached by no other route",
+
 	// 「[Fable 5.2] A file this node brought to the peer that is to hold it.」
 	"attestBrought": "that a peer holds the bytes this node brought it, what the node knows of itself: " +
 		"the asset, brought to the peer by the name the primary calls it, by this node. " +
@@ -222,6 +233,28 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"github_forward.go:forwarder":                 "the deliveries this node hands to the nodes it forwards to, kept in the node's own file until they are delivered",
+	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
+	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
+	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
+	"errors_kept.go:HandleErrors":                 "the node's own errors, read and emptied by ROOT",
+	"errors_kept.go:listErrors":                   "the node's own errors, as they are read",
+	"errors_kept.go:deleteErrors":                 "the node's own errors, taken away",
+	"spans_kept.go:keepSpansKept":                 "every span the node ended, kept every minute: the node's own record of its spans",
+	"spans_kept.go:flushSpans":                    "the spans the node ended, kept as it stops",
+	"spans_kept.go:writeSpansOnce":                "one write of the spans the node ended, and the rows that have gone",
+	"spans_kept.go:HandleSpans":                   "the node's own spans, read and emptied by ROOT",
+	"spans_kept.go:listSpans":                     "the node's own spans, as they are read",
+	"spans_kept.go:deleteSpans":                   "the node's own spans, taken away",
+	"errors_sentry.go:ladder":                     "where the month stands with Sentry: what was sent and offered",
+	"errors_sentry.go:offerToSentry":              "what of the node's errors is offered to Sentry, and what was sent",
+	"errors_sentry_day.go:nodeSentToday":          "what the node sent each Sentry project today, counted against its cap",
+	"errors_sentry_day.go:perDayOf":               "how much ROOT raised a Sentry project's cap today",
+	"errors_sentry_day.go:raiseDay":               "ROOT's +10 of a Sentry project's day, and the node's held back errors it sends",
+	"phones_insights.go:alerted":                  "which of the node's own errors the island alerted of, and when",
+	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
+	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
+	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",
 	"issues_kept.go:seedIssues":                   "today's issues as the node kept them, read back after a restart",
@@ -235,9 +268,11 @@ var nodeReaders = map[string]string{
 	"sub_config_watcher.go:Init":                  "am.toml is the node's configuration, and watching it is the node's",
 	"sub_nodedid.go:Init":                         "the node's own identity, the row keyed self",
 	"sub_plugins.go:Init":                         "the plugin service registry, and plugins are the node's",
+	"sub_plugins.go:keepsErrorsAt":                "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":               "a second connection to the same file, so a read does not wait on a write",
 	"wake_github.go:dueWakes":                     "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":                "the sweep that tells each agent whose room has gone quiet, from the node's own file",
+	"wake_github.go:notRunByAnAgent":              "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
 	"wake_github.go:tellAgentTheRoom":             "what an agent was last told in a room, kept in the node's own file beside the comments waiting to be said into it",
 }
 

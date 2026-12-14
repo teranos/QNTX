@@ -61,7 +61,7 @@ func TestWhatCouldNotBeDeliveredSaysSoEachTimeAndStandsInFront(t *testing.T) {
 	require.Len(t, apple.sent, 1, "what could not be delivered did not stand on the phone")
 	shown := apple.sent[0]
 	assert.Equal(t, apns.ActivityStarts, shown.Event)
-	state := shown.State.(waitsShown)
+	state := shown.State.(islandShown).Shown
 	assert.Equal(t, "not delivered, 2 tries", state.Says)
 	assert.Equal(t, waits.Failure[:min(len(waits.Failure), 40)], state.Preview[:min(len(state.Preview), 40)])
 	require.Len(t, state.Presses, 2)
@@ -143,7 +143,7 @@ func TestWhatCouldNotBeDeliveredEndsWhenItsWaitIsOver(t *testing.T) {
 	last := apple.sent[len(apple.sent)-1]
 	assert.Equal(t, anActivity, last.Token)
 	assert.Equal(t, apns.ActivityEnds, last.Event)
-	assert.Equal(t, "not delivered", last.State.(waitsShown).Says)
+	assert.Equal(t, "not delivered", last.State.(islandShown).Shown.Says)
 }
 
 // What could not be delivered and was then canceled whole says canceled.
@@ -168,5 +168,5 @@ func TestWhatCouldNotBeDeliveredAndWasCanceledSaysCanceled(t *testing.T) {
 	require.NotEmpty(t, apple.sent)
 	last := apple.sent[len(apple.sent)-1]
 	assert.Equal(t, apns.ActivityEnds, last.Event)
-	assert.Equal(t, "canceled", last.State.(waitsShown).Says)
+	assert.Equal(t, "canceled", last.State.(islandShown).Shown.Says)
 }

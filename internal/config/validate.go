@@ -82,9 +82,6 @@ func (c *Config) Validate() error {
 		if !NodeAgentModel(claude.Model) {
 			return errors.Newf("%smodel is %q: only Opus or Fable may be the Node Agent", at, claude.Model)
 		}
-		if claude.Effort == "" {
-			return errors.Newf("%seffort is required: the Node Agent runs at the effort am.toml names", at)
-		}
 		if err := secretref.Validate(claude.TokenRef); err != nil {
 			return errors.Wrapf(err, "%stoken is invalid", at)
 		}
@@ -99,9 +96,6 @@ func (c *Config) Validate() error {
 		if !NodeAgentModel(pi.Model) {
 			return errors.Newf("agent.root.pi.model is %q: only Opus or Fable may be the Node Agent", pi.Model)
 		}
-		if pi.Thinking != "" && !slices.Contains(ThinkingLevels, pi.Thinking) {
-			return errors.Newf("agent.root.pi.thinking must be one of [%s], got %q", strings.Join(ThinkingLevels, ", "), pi.Thinking)
-		}
 	}
 	// "Incomplete Codex settings start the node" — "Yes"
 	// 「[Opus 5.5] Codex named by half is refused here, as codex itself refuses
@@ -113,9 +107,6 @@ func (c *Config) Validate() error {
 		}
 		if !slices.Contains(CodexSandboxes, codex.Sandbox) {
 			return errors.Newf("agent.root.codex.sandbox must be one of [%s], got %q", strings.Join(CodexSandboxes, ", "), codex.Sandbox)
-		}
-		if err := secretref.Validate(codex.TokenRef); err != nil {
-			return errors.Wrap(err, "agent.root.codex.token is invalid")
 		}
 	}
 

@@ -22,7 +22,6 @@ In this repository:
 - [[ADR-057-Agent-Rooms]]
 - [[ADR-059-Harness-is-a-Plugin]]
 
-
 - [[ADR-041-mail-service]]
 - [[ADR-046-a-plugin-stands-in-a-namespace]]
 
@@ -30,3 +29,7 @@ In this repository:
 
 - [[ADR-052-Approvals]]
 - [[ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity]]
+
+#### 「[Fable 5.2] Nodes」
+
+- 「[Fable 5.2] [[ADR-061-A-Node-States-Its-Own-Name]]」

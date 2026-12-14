@@ -14,9 +14,38 @@ proves you have access to that identity.
 
 "A namespace is defined and configured by it's `ns.toml`"
 
-"`system` and `default` are namespaces that come into being during the [[ADR-033-first-time-setup]]"
-
 "A namespace is created disabled and can be enabled by one of it's owners."
+
+### 「[Opus 5.5] The default is named after its node」
+
+「[Opus 5.5] q's am.toml already declares l serving `default`. A primary refuses a second peer serving it ("a namespace lives at one"), so q would not start with T serving `default` too.」
+
+"ah, interesting, are you saying namespace name needs to be unique clusterwide/"
+
+「[Opus 5.5] Unique among one primary's peers, compared by slug. A node's own namespaces are its own; the clash is only in what the primary is told each peer serves.」
+
+"but l will keep serving it, but also, i am actually considering something slightly more radical now."
+
+"we accept that namespaces are said to be uniquiquely named within the same cluster"
+
+"but we forego the default namespace default name being default"
+
+"instead it would be default-{node_name} ffrom now on."
+
+"and during a new node, you set the name only once,"
+
+「[Opus 5.5] Do the nodes that already exist rename their `default`, or keep it while only new nodes get the new name?」
+
+"so the default namespace get's its name once and doesnt change"
+
+「[Opus 5.5] Does `system` stay `system` on every node?」
+
+"system is never served"
+
+- 「[Opus 5.5] A node made from now on names its default `default-<the slug of its name>`: T's is `default-t`.」
+- 「[Opus 5.5] A node made before keeps the name its default was given, `default`.」
+- 「[Opus 5.5] The node keeps that name beside its key ([ADR-061](ADR-061-A-Node-States-Its-Own-Name.md)), says it once at start, and every store opens under it.」
+- 「[Opus 5.5] A primary refuses two peers serving one namespace (`nodes.peers`). `system` is never served, so it is never among them.」
 
 ### Reach is granted
 

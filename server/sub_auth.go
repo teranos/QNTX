@@ -268,6 +268,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	tokenStore := auth.TokenStore(table)
 	s.keepLastUsed(table)
+	s.dropExpiredTokens(table)
 	s.logger.Infow("Access tokens held in the operational db",
 		"backend", s.deps.cfg.Storage.Backend,
 		"record", hasTokenRecord,
@@ -351,6 +352,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// What laye's etcd says a key is, for a key laye carries that this node holds no grant for.
 	if s.deps.cfg.Laye.DID != "" {
 		authHandler.SetLayeSays(layeSays())
+		authHandler.SetLayeUserOf(layeUserOf())
 	}
 	// A request refused for reach puts the reach it lacked before its person at laye.
 	if s.deps.cfg.Laye.Origin != "" {
@@ -359,6 +361,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
 		// What laye releases for the Node Agent is its turn (laye_delivered.go).
 		authHandler.SetLayeDelivered(s.layeDelivered)
+		authHandler.SetLayeHandedTo(s.layeHandedTo)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)
@@ -367,6 +370,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		if err := authHandler.DeclarePeer(peer.Name, peer.DID, peer.Namespaces, peer.Origin, peer.ReturnAddress); err != nil {
 			return err
 		}
+	}
+	// "i say no two Nodes may hold the same name"
+	if s.nodeDID != nil {
+		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames(authHandler)
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {
@@ -386,6 +396,12 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	// The status row asks them for theirs, as the person asking (statusline/peers.go).
 	s.askPeers = authHandler.AskPeers
+	// "lease based node presence ?"
+	// 「[Opus 5.5] This node holds its presence in etcd, and a peer holding none is not asked.」
+	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
+		s.keepPresent(keeper)
+		authHandler.Present = s.peerPresent
+	}
 	// Every other door am.toml names. The node's own relying party is
 	// already the door onto default; a door that cannot work is refused here
 	// rather than when somebody arrives at it, and one bad door does not take
@@ -519,6 +535,40 @@ func (s *QNTXServer) keepLastUsed(table *auth.TokenTable) {
 				return
 			case <-ticker.C:
 				flush()
+			}
+		}
+	})
+}
+
+// 「[Opus 5.5] dropExpiredTokens forgets every access token past its expiry, once the node」
+// 「[Opus 5.5] is up and then every hour, so what every boot reads is what can still be」
+// 「[Opus 5.5] presented.」
+//
+// "22,110 access tokens for 23 users"
+func (s *QNTXServer) dropExpiredTokens(table *auth.TokenTable) {
+	drop := func() {
+		started := time.Now()
+		dropped, err := table.DropExpired(started.UTC().UnixMilli())
+		if err != nil {
+			s.logger.Errorw("Expired access tokens were not all forgotten; the rest go at the next pass",
+				"dropped", dropped, "error", err)
+			return
+		}
+		if dropped > 0 {
+			s.logger.Infow("Expired access tokens forgotten",
+				"dropped", dropped, "took_ms", time.Since(started).Milliseconds())
+		}
+	}
+	s.wg.Go("auth.dropExpired", func() {
+		drop()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+				drop()
 			}
 		}
 	})

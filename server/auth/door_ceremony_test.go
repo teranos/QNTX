@@ -74,7 +74,7 @@ func TestARegistrationRunsAgainstTheDoorItArrivedAt(t *testing.T) {
 // somewhere else.
 func TestALoginSeesOnlyItsOwnDoorsCredentials(t *testing.T) {
 	h := handlerWithDoors(t, garden())
-	require.NoError(t, h.creds.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault, legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault(), legacyUserHandle))
 
 	atOwn := ceremonyAt(t, h, "/auth/login/begin", "https://q.sbvh.nl")
 	assert.Equal(t, http.StatusOK, atOwn.Code, atOwn.Body.String())
@@ -108,8 +108,8 @@ func credentialsOffered(t *testing.T, body []byte) []string {
 // alone. Somebody else's device sits at the same door and is not offered.
 func TestALoginIsOfferedTheAdmittedIdentitysDevices(t *testing.T) {
 	h := handlerWithDoors(t, garden())
-	require.NoError(t, h.creds.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault, legacyUserHandle))
-	require.NoError(t, h.creds.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault, legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault(), legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault(), legacyUserHandle))
 
 	offered := ceremonyAt(t, h, "/auth/login/begin", "https://q.sbvh.nl")
 	require.Equal(t, http.StatusOK, offered.Code, offered.Body.String())
@@ -129,9 +129,9 @@ func TestALoginIsOfferedEveryDeviceOfTheUser(t *testing.T) {
 		{Provider: "mastodon", CanonicalID: mastodonAccount},
 		{Provider: "apple", CanonicalID: "apple:001750"},
 	}}}}
-	require.NoError(t, h.creds.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault, legacyUserHandle))
-	require.NoError(t, h.creds.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault, legacyUserHandle))
-	require.NoError(t, h.creds.saveAt(credential("stranger"), "did:key:zother", "google:stranger", NamespaceDefault, legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault(), legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault(), legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("stranger"), "did:key:zother", "google:stranger", NamespaceDefault(), legacyUserHandle))
 
 	offered := ceremonyAt(t, h, "/auth/login/begin", "https://q.sbvh.nl")
 	require.Equal(t, http.StatusOK, offered.Code, offered.Body.String())
@@ -187,7 +187,7 @@ func TestARegistrationForARouteNoUserHoldsIsRefused(t *testing.T) {
 // An origin no door claims reaches no ceremony, and is told nothing about why.
 func TestACeremonyFromAnUnclaimedOriginIsRefused(t *testing.T) {
 	h := handlerWithDoors(t, garden())
-	require.NoError(t, h.creds.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault, legacyUserHandle))
+	require.NoError(t, h.creds.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault(), legacyUserHandle))
 
 	for _, path := range []string{"/auth/register/begin", "/auth/login/begin"} {
 		refused := ceremonyAt(t, h, path, "https://somewhere.else.example")

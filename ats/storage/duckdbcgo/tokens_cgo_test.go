@@ -45,7 +45,7 @@ func TestAClientKeepsItsReturnAddress(t *testing.T) {
 	}
 	raw, _, err := first.Create(access.NewToken{
 		Label: "app", MintedBy: "https://mastodon.example/@tim", Level: access.LevelOAuth,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: "https://app.example/callback",
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: "https://app.example/callback",
 		ExpiresAt: &neverEnds,
 	})
 	if err != nil {
@@ -88,7 +88,7 @@ func TestAClientKeepsItsInstructions(t *testing.T) {
 	}
 	_, _, err = first.Create(access.NewToken{
 		Label: "app", MintedBy: "https://mastodon.example/@tim", Level: access.LevelOAuth,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: "https://app.example/callback",
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: "https://app.example/callback",
 		Instructions: "Always show drafts before sending.", ExpiresAt: &neverEnds,
 	})
 	if err != nil {
@@ -117,11 +117,11 @@ func TestATokenTheOpenSkipsIsNotRead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTokenStore: %v", err)
 	}
-	spent, _, err := first.Create(access.NewToken{Label: "carried", MintedBy: "https://mastodon.example/@tim", ExpiresAt: &neverEnds, Namespaces: []string{NamespaceDefault}})
+	spent, _, err := first.Create(access.NewToken{Label: "carried", MintedBy: "https://mastodon.example/@tim", ExpiresAt: &neverEnds, Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	live, _, err := first.Create(access.NewToken{Label: "kept", MintedBy: "https://mastodon.example/@tim", ExpiresAt: &neverEnds, Namespaces: []string{NamespaceDefault}})
+	live, _, err := first.Create(access.NewToken{Label: "kept", MintedBy: "https://mastodon.example/@tim", ExpiresAt: &neverEnds, Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestATokenTheOpenSkipsIsNotRead(t *testing.T) {
 // A token saying nothing of when it ends is refused, as the table refuses it.
 func TestATokenSayingNothingOfItsEndIsRefused(t *testing.T) {
 	store := newStore(t)
-	if _, err := store.Issue(access.IssuedToken{Hash: "abc", DID: "did:key:zabc", Label: "unsaid", Namespaces: []string{NamespaceDefault}}); err == nil {
+	if _, err := store.Issue(access.IssuedToken{Hash: "abc", DID: "did:key:zabc", Label: "unsaid", Namespaces: []string{NamespaceDefault()}}); err == nil {
 		t.Fatal("a token with no end was written")
 	}
 }
@@ -162,7 +162,7 @@ func TestAnIssuedTokenIsFoundByItsHash(t *testing.T) {
 	expires := time.Now().UTC().Add(time.Hour)
 	id, err := store.Issue(access.IssuedToken{
 		Hash: hashOf(raw), DID: did, Label: "app", MintedBy: "https://mastodon.example/@tim",
-		MintedByUser: "US-1", Level: access.LevelAttestor, Namespaces: []string{NamespaceDefault},
+		MintedByUser: "US-1", Level: access.LevelAttestor, Namespaces: []string{NamespaceDefault()},
 		ExpiresAt: &expires,
 	})
 	if err != nil {
@@ -215,7 +215,7 @@ func TestATokenNamingNoNamespaceIsWritten(t *testing.T) {
 func TestCreateReturnsAUsableToken(t *testing.T) {
 	store := newStore(t)
 
-	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestCreateReturnsAUsableToken(t *testing.T) {
 // FFI: last used is what a revocation is watched by.
 func TestTouchIsReadBackAsLastUsed(t *testing.T) {
 	store := newStore(t)
-	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -263,7 +263,7 @@ func TestTouchIsReadBackAsLastUsed(t *testing.T) {
 // The requirement, through the whole stack: revoke it and it is dead.
 func TestRevokeKillsTheToken(t *testing.T) {
 	store := newStore(t)
-	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestRevokeKillsTheToken(t *testing.T) {
 // Revocation is a switch.
 func TestEnableBringsItBack(t *testing.T) {
 	store := newStore(t)
-	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestTokensSurviveReopen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTokenStore: %v", err)
 	}
-	raw, _, err := first.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, _, err := first.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestTokensSurviveReopen(t *testing.T) {
 // Neither the raw token nor its hash may reach a list response.
 func TestListLeaksNeitherRawNorHash(t *testing.T) {
 	store := newStore(t)
-	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -363,7 +363,7 @@ func TestListLeaksNeitherRawNorHash(t *testing.T) {
 // that is what the UI draws next to the red X.
 func TestListKeepsRevokedTokens(t *testing.T) {
 	store := newStore(t)
-	_, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	_, id, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -389,7 +389,7 @@ func TestExpiredTokenDoesNotAuthenticate(t *testing.T) {
 	store := newStore(t)
 	past := time.Now().UTC().Add(-time.Hour)
 
-	raw, _, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &past, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	raw, _, err := store.Create(access.NewToken{Label: "laptop-cron", ExpiresAt: &past, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -401,11 +401,11 @@ func TestExpiredTokenDoesNotAuthenticate(t *testing.T) {
 // Two tokens must not collide, and revoking one must not touch the other.
 func TestRevokeHitsOnlyItsOwnToken(t *testing.T) {
 	store := newStore(t)
-	rawA, idA, err := store.Create(access.NewToken{Label: "a", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	rawA, idA, err := store.Create(access.NewToken{Label: "a", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create a: %v", err)
 	}
-	rawB, _, err := store.Create(access.NewToken{Label: "b", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}})
+	rawB, _, err := store.Create(access.NewToken{Label: "b", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}})
 	if err != nil {
 		t.Fatalf("Create b: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestRevokeHitsOnlyItsOwnToken(t *testing.T) {
 // the seam, not a number.
 func TestTheTokenStoreSaysWhatItAskedFor(t *testing.T) {
 	store := newStore(t)
-	if _, _, err := store.Create(access.NewToken{Label: "counted", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault}}); err != nil {
+	if _, _, err := store.Create(access.NewToken{Label: "counted", ExpiresAt: &neverEnds, MintedBy: "https://mastodon.example/@tim", Namespaces: []string{NamespaceDefault()}}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 

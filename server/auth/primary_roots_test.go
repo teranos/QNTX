@@ -77,3 +77,38 @@ func TestANodeWithNoPrimaryAsksNobody(t *testing.T) {
 	h := &Handler{logger: testLogger()}
 	assert.NoError(t, h.RefreshPrimaryRoots(time.Now()))
 }
+
+// "laye decides who a person is, by one id"
+//
+// 「[Opus 5.5] A node behind a node behind laye goes by laye's roots, with none of its own.」
+func TestANodeBehindThePrimaryGoesByLayesRoots(t *testing.T) {
+	primary, _, node := issuerAndNode(t)
+	primary.SetIdentities([]string{"did:key:z6MkOnlyInThePrimarysOwnList"}, nil)
+	node.SetIdentities(nil, nil)
+
+	require.NoError(t, node.RefreshPrimaryRoots(time.Now()), "a primary laye said nothing to says nothing")
+	assert.Empty(t, node.identities.roots())
+
+	primary.identities.setFromPrimary([]string{"github:1739143"})
+	require.NoError(t, node.RefreshPrimaryRoots(time.Now()))
+	assert.Equal(t, []string{"github:1739143"}, node.identities.roots(), "only what laye said is said on")
+	assert.Equal(t, LevelRoot, node.levelOf("github:1739143"))
+}
+
+// 「[Opus 5.5] Who the roots are is said to a node that proves itself, and to nobody else.」
+func TestWhoTheRootsAreIsSaidToNodesAlone(t *testing.T) {
+	primary, _, key, did := registered(t)
+	primary.identities.setFromPrimary([]string{"github:1739143"})
+	ask := func(signed string) int {
+		r := introspectRequest(did, signed, "")
+		r.URL.Path = rootsPath
+		w := httptest.NewRecorder()
+		primary.handlePrimaryRoots(w, r)
+		return w.Code
+	}
+	until := time.Now().Add(time.Minute)
+	stranger, _ := otherNode(t)
+	assert.Equal(t, http.StatusUnauthorized, ask(assertion(t, stranger, did, nodeOrigin+tokenPath, "one", until)))
+	assert.Equal(t, http.StatusUnauthorized, ask(""))
+	assert.Equal(t, http.StatusOK, ask(assertion(t, key, did, nodeOrigin+tokenPath, "two", until)))
+}
