@@ -492,11 +492,28 @@ func interrupted(err error) bool {
 // buildRev is the commit source's branch points at now, or the last commit
 // that touched its file.
 func (s *QNTXServer) buildRev(ctx context.Context, source buildSource) (string, error) {
+	// "why cant it piggyback on Q like K does?"
+	if on, peer := s.throughThePrimary(source.Repo); peer {
+		return s.primaryGitHub.head(ctx, on, source.Branch, source.Path)
+	}
 	reader, err := s.forges().For(source.Repo)
 	if err != nil {
 		return "", err
 	}
 	return reader.Head(ctx, forge.AsNode, source.Repo, source.Branch, source.Path)
+}
+
+// 「[Opus 5.5] throughThePrimary is repo as the primary asks GitHub for it, on a peer whose」
+// 「[Opus 5.5] primary holds GitHub (auth/github_for_peers.go); false where this node asks itself.」
+func (s *QNTXServer) throughThePrimary(repo forge.Repo) (gitHubRepo, bool) {
+	if !s.primaryGitHub.held {
+		return gitHubRepo{}, false
+	}
+	on, err := onGitHub(repo)
+	if err != nil {
+		return gitHubRepo{}, false
+	}
+	return on, true
 }
 
 // buildsDir is where builds work: on disk under the node's home.
@@ -631,6 +648,9 @@ func builtVersion(ctx context.Context, name, binary string) (string, error) {
 
 // fetchCore writes the core's archive at rev to path.
 func (s *QNTXServer) fetchCore(ctx context.Context, core buildSource, rev, path string) error {
+	if on, peer := s.throughThePrimary(core.Repo); peer {
+		return s.primaryGitHub.archive(ctx, on, rev, path)
+	}
 	reader, err := s.forges().For(core.Repo)
 	if err != nil {
 		return err
@@ -656,13 +676,23 @@ func (s *QNTXServer) fetchCore(ctx context.Context, core buildSource, rev, path 
 
 // fetchInput writes one input file at rev into work, and says where.
 func (s *QNTXServer) fetchInput(ctx context.Context, in buildSource, rev, work string) (string, error) {
-	reader, err := s.forges().For(in.Repo)
-	if err != nil {
-		return "", err
-	}
-	data, err := reader.File(ctx, forge.AsNode, in.Repo, rev, in.Path)
-	if err != nil {
-		return "", errors.Wrapf(err, "%s", in.String())
+	var data []byte
+	if on, peer := s.throughThePrimary(in.Repo); peer {
+		read, err := s.primaryGitHub.file(ctx, on, rev, in.Path)
+		if err != nil {
+			return "", errors.Wrapf(err, "%s", in.String())
+		}
+		data = read
+	} else {
+		reader, err := s.forges().For(in.Repo)
+		if err != nil {
+			return "", err
+		}
+		read, err := reader.File(ctx, forge.AsNode, in.Repo, rev, in.Path)
+		if err != nil {
+			return "", errors.Wrapf(err, "%s", in.String())
+		}
+		data = read
 	}
 	dir := filepath.Join(work, "inputs")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -235,30 +236,72 @@ type primaryGitHub struct {
 
 // latest is the commit source's branch points at now, as the primary asks GitHub.
 func (p primaryGitHub) latest(ctx context.Context, source comet.Source) (string, error) {
-	asked := githubAPI + "/repos/" + url.PathEscape(source.Owner) + "/" + url.PathEscape(source.Repo) + "/commits?per_page=1&sha=" + url.QueryEscape(source.Branch)
+	return p.head(ctx, gitHubRepo{Owner: source.Owner, Name: source.Repo}, source.Branch, "")
+}
+
+// 「[Opus 5.5] fetch writes source's archive at rev to tarball: from where GitHub points, as the primary asked it.」
+func (p primaryGitHub) fetch(ctx context.Context, source comet.Source, rev, tarball string) error {
+	return p.archive(ctx, gitHubRepo{Owner: source.Owner, Name: source.Repo}, rev, tarball)
+}
+
+// 「[Opus 5.5] head is the commit ref points at now, or the last on it that touched path, as the primary asks GitHub.」
+func (p primaryGitHub) head(ctx context.Context, repo gitHubRepo, ref, path string) (string, error) {
+	asked := githubAPI + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/commits?per_page=1&sha=" + url.QueryEscape(ref)
+	if path != "" {
+		asked += "&path=" + url.QueryEscape(path)
+	}
 	body, err := p.get(ctx, asked)
 	if err != nil {
-		return "", errors.Wrapf(err, "the primary did not ask GitHub where %s/%s@%s is", source.Owner, source.Repo, source.Branch)
+		return "", errors.Wrapf(err, "the primary did not ask GitHub where %s@%s is", repo, ref)
 	}
 	var commits []struct {
 		SHA string `json:"sha"`
 	}
 	if err := json.Unmarshal(body, &commits); err != nil {
-		return "", errors.Wrapf(err, "GitHub's commits of %s/%s@%s did not read: %s", source.Owner, source.Repo, source.Branch, body)
+		return "", errors.Wrapf(err, "GitHub's commits of %s@%s did not read: %s", repo, ref, body)
 	}
-	// per_page is 1: the one commit GitHub hands back is where the branch is now.
+	// 「[Opus 5.5] per_page is 1: the one commit GitHub hands back is where ref is now.」
 	for _, commit := range commits {
 		return commit.SHA, nil
 	}
-	return "", errors.Newf("GitHub has no commit for %s/%s@%s", source.Owner, source.Repo, source.Branch)
+	return "", errors.Newf("GitHub has no commit for %s@%s", repo, ref)
 }
 
-// fetch writes source's archive at rev to tarball: from where GitHub points, as the primary asked it.
-func (p primaryGitHub) fetch(ctx context.Context, source comet.Source, rev, tarball string) error {
-	asked := githubAPI + "/repos/" + url.PathEscape(source.Owner) + "/" + url.PathEscape(source.Repo) + "/tarball/" + url.PathEscape(rev)
+// 「[Opus 5.5] file is path of repo at ref, as the primary asks GitHub.」
+func (p primaryGitHub) file(ctx context.Context, repo gitHubRepo, ref, path string) ([]byte, error) {
+	segments := strings.Split(path, "/")
+	for i, segment := range segments {
+		segments[i] = url.PathEscape(segment)
+	}
+	asked := githubAPI + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/contents/" + strings.Join(segments, "/") + "?ref=" + url.QueryEscape(ref)
+	body, err := p.get(ctx, asked)
+	if err != nil {
+		return nil, errors.Wrapf(err, "the primary did not ask GitHub for %s of %s on %s", path, repo, ref)
+	}
+	var content struct {
+		Encoding string `json:"encoding"`
+		Content  string `json:"content"`
+	}
+	if err := json.Unmarshal(body, &content); err != nil {
+		return nil, errors.Wrapf(err, "GitHub's %s of %s on %s did not read: %s", path, repo, ref, body)
+	}
+	if content.Encoding != "base64" {
+		return nil, errors.Newf("GitHub gave %s of %s on %s encoded as %q, which the node does not read; a file over 1 MB comes with none", path, repo, ref, content.Encoding)
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(content.Content, "\n", ""))
+	if err != nil {
+		return nil, errors.Wrapf(err, "%s of %s on %s did not decode", path, repo, ref)
+	}
+	return data, nil
+}
+
+// 「[Opus 5.5] archive writes repo's archive at rev to tarball: from where GitHub points, as the primary asked it.」
+func (p primaryGitHub) archive(ctx context.Context, repo gitHubRepo, rev, tarball string) error {
+	source := comet.Source{Owner: repo.Owner, Repo: repo.Name}
+	asked := githubAPI + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/tarball/" + url.PathEscape(rev)
 	location, err := p.locate(ctx, asked)
 	if err != nil {
-		return errors.Wrapf(err, "the primary did not ask GitHub where the archive of %s/%s at %s is", source.Owner, source.Repo, rev)
+		return errors.Wrapf(err, "the primary did not ask GitHub where the archive of %s at %s is", repo, rev)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, location, nil)
 	if err != nil {
