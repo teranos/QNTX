@@ -137,11 +137,11 @@ func TestWhatIsSaidIsCarriedToThePeerAsThePerson(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 	}))
 	t.Cleanup(peer.Close)
-	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault}, peer.URL, peer.URL))
+	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault()}, peer.URL, peer.URL))
 	admitted := Admitted(LevelRoot)
 	admitted.Identity = mastodonAccount
 
-	answer := primary.CarryToPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault, http.MethodPost, "/api/rooms/r-1/post", []byte(`{"body":"hi"}`), time.Second, 1<<10)
+	answer := primary.CarryToPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault(), http.MethodPost, "/api/rooms/r-1/post", []byte(`{"body":"hi"}`), time.Second, 1<<10)
 	require.NoError(t, answer.Err)
 	assert.Equal(t, http.StatusTeapot, answer.Status)
 	assert.Equal(t, http.MethodPost, method)
