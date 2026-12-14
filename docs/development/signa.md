@@ -8,7 +8,7 @@ Every signum the node holds or will hold, a table each, a row per sigil [[ADR-03
 - server/mcp.go offers every served route no sigil answers as an `http_<path>`
   tool that takes a method, a path, a query and a body, and says nothing of what the route takes or answers. A ROOT connector is shown 57 of them:
   embeddings 13, canvas 11, pulse 5, auth tokens and users 4, watchers 3, and attestations, files, types, prose, prompt, python execute, semantic search,
-  element config, plugin config and logs, openrouter proxy, am statusline, i
+  「[Opus 5.5] element config, plugin config and logs, openrouter proxy, am statusline, i」
   picture, a2a, debug, dev, crash test.
 - server/a2a_card.go builds a card's skills from signa alone, so none of these is reached over A2A until it is a sigil.
 ## staands
