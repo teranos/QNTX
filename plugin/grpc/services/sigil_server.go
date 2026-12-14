@@ -5,6 +5,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync/atomic"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -54,7 +55,10 @@ func (s *SigilServer) Ask(ctx context.Context, req *protocol.AskSigilRequest) (*
 	}
 	arrived := map[string]any{}
 	if req.GetArrived() != "" {
-		if err := json.Unmarshal([]byte(req.GetArrived()), &arrived); err != nil {
+		// 「[Opus 5.5] A number keeps its digits: an int64 past 2^53 is not rounded to a float64.」
+		decoder := json.NewDecoder(strings.NewReader(req.GetArrived()))
+		decoder.UseNumber()
+		if err := decoder.Decode(&arrived); err != nil {
 			return nil, errors.Wrapf(err, "what was sent to %s %s is not a JSON object", req.GetSignum(), req.GetSigil())
 		}
 	}

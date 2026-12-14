@@ -49,3 +49,16 @@ func TestAMintedTokenAsksASigil(t *testing.T) {
 	_, err := s.Ask(context.Background(), &protocol.AskSigilRequest{AuthToken: "minted", Signum: "datapunt", Sigil: "observe"})
 	require.NoError(t, err)
 }
+
+// 「[Opus 5.5] A number a plugin sends keeps its digits: 9007199254740993 is not rounded.」
+func TestANumberAPluginSendsKeepsItsDigits(t *testing.T) {
+	s := NewSigilServer("handed")
+	var revision any
+	s.SetAsker(func(_ context.Context, _, _ string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+		revision = arrived["revision"]
+		return json.RawMessage(`{}`), nil, nil
+	})
+	_, err := s.Ask(context.Background(), &protocol.AskSigilRequest{AuthToken: "handed", Signum: "vectors", Sigil: "add", Arrived: `{"revision":9007199254740993}`})
+	require.NoError(t, err)
+	assert.Equal(t, json.Number("9007199254740993"), revision)
+}
