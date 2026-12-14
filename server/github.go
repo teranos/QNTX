@@ -18,7 +18,6 @@ import (
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -69,7 +68,7 @@ type gitHubHost interface {
 	deliveries(ctx context.Context, event string, body []byte) map[string]any
 	buildsMovedBy(forge.Push) []string
 	cometsMovedBy(forge.Push) []string
-	enqueueForward(*async.Job) error
+	waitForward(forwardPayload) error
 	keepRoomComment(context.Context, *roomcomments.Comment) error
 }
 

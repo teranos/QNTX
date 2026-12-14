@@ -15,7 +15,9 @@ import (
 
 // holdHerdrCore fetches the herdr-core Parity pins into dir, off the boot's own
 // time, as holdAgy does agy.
-func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger) *harnessHeld {
+// 「[Opus 5.5] follow is told each core that serves the node once it does: root's, and the」
+// 「[Opus 5.5] agents'.」
+func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core)) *harnessHeld {
 	held := &harnessHeld{name: "herdr-core", fetched: make(chan struct{})}
 	spawn("agent.herdr-core", func() {
 		defer close(held.fetched)
@@ -56,6 +58,7 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
 						"hint", "loginctl enable-linger "+served.LingerUser)
 				}
+				follow(herdr.Core{HC: hc})
 			}
 		}
 		if held.err != nil {
@@ -73,6 +76,7 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		}
 		if ran && err == nil {
 			spawn("agent.herdr-core.relieve", func() { relieveAgents(ctx, logger) })
+			follow(herdr.AgentsCore())
 		}
 	})
 	return held

@@ -63,13 +63,13 @@ fn ns_file(location: &str, name: &str) -> String {
 pub struct NamespaceStore {
     location: String,
     objects: Objects,
-    /// The node's default namespace, as the node named it (ADR-026).
+    /// 「[Opus 5.5] The node's default namespace, as the node named it (ADR-026).」
     default: String,
 }
 
 impl NamespaceStore {
-    /// Open management for the location holding the namespaces. The argument
-    /// `default` is the node's default namespace, as the node named it (ADR-026).
+    /// 「[Opus 5.5] Open management for the location holding the namespaces. The argument」
+    /// 「[Opus 5.5] `default` is the node's default namespace, as the node named it (ADR-026).」
     pub fn open(location: impl Into<String>, default: impl Into<String>) -> Result<Self> {
         let location = location.into();
         let default = default.into();
@@ -479,7 +479,7 @@ fn definition_of(base: &str, path: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// A node's default, as one made now names it (ADR-026).
+    /// 「[Opus 5.5] A node's default, as one made now names it (ADR-026).」
     const DEFAULT: &str = "default-t";
 
     fn defined() -> Definition {

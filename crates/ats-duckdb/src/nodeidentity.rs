@@ -14,10 +14,10 @@ pub struct IdentityRecord {
     pub private_key_hex: String,
     pub public_key_hex: String,
     pub did: String,
-    /// What the node was named, once. Absent on a record written before it was kept.
+    /// 「[Opus 5.5] What the node was named, once. Absent on a record written before it was kept.」
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// What the node's default namespace is called, once.
+    /// 「[Opus 5.5] What the node's default namespace is called, once.」
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_namespace: Option<String>,
 }

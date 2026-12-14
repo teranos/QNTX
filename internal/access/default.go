@@ -10,12 +10,12 @@ import (
 // The default namespace is named after its node, once: ADR-026, "The default
 // is named after its node".
 
-// NamespaceDefaultOfOld is the name the default namespace was given on a node
-// made before its default was named after it, which that node keeps.
+// 「[Opus 5.5] NamespaceDefaultOfOld is the name the default namespace was given on a node」
+// 「[Opus 5.5] made before its default was named after it, which that node keeps.」
 const NamespaceDefaultOfOld = "default"
 
-// DefaultNamedAfter is the name the default namespace of a node named name is
-// made with.
+// 「[Opus 5.5] DefaultNamedAfter is the name the default namespace of a node named name is」
+// 「[Opus 5.5] made with.」
 func DefaultNamedAfter(name string) string {
 	return "default-" + slug.Of(name)
 }
@@ -26,8 +26,8 @@ var (
 	defaultNamed bool
 )
 
-// NameDefault says once what this node's default namespace is called. A second
-// call that names it otherwise is refused: the default gets its name once.
+// 「[Opus 5.5] NameDefault says once what this node's default namespace is called. A second」
+// 「[Opus 5.5] call that names it otherwise is refused: the default gets its name once.」
 func NameDefault(name string) error {
 	if name == "" {
 		return errors.New("the default namespace is named nothing")
@@ -41,9 +41,9 @@ func NameDefault(name string) error {
 	return nil
 }
 
-// NamespaceDefault is this node's default namespace, as the node named it
-// (NameDefault). A node that has not named it has none, and asking for it is a
-// program that opened a store before the node was named.
+// 「[Opus 5.5] NamespaceDefault is this node's default namespace, as the node named it」
+// 「[Opus 5.5] (NameDefault). A node that has not named it has none, and asking for it is a」
+// 「[Opus 5.5] program that opened a store before the node was named.」
 func NamespaceDefault() string {
 	defaultMu.RLock()
 	defer defaultMu.RUnlock()

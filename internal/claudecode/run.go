@@ -66,6 +66,12 @@ type Said struct {
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Waits is told, before the turn's agent starts in the agents' core, each」
+	// 「[Opus 5.5] decision made of room for it and what it was made from: that it waits, what」
+	// 「[Opus 5.5] was closed for it, that it starts. Nil tells nobody.」
+	Waits func(said string)
 }
 
 // MCPServer is one MCP server the session reaches over HTTP, and the bearer it

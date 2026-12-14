@@ -9,6 +9,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // RemoteATSStore is a gRPC client wrapper for the attestation store.
@@ -47,8 +48,96 @@ func (r *RemoteATSStore) Close() error {
 
 // GenerateAndCreateAttestation creates an attestation via gRPC.
 func (r *RemoteATSStore) GenerateAndCreateAttestation(ctx context.Context, cmd *types.AsCommand) (*types.As, error) {
-	// On the wire a command says who made it, when, and its version, as
-	// types.AsCommand names each.
+	protoCmd, err := sayCommand(cmd)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &protocol.GenerateAttestationRequest{
+		AuthToken: r.authToken,
+		Command:   protoCmd,
+	}
+
+	resp, err := r.client.GenerateAndCreateAttestation(ctx, req)
+	if err != nil {
+		return nil, errors.Wrap(err, "gRPC GenerateAndCreateAttestation failed")
+	}
+
+	if !resp.Success {
+		return nil, errors.Newf("failed to generate attestation: %s", resp.Error)
+	}
+
+	return resp.Attestation.ToTypes(), nil
+}
+
+// "if k took the list in memory and wrote it in one transaction, the drain would go far faster"
+//
+// 「[Opus 5.5] BatchGenerateAndCreateAttestations creates many attestations, one write for each」
+// 「[Opus 5.5] call the node takes in whole, the node naming each, and says how many it」
+// 「[Opus 5.5] created: on a failure, how many were created before it.」
+func (r *RemoteATSStore) BatchGenerateAndCreateAttestations(ctx context.Context, cmds []*types.AsCommand) (int, error) {
+	if len(cmds) == 0 {
+		return 0, nil
+	}
+	protoCmds := make([]*protocol.AttestationCommand, len(cmds))
+	for i, cmd := range cmds {
+		protoCmd, err := sayCommand(cmd)
+		if err != nil {
+			return 0, errors.Wrapf(err, "command %d of %d is not sent, nor any of the others", i+1, len(cmds))
+		}
+		protoCmds[i] = protoCmd
+	}
+
+	lots, err := callsUnder(atsStoreCallMost, r.authToken, protoCmds)
+	if err != nil {
+		return 0, err
+	}
+
+	created := 0
+	for _, lot := range lots {
+		resp, err := r.client.BatchGenerateAndCreateAttestations(ctx, &protocol.BatchGenerateAttestationRequest{
+			AuthToken: r.authToken,
+			Commands:  lot,
+		})
+		if err != nil {
+			return created, errors.Wrapf(err, "gRPC BatchGenerateAndCreateAttestations failed after %d of %d attestations were created", created, len(cmds))
+		}
+		created += int(resp.Created)
+		if !resp.Success {
+			return created, errors.Newf("%d of %d attestations were created: %s", created, len(cmds), resp.Error)
+		}
+	}
+	return created, nil
+}
+
+// 「[Opus 5.5] callsUnder splits commands, in order, into calls of at most most bytes each.」
+// 「[Opus 5.5] A command no call can hold is refused before any is sent.」
+func callsUnder(most int, authToken string, cmds []*protocol.AttestationCommand) ([][]*protocol.AttestationCommand, error) {
+	bare := proto.Size(&protocol.BatchGenerateAttestationRequest{AuthToken: authToken})
+	var calls [][]*protocol.AttestationCommand
+	var call []*protocol.AttestationCommand
+	size := bare
+	for i, cmd := range cmds {
+		each := proto.Size(&protocol.BatchGenerateAttestationRequest{Commands: []*protocol.AttestationCommand{cmd}})
+		if bare+each > most {
+			return nil, errors.Newf("command %d of %d is %d bytes on the wire, more than the %d one call to the node holds; none is sent", i+1, len(cmds), each, most)
+		}
+		if size+each > most {
+			calls = append(calls, call)
+			call, size = nil, bare
+		}
+		call = append(call, cmd)
+		size += each
+	}
+	if len(call) > 0 {
+		calls = append(calls, call)
+	}
+	return calls, nil
+}
+
+// 「[Opus 5.5] sayCommand says a command on the wire: who made it, when, and its version,」
+// 「[Opus 5.5] as types.AsCommand names each.」
+func sayCommand(cmd *types.AsCommand) (*protocol.AttestationCommand, error) {
 	protoCmd := &protocol.AttestationCommand{
 		Subjects:   cmd.Subjects,
 		Predicates: cmd.Predicates,
@@ -70,22 +159,7 @@ func (r *RemoteATSStore) GenerateAndCreateAttestation(ctx context.Context, cmd *
 		return nil, errors.Wrapf(err, "the attestation of %v is not sent", cmd.Subjects)
 	}
 	protoCmd.Attributes = attrs
-
-	req := &protocol.GenerateAttestationRequest{
-		AuthToken: r.authToken,
-		Command:   protoCmd,
-	}
-
-	resp, err := r.client.GenerateAndCreateAttestation(ctx, req)
-	if err != nil {
-		return nil, errors.Wrap(err, "gRPC GenerateAndCreateAttestation failed")
-	}
-
-	if !resp.Success {
-		return nil, errors.Newf("failed to generate attestation: %s", resp.Error)
-	}
-
-	return resp.Attestation.ToTypes(), nil
+	return protoCmd, nil
 }
 
 // sayActors says on the wire who a command names as having made it: its

@@ -61,7 +61,7 @@ func TestAProjectSentryCountsPastItsCapStandsOnTheIsland(t *testing.T) {
 	assert.Equal(t, "2026-12-12T00:00:00Z", (*asked)[0]["start"], "since the UTC day began")
 	assert.Equal(t, "errors", (*asked)[0]["dataset"])
 
-	standing, stands := fullStanding(full, now)
+	standing, stands := fullStanding(full, s.projectOf, now)
 	require.True(t, stands)
 	assert.Equal(t, errors.Panic, standing.failure.Severity)
 	assert.Equal(t, "Sentry took 123 of qntx-app's 100 errors today", standing.failure.Title)
@@ -75,7 +75,7 @@ func TestAProjectSentryCountsPastItsCapStandsOnTheIsland(t *testing.T) {
 	assert.Empty(t, shown.Presses, "+10 is pressed in QNTX-Web, not on the island")
 	assert.Equal(t, []string{"qntx-app took 123 of 100 (counted by sentry)"}, shown.rows)
 	assert.Equal(t, sentryDayLink, shown.link)
-	assert.Empty(t, shown.shows, "the latest errors are in the element, not under the full day")
+	assert.Empty(t, shown.shows, "an error of no full project's is not drawn under the full day")
 	starts := sentryStarts("token", shown, failure, standing)
 	assert.True(t, apns.Fits(starts), "Apple takes its start")
 	assert.True(t, apns.Fits(sentryMoves("token", shown, failure, standing)), "and its moves")
@@ -97,7 +97,7 @@ func TestEachFullProjectIsARowOfItsOwn(t *testing.T) {
 	standing, stands := fullStanding([]dayFull{
 		{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"},
 		{Project: "qntx-go", Took: 140, PerDay: 110, CountedBy: "node"},
-	}, now)
+	}, inProjects(nil), now)
 	require.True(t, stands)
 	assert.Equal(t, "Sentry's day is full for qntx-app, qntx-go", standing.failure.Title)
 	shown, _ := sentryShown(someErrors, standing, now)

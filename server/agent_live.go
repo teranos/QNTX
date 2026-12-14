@@ -22,6 +22,10 @@ import (
 // "i still want the transcript reader"
 // "and i want something else to do the live session"
 
+// 「[Opus 5.5] liveWaitsEvery is how often live looks again at a turn whose agent has not」
+// 「[Opus 5.5] started yet.」
+var liveWaitsEvery = 250 * time.Millisecond
+
 // HandleNodeAgentLive answers GET /api/agent/live?harness=claude&mark=N as
 // server-sent events: every line of the turn going from mark on, as it lands.
 func (s *QNTXServer) HandleNodeAgentLive(w http.ResponseWriter, r *http.Request) {
@@ -41,12 +45,7 @@ func (s *QNTXServer) HandleElementLive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no element is named")
 		return
 	}
-	as, refused := asOf(map[string]string{"as": r.URL.Query().Get("as")})
-	if refused != nil {
-		writeError(w, http.StatusBadRequest, refused.Says)
-		return
-	}
-	agent, refused := s.holdElementAgent(element, as)
+	agent, refused := s.holdElementAgent(element)
 	if refused != nil {
 		writeError(w, http.StatusNotFound, refused.Says)
 		return
@@ -76,8 +75,9 @@ func (s *QNTXServer) handleLive(w http.ResponseWriter, r *http.Request, agent *r
 			return
 		}
 	}
-	going := agent.in(s.claudeHarness()).answering.Load()
-	if going == nil || going.stream == "" {
+	in := agent.in(s.claudeHarness())
+	going := in.answering.Load()
+	if going == nil {
 		writeError(w, http.StatusNotFound, called+" is not in a turn in Claude Code, so there is no stream to tail")
 		return
 	}
@@ -93,6 +93,39 @@ func (s *QNTXServer) handleLive(w http.ResponseWriter, r *http.Request, agent *r
 
 	ctx, stop := context.WithCancel(r.Context())
 	defer stop()
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] A turn whose agent has not started prints nothing yet: what was decided of」
+	// 「[Opus 5.5] room for it is said as it changes, and the stream tailed once there is one.」
+	// 「[Opus 5.5] On q on 2026-12-13 a shake waited 85 s for memory, said only in the plugin's」
+	// 「[Opus 5.5] log, while the page was refused about three times a second.」
+	if going.stream == "" {
+		told := ""
+		for going != nil && going.stream == "" {
+			if going.waits != told {
+				told = going.waits
+				waiting := &protocol.SessionEvent{Session: going.session, Harness: harness, At: time.Now().UTC().Format(time.RFC3339Nano), Kind: "waiting", Text: told}
+				if err := writeSSEMessage(w, "", waiting); err != nil {
+					s.logger.Warnw("the live session ended early", "session", going.session, "error", err)
+					return
+				}
+				flusher.Flush()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(liveWaitsEvery):
+			}
+			going = in.answering.Load()
+		}
+		if going == nil {
+			if err := writeSSEMessage(w, "end", &protocol.SessionEvents{Live: false, Mark: mark}); err != nil {
+				s.logger.Warnw("the live session's end was not written", "called", called, "error", err)
+			}
+			flusher.Flush()
+			return
+		}
+	}
 	end, live, err := claudecode.Tail(ctx, going.stream, mark, func(line []byte, end int64) {
 		for _, event := range sessionEventsOf(going.session, harness, line, end, time.Now()) {
 			if err := writeSSEMessage(w, "", event); err != nil {

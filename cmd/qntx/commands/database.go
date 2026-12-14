@@ -51,8 +51,8 @@ func sqlitePath(dbPath string) (string, error) {
 	return path, nil
 }
 
-// nameTheNode settles what the node and its default namespace are called
-// (ADR-061, ADR-026), before any store is opened under the default's name.
+// 「[Opus 5.5] nameTheNode settles what the node and its default namespace are called」
+// 「[Opus 5.5] (ADR-061, ADR-026), before any store is opened under the default's name.」
 func nameTheNode(cfg *config.Config, store nodedid.IdentityStore) error {
 	_, err := nodedid.Named(store, cfg.Node.Name)
 	return errors.Wrap(err, "the node is not named, so it does not start")

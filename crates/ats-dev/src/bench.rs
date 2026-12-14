@@ -26,10 +26,10 @@ use crate::backend::Kind;
 use crate::{fail, open_sqlite, Opts};
 
 /// xorshift64: fixed seed, no dependency, the same stream on every machine.
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 7;
@@ -39,11 +39,11 @@ impl Rng {
     }
 }
 
-const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+pub(crate) const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 /// `timestamp` of attestation 0, and a second apart after it.
 const EPOCH_MS: i64 = 1_700_000_000_000;
 
-fn make(i: u64, rng: &mut Rng, subjects: u64) -> Attestation {
+pub(crate) fn make(i: u64, rng: &mut Rng, subjects: u64) -> Attestation {
     let ts = EPOCH_MS + i64::try_from(i).unwrap_or(0) * 1000;
     let mut a = Attestation {
         id: format!("AS-{:016x}-{:016x}", i, rng.next()),
@@ -63,13 +63,13 @@ fn make(i: u64, rng: &mut Rng, subjects: u64) -> Attestation {
 }
 
 /// The `p` quantile (0..1) of `v`, sorted in place.
-fn quantile(v: &mut [f64], p: f64) -> f64 {
+pub(crate) fn quantile(v: &mut [f64], p: f64) -> f64 {
     v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     let at = ((v.len().saturating_sub(1)) as f64 * p) as usize;
     v.get(at).copied().unwrap_or(0.0)
 }
 
-fn ms(t: Instant) -> f64 {
+pub(crate) fn ms(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1e3
 }
 
@@ -134,7 +134,7 @@ fn file_mb(path: &str) -> f64 {
 
 /// `put()` runs a PASSIVE checkpoint after every 5000th put, which SQLite
 /// refuses inside a transaction. The row is already inserted.
-fn put_in_txn(s: &mut SqliteStore, a: Attestation) -> Result<(), Box<Error>> {
+pub(crate) fn put_in_txn(s: &mut SqliteStore, a: Attestation) -> Result<(), Box<Error>> {
     match s.put(a) {
         Ok(()) => Ok(()),
         Err(e) if e.to_string().contains("wal_checkpoint") => Ok(()),
@@ -149,7 +149,7 @@ fn number(flag: &str, v: Option<&&String>) -> Result<u64, Box<Error>> {
 }
 
 pub fn run(o: &Opts, tail: &[&String]) -> Result<(), Box<Error>> {
-    let usage = "ats-dev bench load N [--step S] [--batch K] [--replace] | probe N | query";
+    let usage = "ats-dev bench load N [--step S] [--batch K] [--replace] | probe N | query | checkpoint N [--on writer|own] [--replace]";
     let mut it = tail.iter();
     let sub = it
         .next()
@@ -158,6 +158,7 @@ pub fn run(o: &Opts, tail: &[&String]) -> Result<(), Box<Error>> {
     match sub.as_str() {
         "load" => load(o, &rest),
         "probe" => probe(o, rest.first().copied().copied()),
+        "checkpoint" => crate::checkpoint::run(o, &rest),
         "query" => {
             let s = open_sqlite(o)?;
             let rows = s.count().map_err(|e| fail("count failed", e))?;

@@ -127,7 +127,10 @@ func init() {
 		// 「[Sonnet 5.5, Opus 5.5] Not when the endpoint OTLP ships to is Sentry's own: then every span」
 		// 「[Sonnet 5.5, Opus 5.5] reached Sentry twice, once over OTLP and once by its processor, under」
 		// 「[Sonnet 5.5, Opus 5.5] two names ("Where is all of our spans usage going towards?").」
-		var toSentry []sdktrace.SpanProcessor
+		// "just make it so we also keep spans for some time in qntx"
+		// 「[Opus 5.5] The node keeps its own spans whatever else they go to, so a node with no」
+		// 「[Opus 5.5] endpoint and no Sentry has spans too (internal/otlp/kept.go).」
+		toSentry := []sdktrace.SpanProcessor{otlp.Keeping()}
 		if logger.SentryRunning() && opt.TracesSampleRate > 0 && !otlp.SaidIsSentry() {
 			toSentry = append(toSentry, sentryotel.NewSentrySpanProcessor())
 		}
@@ -140,7 +143,7 @@ func init() {
 		if endpoint, said := otlp.Said(); otlp.Running() && said && exported == nil {
 			logger.Infow("Shipping spans over OTLP", "endpoint", endpoint, "release", version.VersionTag)
 		}
-		if len(toSentry) > 0 && otlp.Running() {
+		if len(toSentry) > 1 && otlp.Running() {
 			logger.Infow("Shipping spans to Sentry", "traces_sample_rate", opt.TracesSampleRate)
 		}
 		// 「[Opus 5.5] The numbers measure takes leave over OTLP as well, when the environment names where.」

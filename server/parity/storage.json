@@ -303,6 +303,16 @@
     ]
   },
   {
+    "name": "errors_alerted",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/phones_insights.go"
+    ]
+  },
+  {
     "name": "errors_kept",
     "sqlite": true,
     "duckdb": false,
@@ -310,8 +320,19 @@
     "rebuilt": false,
     "sites": [
       "server/errors_kept.go",
+      "server/errors_sentry_day.go",
       "server/phones_insights.go",
       "server/sentry_refusal_kept.go"
+    ]
+  },
+  {
+    "name": "errors_kept_days",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go"
     ]
   },
   {
@@ -322,6 +343,8 @@
     "rebuilt": false,
     "sites": [
       "server/errors_sentry.go",
+      "server/errors_sentry_day.go",
+      "server/phones_sentry.go",
       "server/sentry_refusal_kept.go"
     ]
   },
@@ -454,6 +477,26 @@
       "plugin/grpc/schedules.go",
       "pulse/schedule/store.go",
       "server/embeddings/pulse.go"
+    ]
+  },
+  {
+    "name": "sentry_day_raised",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry_day.go"
+    ]
+  },
+  {
+    "name": "spans_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/spans_kept.go"
     ]
   },
   {

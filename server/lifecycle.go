@@ -97,12 +97,25 @@ func (s *QNTXServer) startBackgroundServices() {
 	s.startHostGauges()
 }
 
+// startStep says how long each part of Start took, the way "Boot step" says
+// it for the stores: "make sure QNTX can boot under a minute".
+func (s *QNTXServer) startStep() func(string) {
+	last := time.Now()
+	return func(what string) {
+		now := time.Now()
+		s.logger.Infow("Boot step", "step", what, "took_ms", now.Sub(last).Milliseconds())
+		last = now
+	}
+}
+
 // Start starts the server on the specified port
 func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	// Before anything reads a record that names a repository.
+	step := s.startStep()
 	if err := s.nameForges(); err != nil {
 		return errors.Wrap(err, "the node's records name a repository without its forge")
 	}
+	step("forges named")
 
 	// Start the hub in a goroutine. It owns every send to every client, so it
 	// ending quietly is the node still up and answering nobody.
@@ -110,6 +123,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 
 	// Start all background services
 	s.startBackgroundServices()
+	step("background services started")
 
 	// The node listens on the port am.toml says, and on no other: a port taken
 	// stops the node at the bind below rather than moving it somewhere unsaid.
@@ -120,13 +134,16 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 		s.logger.Errorw(nowhere, "looked_in", nixBins)
 	}
 	s.groundTheAgents()
+	step("agents grounded")
 
 	// What this node can answer, and then what the table grants reach to. A
 	// compiled grant naming a path nothing answers stops the node here.
 	s.setupHTTPRoutes()
+	step("routes set up")
 	if err := s.open(); err != nil {
 		return errors.Wrap(err, "the node cannot serve what server/reach grants")
 	}
+	step("reach opened")
 
 	url := fmt.Sprintf("http://localhost:%d", port)
 	s.logger.Infow("Server ready",
@@ -351,6 +368,8 @@ waiting:
 	s.flushIssues()
 	// 「[Opus 5.5] The last of the errors the node answered with is written now too.」
 	s.flushErrors()
+	// 「[Opus 5.5] And the last of the spans the node ended.」
+	s.flushSpans()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
 	s.setState(ServerStateStopped)

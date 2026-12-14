@@ -37,8 +37,8 @@ func (s *store) Load() (*Identity, error) {
 	}, nil
 }
 
-// Save writes the identity. A node's key is written once; what is written
-// again, at the start that names it (Named), is its name and its default's.
+// 「[Opus 5.5] Save writes the identity. A node's key is written once; what is written」
+// 「[Opus 5.5] again, at the start that names it (Named), is its name and its default's.」
 func (s *store) Save(id *Identity) error {
 	_, err := s.db.Exec(
 		`INSERT INTO node_identity (id, private_key, public_key, did, name, default_namespace) VALUES ('self', ?, ?, ?, ?, ?)
@@ -51,7 +51,7 @@ func (s *store) Save(id *Identity) error {
 	return nil
 }
 
-// nullable is an empty name as no name, as the rows made before names were kept.
+// 「[Opus 5.5] nullable is an empty name as no name, as the rows made before names were kept.」
 func nullable(s string) any {
 	if s == "" {
 		return nil

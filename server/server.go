@@ -41,6 +41,7 @@ type QNTXServer struct {
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
+	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	startedAt             time.Time           // When this process began answering; zero until New runs
 	dbPath                string              // Database file path (for display in banner)
@@ -63,6 +64,8 @@ type QNTXServer struct {
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
+	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
+	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)
@@ -119,7 +122,10 @@ type QNTXServer struct {
 	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
-	sentryCall     sentryTool
+	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
+	sentryHoursRead  map[string]hoursRead
+	sentryPeriodRead map[string]periodRead
+	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// What sends the node's own mail: the mail service, or, until the plugin
@@ -175,6 +181,10 @@ type QNTXServer struct {
 	// naming is held from reading who holds a name to writing down who now
 	// does (i name), so two agents asking for one name at once do not both get it.
 	naming sync.Mutex
+	// 「[Fable 5.2] humansLooking is held from reading whose a conversation is to writing down」
+	// 「[Fable 5.2] whose it now is (humans looked), so two looks at once make one human of one」
+	// 「[Fable 5.2] conversation.」
+	humansLooking sync.Mutex
 	// "AND LAYE OWNS IDENTITY"
 	// names is laye's etcd, where names are kept when am.toml names one; nil
 	// keeps them as the node's own lines. seeding brings those lines into it
@@ -208,6 +218,10 @@ type QNTXServer struct {
 	rlPublic *rateLimitGroup
 	rlStaand *rateLimitGroup // keyed per stand (market/slug), not per IP
 	rlOpened *rateLimitGroup // keyed per caller and path, on plugin paths a line opened to strangers
+
+	// forwards hands GitHub deliveries to other nodes; forwarder makes it.
+	forwards     *forwarder
+	forwardsOnce sync.Once
 
 	// staandDrops counts arrivals each stand's rate limit refused, keyed
 	// market/slug, so the market view shows recorded against rate-limited.
