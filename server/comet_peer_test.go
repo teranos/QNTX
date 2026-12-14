@@ -55,8 +55,8 @@ func TestAPeersCometAsksGitHubThroughItsPrimary(t *testing.T) {
 
 // "why cant it piggyback on Q like K does?"
 //
-// A plugin build on a peer asks GitHub through the primary as a comet does:
-// where its source is, a file it takes as an input, and the archive it builds.
+// 「[Opus 5.5] A plugin build on a peer asks GitHub through the primary as a comet does:」
+// 「[Opus 5.5] where its source is, a file it takes as an input, and the archive it builds.」
 func TestAPeersPluginBuildAsksGitHubThroughItsPrimary(t *testing.T) {
 	archive := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("the archive"))
