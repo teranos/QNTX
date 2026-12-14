@@ -56,8 +56,7 @@ ROOT generates the webhook's secret with the `github` signum's webhook sigil, se
 
 ## What happens
 
-"I expected to also see the plugin README if there is one." -> should be owned by
-
+"I expected to also see the plugin README if there is one." 
 "you can now immediately see, you need to do some separate shit first"
 
 `plugins_list` says per plugin, as `setup`, what still stands between it and its tools working besides Enable: a build its record names and cannot run, or one that has not landed yet. Empty is nothing. What a running plugin's schema requires is the schema's, not the record's.
