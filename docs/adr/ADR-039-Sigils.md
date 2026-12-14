@@ -22,7 +22,7 @@ Status: Cemented
 - Some routes are not sigils: .well-known, the /auth ceremony, / and /health, /g/, /s/, the sockets, /mcp.
 
 
-## The node extension, v1
+## The node extension
 
 - One AgentExtension on the card carries what AgentCard has no field for.
 - params.did is the node's DID, as /.well-known/did.json serves it.
