@@ -19,8 +19,8 @@ Without centralized control, this never ends. You add another cron job, another 
 A handler is a name (`domain.operation`, or `<plugin>/<handler>` for a plugin) and an `Execute(ctx, job)`. The job's payload belongs to the handler's domain; Pulse does not read it.
 
 ```toml
-「[Fable 5.2] [pulse]」
-「[agent] workers = 1」
+「[Opus 5.5] [pulse]」
+「[Opus 5.5] workers = 1」
 ticker_interval_seconds = 1
 ```
 
