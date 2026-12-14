@@ -62,6 +62,59 @@ func Follow(ctx context.Context, core Core) *Feed {
 	return f
 }
 
+// 「[Opus 5.5] followed is each core this process follows, on one feed each.」
+var followed struct {
+	sync.Mutex
+	by map[Core]*Feed
+}
+
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] FeedOf is the one feed this process follows core on, from the first time it」
+// 「[Opus 5.5] is asked for until the process ends.」
+func FeedOf(core Core) *Feed {
+	followed.Lock()
+	defer followed.Unlock()
+	if f := followed.by[core]; f != nil {
+		return f
+	}
+	if followed.by == nil {
+		followed.by = map[Core]*Feed{}
+	}
+	f := Follow(context.Background(), core)
+	followed.by[core] = f
+	return f
+}
+
+// 「[Opus 5.5] Heard is every terminal the core holds: as its feed last heard it, or, while」
+// 「[Opus 5.5] the feed does not hear the core, as the core answers asked.」
+func (c Core) Heard(ctx context.Context) ([]Terminal, error) {
+	if terminals, err := FeedOf(c).Terminals(); err == nil {
+		return terminals, nil
+	}
+	return c.Terminals(ctx)
+}
+
+// 「[Opus 5.5] Terminal is the terminal named name as the feed last heard it: the live one」
+// 「[Opus 5.5] of that name, or the last started. held is whether the feed holds one; an」
+// 「[Opus 5.5] error says why the feed does not hear the core now.」
+func (f *Feed) Terminal(name string) (found Terminal, held bool, err error) {
+	terminals, err := f.Terminals()
+	if err != nil {
+		return Terminal{}, false, err
+	}
+	for _, t := range terminals {
+		if t.Name != name {
+			continue
+		}
+		switch {
+		case !held, t.State == "live" && found.State != "live", t.State == found.State && t.CreatedMS > found.CreatedMS:
+			found, held = t, true
+		}
+	}
+	return found, held, nil
+}
+
 // 「[Opus 5.5] Terminals is every terminal the core holds, as the feed last heard it; an」
 // 「[Opus 5.5] error says why the feed does not hear the core now.」
 func (f *Feed) Terminals() ([]Terminal, error) {
@@ -188,7 +241,9 @@ func (f *Feed) snapshot(line []byte) error {
 	if answer.Error != nil {
 		return errors.WithStack(&Refused{Method: "events.subscribe", Kind: answer.Error.Data.Kind, Message: answer.Error.Message, Code: answer.Error.Code})
 	}
-	if answer.Result == nil {
+	// 「[Opus 5.5] A snapshot names the terminals, none as an empty list: an answer that names」
+	// 「[Opus 5.5] none is no core's snapshot, and taken for one the feed would say none is held.」
+	if answer.Result == nil || answer.Result.Terminals == nil {
 		return errors.Newf("the core answered events.subscribe with no snapshot: %s", line)
 	}
 	f.mu.Lock()
