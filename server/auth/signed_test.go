@@ -162,8 +162,9 @@ func TestARefusalSaysTheCauseItCameOfAsItsWhy(t *testing.T) {
 
 	cause := errors.New("illegal base64 data at input byte 4")
 	w := httptest.NewRecorder()
-	h.writeError(w, http.StatusBadRequest, "the signature is not base64url", cause)
-	h.writeError(httptest.NewRecorder(), http.StatusBadRequest, "no body", nil)
+	r := httptest.NewRequest(http.MethodPost, "/auth/signed", nil)
+	h.writeError(w, r, http.StatusBadRequest, "the signature is not base64url", cause)
+	h.writeError(httptest.NewRecorder(), r, http.StatusBadRequest, "no body", nil)
 
 	require.Len(t, kept, 2)
 	assert.Equal(t, "the signature is not base64url", kept[0].Title())
@@ -182,9 +183,10 @@ func TestACauseIsToldToTheCallerOnlyWhereItIsShown(t *testing.T) {
 	cause := errors.New("illegal base64 data at input byte 4")
 
 	told := httptest.NewRecorder()
-	h.writeError(told, http.StatusBadRequest, "the form did not read", shown{cause})
+	r := httptest.NewRequest(http.MethodPost, "/auth/signed", nil)
+	h.writeError(told, r, http.StatusBadRequest, "the form did not read", shown{cause})
 	kept2 := httptest.NewRecorder()
-	h.writeError(kept2, http.StatusBadRequest, "the form did not read", cause)
+	h.writeError(kept2, r, http.StatusBadRequest, "the form did not read", cause)
 
 	assert.JSONEq(t, `{"error":"the form did not read: illegal base64 data at input byte 4"}`, told.Body.String())
 	assert.JSONEq(t, `{"error":"the form did not read"}`, kept2.Body.String())
