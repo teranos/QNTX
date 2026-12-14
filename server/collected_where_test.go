@@ -264,6 +264,55 @@ func TestOnANodeThatNamesALayeWhatWaitsForAPersonIsAskedOfLaye(t *testing.T) {
 	assert.Len(t, asked(), before, "an agent's press reached laye")
 }
 
+// "/api/collected/release: HTTP 500 laye answered /laye/collected/for/release 429 Too Many Requests: error code: 1015"
+//
+// 「[Opus 5.5] Every chat that looks at what is collected is shown what laye last showed」
+// 「[Opus 5.5] within five seconds, so laye is asked once for all of them; and a laye that said」
+// 「[Opus 5.5] too many requests is not asked again until its wait is over.」
+func TestLayeIsAskedOnceForEveryoneWhoLooksAndNotWhileItSaysTooMany(t *testing.T) {
+	srv, _, _ := nodeAgentOverA2A(t, "")
+	var mu sync.Mutex
+	asked, tooMany := 0, false
+	laye := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		asked++
+		if tooMany {
+			w.Header().Set("Retry-After", "120")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, "error code: 1015")
+			return
+		}
+		_, _ = io.WriteString(w, `{"collected":[`+layeWaitsForLamplighter+`]}`)
+	}))
+	t.Cleanup(laye.Close)
+	srv.deps.cfg.Laye.Origin = laye.URL
+	count := func() int { mu.Lock(); defer mu.Unlock(); return asked }
+
+	for range 3 {
+		got, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
+		require.Nil(t, refused, refused.GetSays())
+		require.Len(t, got.GetCollected(), 1)
+	}
+	assert.Equal(t, 1, count(), "three looks within five seconds asked laye more than once")
+
+	mu.Lock()
+	tooMany = true
+	mu.Unlock()
+	srv.laye.mu.Lock()
+	srv.laye.shown = nil
+	srv.laye.mu.Unlock()
+	_, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
+	require.NotNil(t, refused)
+	assert.Contains(t, refused.GetSays(), "429 Too Many Requests: error code: 1015")
+	assert.Contains(t, refused.GetSays(), "laye is not asked again until")
+	before := count()
+	_, refused = askCollected(t, srv, asAPerson(), "release", sigil.Sent{"to": "Lamplighter"})
+	require.NotNil(t, refused)
+	assert.Contains(t, refused.GetSays(), "laye said this node asks too many requests")
+	assert.Equal(t, before, count(), "laye was asked while it said too many requests")
+}
+
 // 「[Opus 5.5] A collection the node could not read is said, not answered as one where nothing waits.」
 func TestACollectionTheNodeCouldNotReadIsNotNothingWaiting(t *testing.T) {
 	t.Setenv("HOME", "")
