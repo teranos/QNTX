@@ -128,7 +128,16 @@ func endedToResume(term hcTerminal, doors string, nodeStarted time.Time) bool {
 type hcTerminal = herdr.Terminal
 
 // hcGet is the terminal as herdr-core says it, and whether it is live.
+//
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] As the core's feed last heard it, where the feed holds it (herdr phase 4):」
+// 「[Opus 5.5] a turn read on every 200 ms asked the core each time. One the feed does」
+// 「[Opus 5.5] not hold yet, as one just started, is asked of the core.」
 func hcGet(ctx context.Context, core herdr.Core, terminal string) (hcTerminal, bool, error) {
+	if heard, held, err := herdr.FeedOf(core).Terminal(terminal); err == nil && held {
+		return heard, heard.State == "live", nil
+	}
 	var got hcTerminal
 	if err := core.Call(ctx, "terminal.get", map[string]any{"terminal": terminal}, &got); err != nil {
 		var refused *herdr.Refused

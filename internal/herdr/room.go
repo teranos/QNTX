@@ -179,7 +179,7 @@ func closeAgent(ctx context.Context, core Core, name string) error {
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -235,7 +235,7 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s is started in the agents' core: %s", name, r))
 			return nil
 		}
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func Relieve(ctx context.Context, core Core, m Mycelia) (closed string, why stri
 	if machine.WaitingMemoryAll == mycelia.Unread || machine.WaitingMemoryAll < Stalled {
 		return "", "", nil
 	}
-	terminals, err := core.Terminals(ctx)
+	terminals, err := core.Heard(ctx)
 	if err != nil {
 		return "", "", err
 	}
