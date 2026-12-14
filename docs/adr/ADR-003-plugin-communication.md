@@ -2,7 +2,7 @@
 
 **Status:** Accepted (revised 2026-05-18)
 **Date:** 2026-01-04
-**Deciders:** QNTX Core Team
+**Deciders:** QNTX
 
 ## Context
 
