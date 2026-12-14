@@ -11,9 +11,7 @@ Status: Cemented
 - An a2a:<signum> line decides which skills a caller sees. 
 	- am node shows the card a caller would get.
 
-- The public card at /.well-known/agent-card.json is read by anyone. It shows
-  the signa the node names for it, each requiring the bearer token, and is
-  refused whole while it lacks a field the spec requires.
+- The public card at /.well-known/agent-card.json is read by anyone. It shows  the signa the node names for it, each requiring the bearer token, and is refused whole while it lacks a field the spec requires.
 - A signum holds the sigils of one subject: watchers is a signum, and list,  create, read, update and delete are its sigils. On the Agent Card a signum is
   described as an AgentSkill.
 - Their shape is proto and nothing else. What is not a shape, the function that answers, lives in server/sigil.
