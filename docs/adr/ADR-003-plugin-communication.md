@@ -24,7 +24,7 @@ Plugins communicate through three mechanisms, all mediated by core:
 2. **Pulse jobs** — async workflows
 3. **Core-mediated services** — synchronous capability calls (LLM, search, embedding, Python, fetch) routed through `ServiceRegistry`
 
-No direct plugin-to-plugin calls exist. Core mediates everything.
+D plugin-to-plugin calls exist. Core mediates everything.
 
 ### 1. Database Attestations
 
