@@ -18,13 +18,13 @@ Plugins need to share data and coordinate work. How should plugins communicate?
 
 ### Communication Channels
 
-Plugins communicate through multiple mechanisms, all mediated by core:
+Plugins communicate through multiple mechanisms.
 
 1. **Attestations** — durable shared state and event sourcing
 2. **Pulse jobs** — async workflows
 3. **Core-mediated services** — synchronous capability calls (LLM, search, embedding, Python, fetch) routed through `ServiceRegistry`
 
-Direct plugin-to-plugin calls exist. 
+Direct plugin-to-plugin calls exist beca
 
 ### 1. Database Attestations
 
