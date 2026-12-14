@@ -181,7 +181,7 @@ func (s *QNTXServer) tellDueAgents() {
 			return
 		case <-time.After(30 * time.Second):
 		}
-		if s.nodeDB == nil {
+		if s.nodeDB == nil || !s.roomsOn() {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(s.lifetime(), 10*time.Second)
