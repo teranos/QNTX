@@ -19,6 +19,7 @@ type countingTokens struct {
 	held    []TokenRecord
 	records int
 	puts    []string
+	forgot  []string
 }
 
 func (r *countingTokens) Records() ([]TokenRecord, error) {
@@ -179,6 +180,17 @@ func TestATokenFromBeforeExpiriesWereSaidNeverEnds(t *testing.T) {
 	require.NoError(t, err)
 	_, live := table.Lookup("old")
 	assert.True(t, live, "a token from before expiries were said stopped working")
+}
+
+func (r *countingTokens) Forget(hash string) error {
+	r.forgot = append(r.forgot, hash)
+	for at, held := range r.held {
+		if held.Hash == hash {
+			r.held = append(r.held[:at], r.held[at+1:]...)
+			return nil
+		}
+	}
+	return nil
 }
 
 // strictTokens is a record that takes a list only as a list, as the one behind
@@ -480,4 +492,38 @@ func TestAClientIsFoundByItsDIDAndTheTableIsNotListed(t *testing.T) {
 	require.NoError(t, table.Revoke(app.ID))
 	_, found = h.clientByDID(app.DID)
 	assert.False(t, found, "a revoked client still answers")
+}
+
+// "22,110 access tokens for 23 users"
+func TestAnExpiredTokenIsForgottenAndALiveOneIsKept(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	record := &countingTokens{}
+	table, _, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+
+	gone := aToken("gone", "expired")
+	past := time.Now().Add(-time.Hour)
+	gone.ExpiresAt = &past
+	_, err = table.Issue(gone)
+	require.NoError(t, err)
+	_, err = table.Issue(aToken("kept", "alive"))
+	require.NoError(t, err)
+
+	dropped, err := table.DropExpired(time.Now().UTC().UnixMilli())
+	require.NoError(t, err)
+	assert.Equal(t, 1, dropped)
+	assert.Equal(t, []string{"gone"}, record.forgot)
+
+	_, found, err := table.byHash("gone")
+	require.NoError(t, err)
+	assert.False(t, found, "the expired token is still held")
+	_, found, err = table.byHash("kept")
+	require.NoError(t, err)
+	assert.True(t, found, "the live token was dropped")
+
+	reopened, took, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+	assert.Equal(t, 1, took.Held, "the table still holds the expired token")
+	_, found, _ = reopened.byHash("gone")
+	assert.False(t, found)
 }

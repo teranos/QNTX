@@ -522,6 +522,21 @@ impl TokenStore {
         Ok(true)
     }
 
+    /// Forget the token with this hash: its object is deleted and it is no
+    /// longer held. A token past its expiry never works again, and enable
+    /// does not extend an expiry, so its object is only what every open lists.
+    /// A hash the open skipped is not held and its object is deleted all the
+    /// same; an absent object is what this asks for.
+    ///
+    /// "22,110 access tokens for 23 users"
+    /// "WE DONT NEED TO KEEP SO MANY, NOT ALL ARE ALIVE"
+    pub fn forget(&mut self, hash: &str) -> Result<bool> {
+        let path = format!("{}/{}.json", self.prefix, hash);
+        self.objects.delete(Object::Token, &path)?;
+        self.by_hash.remove(hash);
+        Ok(true)
+    }
+
     /// Read every token object at the location: list the prefix, then fetch
     /// each object. A prefix holding nothing is a store that has never issued
     /// a token, which is empty and not broken. Any other failure is real and
@@ -651,6 +666,27 @@ mod tests {
             reopened.summaries()[0].return_address,
             "https://app.example/callback"
         );
+    }
+
+    /// A forgotten token is gone from the next open, whether this open held
+    /// it or skipped it.
+    #[test]
+    fn a_forgotten_token_is_not_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(&dir);
+        s.put(record("f1", "hash-f1")).unwrap();
+        s.put(record("f2", "hash-f2")).unwrap();
+        s.put(record("k1", "hash-k1")).unwrap();
+        s.forget("hash-f1").unwrap();
+
+        let skip: HashSet<String> = ["hash-f2".to_string()].into();
+        let mut skipping =
+            TokenStore::open_skipping(format!("file://{}", dir.path().display()), &skip).unwrap();
+        skipping.forget("hash-f2").unwrap();
+
+        let reopened = store(&dir);
+        let held: Vec<String> = reopened.list().into_iter().map(|t| t.hash).collect();
+        assert_eq!(held, vec!["hash-k1".to_string()]);
     }
 
     /// A namespace's GitHub token is spent at GitHub by the node (ADR-043).
