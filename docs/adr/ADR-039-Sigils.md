@@ -16,23 +16,18 @@ Status: Cemented
   refused whole while it lacks a field the spec requires.
 - A signum holds the sigils of one subject: watchers is a signum, and list,  create, read, update and delete are its sigils. On the Agent Card a signum is
   described as an AgentSkill.
-- Their shape is proto and nothing else. What is not a shape, the function that
-  answers, lives in server/sigil.
-- Reach lines name sigils and signa, per surface where that matters. The const
-  table is the floor, lines in system govern at runtime, and a caller is shown
-  only what they reach.
-- A2A is ROOT's alone for the foreseeable future, and it is for the owner's own
-  agents first: an agent is a token, and what it says is written under its own
-  DID. The boundary to other systems is deferred, and it will be runtime lines
-  in the attestation DSL.
-- Some routes are not sigils: .well-known, the /auth ceremony, / and /health,
-  /g/, /s/, the sockets, /mcp.
+- Their shape is proto and nothing else. What is not a shape, the function that answers, lives in server/sigil.
+- Reach lines name sigils and signa, per surface where that matters. The const  table is the floor, lines in system govern at runtime, and a caller is shown only what they reach.
+- A2A is ROOT's alone for the foreseeable future, and it is for the owner's own agents first: an agent is a token, and what it says is written under its own
+  DID. The boundary to other systems is deferred, and it will be runtime lines  in the attestation DSL.
+- Some routes are not sigils: .well-known, the /auth ceremony, / and /health, /g/, /s/, the sockets, /mcp.
 
 ## The node extension, v1
 
 - One AgentExtension on the card carries what AgentCard has no field for.
 - params.did is the node's DID, as /.well-known/did.json serves it.
-- params.origin is the origin a request signed for this node names. The card's name is the node's `[node] name`. "The Node should state their own name right?"
+- params.origin is the origin a request signed for this node names. 
+- The card's name is the node's `[node] name`. "The Node should state their own name"
 - params.health is ok, degraded or down, as /health says it.
 - params.syscap is what am syscap answers.
 - params.mcp is where the node's MCP answers, and the MCP version it speaks. An AgentInterface declares a URL, transport and protocol version for interacting with the agent (a2a.proto line 334), so the MCP is said here.
