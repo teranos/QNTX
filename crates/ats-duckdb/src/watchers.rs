@@ -9,9 +9,9 @@ use crate::error::{DuckdbError, Name, Object, Refusal, Result};
 use crate::objects::Objects;
 use crate::{is_remote, remote_setup_sql};
 
-/// More fire files than this at open are folded into one. Each flush writes
-/// its own file, and the boot read every one: on Q 609 files, 832 KB in all,
-/// was "watchers opened" taking 25 s.
+/// 「[Opus 5.5] More fire files than this at open are folded into one. Each flush writes」
+/// 「[Opus 5.5] its own file, and the boot read every one: on Q 609 files, 832 KB in all,」
+/// 「[Opus 5.5] was "watchers opened" taking 25 s.」
 const FOLD_AT: usize = 32;
 
 /// A watcher as declared. Mirrors the cold half of `storage.Watcher`
@@ -475,9 +475,9 @@ impl WatcherStore {
         Ok(())
     }
 
-    /// The fire files that hold the stream: the newest fold and every file
-    /// written after it. A file a fold already holds is left out, so one a
-    /// fold could not delete is never counted twice.
+    /// 「[Opus 5.5] The fire files that hold the stream: the newest fold and every file」
+    /// 「[Opus 5.5] written after it. A file a fold already holds is left out, so one a」
+    /// 「[Opus 5.5] fold could not delete is never counted twice.」
     fn fire_files(&self) -> Result<Vec<String>> {
         let listed = self.objects.list(Object::FireEvents, &self.fires_prefix)?;
         let folded_to = listed
@@ -498,9 +498,9 @@ impl WatcherStore {
             .collect())
     }
 
-    /// Fold `files` into one file named for the newest batch among them, then
-    /// delete them. The fold is written before anything is deleted, and from
-    /// then on `fire_files` reads it in place of what it holds.
+    /// 「[Opus 5.5] Fold `files` into one file named for the newest batch among them, then」
+    /// 「[Opus 5.5] delete them. The fold is written before anything is deleted, and from」
+    /// 「[Opus 5.5] then on `fire_files` reads it in place of what it holds.」
     fn fold(&mut self, files: &[String]) -> Result<()> {
         if files.len() <= FOLD_AT {
             return Ok(());
@@ -534,7 +534,7 @@ impl WatcherStore {
             if *file == path {
                 continue;
             }
-            // Left behind, it is a file the fold holds and no reader counts.
+            // 「[Opus 5.5] Left behind, it is a file the fold holds and no reader counts.」
             if let Err(e) = self.objects.delete(Object::FireEvents, file) {
                 eprintln!("ats-duckdb watchers: a folded fire file stays: {e:?}");
             }
@@ -616,9 +616,9 @@ fn none_if_empty(value: &str) -> Option<String> {
     }
 }
 
-/// The batch a fire file holds, read from its name: `{millis}-{seq}` for a
-/// flush, `fold-{millis}-{seq}` for a fold of every batch up to that one.
-/// `true` is a fold.
+/// 「[Opus 5.5] The batch a fire file holds, read from its name: `{millis}-{seq}` for a」
+/// 「[Opus 5.5] flush, `fold-{millis}-{seq}` for a fold of every batch up to that one.」
+/// 「[Opus 5.5] `true` is a fold.」
 fn batch_of(path: &str) -> Option<(bool, (u128, u64))> {
     let name = path.rsplit('/').next()?.strip_suffix(".parquet")?;
     let (fold, rest) = match name.strip_prefix("fold-") {
@@ -629,8 +629,8 @@ fn batch_of(path: &str) -> Option<(bool, (u128, u64))> {
     Some((fold, (millis.parse().ok()?, seq.parse().ok()?)))
 }
 
-/// Paths as a DuckDB list literal. A location carrying a quote is refused at
-/// open, so none of these can.
+/// 「[Opus 5.5] Paths as a DuckDB list literal. A location carrying a quote is refused at」
+/// 「[Opus 5.5] open, so none of these can.」
 fn sql_list(paths: &[String]) -> String {
     let quoted: Vec<String> = paths.iter().map(|p| format!("'{p}'")).collect();
     format!("[{}]", quoted.join(", "))
@@ -832,7 +832,7 @@ mod tests {
         }
 
         // "make sure QNTX can boot under a minute": 609 fire files on Q were
-        // 25 s of every boot.
+        // 「[Opus 5.5] 25 s of every boot.」
         #[test]
         fn many_fire_files_are_folded_into_one_and_nothing_is_lost() {
             let dir = tempfile::tempdir().unwrap();
@@ -853,7 +853,7 @@ mod tests {
             );
         }
 
-        // A fold written and a file it holds not deleted: counted once.
+        // 「[Opus 5.5] A fold written and a file it holds not deleted: counted once.」
         #[test]
         fn a_file_the_fold_holds_is_not_counted_again() {
             let dir = tempfile::tempdir().unwrap();
