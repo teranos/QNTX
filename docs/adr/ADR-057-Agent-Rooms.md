@@ -11,6 +11,12 @@ pre-0.999.0-polish-blocker
 
 # Agent Rooms
 
+"i want to cut scope a bit for this project and i think saying, we wont do rooms properly before V1 is fine"
+
+"like, if i want to use a bigger box in the future, i could do so, and enable rooms again"
+
+- Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).
+
 In a QNTX Cluster, only one Node is ever responsible for Rooms Services cluster-wide, and Rooms continue to exist when no Agent session is running.
 
 think: buzz.xyz, think: [[Agent Swarm]]s

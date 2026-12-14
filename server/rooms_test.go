@@ -22,9 +22,10 @@ func TestARoomReadPastInt32IsRefused(t *testing.T) {
 	assert.Equal(t, "limit", refused.GetParam())
 }
 
-// With no plugin holding rooms, every room sigil says so.
+// With rooms on and no plugin holding them, every room sigil says so.
 func TestNoPluginHoldingRoomsIsSaid(t *testing.T) {
 	s := servedForTest(t)
+	s.rooms.hold(true)
 	for name, answer := range s.roomsSignum().Answers {
 		// 「[Opus 5.5] A person in their own session: an agent is refused before any plugin is asked.」
 		_, refused := answer(asAPerson(), sigil.Sent{"room": "node", "body": "hi", "agents": "lamplighter"})
