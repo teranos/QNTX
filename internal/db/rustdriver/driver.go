@@ -208,7 +208,7 @@ func (tx *RustTx) Rollback() error {
 	return nil
 }
 
-// told tells of the transaction's hold, as it ends with what.
+// 「[Opus 5.5] told tells of the transaction's hold, as it ends with what.」
 func (tx *RustTx) told(what string) {
 	hold := tx.conn.tx
 	tx.conn.tx = nil
@@ -218,8 +218,8 @@ func (tx *RustTx) told(what string) {
 	timedTx(tx.conn.caller, what, hold, time.Now())
 }
 
-// insideTx counts a statement that ran from held to done, when it ran inside
-// the connection's transaction.
+// 「[Opus 5.5] insideTx counts a statement that ran from held to done, when it ran inside」
+// 「[Opus 5.5] the connection's transaction.」
 func (c *RustConn) insideTx(held, done time.Time) {
 	if c.inTx && c.tx != nil {
 		c.tx.ran(held, done)
