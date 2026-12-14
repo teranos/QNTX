@@ -39,7 +39,7 @@ Status: Cemented
 
 "and have more of the old api surface be properly sigil"
 
-[[]]
+
 
 - server/mcp.go offers every served route no sigil answers as an `http_<path>`
   tool that takes a method, a path, a query and a body, and says nothing of what the route takes or answers. A ROOT connector is shown 57 of them:
