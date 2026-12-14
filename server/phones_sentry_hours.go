@@ -191,6 +191,20 @@ func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (i
 	return all, nil
 }
 
+// 「[Fable 5.2] sentryPeriodAskedAt is when Sentry was asked what the period took, of the project asked longest」
+// 「[Fable 5.2] ago: what the node sent since is in none of what Sentry said. now where nothing was asked.」
+func (s *QNTXServer) sentryPeriodAskedAt(now time.Time) time.Time {
+	s.sentryTookMu.Lock()
+	defer s.sentryTookMu.Unlock()
+	asked := now.UTC()
+	for _, read := range s.sentryPeriodRead {
+		if read.at.Before(asked) {
+			asked = read.at
+		}
+	}
+	return asked
+}
+
 // 「[Fable 5.2] runsOutBeforeWhole is whether Sentry takes no more before its quota is whole again: it is out, or at」
 // 「[Fable 5.2] the rate it is taking now it will be. took and perHour are Sentry's own, as for runsOutSaid.」
 func runsOutBeforeWhole(took int, perHour float64, now time.Time) bool {

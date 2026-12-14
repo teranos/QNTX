@@ -567,3 +567,46 @@ func TestTheLadderCountsWhatSentrySaysItTook(t *testing.T) {
 	assert.Equal(t, 0, ladder.Sent)
 	assert.Equal(t, "node", ladder.CountedBy)
 }
+
+// 「[Fable 5.2] What Sentry said is minutes old and asked only of projects with a cap: what the node sent since it」
+// 「[Fable 5.2] was asked is added, and the count is never less than what the node itself sent this period.」
+func TestTheLadderAddsWhatTheNodeSentSinceSentryWasAsked(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	clock := now
+	s := keptServer(t, func() time.Time { return clock })
+	took := 1999
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		accepted := []any{}
+		if arguments["projectSlug"] == "qntx-go" {
+			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": took})
+		}
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
+	}
+	sent := func(key string, at time.Time) {
+		_, err := s.nodeDB.Exec(`INSERT INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, 0, 1)`,
+			key, at.Format(time.DateOnly), at.Format(keptTime))
+		require.NoError(t, err)
+	}
+	// 「[Fable 5.2] Sent before the period began: in nobody's count of this period.」
+	sent("before", time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC))
+	ladder, err := s.ladder(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 1999, ladder.Sent)
+
+	clock = now.Add(time.Minute)
+	sent("since", clock)
+	ladder, err = s.ladder(context.Background(), clock)
+	require.NoError(t, err)
+	assert.Equal(t, 2000, ladder.Sent, "Sentry's answer is a minute old; the node sent one since")
+
+	// 「[Fable 5.2] Sentry asked of the capped projects says less than the node itself sent: the node's count stands.」
+	took = 0
+	clock = now.Add(time.Hour)
+	for i := range 3 {
+		sent("uncapped-"+string(rune('a'+i)), clock.Add(-time.Duration(i+1)*time.Minute*10))
+	}
+	ladder, err = s.ladder(context.Background(), clock)
+	require.NoError(t, err)
+	assert.Equal(t, 4, ladder.Sent)
+	assert.Equal(t, "sentry", ladder.CountedBy)
+}

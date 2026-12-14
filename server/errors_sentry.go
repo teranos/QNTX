@@ -125,8 +125,17 @@ func (s *QNTXServer) ladder(ctx context.Context, now time.Time) (sentryLadder, e
 	// 「[Fable 5.2] over half its quota, and the island was told every error goes to Sentry again. Where Sentry」
 	// 「[Fable 5.2] cannot be asked the node's count stands, and CountedBy says so.」
 	if took, err := s.sentryTookThisPeriod(ctx, now); err == nil {
-		_, whole := sentryPeriod(now)
-		sent, daysLeft, countedBy = took, whole.Sub(now).Hours()/24, "sentry"
+		from, whole := sentryPeriod(now)
+		// 「[Fable 5.2] What Sentry said is up to sentryTookFor old, and it is asked only of projects with a cap of」
+		// 「[Fable 5.2] their own. So what the node sent since Sentry was asked is added, and the count is never less」
+		// 「[Fable 5.2] than what the node itself sent this period, whatever project took it.」
+		var sincePeriod, sinceAsked int
+		if err := s.nodeDB.QueryRowContext(ctx,
+			`SELECT COUNT(*), COALESCE(SUM(at >= ?), 0) FROM errors_to_sentry WHERE sent = 1 AND at >= ?`,
+			s.sentryPeriodAskedAt(now).Format(keptTime), from.Format(keptTime)).Scan(&sincePeriod, &sinceAsked); err != nil {
+			return sentryLadder{}, errors.Wrap(err, "failed to count what Sentry was sent this quota period")
+		}
+		sent, daysLeft, countedBy = max(took+sinceAsked, sincePeriod), whole.Sub(now).Hours()/24, "sentry"
 	}
 	ladder := shadeOf(sent, offeredAtLeast, daysLeft)
 	ladder.CountedBy = countedBy
