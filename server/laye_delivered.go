@@ -20,15 +20,21 @@ import (
 // laye hands it here, and it is the Node Agent's turn: said over the node's
 // own A2A, as what was collected here was (collected.go, deliverCollected).
 
-// layeDelivered runs what laye hands for the Node Agent. It answers the Task
-// the turn is.
+// layeDelivered runs what laye hands for the Node Agent, or for an element's
+// agent the node runs. It answers the Task the turn is.
 func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDelivered) (string, error) {
+	// 「[Opus 5.5] An element's agent is said to at its own tenant, as the Node Agent is at none.」
+	tenant := ""
 	if s.nodeAgent == nil || delivered.DID != s.nodeAgent.did {
-		return "", errors.Newf("%s is not this node's agent, and laye hands only what is the node's", delivered.DID)
+		element, runs := s.elementOfDID(delivered.DID)
+		if !runs {
+			return "", errors.Newf("%s is no agent this node runs, and laye hands only what is the node's", delivered.DID)
+		}
+		tenant = elementTenantPrefix + element
 	}
 	as := auth.Admitted(auth.LevelRoot)
 	said := context.WithValue(auth.WithAdmission(ctx, as), deliversCollected{}, true)
-	client, _, refused := s.ownClient(said, "")
+	client, _, refused := s.ownClient(said, tenant)
 	if refused != nil {
 		return "", errors.Newf("what laye released for %s was not said to it: %s", delivered.To, refused.GetSays())
 	}
@@ -43,11 +49,11 @@ func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDeliv
 		task = string(info.TaskID)
 	}
 	// Said, not done: whether the turn ran is its Task's state, not this line.
-	s.logger.Infow("What laye released for the Node Agent is said to it, as a Task", "to", delivered.To, "by", delivered.From, "task", task)
+	s.logger.Infow("What laye released for an agent of this node is said to it, as a Task", "to", delivered.To, "tenant", tenant, "by", delivered.From, "task", task)
 	if task != "" && len(delivered.Tasks) > 0 {
 		following := context.WithoutCancel(said)
 		sacred.Go("how a released say's turn ended, told to laye", func() {
-			s.tellLayeHowItEnded(following, a2asdk.TaskID(task), delivered)
+			s.tellLayeHowItEnded(following, a2asdk.TaskID(task), delivered, tenant)
 		})
 	}
 	return task, nil
@@ -73,8 +79,8 @@ type layeTurned struct {
 // 「[Fable 5.2] tellLayeHowItEnded follows the Task the released says became to its end and」
 // 「[Fable 5.2] hands laye what the Node Agent answered. laye keeps it on each say's own Task,」
 // 「[Fable 5.2] so whoever said it asks after that one Task and is told what came of it.」
-func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID, delivered auth.LayeDelivered) {
-	client, _, refused := s.ownClient(said, "")
+func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID, delivered auth.LayeDelivered, tenant string) {
+	client, _, refused := s.ownClient(said, tenant)
 	if refused != nil {
 		s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", refused.GetSays())
 		return

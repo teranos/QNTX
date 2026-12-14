@@ -122,10 +122,18 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 		fromDID = spokenBy(call.request)
 	}
 	if byNoPerson || connector && e.s.layeOrigin() != "" {
+		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: e.s.calledBy(fromDID), Says: says, Context: ec.ContextID}
+		// 「[Opus 5.5] An element's agent that took a name is the node's, as the Node Agent is:」
+		// 「[Opus 5.5] laye keeps what waits for it on ROOT's row and hands it back to the node.」
+		// 「[Opus 5.5] Kept on nobody's row, what was said to Loam (chat:node) was not delivered:」
+		// 「[Opus 5.5] "is not admitted at laye, so laye knows nobody's row to deliver to" (q, 2026-12-14).」
+		if _, runs := e.s.elementOfDID(ta.did); runs {
+			atLaye.ToDID, atLaye.Person, atLaye.Node = ta.did, e.s.nodesPerson(), true
+		}
 		said, err := e.s.collectSaid(ctx,
 			collectedFor{DID: ta.did, Called: ta.called, Tenant: ta.called},
 			collectedSaid{From: e.s.calledBy(fromDID), FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
-			layeSaid{To: ta.called, FromDID: fromDID, From: e.s.calledBy(fromDID), Says: says, Context: ec.ContextID})
+			atLaye)
 		if err != nil {
 			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "it was not collected for "+ta.called+", and was not said: "+err.Error())), nil)
 			return
