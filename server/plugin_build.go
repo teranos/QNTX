@@ -503,8 +503,8 @@ func (s *QNTXServer) buildRev(ctx context.Context, source buildSource) (string, 
 	return reader.Head(ctx, forge.AsNode, source.Repo, source.Branch, source.Path)
 }
 
-// throughThePrimary is repo as the primary asks GitHub for it, on a peer whose
-// primary holds GitHub (auth/github_for_peers.go); false where this node asks itself.
+// 「[Opus 5.5] throughThePrimary is repo as the primary asks GitHub for it, on a peer whose」
+// 「[Opus 5.5] primary holds GitHub (auth/github_for_peers.go); false where this node asks itself.」
 func (s *QNTXServer) throughThePrimary(repo forge.Repo) (gitHubRepo, bool) {
 	if !s.primaryGitHub.held {
 		return gitHubRepo{}, false
