@@ -288,6 +288,36 @@ func TestWhatIsSaidToANamespaceAgentIsWrittenInTheNamespace(t *testing.T) {
 	assert.Equal(t, "how long has the box been up?", whole.GetTranscript().GetTurns()[0].GetText())
 }
 
+// "Kill all other agents, they are disposable. Do Phase Three now"
+//
+// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent is said there」
+// 「[Opus 5.5] and nowhere else: one whose home qntx-agents cannot enter is refused, and」
+// 「[Opus 5.5] no claude -p runs it as root instead. The Node Agent runs as it did.」
+func TestWhereTheNodeKeepsAnAgentsCoreNoOtherAgentRunsAsRoot(t *testing.T) {
+	s, ran, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
+	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
+	require.Nil(t, refused)
+	underGround(t, filepath.Join(s.agentsDir, "garden", "claude-sonnet-5-5"))
+	s.agentsCore = true
+
+	_, refused = answeredAs(s, visitor, auth.LevelUser, []string{"garden"}, "say", sigil.Sent{"namespace": "garden", "harness": "claude", "says": "how long has the box been up?"})
+	require.NotNil(t, refused)
+	assert.Contains(t, refused.Says, "where qntx-agents cannot enter")
+	runs, err := os.ReadDir(ran)
+	require.NoError(t, err)
+	for _, run := range runs {
+		assert.NotContains(t, ranWith(t, ran, run.Name(), "args"), "-p", "the namespace's agent ran as root")
+	}
+
+	_, refused = saying(s, sigil.Sent{"says": "how long has the box been up?"})
+	require.Nil(t, refused, "the Node Agent is not moved")
+	theRunSaying(t, ran)
+}
+
 // "I want Pi to also serv the function of namespace agent alongside Claude
 // code namespace agent": a namespace holds an AGENT line in each harness, the
 // one in Pi an agent of its own, and the one in Claude Code stands.

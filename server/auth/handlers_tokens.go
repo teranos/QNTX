@@ -168,7 +168,7 @@ func (h *Handler) handleCreateToken(w http.ResponseWriter, r *http.Request, p Pr
 	for _, namespace := range namespaces {
 		// Naming a namespace is crossing into one, which ADR-027 puts at SUPER.
 		// am.toml is the only list of who that is, so being on it is the check.
-		if namespace != NamespaceDefault && !h.stillAdmitted(mintedBy) {
+		if namespace != NamespaceDefault() && !h.stillAdmitted(mintedBy) {
 			h.writeError(w, http.StatusForbidden, errRefused.Error(), nil)
 			return
 		}
@@ -544,7 +544,7 @@ func (h *Handler) handleClientNamespaces(w http.ResponseWriter, r *http.Request,
 	by, _ := p.Admitted()
 	// Naming a namespace is crossing into one, which ADR-027 puts at SUPER, the
 	// same as at minting.
-	if namespace != NamespaceDefault && !h.stillAdmitted(by) {
+	if namespace != NamespaceDefault() && !h.stillAdmitted(by) {
 		h.writeError(w, http.StatusForbidden, errRefused.Error(), nil)
 		return
 	}

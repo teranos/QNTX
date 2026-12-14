@@ -79,6 +79,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(phonesActionPath, s.HandlePhoneAction)
 	// 「[Opus 5.5] +10 of a project's full day with Sentry, as the island presses it (errors_sentry_day.go).」
 	s.answer(sentryRaisePath, s.HandleSentryRaise)
+	s.answer(sentryDayPath, s.HandleSentryDay)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.
@@ -107,6 +108,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	}
 	// 「[Opus 5.5] The node's own errors are a path it answers itself, as a sigil's is.」
 	ownPaths[errorsPath] = true
+	ownPaths[spansPath] = true
 	for _, name := range s.pluginRegistry.ListEnabled() {
 		// A plugin named as a path the node answers itself (rooms) does not take it over.
 		if ownPaths["/api/"+name] {
@@ -147,6 +149,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/debug", s.HandleDebug)                                              // Browser console debugging (dev mode only)
 	s.answer("/api/crash-test", s.HandleCrashTest)                                     // Flight recorder crash test (dev mode only)
 	s.answer(errorsPath, s.HandleErrors)                                               // The errors the node answered with (GET), all deleted (DELETE)
+	s.answer(spansPath, s.HandleSpans)                                                 // The spans the node ended (GET), all deleted (DELETE)
 	s.answer(errorsPath+"/", s.HandleErrors)                                           // One deleted (DELETE /api/errors/{key})
 	s.answer("/api/pulse/executions/", s.HandlePulseExecution)                         // Individual execution (GET) and logs (GET /logs)
 	s.answer("/api/pulse/schedules/", s.HandlePulseSchedule)                           // Individual schedule (GET/PATCH/DELETE)

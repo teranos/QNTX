@@ -64,20 +64,27 @@ func AgentsSocket() string {
 	return filepath.Join(CoreHome, ".local", "state", "herdr-core", "default", "default.sock")
 }
 
+// 「[Opus 5.5] KeepsAgents is whether this node keeps an agents' core: one run as root,」
+// 「[Opus 5.5] under systemd. Where it does, every agent but the Node Agent runs there.」
+func KeepsAgents() (bool, error) {
+	me, err := user.Current()
+	if err != nil {
+		return false, errors.Wrap(err, "who runs the node did not read")
+	}
+	if me.Uid != "0" {
+		return false, nil
+	}
+	booted, err := os.Stat("/run/systemd/system")
+	return err == nil && booted.IsDir(), nil
+}
+
 // 「[Opus 5.5] KeepAgents has the agents' core listen, made where it is missing: the」
 // 「[Opus 5.5] user, its quiet config, the binary it may run and the unit it runs in.」
 // 「[Opus 5.5] Only a node run as root, under systemd, keeps one; ran is whether this one」
 // 「[Opus 5.5] does, and started whether it started the core now.」
 func KeepAgents(ctx context.Context, binary string) (ran, started bool, err error) {
-	me, err := user.Current()
-	if err != nil {
-		return false, false, errors.Wrap(err, "who runs the node did not read")
-	}
-	if me.Uid != "0" {
-		return false, false, nil
-	}
-	if booted, err := os.Stat("/run/systemd/system"); err != nil || !booted.IsDir() {
-		return false, false, nil
+	if keeps, err := KeepsAgents(); err != nil || !keeps {
+		return false, false, err
 	}
 	if _, err := systemUser(AgentsUser, AgentsHome); err != nil {
 		return true, false, err
@@ -231,8 +238,19 @@ func AgentsServing() bool {
 // 「[Opus 5.5] given. The core starts sudo in CoreHome, and sudo enters at as qntx-agents:」
 // 「[Opus 5.5] the core could not, and on 2026-12-12 its terminal.run failed with "cannot」
 // 「[Opus 5.5] start /usr/bin/sudo: Permission denied (os error 13)".」
+//
+// 「[Opus 5.5] -E kept the core's own XDG_CONFIG_HOME and XDG_STATE_HOME too: on」
+// 「[Opus 5.5] 2026-12-13 the room's agent ran nix and was refused at」
+// 「[Opus 5.5] /var/lib/qntx-hc/.config/nix/registry.json, and was told where the core's」
+// 「[Opus 5.5] socket is by HC_TERMINAL_SOCKET. sudo sets them as qntx-agents' own, as the」
+// 「[Opus 5.5] rule's SETENV lets it, and says no socket. They stand before the command, as」
+// 「[Opus 5.5] sudo reads them only there: after --, sudo took one for the command.」
 func AsAgents(at string, args []string) []string {
-	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "-D", at, "--", AgentsClaude}, args...)
+	return append([]string{"/usr/bin/sudo", "-n", "-E", "-H", "-u", AgentsUser, "-D", at,
+		"XDG_CONFIG_HOME=" + filepath.Join(AgentsHome, ".config"),
+		"XDG_STATE_HOME=" + filepath.Join(AgentsHome, ".local", "state"),
+		"HC_TERMINAL_SOCKET=",
+		AgentsClaude}, args...)
 }
 
 // 「[Opus 5.5] PlaceClaude puts the node's Claude Code at AgentsClaude, root's and」

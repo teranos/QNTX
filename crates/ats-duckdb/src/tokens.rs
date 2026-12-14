@@ -522,24 +522,41 @@ impl TokenStore {
         Ok(true)
     }
 
+    /// 「[Opus 5.5] Forget the token with this hash: its object is deleted and it is no」
+    /// 「[Opus 5.5] longer held. A token past its expiry never works again, and enable」
+    /// 「[Opus 5.5] does not extend an expiry, so its object is only what every open lists.」
+    /// 「[Opus 5.5] A hash the open skipped is not held and its object is deleted all the」
+    /// 「[Opus 5.5] same; an absent object is what this asks for.」
+    ///
+    /// "22,110 access tokens for 23 users"
+    /// "WE DONT NEED TO KEEP SO MANY, NOT ALL ARE ALIVE"
+    pub fn forget(&mut self, hash: &str) -> Result<bool> {
+        let path = format!("{}/{}.json", self.prefix, hash);
+        self.objects.delete(Object::Token, &path)?;
+        self.by_hash.remove(hash);
+        Ok(true)
+    }
+
     /// Read every token object at the location: list the prefix, then fetch
     /// each object. A prefix holding nothing is a store that has never issued
     /// a token, which is empty and not broken. Any other failure is real and
     /// surfaces with what S3 said. A token whose hash is in `skip` is not
     /// fetched.
     fn load(&mut self, skip: &HashSet<String>) -> Result<()> {
-        for path in self.objects.list(Object::Tokens, &self.prefix)? {
-            let Some(hash) = path
-                .rsplit('/')
-                .next()
-                .and_then(|name| name.strip_suffix(".json"))
-            else {
-                continue;
-            };
-            if skip.contains(hash) {
-                continue;
-            }
-            let Some(bytes) = self.objects.get(Object::Token, &path)? else {
+        let wanted: Vec<String> = self
+            .objects
+            .list(Object::Tokens, &self.prefix)?
+            .into_iter()
+            .filter(|path| {
+                path.rsplit('/')
+                    .next()
+                    .and_then(|name| name.strip_suffix(".json"))
+                    .is_some_and(|hash| !skip.contains(hash))
+            })
+            .collect();
+        let fetched = self.objects.get_all(Object::Token, &wanted)?;
+        for (path, bytes) in wanted.into_iter().zip(fetched) {
+            let Some(bytes) = bytes else {
                 // Listed and then gone. This store is the only writer, so the
                 // listing was stale; the next open sees the truth.
                 continue;
@@ -651,6 +668,27 @@ mod tests {
             reopened.summaries()[0].return_address,
             "https://app.example/callback"
         );
+    }
+
+    /// 「[Opus 5.5] A forgotten token is gone from the next open, whether this open held」
+    /// 「[Opus 5.5] it or skipped it.」
+    #[test]
+    fn a_forgotten_token_is_not_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(&dir);
+        s.put(record("f1", "hash-f1")).unwrap();
+        s.put(record("f2", "hash-f2")).unwrap();
+        s.put(record("k1", "hash-k1")).unwrap();
+        s.forget("hash-f1").unwrap();
+
+        let skip: HashSet<String> = ["hash-f2".to_string()].into();
+        let mut skipping =
+            TokenStore::open_skipping(format!("file://{}", dir.path().display()), &skip).unwrap();
+        skipping.forget("hash-f2").unwrap();
+
+        let reopened = store(&dir);
+        let held: Vec<String> = reopened.list().into_iter().map(|t| t.hash).collect();
+        assert_eq!(held, vec!["hash-k1".to_string()]);
     }
 
     /// A namespace's GitHub token is spent at GitHub by the node (ADR-043).

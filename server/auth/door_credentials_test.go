@@ -15,10 +15,10 @@ import (
 func TestCredentialsComeBackPerDoor(t *testing.T) {
 	store := credentialStoreForTest(t)
 
-	require.NoError(t, store.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault, legacyUserHandle))
+	require.NoError(t, store.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault(), legacyUserHandle))
 	require.NoError(t, store.saveAt(credential("at-garden"), "did:key:ztwo", mastodonAccount, "garden", legacyUserHandle))
 
-	atDefault, err := store.doorCredentials(NamespaceDefault)
+	atDefault, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, atDefault, 1)
 	assert.Equal(t, []byte("at-default"), atDefault[0].ID)
@@ -36,24 +36,24 @@ func TestCredentialsComeBackPerDoor(t *testing.T) {
 func TestCredentialsComeBackPerRoutesAtADoor(t *testing.T) {
 	store := credentialStoreForTest(t)
 
-	require.NoError(t, store.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault, legacyUserHandle))
-	require.NoError(t, store.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault, legacyUserHandle))
-	require.NoError(t, store.saveAt(credential("stranger"), "did:key:zother", "google:stranger", NamespaceDefault, legacyUserHandle))
+	require.NoError(t, store.saveAt(credential("laptop"), "did:key:zlaptop", mastodonAccount, NamespaceDefault(), legacyUserHandle))
+	require.NoError(t, store.saveAt(credential("phone"), "did:key:zphone", "apple:001750", NamespaceDefault(), legacyUserHandle))
+	require.NoError(t, store.saveAt(credential("stranger"), "did:key:zother", "google:stranger", NamespaceDefault(), legacyUserHandle))
 
-	both, err := store.doorCredentialsFor(NamespaceDefault, []string{mastodonAccount, "apple:001750"})
+	both, err := store.doorCredentialsFor(NamespaceDefault(), []string{mastodonAccount, "apple:001750"})
 	require.NoError(t, err)
 	require.Len(t, both, 2)
 
-	forMastodon, err := store.doorCredentialsFor(NamespaceDefault, []string{mastodonAccount})
+	forMastodon, err := store.doorCredentialsFor(NamespaceDefault(), []string{mastodonAccount})
 	require.NoError(t, err)
 	require.Len(t, forMastodon, 1)
 	assert.Equal(t, []byte("laptop"), forMastodon[0].ID)
 
-	nobody, err := store.doorCredentialsFor(NamespaceDefault, []string{"google:nobody"})
+	nobody, err := store.doorCredentialsFor(NamespaceDefault(), []string{"google:nobody"})
 	require.NoError(t, err)
 	assert.Empty(t, nobody)
 
-	none, err := store.doorCredentialsFor(NamespaceDefault, nil)
+	none, err := store.doorCredentialsFor(NamespaceDefault(), nil)
 	require.NoError(t, err)
 	assert.Empty(t, none)
 
@@ -67,7 +67,7 @@ func TestCredentialsComeBackPerRoutesAtADoor(t *testing.T) {
 func TestADoorWithNoRegistrationsIsEmpty(t *testing.T) {
 	store := credentialStoreForTest(t)
 
-	require.NoError(t, store.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault, legacyUserHandle))
+	require.NoError(t, store.saveAt(credential("at-default"), "did:key:zone", mastodonAccount, NamespaceDefault(), legacyUserHandle))
 
 	none, err := store.doorCredentials("pond")
 	require.NoError(t, err)
@@ -84,7 +84,7 @@ func TestCredentialsFromBeforeDoorsSitAtDefault(t *testing.T) {
 	// save is the shape the node wrote with before a door was a thing.
 	require.NoError(t, store.save(credential("enrolled-before-doors"), "did:key:zone", mastodonAccount))
 
-	atDefault, err := store.doorCredentials(NamespaceDefault)
+	atDefault, err := store.doorCredentials(NamespaceDefault())
 	require.NoError(t, err)
 	require.Len(t, atDefault, 1)
 	assert.Equal(t, []byte("enrolled-before-doors"), atDefault[0].ID)

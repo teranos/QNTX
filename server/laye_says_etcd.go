@@ -22,17 +22,22 @@ func layeSays() auth.LayeSays {
 	if err != nil || cfg.Etcd.Endpoint == "" {
 		return nil
 	}
-	keys := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/keys/"}
-	admitted := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/admitted/"}
+	return layeSaysFrom(
+		&etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/keys/"},
+		&etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/admitted/"},
+	)
+}
+
+// layeSaysFrom is layeSays read from these two prefixes.
+func layeSaysFrom(keys, admitted *etcdPrefix) auth.LayeSays {
 	return func(did string) (string, bool, error) {
 		if person, found, err := personOf(keys, did); err != nil || found {
 			return person, found, err
 		}
-		held, err := admitted.held()
+		raw, found, err := admitted.value(did)
 		if err != nil {
 			return "", false, err
 		}
-		raw, found := held[did]
 		if !found {
 			return "", false, nil
 		}
@@ -58,20 +63,17 @@ func layeUserOf() auth.LayeUserOf {
 	routes := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/routes/"}
 	users := &etcdPrefix{endpoint: cfg.Etcd.Endpoint, prefix: "/users/"}
 	return func(route string) (string, []string, bool, error) {
-		held, err := routes.held()
+		id, found, err := routes.value(route)
 		if err != nil {
 			return "", nil, false, err
 		}
-		id, found := held[route]
 		if !found || len(id) == 0 {
 			return "", nil, false, nil
 		}
-		kept, err := users.held()
+		raw, found, err := users.value(string(id))
 		if err != nil {
 			return "", nil, false, err
 		}
-		// 「[Opus 5.5] Held names each key under the prefix: /users/<id> is held as <id>.」
-		raw, found := kept[string(id)]
 		if !found {
 			return string(id), []string{route}, true, nil
 		}
@@ -99,13 +101,9 @@ func layeUserOf() auth.LayeUserOf {
 
 // personOf is the person laye's /keys/ record names for did.
 func personOf(keys *etcdPrefix, did string) (string, bool, error) {
-	held, err := keys.held()
-	if err != nil {
+	raw, found, err := keys.value(did)
+	if err != nil || !found {
 		return "", false, err
-	}
-	raw, found := held[did]
-	if !found {
-		return "", false, nil
 	}
 	var yes struct {
 		Person string `json:"person"`
@@ -141,4 +139,21 @@ func (e *etcdPrefix) held() (map[string][]byte, error) {
 		return nil, errors.Wrapf(err, "laye's %s was not read from etcd at %s", e.prefix, e.endpoint)
 	}
 	return held, nil
+}
+
+// "More PERF please. biggest PERF opportunities"
+//
+// value is what the one key name holds under the prefix, and whether it is
+// held. Every request a session signs asks whose its key is, so that costs the
+// keys named: on q, reading the whole of /keys/ and /admitted/ for each one
+// took five seconds a request, one request at a time behind this prefix's
+// lock (2026-12-14).
+func (e *etcdPrefix) value(name string) ([]byte, bool, error) {
+	key := e.prefix + name
+	read, err := e.read(key)
+	if err != nil {
+		return nil, false, errors.Wrapf(err, "laye's %s was not read", key)
+	}
+	kept, found := read[key]
+	return kept.Value, found, nil
 }

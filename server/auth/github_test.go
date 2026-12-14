@@ -132,15 +132,15 @@ func TestGitHubExchangeRefusesAUserWithNoID(t *testing.T) {
 // fail, so it is not drawn.
 func TestGitHubIsOfferedOnlyOnceConfigured(t *testing.T) {
 	h := &Handler{users: &memUsers{}}
-	_, known := h.providerAt(NamespaceDefault, "github")
+	_, known := h.providerAt(NamespaceDefault(), "github")
 	assert.False(t, known, "github before it is configured")
 
 	h.SetGitHubClient("client-id", "client-secret")
-	p, known := h.providerAt(NamespaceDefault, "github")
+	p, known := h.providerAt(NamespaceDefault(), "github")
 	require.True(t, known, "github once configured")
 	assert.Equal(t, githubAuthHost, hostFor(p, "evil.example.com"))
 
 	h.SetGitHubClient("client-id", "")
-	_, known = h.providerAt(NamespaceDefault, "github")
+	_, known = h.providerAt(NamespaceDefault(), "github")
 	assert.False(t, known, "github with half a client")
 }

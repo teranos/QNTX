@@ -78,7 +78,7 @@ func TestOnlyAClientIsGuided(t *testing.T) {
 	h, store := grantHandler(t)
 	session, err := h.sessions.create(mastodonAccount, User{})
 	require.NoError(t, err)
-	_, id, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault}})
+	_, id, err := store.Create(NewToken{Label: "cron", MintedBy: mastodonAccount, Level: LevelAttestor, Namespaces: []string{NamespaceDefault()}})
 	require.NoError(t, err)
 
 	rec := httptest.NewRecorder()

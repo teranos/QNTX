@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	// 「[Opus 5.5] sentryRaisePath is where +10 on the island is carried (phones_island.go).」
+	// 「[Opus 5.5] sentryRaisePath is where +10 is pressed, in the Sentry day element in QNTX-Web.」
 	sentryRaisePath = "/api/sentry/raise"
 	// 「[Opus 5.5] sentryRaisedBy is what one press raises a project's day by, and how many held back it sends.」
 	sentryRaisedBy = 10
@@ -34,6 +34,8 @@ const (
 	sentryTookFor = 5 * time.Minute
 	// 「[Opus 5.5] nodeSentryProject is the project of the node's own DSN, where am.toml names none.」
 	nodeSentryProject = "qntx-go"
+	// 「[Opus 5.5] sentryDayPath is each capped project's day, as the Sentry day element reads it.」
+	sentryDayPath = "/api/sentry/day"
 )
 
 // "QNTX can distribute error sentry projects because everything gets sent there anyways"
@@ -208,15 +210,6 @@ func (s *QNTXServer) daysFull(ctx context.Context, now time.Time) ([]dayFull, er
 	return full, nil
 }
 
-// 「[Opus 5.5] raisePress is +10 of a project on the island.」
-func raisePress(one dayFull) waitsPress {
-	return waitsPress{
-		Says: "+10 " + one.Project, Does: "approve", Path: sentryRaisePath,
-		Sent: map[string]string{"project": one.Project},
-		Then: fmt.Sprintf("%s takes %d today; its latest %d held back are sent", one.Project, one.PerDay+sentryRaisedBy, sentryRaisedBy),
-	}
-}
-
 // 「[Opus 5.5] dayRaised is what +10 did: the project's cap today, and the held back errors it sent.」
 type dayRaised struct {
 	Project string   `json:"project"`
@@ -324,4 +317,31 @@ func (s *QNTXServer) HandleSentryRaise(w http.ResponseWriter, r *http.Request) {
 	}
 	s.logger.Named("errors").Infow("A project's cap was raised for today", "project", raised.Project, "per_day", raised.PerDay, "sent", len(raised.Sent))
 	writeJSON(w, http.StatusOK, raised)
+}
+
+// "an element for it in Web"
+// 「[Opus 5.5] HandleSentryDay is each project with a cap, its day now: what it took, of what it takes today, by」
+// 「[Opus 5.5] whose count, and whether it is full. GET. No line names this path, so ROOT alone reaches it.」
+func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	now := time.Now()
+	projects := []sentryDayOf{}
+	for project := range logger.SentryPerDay() {
+		today, err := s.projectDay(r.Context(), project, now)
+		if err != nil {
+			writeWrappedError(w, s.logger, err, "the day of "+project+" was not read", http.StatusInternalServerError)
+			return
+		}
+		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full()})
+	}
+	slices.SortFunc(projects, func(a, b sentryDayOf) int { return strings.Compare(a.Project, b.Project) })
+	writeJSON(w, http.StatusOK, map[string]any{"day": now.UTC().Format(time.DateOnly), "raised_by": sentryRaisedBy, "projects": projects})
+}
+
+// 「[Opus 5.5] sentryDayOf is one project's day as the element reads it.」
+type sentryDayOf struct {
+	dayFull
+	Full bool `json:"full"`
 }

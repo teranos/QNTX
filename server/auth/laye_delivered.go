@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	errors "github.com/teranos/sacred-error"
 )
 
 // "yeah, because right now, i dont even see the outgoing towards node agent in ag right? yeah thats fucked up as well"
@@ -34,12 +36,37 @@ func (h *Handler) SetLayeDelivered(run func(ctx context.Context, delivered LayeD
 	h.layeDelivered = run
 }
 
+// "no, laye should be the only way"
+//
+// 「[Fable 5.2] SetLayeHandedTo has the node take back what the laye it hands to released:」
+// 「[Fable 5.2] key answers that laye's did:key, as the laye says it at its own origin.」
+func (h *Handler) SetLayeHandedTo(key func(ctx context.Context) (string, error)) {
+	h.layeHandedTo = key
+}
+
+// 「[Fable 5.2] layeHandingBack is whether a delivery is signed by the laye that collects」
+// 「[Fable 5.2] for this node: the laye in front of it, or, with none in front, the laye」
+// 「[Fable 5.2] am.toml names to hand to.」
+func (h *Handler) layeHandingBack(r *http.Request, now time.Time) error {
+	if h.laye != "" {
+		return h.layeAsking(r, now)
+	}
+	if h.layeHandedTo == nil {
+		return errors.New("no laye is in front of this node (laye.did), and it hands what is said to its agent to none (laye.origin)")
+	}
+	laye, err := h.layeHandedTo(r.Context())
+	if err != nil {
+		return err
+	}
+	return h.signedByLaye(r, now, laye)
+}
+
 func (h *Handler) handleLayeDelivered(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		h.writeError(w, http.StatusMethodNotAllowed, layeDeliveredPath+" answers POST", nil)
 		return
 	}
-	if err := h.layeAsking(r, time.Now()); err != nil {
+	if err := h.layeHandingBack(r, time.Now()); err != nil {
 		h.writeError(w, http.StatusUnauthorized, err.Error(), nil)
 		return
 	}

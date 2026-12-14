@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
+	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -42,6 +44,20 @@ var sessionSilent = 3 * time.Minute
 // sessionWaitsOnAPerson is how long a session that waits on a person is
 // waited on before the turn answers that it waits.
 var sessionWaitsOnAPerson = time.Hour
+
+// 「[Opus 5.5] roomFrom is the mycelia room in the agents' core is decided from: this」
+// 「[Opus 5.5] machine's, as the user the turn runs as asks it.」
+var roomFrom = func() (herdr.Mycelia, error) {
+	socket, err := mycelia.SocketOfNode()
+	if err != nil {
+		return nil, err
+	}
+	return herdr.MyceliaAt(socket), nil
+}
+
+// 「[Opus 5.5] roomSaid is told what was decided of room in the agents' core: the plugin's」
+// 「[Opus 5.5] stderr, which the node keeps as the plugin's log.」
+var roomSaid = func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }
 
 // inSession is where a turn said in a session in herdr-core is read from.
 type inSession struct {
@@ -85,11 +101,43 @@ func (t inSession) core() herdr.Core {
 	return herdr.Core{HC: t.HC, Socket: t.Socket}
 }
 
+// 「[Opus 5.5] DoorsLabel is the label a session's terminal keeps of the doors it was given:」
+// 「[Opus 5.5] each MCP server's URL, as the session was started with them.」
+const DoorsLabel = "qntx-doors"
+
+// 「[Opus 5.5] doors is each MCP server's URL the turn is said with, in one line.」
+func (s Said) doors() string {
+	urls := make([]string, 0, len(s.MCP))
+	for _, server := range s.MCP {
+		urls = append(urls, server.URL)
+	}
+	return strings.Join(urls, " ")
+}
+
+// 「[Opus 5.5] endedToResume is whether a live session is ended between turns and resumed:」
+// 「[Opus 5.5] one started before the node started that was given other doors than it is」
+// 「[Opus 5.5] now, or one herdr-core never had a status from.」
+func endedToResume(term hcTerminal, doors string, nodeStarted time.Time) bool {
+	if term.Status == nil {
+		return true
+	}
+	return term.CreatedMS < nodeStarted.UnixMilli() && term.Labels[DoorsLabel] != doors
+}
+
 // hcTerminal is what herdr-core says of a terminal.
 type hcTerminal = herdr.Terminal
 
 // hcGet is the terminal as herdr-core says it, and whether it is live.
+//
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] As the core's feed last heard it, where the feed holds it (herdr phase 4):」
+// 「[Opus 5.5] a turn read on every 200 ms asked the core each time. One the feed does」
+// 「[Opus 5.5] not hold yet, as one just started, is asked of the core.」
 func hcGet(ctx context.Context, core herdr.Core, terminal string) (hcTerminal, bool, error) {
+	if heard, held, err := herdr.FeedOf(core).Terminal(terminal); err == nil && held {
+		return heard, heard.State == "live", nil
+	}
 	var got hcTerminal
 	if err := core.Call(ctx, "terminal.get", map[string]any{"terminal": terminal}, &got); err != nil {
 		var refused *herdr.Refused
@@ -122,10 +170,19 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// its MCP servers stopped answering when that node did, and Claude Code
 	// does not reach them again. It is ended between turns and resumed.
 	//
+	// "In terms of making a big push on the herdr-core phases work."
+	//
+	// 「[Opus 5.5] Unless its doors are where they were (herdr phase 5): Claude Code asks an」
+	// 「[Opus 5.5] MCP server that went away again, and finds it where it was. On q the Node」
+	// 「[Opus 5.5] Agent's lost the node's MCP at the restarts of 2026-12-13 22:48 and 2026-12-14」
+	// 「[Opus 5.5] 09:02, and had it again in the same turn, at the door it keeps. A session is」
+	// 「[Opus 5.5] ended for the node it was started by only when a door it was given moved.」
+	//
 	// 「[Opus 5.5] A session herdr-core never had a status from is no session a turn can be
 	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
 	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
-	if live && (term.CreatedMS < nodeStarted.UnixMilli() || term.Status == nil) {
+	doors := s.doors()
+	if live && endedToResume(term, doors, nodeStarted) {
 		if err := core.Call(ctx, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
 			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
@@ -162,6 +219,18 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			if err := herdr.GiveToAgents(s.Home); err != nil {
 				return false, err
 			}
+			// "2 isn’t based on anything when we upgrade the node"
+			m, err := roomFrom()
+			if err != nil {
+				return false, err
+			}
+			said := roomSaid
+			if s.Waits != nil {
+				said = func(line string) { roomSaid(line); s.Waits(line) }
+			}
+			if err := herdr.Room(ctx, core, m, name, said); err != nil {
+				return false, err
+			}
 			command, cwd = herdr.AsAgents(at, args), herdr.CoreHome
 		} else {
 			binary, argv, err := Invocation(s.Binary, args)
@@ -177,7 +246,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{"qntx-session": s.Session}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{"qntx-session": s.Session, herdr.SentLabel: "0", DoorsLabel: doors}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
@@ -212,6 +281,12 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	}
 	if err := os.WriteFile(stream+".pid", []byte(strconv.Itoa(term.Pid)), 0o600); err != nil {
 		return false, errors.Wrapf(err, "the session's pid was not kept beside %s", stream)
+	}
+	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
+	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
+	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
+	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
+		return false, errors.WithSecondaryError(err, ended(stream))
 	}
 	if err := core.Call(ctx, "terminal.send", map[string]any{"terminal": name, "text": s.Says}, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
@@ -269,8 +344,15 @@ func ready(ctx context.Context, core herdr.Core, name string) (hcTerminal, error
 	}
 }
 
-// onboarded marks config's Claude Code as set up and at as trusted, so a
-// session started there asks nobody anything before it is said to.
+// "the session qntx-d9aa534217f147a9b175646c478 in herdr-core waits on a person (): dialog open"
+// 「[Fable 5.2] rendererOffers is how often Claude Code offers its fullscreen renderer」
+// 「[Fable 5.2] before it stops: at that count in .claude.json it offers it no more」
+// 「[Fable 5.2] (2.1.322: fullscreenUpsellSeenCount below 3 opens the dialog).」
+const rendererOffers = 3
+
+// 「[Fable 5.2] onboarded marks config's Claude Code as set up, at as trusted and the」
+// 「[Fable 5.2] fullscreen renderer as offered, so a session started there asks nobody」
+// 「[Fable 5.2] anything before it is said to.」
 func onboarded(config, at string) error {
 	path := filepath.Join(config, ".claude.json")
 	held := map[string]any{}
@@ -291,8 +373,12 @@ func onboarded(config, at string) error {
 	if project == nil {
 		project = map[string]any{}
 	}
-	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true {
+	offered, _ := held["fullscreenUpsellSeenCount"].(float64)
+	if held["hasCompletedOnboarding"] == true && held["theme"] != nil && project["hasTrustDialogAccepted"] == true && offered >= rendererOffers {
 		return nil
+	}
+	if offered < rendererOffers {
+		held["fullscreenUpsellSeenCount"] = rendererOffers
 	}
 	held["hasCompletedOnboarding"] = true
 	if held["theme"] == nil {

@@ -1,0 +1,110 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/otlp"
+	qntxtest "github.com/teranos/QNTX/internal/testing"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
+)
+
+func spansServer(t *testing.T) *QNTXServer {
+	otlp.TakeKept()
+	return &QNTXServer{nodeDB: qntxtest.CreateTestDB(t), logger: zap.NewNop().Sugar()}
+}
+
+// 「[Opus 5.5] A tracer that hands its spans to the node's own processor and to nothing else: no endpoint, no Sentry.」
+func keepingTracer(t *testing.T) trace.Tracer {
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(otlp.Keeping()))
+	t.Cleanup(func() { _ = provider.Shutdown(context.Background()) })
+	return provider.Tracer("spans_kept_test")
+}
+
+func readSpans(t *testing.T, s *QNTXServer, query string) []spanKept {
+	listed := httptest.NewRecorder()
+	s.HandleSpans(listed, httptest.NewRequest(http.MethodGet, spansPath+query, nil))
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	var read struct {
+		Spans []spanKept `json:"spans"`
+	}
+	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &read))
+	return read.Spans
+}
+
+// "just make it so we also keep spans for some time in qntx"
+// 「[Opus 5.5] A span the node ends, with no endpoint and no Sentry, is read back from /api/spans:」
+// 「[Opus 5.5] its trace, its parent, how long it took and how it ended.」
+func TestASpanTheNodeEndedIsReadBackWithHowLongItTook(t *testing.T) {
+	s := spansServer(t)
+	tracer := keepingTracer(t)
+	start := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+
+	ctx, request := tracer.Start(context.Background(), "GET /api/errors",
+		trace.WithSpanKind(trace.SpanKindServer), trace.WithTimestamp(start),
+		trace.WithAttributes(attribute.Int("http.response.status_code", 200)))
+	_, store := tracer.Start(ctx, "store.read", trace.WithTimestamp(start.Add(time.Millisecond)))
+	store.SetStatus(codes.Error, "the store was slow")
+	store.End(trace.WithTimestamp(start.Add(1201 * time.Millisecond)))
+	request.End(trace.WithTimestamp(start.Add(1250 * time.Millisecond)))
+
+	s.writeSpansOnce(context.Background(), start.Add(2*time.Second))
+	spans := readSpans(t, s, "")
+	require.Len(t, spans, 2)
+	byName := map[string]spanKept{}
+	for _, span := range spans {
+		byName[span.Name] = span
+	}
+	served, read := byName["GET /api/errors"], byName["store.read"]
+	assert.Equal(t, int64(1250*time.Millisecond), served.TookNs)
+	assert.Equal(t, "server", served.Kind)
+	assert.Equal(t, "", served.ParentSpanID)
+	assert.JSONEq(t, `{"http.response.status_code": 200}`, string(served.Attributes))
+	assert.Equal(t, int64(1200*time.Millisecond), read.TookNs)
+	assert.Equal(t, served.SpanID, read.ParentSpanID)
+	assert.Equal(t, served.TraceID, read.TraceID)
+	assert.Equal(t, "Error", read.Status)
+	assert.Equal(t, "the store was slow", read.StatusMessage)
+
+	whole := readSpans(t, s, "?trace="+served.TraceID)
+	require.Len(t, whole, 2)
+	assert.Equal(t, "GET /api/errors", whole[0].Name, "a trace reads in the order its spans started")
+}
+
+// "for some time"
+// 「[Opus 5.5] A row goes seven days after its span ended, and DELETE empties the table.」
+func TestASpanGoesSevenDaysAfterItEndedAndDeleteEmptiesThem(t *testing.T) {
+	s := spansServer(t)
+	tracer := keepingTracer(t)
+	at := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
+	ctx := context.Background()
+
+	_, old := tracer.Start(ctx, "old", trace.WithTimestamp(at))
+	old.End(trace.WithTimestamp(at.Add(time.Second)))
+	s.writeSpansOnce(ctx, at.Add(time.Minute))
+	_, recent := tracer.Start(ctx, "recent", trace.WithTimestamp(at.Add(spansKeptFor-time.Minute)))
+	recent.End(trace.WithTimestamp(at.Add(spansKeptFor)))
+	s.writeSpansOnce(ctx, at.Add(spansKeptFor))
+	assert.Len(t, readSpans(t, s, ""), 2)
+
+	s.writeSpansOnce(ctx, at.Add(spansKeptFor+2*time.Second))
+	left := readSpans(t, s, "")
+	require.Len(t, left, 1, "the one that ended over seven days ago is gone")
+	assert.Equal(t, "recent", left[0].Name)
+
+	emptied := httptest.NewRecorder()
+	s.HandleSpans(emptied, httptest.NewRequest(http.MethodDelete, spansPath, nil))
+	require.Equal(t, http.StatusOK, emptied.Code)
+	assert.JSONEq(t, `{"deleted": 1}`, emptied.Body.String())
+	assert.Empty(t, readSpans(t, s, ""))
+}

@@ -80,3 +80,56 @@ func TestTheNodeTellsLayeHowAReleasedTurnEnded(t *testing.T) {
 	require.NotEmpty(t, ended.Artifacts)
 	assert.Equal(t, "Up 3 days.", ended.Artifacts[0].Parts[0].Text())
 }
+
+// "What is the change and why are you asking permission for it?"
+//
+// 「[Opus 5.5] What laye released for an element's agent the node runs is that agent's turn,」
+// 「[Opus 5.5] at its own tenant, and laye is told how it ended; a DID the node runs no agent」
+// 「[Opus 5.5] of is refused.」
+func TestWhatLayeReleasedForAnElementsAgentIsItsTurn(t *testing.T) {
+	srv, _, _ := nodeAgentOverA2A(t, "")
+	require.NotNil(t, srv.nodeDID)
+	var mu sync.Mutex
+	var told []layeTurned
+	laye := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var one layeTurned
+		if r.URL.Path == turnedPath && json.Unmarshal(body, &one) == nil {
+			mu.Lock()
+			told = append(told, one)
+			mu.Unlock()
+		}
+		_, _ = w.Write([]byte(`{"kept":1}`))
+	}))
+	t.Cleanup(laye.Close)
+	srv.deps.cfg.Laye.Origin = laye.URL
+	asked := layeTurnAsked
+	layeTurnAsked = 10 * time.Millisecond
+	t.Cleanup(func() { layeTurnAsked = asked })
+
+	agent, refused := srv.holdElementAgent("chat:node")
+	require.Nil(t, refused)
+	element, runs := srv.elementOfDID(agent.did)
+	require.True(t, runs, "the node does not know the element's agent by its DID")
+	assert.Equal(t, "chat:node", element)
+
+	_, err := srv.layeDelivered(context.Background(), auth.LayeDelivered{DID: "did:key:z6MkNobodyHere", To: "Nobody", Says: "hi"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is no agent this node runs")
+
+	task, err := srv.layeDelivered(context.Background(), auth.LayeDelivered{
+		DID: agent.did, To: "Loam", From: "Lamplighter",
+		Says: "how long has the box been up?", Tasks: []string{"laye-task-9"},
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, task, "the element's turn is a Task")
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(told) == 1
+	}, 10*time.Second, 20*time.Millisecond, "laye was not told how the element's turn ended")
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"laye-task-9"}, told[0].Tasks)
+	assert.Equal(t, "TASK_STATE_COMPLETED", told[0].State, told[0].Says)
+}

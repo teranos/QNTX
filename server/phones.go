@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
-	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -83,6 +82,14 @@ type waitsShown struct {
 	// "Don't we have room for a third one if you used space more efficiently?"
 	// 「[Opus 5.5] shows is each whole Error the expanded island draws under the refusal, each a tap opens.」
 	shows []json.RawMessage
+	// "One row per violating project and a link to the App and an element for it in Web"
+	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
+	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
+	rows []string
+	// 「[Fable 5.2] head and side are the two short lines left and right of the camera in slot 1 of the expanded」
+	// 「[Fable 5.2] island (ios-common, head and side).」
+	head, side []string
+	link       string
 	// "Alert on new."
 	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
 	alerts []insight
@@ -188,6 +195,11 @@ func shownAs(shown waitsShown) string {
 	for _, one := range shown.shows {
 		raw = append(raw, one...)
 	}
+	// 「[Opus 5.5] A row or the link changed is the island changed: a second project full the same day is pushed.」
+	for _, row := range shown.rows {
+		raw = append(append(raw, 0), row...)
+	}
+	raw = append(append(raw, 0), shown.link...)
 	sum := sha256.Sum256(append(raw, shown.opens...))
 	return hex.EncodeToString(sum[:8])
 }
@@ -400,14 +412,18 @@ var leavesAfter = time.Minute
 func (s *QNTXServer) keepShowingWhatWaits() {
 	tick := time.NewTicker(collectedLooked)
 	defer tick.Stop()
+	// 「[Opus 5.5] A session that begins to wait on a person is shown as the core says it」
+	// 「[Opus 5.5] (herdr phase 4), not at the next look.」
+	sessionsChanged := s.coreFeeds.told()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
-			if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
-				s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
-			}
+		case <-sessionsChanged:
+		}
+		if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
+			s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
 		}
 	}
 }
@@ -653,7 +669,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 	var sentryWears *errors.Error
 	var sentryStale time.Time
 	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
-	var blocked []herdr.Terminal
+	var blocked []blockedSession
 	var sessionsErr error
 	sessionsRead := false
 	for token, stands := range live {
@@ -665,7 +681,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 			// 「[Opus 5.5] Sentry refusing errors stands as long as Sentry says it, and ends saying it was seen no more.」
 			if !sentryRead {
 				var standing sentryStanding
-				if standing, sentryStands = s.sentryStandingNow(ctx, now); sentryStands {
+				if standing, sentryStands = s.whatStandsOfSentry(ctx, now); sentryStands {
 					sentryNow, sentryWears = sentryShown(s.latestErrors, standing, now)
 					sentryStale = standing.until
 				}
