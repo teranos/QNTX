@@ -56,7 +56,7 @@ ROOT generates the webhook's secret with the `github` signum's webhook sigil, se
 
 ## What happens
 
-"I expected to also see the plugin README if there is one."
+"I expected to also see the plugin README if there is one." -> should be owned by
 
 "you can now immediately see, you need to do some separate shit first"
 
