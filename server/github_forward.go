@@ -10,6 +10,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -24,20 +25,27 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
+	"golang.org/x/time/rate"
 )
 
 const (
 	githubForwardLine  = "forward:"
 	forwardHandlerName = "github.forward"
-	// 「[Opus 5.5] forwardUnanswered is on the error of a forward the far node never answered,」
-	// 「[Opus 5.5] which is what the sweep reads a failed job for.」
+	// 「[Opus 5.5] forwardUnanswered is on the error of a forward the far node never answered.」
 	forwardUnanswered = "the far node did not answer"
 	// 「[Opus 5.5] forwardWait is how long the far node has: it handles the delivery before it answers.」
 	forwardWait = 2 * time.Minute
-	// 「[Opus 5.5] forwardSweepEvery is how often a forward nobody answered is queued again.」
+	// 「[Opus 5.5] forwardSweepEvery is how often the forwards waiting are passed over.」
 	forwardSweepEvery = time.Minute
-	// 「[Opus 5.5] forwardsSwept is how many failed forwards nobody answered one sweep reads.」
-	forwardsSwept = 1000
+	// "but you need to realise L is my laptop, so its expected to go down sometimes"
+	//
+	// 「[Opus 5.5] forwardsPerSecond is how fast forwards go to one far node. l limits one」
+	// 「[Opus 5.5] caller to 10 a second with a burst of 20; q released its whole backlog at」
+	// 「[Opus 5.5] once when l answered again, and l refused it with 429.」
+	forwardsPerSecond = 5
+	// 「[Opus 5.5] forwardsResent is how many forwards one pass sends a far node that」
+	// 「[Opus 5.5] answers: a minute of them at forwardsPerSecond.」
+	forwardsResent = forwardsPerSecond * 60
 	// "unresponsive far node needs to be more ok with how QNTX works"
 	//
 	// 「[Fable 5.1] forwardKeptFor is how long a queued forward waits for the far node. On q」
@@ -47,6 +55,17 @@ const (
 	forwardKeptFor = 24 * time.Hour
 	// 「[Fable 5.1] forwardsDroppedPerPass is how many one statement cancels.」
 	forwardsDroppedPerPass = 1000
+	// "but we dont need ot keep them forever"
+	//
+	// 「[Opus 5.5] forwardRemembered is how long a settled forward's row, without its body,」
+	// 「[Opus 5.5] refuses a redelivery: GitHub redelivers only what it sent within three days.」
+	forwardRemembered = 3 * 24 * time.Hour
+	// 「[Opus 5.5] A forward waits, then is delivered, refused by the far node's own answer,」
+	// 「[Opus 5.5] or dropped at forwardKeptFor.」
+	forwardWaiting      = "waiting"
+	forwardDelivered    = "delivered"
+	forwardRefused      = "refused"
+	forwardDroppedState = "dropped"
 	// 「[Fable 5.1] forwardDropped is the error on a forward dropped at its horizon.」
 	forwardDropped = "the far node did not take it within 24h, dropped"
 )
@@ -102,21 +121,8 @@ type forwardPayload struct {
 	Body      []byte `json:"body"`
 }
 
-// 「[Opus 5.5] forwardJob is the job that hands one delivery to one node. Its ID is the」
-// 「[Opus 5.5] delivery's and the node's, so one delivery leaves once for each.」
-func forwardJob(target, event, delivery, signature string, body []byte) (*async.Job, error) {
-	payload, err := json.Marshal(forwardPayload{URL: target, Event: event, Delivery: delivery, Signature: signature, Body: body})
-	if err != nil {
-		return nil, errors.Wrap(err, "the forward did not encode")
-	}
-	now := time.Now()
-	return &async.Job{ID: forwardHandlerName + ":" + delivery + ":" + target, HandlerName: forwardHandlerName, Payload: payload,
-		Source: "webhook", Status: async.JobStatusQueued, MadeBy: async.MadeByNoCaller, CreatedAt: now, UpdatedAt: now,
-		Pulse: async.NoPulse(), Started: async.NotYet(), Completed: async.NotYet()}, nil
-}
-
-// 「[Opus 5.5] forward queues the delivery for every node forwarded to. What goes wrong here」
-// 「[Opus 5.5] is said in the log and is not this node's answer to GitHub.」
+// 「[Opus 5.5] forward has the delivery wait for every node forwarded to. What goes wrong」
+// 「[Opus 5.5] here is said in the log and is not this node's answer to GitHub.」
 func (g *gitHub) forward(event, delivery, signature string, body []byte) {
 	logger := g.host.log().Named("forward")
 	forwards, err := g.host.nodeRecords().Forwards()
@@ -125,10 +131,7 @@ func (g *gitHub) forward(event, delivery, signature string, body []byte) {
 		return
 	}
 	for _, f := range forwards {
-		job, err := forwardJob(f.URL, event, delivery, signature, body)
-		if err == nil {
-			err = g.host.enqueueForward(job)
-		}
+		err := g.host.waitForward(forwardPayload{URL: f.URL, Event: event, Delivery: delivery, Signature: signature, Body: body})
 		if errors.Is(err, errForwardQueued) {
 			logger.Debugw("A delivery was already queued for the node it is forwarded to", "url", f.URL, "event", event, "delivery", delivery, "error", err)
 			continue
@@ -139,47 +142,30 @@ func (g *gitHub) forward(event, delivery, signature string, body []byte) {
 	}
 }
 
-// 「[Opus 5.5] enqueueForward queues one forward on the daemon.」
-func (s *QNTXServer) enqueueForward(job *async.Job) error {
-	if s.daemon == nil {
-		return errors.New("the node has no daemon to enqueue a forward on")
-	}
-	queue := s.daemon.GetQueue()
-	err := queue.Enqueue(job)
-	if err == nil {
-		return nil
-	}
-	// 「[Opus 5.5] A forward's job is named by its delivery and the node it goes to. That job standing」
-	// 「[Opus 5.5] already is what was measured: the delivery is queued for that node, as it was before.」
-	if held, found := queue.GetJob(job.ID); found == nil {
-		return errors.Wrapf(errForwardQueued, "as job %s, %s", held.ID, held.Status)
-	}
-	return err
+// 「[Opus 5.5] waitForward has one forward wait for its node.」
+func (s *QNTXServer) waitForward(p forwardPayload) error {
+	return s.forwarder().wait(p, time.Now())
 }
 
-// 「[Opus 5.5] errForwardQueued is a forward whose job stands already: the delivery is queued for that node.」
+// 「[Opus 5.5] errForwardQueued is a forward that waits already: the delivery is queued for that node.」
 var errForwardQueued = errors.New("the delivery is queued for that node already")
 
-// 「[Opus 5.5] forwardHandler posts one delivery to the node it is forwarded to.」
-type forwardHandler struct {
-	client *http.Client
-	logger *zap.SugaredLogger
-	silent forwardSilence
-}
+// 「[Opus 5.5] errNotTaken is a forward the far node did not take: it waits on.」
+var errNotTaken = errors.New(forwardUnanswered)
 
 // "another FUCK is how we abuse the sentry error budget, i dont think all 1900 of them are truly separate ones if you get me"
 // 「[Opus 5.5] A node deliveries are forwarded to can be down most of the time, as a」
 // 「[Opus 5.5] fleet node is. Every delivery it did not take was an error of its own:」
 // 「[Opus 5.5] 3,634 of qntx-go's 4,854 in 30 days. That it stopped answering is said」
 // 「[Opus 5.5] once, and that it answers again once, with how many it missed meanwhile;」
-// 「[Opus 5.5] each delivery between is the sweep's to send again, and said at debug.」
+// 「[Opus 5.5] each delivery between is said at debug.」
 type forwardSilence struct {
 	mu     sync.Mutex
 	missed map[string]int
 }
 
 // 「[Opus 5.5] went says a delivery to `to` was not taken, and whether `to` answered the」
-// 「[Opus 5[1m]] one before.」
+// 「[Opus 5.5] one before.」
 func (f *forwardSilence) went(to string) (wasAnswering bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -189,6 +175,14 @@ func (f *forwardSilence) went(to string) (wasAnswering bool) {
 	n, silent := f.missed[to]
 	f.missed[to] = n + 1
 	return !silent
+}
+
+// 「[Opus 5.5] silentNow is whether `to` has not taken the last delivery sent to it.」
+func (f *forwardSilence) silentNow(to string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, silent := f.missed[to]
+	return silent
 }
 
 // 「[Opus 5.5] answered says `to` took a delivery, and how many it had not taken since」
@@ -201,26 +195,84 @@ func (f *forwardSilence) answered(to string) (missed int, silent bool) {
 	return missed, silent
 }
 
-func (h *forwardHandler) notTaken(p forwardPayload, why string) {
-	if h.silent.went(p.URL) {
-		h.logger.Warnw("The node deliveries are forwarded to stopped answering; what it misses is sent again once it answers", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
+// "but you need to realise L is my laptop, so its expected to go down sometimes"
+//
+// 「[Opus 5.5] forwarder hands what waits in github_forwards to the nodes it is forwarded」
+// 「[Opus 5.5] to: a silent node is asked with one forward a pass, a node that answers」
+// 「[Opus 5.5] gets a minute of them, each at forwardsPerSecond.」
+type forwarder struct {
+	db     *sql.DB
+	client *http.Client
+	logger *zap.SugaredLogger
+	silent forwardSilence
+	nudged chan struct{}
+
+	pacing sync.Mutex
+	paces  map[string]*rate.Limiter
+}
+
+// 「[Opus 5.5] forwarder is the node's one forwarder, made the first time it is asked for.」
+func (s *QNTXServer) forwarder() *forwarder {
+	s.forwardsOnce.Do(func() {
+		s.forwards = &forwarder{db: s.nodeDB, client: &http.Client{Timeout: forwardWait},
+			logger: s.logger.Named("forward"), nudged: make(chan struct{}, 1)}
+	})
+	return s.forwards
+}
+
+// 「[Opus 5.5] wait writes one forward, made at at, to wait for its node, and nudges the」
+// 「[Opus 5.5] forwarder.」
+func (f *forwarder) wait(p forwardPayload, at time.Time) error {
+	result, err := f.db.Exec(`INSERT INTO github_forwards (delivery, target, event, signature, body, state, created_at)
+		VALUES (?, ?, ?, ?, ?, '`+forwardWaiting+`', ?) ON CONFLICT (delivery, target) DO NOTHING`,
+		p.Delivery, p.URL, p.Event, p.Signature, p.Body, at.UTC().Format(keptTime))
+	if err != nil {
+		return errors.Wrapf(err, "the forward of %s to %s was not written", p.Delivery, p.URL)
+	}
+	if n, err := result.RowsAffected(); err == nil && n == 0 {
+		return errors.Wrapf(errForwardQueued, "%s to %s", p.Delivery, p.URL)
+	}
+	select {
+	case f.nudged <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// 「[Opus 5.5] paced is the pace forwards go to `to` at.」
+func (f *forwarder) paced(to string) *rate.Limiter {
+	f.pacing.Lock()
+	defer f.pacing.Unlock()
+	if f.paces == nil {
+		f.paces = map[string]*rate.Limiter{}
+	}
+	pace, found := f.paces[to]
+	if !found {
+		pace = rate.NewLimiter(forwardsPerSecond, 1)
+		f.paces[to] = pace
+	}
+	return pace
+}
+
+func (f *forwarder) notTaken(p forwardPayload, why string) {
+	if f.silent.went(p.URL) {
+		f.logger.Warnw("The node deliveries are forwarded to stopped answering; what it misses is sent again once it answers", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
 		return
 	}
-	h.logger.Debugw("A delivery did not reach the node it is forwarded to", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
+	f.logger.Debugw("A delivery did not reach the node it is forwarded to", "url", p.URL, "event", p.Event, "delivery", p.Delivery, "error", why)
 }
 
-func (h *forwardHandler) taken(p forwardPayload) {
-	if missed, silent := h.silent.answered(p.URL); silent {
-		h.logger.Infow("The node deliveries are forwarded to answers again", "url", p.URL, "missed", missed)
+func (f *forwarder) taken(p forwardPayload) {
+	if missed, silent := f.silent.answered(p.URL); silent {
+		f.logger.Infow("The node deliveries are forwarded to answers again", "url", p.URL, "missed", missed)
 	}
 }
 
-func (h *forwardHandler) Name() string { return forwardHandlerName }
-
-func (h *forwardHandler) Execute(ctx context.Context, job *async.Job) error {
-	var p forwardPayload
-	if err := json.Unmarshal(job.Payload, &p); err != nil {
-		return errors.Wrap(err, "the forward's payload did not read")
+// 「[Opus 5.5] send posts one delivery to its node at its pace: errNotTaken when the far」
+// 「[Opus 5.5] node did not take it, another error when it answered with one of its own.」
+func (f *forwarder) send(ctx context.Context, p forwardPayload) error {
+	if err := f.paced(p.URL).Wait(ctx); err != nil {
+		return errors.Wrapf(err, "the forward to %s did not wait its turn", p.URL)
 	}
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, p.URL, bytes.NewReader(p.Body))
 	if err != nil {
@@ -230,60 +282,150 @@ func (h *forwardHandler) Execute(ctx context.Context, job *async.Job) error {
 	r.Header.Set("X-GitHub-Event", p.Event)
 	r.Header.Set("X-GitHub-Delivery", p.Delivery)
 	r.Header.Set("X-Hub-Signature-256", p.Signature)
-	answer, err := h.client.Do(r)
+	answer, err := f.client.Do(r)
 	if err != nil {
-		h.notTaken(p, err.Error())
-		return errors.Wrapf(err, "%s: %s", forwardUnanswered, p.URL)
+		f.notTaken(p, err.Error())
+		return errors.Wrapf(errNotTaken, "%s: %v", p.URL, err)
 	}
 	defer answer.Body.Close()
-	if unanswered(int64(answer.StatusCode)) {
-		h.notTaken(p, answer.Status)
-		return errors.Newf("%s: %s gave %d", forwardUnanswered, p.URL, answer.StatusCode)
+	// 「[Opus 5.5] A 429 is the far node saying later: what it refused is sent again, as」
+	// 「[Opus 5.5] what it never saw is. l refused q's backlog with 429 when it was back.」
+	if unanswered(int64(answer.StatusCode)) || answer.StatusCode == http.StatusTooManyRequests {
+		f.notTaken(p, answer.Status)
+		return errors.Wrapf(errNotTaken, "%s gave %d", p.URL, answer.StatusCode)
 	}
-	h.taken(p)
+	f.taken(p)
 	if answer.StatusCode >= http.StatusMultipleChoices {
 		return errors.Newf("%s answered %s with %d", p.URL, p.Event, answer.StatusCode)
 	}
 	return nil
 }
 
-// 「[Opus 5.5] sweepForwards queues again every forward the far node never answered, and」
-// 「[Opus 5.5] says how many.」
-func sweepForwards(queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
-	failed, err := queue.FailedWith(forwardHandlerName, forwardUnanswered, forwardsSwept)
+// 「[Opus 5.5] The forwarder's reads of github_forwards, each held by one of its partial」
+// 「[Opus 5.5] indexes (110): what waits, by node and age; what settled, by when.」
+const (
+	forwardsWaitingSQL = `SELECT delivery, event, signature, body FROM github_forwards
+		WHERE target = ? AND state = '` + forwardWaiting + `' ORDER BY created_at LIMIT ?`
+	forwardsDropSQL = `UPDATE github_forwards SET state = '` + forwardDroppedState + `', error = ?, body = NULL, settled_at = ?
+		WHERE state = '` + forwardWaiting + `' AND created_at < ?`
+	forwardsLetGoSQL = `DELETE FROM github_forwards WHERE state != '` + forwardWaiting + `' AND settled_at < ?`
+)
+
+// 「[Opus 5.5] waiting is the oldest forwards to `to` that wait, up to atMost.」
+func (f *forwarder) waiting(ctx context.Context, to string, atMost int) ([]forwardPayload, error) {
+	rows, err := f.db.QueryContext(ctx, forwardsWaitingSQL, to, atMost)
 	if err != nil {
-		return 0, errors.Wrap(err, "the failed forwards nobody answered were not read")
+		return nil, errors.Wrapf(err, "the forwards waiting for %s were not read", to)
 	}
-	swept, dropped := 0, 0
-	horizon := time.Now().Add(-forwardKeptFor)
-	for _, job := range failed {
-		// 「[Fable 5.1] A forward the far node did not take within forwardKeptFor is not」
-		// 「[Fable 5.1] queued again from here either: the horizon holds for failed and」
-		// 「[Fable 5.1] queued alike.」
-		if job.CreatedAt.Before(horizon) {
-			job.Cancel(forwardDropped)
-			if err := queue.UpdateJob(job); err != nil {
-				return swept, errors.Wrapf(err, "the forward %s was not dropped", job.ID)
-			}
-			dropped++
-			continue
+	defer rows.Close()
+	var waiting []forwardPayload
+	for rows.Next() {
+		p := forwardPayload{URL: to}
+		if err := rows.Scan(&p.Delivery, &p.Event, &p.Signature, &p.Body); err != nil {
+			return nil, errors.Wrapf(err, "a forward waiting for %s did not read", to)
 		}
-		job.Status, job.Error, job.Completed = async.JobStatusQueued, "", async.NotYet()
-		if err := queue.UpdateJob(job); err != nil {
-			return swept, errors.Wrapf(err, "the forward %s was not queued again", job.ID)
-		}
-		swept++
+		waiting = append(waiting, p)
 	}
-	if swept > 0 {
-		logger.Infow("Forwards nobody answered are queued again", "forwards", swept)
+	return waiting, errors.Wrapf(rows.Err(), "the forwards waiting for %s did not read through", to)
+}
+
+// 「[Opus 5.5] settle is where one forward ended: state, with what was said, its body let go.」
+func (f *forwarder) settle(ctx context.Context, p forwardPayload, state, said string) error {
+	_, err := f.db.ExecContext(ctx, `UPDATE github_forwards SET state = ?, error = ?, body = NULL, settled_at = ?, tries = tries + 1
+		WHERE delivery = ? AND target = ?`, state, said, time.Now().UTC().Format(keptTime), p.Delivery, p.URL)
+	return errors.Wrapf(err, "the forward of %s to %s was not settled as %s", p.Delivery, p.URL, state)
+}
+
+// 「[Opus 5.5] tried is a forward the far node did not take: it waits on, with why.」
+func (f *forwarder) tried(ctx context.Context, p forwardPayload, why string) error {
+	_, err := f.db.ExecContext(ctx, `UPDATE github_forwards SET error = ?, tries = tries + 1
+		WHERE delivery = ? AND target = ?`, why, p.Delivery, p.URL)
+	return errors.Wrapf(err, "the try of %s to %s was not written", p.Delivery, p.URL)
+}
+
+// 「[Opus 5.5] tidy drops the forwards that waited past forwardKeptFor and lets go of the」
+// 「[Opus 5.5] rows that settled before forwardRemembered, and says how many of each.」
+func (f *forwarder) tidy(ctx context.Context, now time.Time) (dropped, gone int64, err error) {
+	result, err := f.db.ExecContext(ctx, forwardsDropSQL, forwardDropped, now.UTC().Format(keptTime), now.Add(-forwardKeptFor).UTC().Format(keptTime))
+	if err != nil {
+		return 0, 0, errors.Wrap(err, "the forwards past forwardKeptFor were not dropped")
+	}
+	dropped, _ = result.RowsAffected()
+	result, err = f.db.ExecContext(ctx, forwardsLetGoSQL, now.Add(-forwardRemembered).UTC().Format(keptTime))
+	if err != nil {
+		return dropped, 0, errors.Wrap(err, "the settled forwards were not let go")
+	}
+	gone, _ = result.RowsAffected()
+	return dropped, gone, nil
+}
+
+// 「[Opus 5.5] pass tidies, then sends to each node: one forward while it is silent, a」
+// 「[Opus 5.5] minute of them once it answers, stopping at the first it does not take.」
+func (f *forwarder) pass(ctx context.Context, to []string) {
+	dropped, gone, err := f.tidy(ctx, time.Now())
+	if err != nil {
+		f.logger.Errorw("The forwards were not tidied", "error", err)
 	}
 	if dropped > 0 {
-		logger.Infow("Forwards the far node did not take were dropped", "forwards", dropped, "kept_for", forwardKeptFor.String())
+		f.logger.Infow("Forwards the far node did not take were dropped", "forwards", dropped, "kept_for", forwardKeptFor.String())
 	}
-	return swept, nil
+	if gone > 0 {
+		f.logger.Debugw("Settled forwards were let go", "forwards", gone, "remembered_for", forwardRemembered.String())
+	}
+	var each sync.WaitGroup
+	for _, url := range to {
+		each.Go(func() { f.sendTo(ctx, url) })
+	}
+	each.Wait()
+}
+
+func (f *forwarder) sendTo(ctx context.Context, url string) {
+	atMost := forwardsResent
+	if f.silent.silentNow(url) {
+		atMost = 1
+	}
+	waiting, err := f.waiting(ctx, url, atMost)
+	if err != nil {
+		f.logger.Errorw("The forwards waiting were not read", "url", url, "error", err)
+		return
+	}
+	for _, p := range waiting {
+		sent := f.send(ctx, p)
+		switch {
+		case errors.Is(sent, errNotTaken):
+			if err := f.tried(ctx, p, sent.Error()); err != nil {
+				f.logger.Errorw("A forward's try was not written", "url", url, "delivery", p.Delivery, "error", err)
+			}
+			return
+		case sent != nil:
+			err = f.settle(ctx, p, forwardRefused, sent.Error())
+		default:
+			err = f.settle(ctx, p, forwardDelivered, "")
+		}
+		if err != nil {
+			f.logger.Errorw("A forward was not settled", "url", url, "delivery", p.Delivery, "error", err)
+		}
+	}
+}
+
+// 「[Opus 5.5] legacyForwards moves a forward still queued as a job into github_forwards.」
+type legacyForwards struct{ f *forwarder }
+
+func (l legacyForwards) Name() string { return forwardHandlerName }
+
+func (l legacyForwards) Execute(_ context.Context, job *async.Job) error {
+	var p forwardPayload
+	if err := json.Unmarshal(job.Payload, &p); err != nil {
+		return errors.Wrap(err, "the forward's payload did not read")
+	}
+	if err := l.f.wait(p, job.CreatedAt); err != nil && !errors.Is(err, errForwardQueued) {
+		return err
+	}
+	return nil
 }
 
 // 「[Fable 5.1] dropStaleForwards cancels every queued forward older than forwardKeptFor, in」
+// 「[Opus 5.5] (the forwards queued as jobs before github_forwards)」
 // 「[Fable 5.1] passes, and says how many went. A far node that is down for a day does not」
 // 「[Fable 5.1] get the day replayed at it when it is back.」
 func dropStaleForwards(ctx context.Context, queue *async.Queue, logger *zap.SugaredLogger) (int, error) {
@@ -309,19 +451,32 @@ func dropStaleForwards(ctx context.Context, queue *async.Queue, logger *zap.Suga
 	return dropped, nil
 }
 
-// 「[Opus 5.5] registerForwards makes the handler known to the daemon.」
+// 「[Opus 5.5] registerForwards makes the job handler known that moves forwards queued」
+// 「[Opus 5.5] as jobs before github_forwards into it.」
 func (s *QNTXServer) registerForwards() {
 	if s.daemon == nil {
 		return
 	}
-	s.daemon.Registry().Register(&forwardHandler{client: &http.Client{Timeout: forwardWait}, logger: s.logger.Named("forward")})
+	s.daemon.Registry().Register(legacyForwards{s.forwarder()})
 }
 
-// 「[Opus 5.5] SweepForwards runs the sweep for as long as the node does.」
-func (s *QNTXServer) SweepForwards() {
-	if s.daemon == nil {
-		return
+// 「[Opus 5.5] forwardTargets is the URL of every forward turned on.」
+func (s *QNTXServer) forwardTargets() ([]string, error) {
+	forwards, err := s.nodeRecords().Forwards()
+	if err != nil {
+		return nil, errors.Wrap(err, "the forwards were not read")
 	}
+	to := make([]string, 0, len(forwards))
+	for _, f := range forwards {
+		to = append(to, f.URL)
+	}
+	return to, nil
+}
+
+// 「[Opus 5.5] SweepForwards passes over the forwards every forwardSweepEvery, and when a」
+// 「[Opus 5.5] delivery arrives, for as long as the node runs.」
+func (s *QNTXServer) SweepForwards() {
+	f := s.forwarder()
 	ticker := time.NewTicker(forwardSweepEvery)
 	defer ticker.Stop()
 	for {
@@ -329,10 +484,14 @@ func (s *QNTXServer) SweepForwards() {
 		case <-s.lifetime().Done():
 			return
 		case <-ticker.C:
-			if _, err := sweepForwards(s.daemon.GetQueue(), s.logger.Named("forward")); err != nil {
-				s.logger.Errorw("The forwards nobody answered were not swept", "error", err)
-			}
+		case <-f.nudged:
 		}
+		to, err := s.forwardTargets()
+		if err != nil {
+			s.logger.Errorw("The forwards were not passed over", "error", err)
+			continue
+		}
+		f.pass(s.lifetime(), to)
 	}
 }
 

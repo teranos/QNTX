@@ -219,6 +219,10 @@ type QNTXServer struct {
 	rlStaand *rateLimitGroup // keyed per stand (market/slug), not per IP
 	rlOpened *rateLimitGroup // keyed per caller and path, on plugin paths a line opened to strangers
 
+	// forwards hands GitHub deliveries to other nodes; forwarder makes it.
+	forwards     *forwarder
+	forwardsOnce sync.Once
+
 	// staandDrops counts arrivals each stand's rate limit refused, keyed
 	// market/slug, so the market view shows recorded against rate-limited.
 	staandDrops sync.Map
