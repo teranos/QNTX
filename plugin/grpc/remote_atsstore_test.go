@@ -295,4 +295,9 @@ func TestRemoteATSStore_ABatchOverOneCallIsSentAsSeveral(t *testing.T) {
 		rows[as.Attributes["row"]] = true
 	}
 	assert.Equal(t, map[any]bool{"1": true, "2": true, "3": true, "4": true, "5": true, "6": true}, rows)
+
+	// 「[Opus 5.5] What was written in several calls is read back in one answer, over 4 MiB.」
+	read, err := client.GetAttestations(ats.AttestationFilter{Predicates: []string{"linkedin:row"}, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded()})
+	require.NoError(t, err)
+	assert.Len(t, read, 6)
 }
