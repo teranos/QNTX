@@ -203,3 +203,73 @@ func TestLooksAtOnceMakeOneHumanOfAConversation(t *testing.T) {
 	}
 	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 1, "a conversation met by looks at once is of more than one human")
 }
+
+// "also everyone the export names"
+//
+// 「[Opus 5.5] A human a source names is made once, and known by their address after.」
+func TestAHumanASourceNamesIsMadeOnceAndKnownByTheirAddress(t *testing.T) {
+	s := rootKnowingServer(t)
+	ctx := aPersonAsking()
+	address := "https://www.linkedin.com/in/jordan-ellis-000"
+
+	answer, refusal := s.humansMet(ctx, sigil.Sent{"platform": "linkedin", "name": "Jordan Ellis", "address": address})
+	require.Nil(t, refusal, refusal.GetSays())
+	first := answer.(*protocol.HumanMet)
+	assert.True(t, first.GetMade(), "a human nobody knew is made")
+	assert.True(t, strings.HasPrefix(first.GetHuman(), "HU-"), "a human is known by an HU id: %s", first.GetHuman())
+
+	answer, refusal = s.humansMet(ctx, sigil.Sent{"platform": "linkedin", "name": "J. Ellis", "address": address})
+	require.Nil(t, refusal, refusal.GetSays())
+	again := answer.(*protocol.HumanMet)
+	assert.False(t, again.GetMade(), "a human known by their address is made a second time")
+	assert.Equal(t, first.GetHuman(), again.GetHuman())
+
+	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 1, "one person met twice is two humans")
+	assert.Len(t, humansHeld(t, s, ctx, "linkedin:address"), 1, "an address known is kept a second time")
+}
+
+// "the people a live look meets"
+//
+// 「[Opus 5.5] A conversation a look met is the same human when the export names it, and the」
+// 「[Opus 5.5] address the export sends is kept as theirs.」
+func TestTheHumanALookMetIsTheOneTheExportNamesByTheConversation(t *testing.T) {
+	s := rootKnowingServer(t)
+	ctx := aPersonAsking()
+
+	answer, refusal := s.humansLooked(ctx, sigil.Sent{"platform": "linkedin", "found": "2-first==\tJordan Ellis\tDec 10\tJordan: are you there tomorrow?\n"})
+	require.Nil(t, refusal, refusal.GetSays())
+	looked := lookedAt(t, answer, "linkedin").GetUnread()[0].GetHuman()
+
+	address := "https://www.linkedin.com/in/jordan-ellis-000"
+	answer, refusal = s.humansMet(ctx, sigil.Sent{"platform": "linkedin", "name": "Jordan Ellis", "conversation": "2-first==", "address": address})
+	require.Nil(t, refusal, refusal.GetSays())
+	met := answer.(*protocol.HumanMet)
+	assert.False(t, met.GetMade())
+	assert.Equal(t, looked, met.GetHuman())
+
+	answer, refusal = s.humansMet(ctx, sigil.Sent{"platform": "linkedin", "name": "Jordan Ellis", "address": address})
+	require.Nil(t, refusal, refusal.GetSays())
+	assert.Equal(t, looked, answer.(*protocol.HumanMet).GetHuman(), "the address the export sent is not kept as theirs")
+	assert.Len(t, humansHeld(t, s, ctx, predicateHuman), 1)
+}
+
+// 「[Opus 5.5] A meeting that is not one makes no human, and who is not admitted meets nobody.」
+func TestAMeetingThatIsNotOneMakesNoHuman(t *testing.T) {
+	s := rootKnowingServer(t)
+	ctx := aPersonAsking()
+
+	for _, sent := range []sigil.Sent{
+		{"platform": "LinkedIn", "name": "Jordan Ellis"},
+		{"platform": "linkedin", "name": " "},
+		{"platform": "linkedin", "name": "Jordan Ellis", "address": "https://www.linkedin.com/in/jordan ellis"},
+		{"platform": "linkedin", "name": "Jordan Ellis", "conversation": "2-fi\trst=="},
+	} {
+		_, refusal := s.humansMet(ctx, sent)
+		require.NotNil(t, refusal, "%v is met", sent)
+		assert.Equal(t, sigil.Invalid, refusal.GetWhy())
+	}
+	assert.Empty(t, humansHeld(t, s, ctx, predicateHuman))
+
+	_, refusal := s.humansMet(context.Background(), sigil.Sent{"platform": "linkedin", "name": "Jordan Ellis"})
+	require.NotNil(t, refusal, "who is not admitted met a human")
+}

@@ -510,6 +510,18 @@ message HumanWrote {
   string last = 5;
 }
 
+// "Who should become a Human?"
+// 「[Opus 5.5] HumanMet is what humans met answers: the human a source named, known by the」
+// 「[Opus 5.5] node already or made now.」
+message HumanMet {
+  // 「[Opus 5.5] The human, by the HU id the node keeps for them.」
+  string human = 1;
+  // 「[Opus 5.5] The name the human was made under, or the name sent when they were known.」
+  string name = 2;
+  // 「[Opus 5.5] Whether the node made the human now.」
+  bool made = 3;
+}
+
 // Vaults is what vault list answers, and what every vault sigil that changes
 // one answers after it.
 message Vaults {
