@@ -8,7 +8,12 @@ Status: Cemented
 - A2A describes the node to other agents.
 - The Agent Card describes the node's identity, capabilities, skills, service
   endpoint and authentication requirements. The node's MCP is not one of its  interfaces.
-- An a2a:<signum> line decides which skills a caller sees.
+- An a2a:<signum> line decides which skills a caller
+- Ggg
+- 
+- 
+- sees.
+- 
 - 
 - am node shows the card a caller would get.
 
