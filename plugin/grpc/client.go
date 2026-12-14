@@ -544,6 +544,7 @@ func (c *ExternalDomainProxy) doInitialize(ctx context.Context, services plugin.
 		"fetch_endpoint", req.FetchEndpoint,
 		"mail_endpoint", req.MailEndpoint,
 		"github_endpoint", req.GithubEndpoint,
+		"sigil_endpoint", req.SigilEndpoint,
 	)
 
 	resp, err := c.client.Initialize(ctx, req)
@@ -812,6 +813,7 @@ func handOptionalEndpoints(req *protocol.InitializeRequest, config plugin.Config
 		{"fetch", endpoints.Fetch, &req.FetchEndpoint},
 		{"mail", endpoints.Mail, &req.MailEndpoint},
 		{"github", endpoints.GitHub, &req.GithubEndpoint},
+		{"sigil", endpoints.Sigil, &req.SigilEndpoint},
 	} {
 		endpoint, err := service.at.toProto(service.name)
 		if err != nil {

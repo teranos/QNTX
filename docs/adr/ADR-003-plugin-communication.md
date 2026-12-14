@@ -18,11 +18,16 @@ Plugins need to share data and coordinate work. How should plugins communicate?
 
 ### Communication Channels
 
-Plugins communicate through three mechanisms, all mediated by core:
+Plugins communicate through four mechanisms, all mediated by core:
 
 1. **Attestations** — durable shared state and event sourcing
 2. **Pulse jobs** — async workflows
 3. **Core-mediated services** — synchronous capability calls (LLM, search, embedding, Python, fetch) routed through `ServiceRegistry`
+4. **Sigils** — every sigil the node serves, asked through `SigilService` (`sigils.proto`)
+
+"are sigils not exposed to plugin's via gRPC ?"
+
+「[Opus 5.5] A plugin asks a sigil by its signum and its name, as a subsystem linked into the node does ([ADR-056](./ADR-056-Subsystems.md)). Core answers it; the plugin that serves it is asked by core.」
 
 No direct plugin-to-plugin calls exist. Core mediates everything.
 
