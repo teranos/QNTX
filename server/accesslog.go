@@ -260,6 +260,12 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
+		// A node asked for a credential it does not serve answers 404 each time
+		// by design: that is the caller's fallback, not the node's fault.
+		if r.URL.Path == "/api/github/credential" && recorder.status == http.StatusNotFound {
+			return
+		}
+
 		// A polled path says something when its answer turns, and nothing while
 		// it stays the same.
 		if polled(r, recorder.status) {

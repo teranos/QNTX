@@ -22,7 +22,7 @@ import (
 // of it, how long each part took, what was written back, and the traceparent
 // Anthropic sent with it.
 func TestAnMCPToolCallLeavesItsLine(t *testing.T) {
-	core, logs := observer.New(zapcore.InfoLevel)
+	core, logs := observer.New(zapcore.DebugLevel)
 	asked := &mcpAsked{arrived: time.Now(), logger: zap.New(core).Sugar()}
 	handler := asked.recording("github_ask", func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		mcpAskedOf(ctx).says("operation", "GetABranch")

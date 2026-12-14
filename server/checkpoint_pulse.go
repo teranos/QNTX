@@ -100,7 +100,7 @@ func (h *checkpointHandler) checkpoint(truncateAt int64) error {
 	// The bytes are the operational db's WAL alone; the pages are every file
 	// the checkpointer reaches, a parquet node's landing files included, each
 	// of which logs its own numbers.
-	h.logger.Infow("WAL checkpointed",
+	h.logger.Debugw("WAL checkpointed",
 		"operational_wal_bytes_before", before, "operational_wal_bytes_after", walBytes(h.server.dbPath),
 		"wal_pages_all_files", walPages, "checkpointed_pages_all_files", checkpointed, "took_ms", dur.Milliseconds())
 	return nil
@@ -131,7 +131,7 @@ func (h *checkpointHandler) restart() {
 		h.logger.Infow("WAL restart waited out: readers stayed", "wal_bytes", before, "took_ms", took.Milliseconds())
 		return
 	}
-	h.logger.Infow("WAL restarted", "wal_bytes_before", before, "wal_pages", walPages, "took_ms", took.Milliseconds())
+	h.logger.Debugw("WAL restarted", "wal_bytes_before", before, "wal_pages", walPages, "took_ms", took.Milliseconds())
 }
 
 const (
