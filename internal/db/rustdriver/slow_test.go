@@ -70,8 +70,8 @@ func TestASlowCallIsToldWithWhoCalledIt(t *testing.T) {
 	}
 }
 
-// A transaction held past the bound is told with who began it and how much of
-// its hold its statements took; one under the bound is not told.
+// 「[Opus 5.5] A transaction held past the bound is told with who began it and how much of」
+// 「[Opus 5.5] its hold its statements took; one under the bound is not told.」
 func TestATransactionIsToldWithWhoBeganItAndItsStatements(t *testing.T) {
 	var told []SlowCall
 	OnSlowCall(time.Second, func(c SlowCall) { told = append(told, c) })
