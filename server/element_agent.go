@@ -156,7 +156,9 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " speaks for nobody, so it would reach none of the node's sigils: " + err.Error()}
 		}
-		if err := s.openDoor(agent, grant, ""); err != nil {
+		// 「[Opus 5.5] Its door is kept where it is kept, so a node started after keeps it」
+		// 「[Opus 5.5] where its session reaches it (herdr phase 5).」
+		if err := s.openDoor(agent, grant, filepath.Join(agent.home, agent.sessionDir)); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no door to the node: " + err.Error()}
 		}
 	}
