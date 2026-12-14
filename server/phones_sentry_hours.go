@@ -178,10 +178,13 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 	return took, nil
 }
 
-// 「[Fable 5.2] sentryTookThisPeriod is what Sentry accepted of every project with a cap since the period began.」
+// 「[Fable 5.2] sentryTookThisPeriod is what Sentry accepted since the period began of every project with a cap」
+// 「[Fable 5.2] and of the node's own: a project without a cap of its day still takes from the month's quota.」
 func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (int, error) {
 	all := 0
-	for project := range logger.SentryPerDay() {
+	projects := logger.SentryPerDay()
+	projects[s.nodeProject()] = 0
+	for project := range projects {
 		took, err := s.sentryPeriodTook(ctx, project, now)
 		if err != nil {
 			return 0, err

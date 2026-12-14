@@ -610,3 +610,22 @@ func TestTheLadderAddsWhatTheNodeSentSinceSentryWasAsked(t *testing.T) {
 	assert.Equal(t, 4, ladder.Sent)
 	assert.Equal(t, "sentry", ladder.CountedBy)
 }
+
+// 「[Fable 5.2] A project whose day has no cap still takes from the month's quota: Sentry is asked of it too.」
+func TestThePeriodCountsTheNodesProjectWithoutACap(t *testing.T) {
+	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return now })
+	was := logger.SentryPerDayOf(s.nodeProject())
+	logger.SayPerDay(map[string]int{s.nodeProject(): 0})
+	t.Cleanup(func() { logger.SayPerDay(map[string]int{s.nodeProject(): was}) })
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		accepted := []any{}
+		if arguments["projectSlug"] == s.nodeProject() {
+			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": 1064})
+		}
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
+	}
+	took, err := s.sentryTookThisPeriod(context.Background(), now)
+	require.NoError(t, err)
+	assert.Equal(t, 1064, took)
+}
