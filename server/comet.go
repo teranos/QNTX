@@ -239,12 +239,12 @@ func (p primaryGitHub) latest(ctx context.Context, source comet.Source) (string,
 	return p.head(ctx, gitHubRepo{Owner: source.Owner, Name: source.Repo}, source.Branch, "")
 }
 
-// fetch writes source's archive at rev to tarball: from where GitHub points, as the primary asked it.
+// 「[Opus 5.5] fetch writes source's archive at rev to tarball: from where GitHub points, as the primary asked it.」
 func (p primaryGitHub) fetch(ctx context.Context, source comet.Source, rev, tarball string) error {
 	return p.archive(ctx, gitHubRepo{Owner: source.Owner, Name: source.Repo}, rev, tarball)
 }
 
-// head is the commit ref points at now, or the last on it that touched path, as the primary asks GitHub.
+// 「[Opus 5.5] head is the commit ref points at now, or the last on it that touched path, as the primary asks GitHub.」
 func (p primaryGitHub) head(ctx context.Context, repo gitHubRepo, ref, path string) (string, error) {
 	asked := githubAPI + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/commits?per_page=1&sha=" + url.QueryEscape(ref)
 	if path != "" {
@@ -260,14 +260,14 @@ func (p primaryGitHub) head(ctx context.Context, repo gitHubRepo, ref, path stri
 	if err := json.Unmarshal(body, &commits); err != nil {
 		return "", errors.Wrapf(err, "GitHub's commits of %s@%s did not read: %s", repo, ref, body)
 	}
-	// per_page is 1: the one commit GitHub hands back is where ref is now.
+	// 「[Opus 5.5] per_page is 1: the one commit GitHub hands back is where ref is now.」
 	for _, commit := range commits {
 		return commit.SHA, nil
 	}
 	return "", errors.Newf("GitHub has no commit for %s@%s", repo, ref)
 }
 
-// file is path of repo at ref, as the primary asks GitHub.
+// 「[Opus 5.5] file is path of repo at ref, as the primary asks GitHub.」
 func (p primaryGitHub) file(ctx context.Context, repo gitHubRepo, ref, path string) ([]byte, error) {
 	segments := strings.Split(path, "/")
 	for i, segment := range segments {
@@ -295,7 +295,7 @@ func (p primaryGitHub) file(ctx context.Context, repo gitHubRepo, ref, path stri
 	return data, nil
 }
 
-// archive writes repo's archive at rev to tarball: from where GitHub points, as the primary asked it.
+// 「[Opus 5.5] archive writes repo's archive at rev to tarball: from where GitHub points, as the primary asked it.」
 func (p primaryGitHub) archive(ctx context.Context, repo gitHubRepo, rev, tarball string) error {
 	source := comet.Source{Owner: repo.Owner, Repo: repo.Name}
 	asked := githubAPI + "/repos/" + url.PathEscape(repo.Owner) + "/" + url.PathEscape(repo.Name) + "/tarball/" + url.PathEscape(rev)
