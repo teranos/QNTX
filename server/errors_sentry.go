@@ -60,11 +60,14 @@ func (s *QNTXServer) priorityOf(source string) int {
 
 // 「[Opus 5.5] sentryLadder is where the month stands: the shade, what was sent, and each」
 // 「[Opus 5.5] shade's projection to the month's end.」
+// 「[Fable 5.2] CountedBy is whose count Sent is: sentry's own of its quota period, or the node's of the calendar」
+// 「[Fable 5.2] month where Sentry could not be asked.」
 type sentryLadder struct {
 	Shade     int    `json:"shade"`
 	Sent      int    `json:"sent"`
 	PerMonth  int    `json:"per_month"`
 	Projected [4]int `json:"projected"`
+	CountedBy string `json:"counted_by"`
 }
 
 // 「[Opus 5.5] shadeOf is the lowest shade whose projection fits the month, or shadeNothing.」
@@ -114,7 +117,20 @@ func (s *QNTXServer) ladder(ctx context.Context, now time.Time) (sentryLadder, e
 		return sentryLadder{}, errors.Wrap(err, "failed to read every count of what was offered to Sentry")
 	}
 	daysLeft := month.AddDate(0, 1, 0).Sub(now).Hours() / 24
-	return shadeOf(sent, offeredAtLeast, daysLeft), nil
+	countedBy := "node"
+	// "Yesterday Sentry itself said 1064 of 2000 with about 4 days left." / "It means things are in fact / Not fine"
+	// 「[Fable 5.2] The month is Sentry's own: what it says it accepted since its quota period began on the 11th, of」
+	// 「[Fable 5.2] every project and not only what this node sent, projected to that period's end. On 14 December」
+	// 「[Fable 5.2] 2026 the node's own count of the calendar month read as the first shade while Sentry's read」
+	// 「[Fable 5.2] over half its quota, and the island was told every error goes to Sentry again. Where Sentry」
+	// 「[Fable 5.2] cannot be asked the node's count stands, and CountedBy says so.」
+	if took, err := s.sentryTookThisPeriod(ctx, now); err == nil {
+		_, whole := sentryPeriod(now)
+		sent, daysLeft, countedBy = took, whole.Sub(now).Hours()/24, "sentry"
+	}
+	ladder := shadeOf(sent, offeredAtLeast, daysLeft)
+	ladder.CountedBy = countedBy
+	return ladder, nil
 }
 
 // 「[Opus 5.5] offerToSentry offers each different error at error or panic, once a UTC day, and」

@@ -191,6 +191,20 @@ func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (i
 	return all, nil
 }
 
+// 「[Fable 5.2] runsOutBeforeWhole is whether Sentry takes no more before its quota is whole again: it is out, or at」
+// 「[Fable 5.2] the rate it is taking now it will be. took and perHour are Sentry's own, as for runsOutSaid.」
+func runsOutBeforeWhole(took int, perHour float64, now time.Time) bool {
+	left := logger.SentryPerMonth - took
+	if left <= 0 {
+		return true
+	}
+	if perHour <= 0 {
+		return false
+	}
+	_, whole := sentryPeriod(now)
+	return now.UTC().Add(time.Duration(float64(left) / perHour * float64(time.Hour))).Before(whole)
+}
+
 // 「[Fable 5.2] runsOutSaid is when Sentry takes no more, at the rate it is taking now: the day and how many days」
 // 「[Fable 5.2] from now, or hours inside two days. took is what Sentry accepted this period and perHour every」
 // 「[Fable 5.2] project's rate now together, both Sentry's own. Empty where nothing is being taken.」
