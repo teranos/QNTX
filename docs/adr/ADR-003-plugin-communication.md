@@ -24,7 +24,7 @@ Plugins communicate through multiple mechanisms.
 2. **Pulse jobs** — async workflows
 3. **Core-mediated services** — synchronous capability calls (LLM, search, embedding, Python, fetch) routed through `ServiceRegistry`
 
-Direct plugin-to-plugin calls exist because gRPC is part of [[ADR-039-Sigils]] expression 
+Direct plugin-to-plugin calls exist because gRPC is part of [[ADR-039-Sigils]] expression.
 
 ### 1. Database Attestations
 
