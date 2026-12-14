@@ -22,6 +22,7 @@ Status: Cemented
   DID. The boundary to other systems is deferred, and it will be runtime lines  in the attestation DSL.
 - Some routes are not sigils: .well-known, the /auth ceremony, / and /health, /g/, /s/, the sockets, /mcp.
 
+
 ## The node extension, v1
 
 - One AgentExtension on the card carries what AgentCard has no field for.
@@ -34,10 +35,14 @@ Status: Cemented
 - params.mcp is where the node's MCP answers, and the MCP version it speaks. 
 - An AgentInterface declares a URL, transport and protocol version for interacting with the agent (a2a.proto), so the MCP is said here.
 	- It is not required: an agent that does not read it loses nothing else.
+	
+
+
 
 ## The old surface
 
 "and have more of the old api surface be properly sigil"
+
 
 ---
 
