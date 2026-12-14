@@ -29,7 +29,7 @@ func TestAReadInsideATransactionWaitsForNoReadAndSeesItsOwnWrite(t *testing.T) {
 	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
 	t.Cleanup(func() { _ = db.Close() })
 
-	// A long read holds the read connection for as long as this test says.
+	// 「[Opus 5.5] A long read holds the read connection for as long as this test says.」
 	store.MuRead().Lock()
 	released := false
 	release := func() {
