@@ -47,21 +47,21 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.handSignature(w, r, name)
 			return
 		}
-		h.writeError(w, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>", nil)
+		h.writeError(w, r, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>", nil)
 		return
 	}
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
+		h.writeError(w, r, http.StatusNotFound, "no peer is called "+name, nil)
 		return
 	}
 	if held := h.PeerNameHeldBy(peer.DID); held != "" {
-		h.writeError(w, http.StatusConflict, held, nil)
+		h.writeError(w, r, http.StatusConflict, held, nil)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
-		h.writeError(w, refused, why, nil)
+		h.writeError(w, r, refused, why, nil)
 		return
 	}
 	proxy := &httputil.ReverseProxy{
@@ -145,20 +145,20 @@ func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, ca
 func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name string) {
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, http.StatusNotFound, "no peer is called "+name, nil)
+		h.writeError(w, r, http.StatusNotFound, "no peer is called "+name, nil)
 		return
 	}
 	if held := h.PeerNameHeldBy(peer.DID); held != "" {
-		h.writeError(w, http.StatusConflict, held, nil)
+		h.writeError(w, r, http.StatusConflict, held, nil)
 		return
 	}
 	carriedAs, carries, refused, why := h.carriedFor(r, peer)
 	if refused != 0 {
-		h.writeError(w, refused, why, nil)
+		h.writeError(w, r, refused, why, nil)
 		return
 	}
 	if !carries {
-		h.writeError(w, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented", nil)
+		h.writeError(w, r, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented", nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]string{"authorization": carriedAs})

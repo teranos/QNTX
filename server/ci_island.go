@@ -43,7 +43,7 @@ func (s *QNTXServer) islandOfRun(run gitHubWorkflowRun) {
 	}
 	// 「[Opus 5.5] Every finished run GitHub tells of is said: without it, a run GitHub never told of and one」
 	// 「[Opus 5.5] that is not the island's read the same, as nothing in the log.」
-	s.logger.Infow("GitHub says a workflow run finished", "repo", run.Repository.FullName, "workflow", run.WorkflowRun.Path,
+	s.logger.Debugw("GitHub says a workflow run finished", "repo", run.Repository.FullName, "workflow", run.WorkflowRun.Path,
 		"conclusion", run.WorkflowRun.Conclusion, "run", run.WorkflowRun.HTMLURL)
 	if run.WorkflowRun.Path != islandWorkflow {
 		return
