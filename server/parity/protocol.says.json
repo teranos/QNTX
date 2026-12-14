@@ -72,6 +72,7 @@
   "protocol.AskSigilRequest.auth_token": "「[Opus 5.5] The token the node handed the plugin at Initialize.」",
   "protocol.AskSigilRequest.sigil": "「[Opus 5.5] The sigil, as observe.」",
   "protocol.AskSigilRequest.signum": "「[Opus 5.5] The signum that holds the sigil, as datapunt.」",
+  "protocol.AskSigilRequest.store_token": "「[Opus 5.5] The X-Qntx-Store-Token of the sigil call the plugin is answering: the sigil is」 「[Opus 5.5] asked as that call's caller, through the gate. Without one the plugin asks as」 「[Opus 5.5] nobody, and reaches what the lines open to anyone.」",
   "protocol.AskSigilResponse.answer": "「[Opus 5.5] What the sigil gives, as JSON, when it answered.」",
   "protocol.AskSigilResponse.refused": "「[Opus 5.5] The sigil's no, when it said one.」",
   "protocol.AsyncJob": "AsyncJob is one job as the browser receives it, mirroring async.Job.\n\nDistinct from queue.proto's Job, which is the same concept over gRPC. They are two encodings and not one: gRPC carries timestamps as int64 and the payload as bytes, and the JSON a browser reads carries RFC3339 strings and the payload as an object. ADR-006 names this — proto's type model does not match the JSON API on timestamps — and a message that claimed both would be wrong about one of them.",

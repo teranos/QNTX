@@ -30,7 +30,11 @@ type AskSigilRequest struct {
 	// 「[Opus 5.5] The sigil, as observe.」
 	Sigil string `protobuf:"bytes,3,opt,name=sigil,proto3" json:"sigil,omitempty"`
 	// 「[Opus 5.5] What the sigil takes, as a JSON object.」
-	Arrived       string `protobuf:"bytes,4,opt,name=arrived,proto3" json:"arrived,omitempty"`
+	Arrived string `protobuf:"bytes,4,opt,name=arrived,proto3" json:"arrived,omitempty"`
+	// 「[Opus 5.5] The X-Qntx-Store-Token of the sigil call the plugin is answering: the sigil is」
+	// 「[Opus 5.5] asked as that call's caller, through the gate. Without one the plugin asks as」
+	// 「[Opus 5.5] nobody, and reaches what the lines open to anyone.」
+	StoreToken    string `protobuf:"bytes,5,opt,name=store_token,json=storeToken,proto3" json:"store_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -93,6 +97,13 @@ func (x *AskSigilRequest) GetArrived() string {
 	return ""
 }
 
+func (x *AskSigilRequest) GetStoreToken() string {
+	if x != nil {
+		return x.StoreToken
+	}
+	return ""
+}
+
 type AskSigilResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 「[Opus 5.5] What the sigil gives, as JSON, when it answered.」
@@ -151,13 +162,15 @@ var File_plugin_grpc_protocol_sigils_proto protoreflect.FileDescriptor
 
 const file_plugin_grpc_protocol_sigils_proto_rawDesc = "" +
 	"\n" +
-	"!plugin/grpc/protocol/sigils.proto\x12\bprotocol\x1a plugin/grpc/protocol/sigil.proto\"x\n" +
+	"!plugin/grpc/protocol/sigils.proto\x12\bprotocol\x1a plugin/grpc/protocol/sigil.proto\"\x99\x01\n" +
 	"\x0fAskSigilRequest\x12\x1d\n" +
 	"\n" +
 	"auth_token\x18\x01 \x01(\tR\tauthToken\x12\x16\n" +
 	"\x06signum\x18\x02 \x01(\tR\x06signum\x12\x14\n" +
 	"\x05sigil\x18\x03 \x01(\tR\x05sigil\x12\x18\n" +
-	"\aarrived\x18\x04 \x01(\tR\aarrived\"W\n" +
+	"\aarrived\x18\x04 \x01(\tR\aarrived\x12\x1f\n" +
+	"\vstore_token\x18\x05 \x01(\tR\n" +
+	"storeToken\"W\n" +
 	"\x10AskSigilResponse\x12\x16\n" +
 	"\x06answer\x18\x01 \x01(\tR\x06answer\x12+\n" +
 	"\arefused\x18\x02 \x01(\v2\x11.protocol.RefusalR\arefused2L\n" +
