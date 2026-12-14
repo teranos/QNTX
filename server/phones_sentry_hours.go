@@ -140,9 +140,16 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 		}
 		call = s.sentryToolCall
 	}
+	of := project
+	if project == everySentryProject {
+		of = "every project"
+	}
 	arguments := map[string]any{
-		"dataset": "errors", "projectSlug": project, "interval": "1d",
+		"dataset": "errors", "interval": "1d",
 		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
+	}
+	if project != everySentryProject {
+		arguments["projectSlug"] = project
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -152,7 +159,7 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 	}
 	said, err := call(ctx, "find_dropped_events", arguments)
 	if err != nil {
-		return 0, errors.Wrapf(err, "Sentry was not asked what %s took this quota period", project)
+		return 0, errors.Wrapf(err, "Sentry was not asked what %s took this quota period", of)
 	}
 	var answer struct {
 		Accepted []struct {
@@ -161,7 +168,7 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 		} `json:"acceptedEvents"`
 	}
 	if err := json.Unmarshal(said, &answer); err != nil {
-		return 0, errors.Wrapf(err, "what Sentry said %s took this quota period does not read: %.300s", project, said)
+		return 0, errors.Wrapf(err, "what Sentry said %s took this quota period does not read: %.300s", of, said)
 	}
 	took := 0
 	for _, bucket := range answer.Accepted {
@@ -178,20 +185,15 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 	return took, nil
 }
 
-// 「[Fable 5.2] sentryTookThisPeriod is what Sentry accepted since the period began of every project with a cap」
-// 「[Fable 5.2] and of the node's own: a project without a cap of its day still takes from the month's quota.」
+// 「[Fable 5.2] everySentryProject asks Sentry of the whole organization: no project is named.」
+const everySentryProject = ""
+
+// 「[Fable 5.2] sentryTookThisPeriod is what Sentry accepted since the period began of every project of the」
+// 「[Fable 5.2] organization: the quota is the organization's, and projects the node never sends to take from it.」
+// 「[Fable 5.2] On 14 December 2026 Sentry said 1211 of the organization and 1172 of qntx-go, qntx-app and」
+// 「[Fable 5.2] qntx-island together.」
 func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (int, error) {
-	all := 0
-	projects := logger.SentryPerDay()
-	projects[s.nodeProject()] = 0
-	for project := range projects {
-		took, err := s.sentryPeriodTook(ctx, project, now)
-		if err != nil {
-			return 0, err
-		}
-		all += took
-	}
-	return all, nil
+	return s.sentryPeriodTook(ctx, everySentryProject, now)
 }
 
 // 「[Fable 5.2] sentryPeriodAskedAt is when Sentry was asked what the period took, of the project asked longest」

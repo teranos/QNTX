@@ -548,7 +548,7 @@ func TestTheLadderCountsWhatSentrySaysItTook(t *testing.T) {
 	s := keptServer(t, func() time.Time { return now })
 	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
 		accepted := []any{}
-		if arguments["projectSlug"] == "qntx-go" {
+		if arguments["projectSlug"] == nil {
 			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": 1064})
 		}
 		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
@@ -577,7 +577,7 @@ func TestTheLadderAddsWhatTheNodeSentSinceSentryWasAsked(t *testing.T) {
 	took := 1999
 	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
 		accepted := []any{}
-		if arguments["projectSlug"] == "qntx-go" {
+		if arguments["projectSlug"] == nil {
 			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": took})
 		}
 		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
@@ -611,21 +611,22 @@ func TestTheLadderAddsWhatTheNodeSentSinceSentryWasAsked(t *testing.T) {
 	assert.Equal(t, "sentry", ladder.CountedBy)
 }
 
-// 「[Fable 5.2] A project whose day has no cap still takes from the month's quota: Sentry is asked of it too.」
-func TestThePeriodCountsTheNodesProjectWithoutACap(t *testing.T) {
-	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
+// 「[Fable 5.2] The quota is the organization's: Sentry is asked of every project at once, naming none.」
+func TestThePeriodCountsEveryProjectOfTheOrganization(t *testing.T) {
+	now := time.Date(2026, 12, 14, 14, 5, 0, 0, time.UTC)
 	s := keptServer(t, func() time.Time { return now })
-	was := logger.SentryPerDayOf(s.nodeProject())
-	logger.SayPerDay(map[string]int{s.nodeProject(): 0})
-	t.Cleanup(func() { logger.SayPerDay(map[string]int{s.nodeProject(): was}) })
+	asked := 0
 	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
-		accepted := []any{}
-		if arguments["projectSlug"] == s.nodeProject() {
-			accepted = append(accepted, map[string]any{"start": time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": 1064})
+		asked++
+		_, named := arguments["projectSlug"]
+		assert.False(t, named, "no project is named")
+		day := func(d, count int) map[string]any {
+			return map[string]any{"start": time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC).UnixMilli(), "count": count}
 		}
-		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": accepted})
+		return json.Marshal(map[string]any{"droppedEvents": []any{}, "acceptedEvents": []any{day(11, 691), day(12, 296), day(13, 156), day(14, 68)}})
 	}
 	took, err := s.sentryTookThisPeriod(context.Background(), now)
 	require.NoError(t, err)
-	assert.Equal(t, 1064, took)
+	assert.Equal(t, 1211, took)
+	assert.Equal(t, 1, asked)
 }
