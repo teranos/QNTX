@@ -23,7 +23,7 @@ import (
 // "and i want something else to do the live session"
 
 // 「[Opus 5.5] liveWaitsEvery is how often live looks again at a turn whose agent has not」
-// 「[Opus 5.5] started yet.」
+// 「[] started yet.」
 var liveWaitsEvery = 250 * time.Millisecond
 
 // HandleNodeAgentLive answers GET /api/agent/live?harness=claude&mark=N as
