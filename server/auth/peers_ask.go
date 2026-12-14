@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -54,7 +55,7 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 				continue
 			}
 		}
-		answers = append(answers, h.askPeer(ctx, admitted, peer, peer.Namespaces, path, peerAskTimeout, issuerAnswerBytes))
+		answers = append(answers, h.askPeer(ctx, admitted, peer, peer.Namespaces, http.MethodGet, path, nil, peerAskTimeout, issuerAnswerBytes))
 	}
 	return answers
 }
@@ -67,10 +68,19 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 	if !peer.Serves(namespace) {
 		return PeerAnswer{Name: peer.Label, Err: errors.Newf("%s serves %v, and %s is not one of them", peer.Label, peer.Namespaces, namespace)}
 	}
-	return h.askPeer(ctx, admitted, peer, []string{namespace}, path, within, most)
+	return h.askPeer(ctx, admitted, peer, []string{namespace}, http.MethodGet, path, nil, within, most)
 }
 
-func (h *Handler) askPeer(ctx context.Context, admitted Admission, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
+// 「[Opus 5.5] CarryToPeerIn is AskPeerIn for a request that says something: method, with」
+// 「[Opus 5.5] body as its JSON. The peer admits it as the person carried, as it does a GET.」
+func (h *Handler) CarryToPeerIn(ctx context.Context, admitted Admission, peer Client, namespace, method, path string, body []byte, within time.Duration, most int64) PeerAnswer {
+	if !peer.Serves(namespace) {
+		return PeerAnswer{Name: peer.Label, Err: errors.Newf("%s serves %v, and %s is not one of them", peer.Label, peer.Namespaces, namespace)}
+	}
+	return h.askPeer(ctx, admitted, peer, []string{namespace}, method, path, body, within, most)
+}
+
+func (h *Handler) askPeer(ctx context.Context, admitted Admission, peer Client, namespaces []string, method, path string, body []byte, within time.Duration, most int64) PeerAnswer {
 	answer := PeerAnswer{Name: peer.Label}
 	person, err := named.TextOf("the person asking", admitted.Identity)
 	if err != nil {
@@ -84,12 +94,19 @@ func (h *Handler) askPeer(ctx context.Context, admitted Admission, peer Client, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, peer.Origin.String()+path, nil)
+	var sent io.Reader
+	if body != nil {
+		sent = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, peer.Origin.String()+path, sent)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s is not a path %s answers", path, peer.Label)
 		return answer
 	}
 	req.Header.Set("Authorization", carriedAs)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s did not answer", peer.Label)
