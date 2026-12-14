@@ -38,9 +38,9 @@ type SlowCall struct {
 	// BegunBy is, for a transaction, the code that began it: the frames
 	// outside database/sql and this driver, nearest first.
 	BegunBy string
-	// Statements is how many statements ran inside a transaction.
+	// 「[Opus 5.5] Statements is how many statements ran inside a transaction.」
 	Statements int
-	// InStatements is the time those statements took.
+	// 「[Opus 5.5] InStatements is the time those statements took.」
 	InStatements time.Duration
 
 	// "the slow-call log doesn't say who called. seems problematic"
@@ -81,8 +81,8 @@ func timed(conn, caller, sql string, asked, held, done time.Time) {
 		CalledBy: calledBy(outsideDriver())})
 }
 
-// timedTx tells of a transaction that held the write connection from
-// tx.held to done.
+// 「[Opus 5.5] timedTx tells of a transaction that held the write connection from」
+// 「[Opus 5.5] tx.held to done.」
 func timedTx(caller, sql string, tx *txHold, done time.Time) {
 	w := watching.Load()
 	if w == nil {
@@ -96,7 +96,7 @@ func timedTx(caller, sql string, tx *txHold, done time.Time) {
 		BegunBy: calledBy(tx.begunBy), Statements: tx.statements, InStatements: tx.inStatements})
 }
 
-// txHold is what a transaction is told with.
+// 「[Opus 5.5] txHold is what a transaction is told with.」
 type txHold struct {
 	held         time.Time
 	begunBy      []uintptr
@@ -104,13 +104,13 @@ type txHold struct {
 	inStatements time.Duration
 }
 
-// ran counts a statement that ran inside the transaction from held to done.
+// 「[Opus 5.5] ran counts a statement that ran inside the transaction from held to done.」
 func (t *txHold) ran(held, done time.Time) {
 	t.statements++
 	t.inStatements += done.Sub(held)
 }
 
-// driverPackage is this package's function prefix, as the stack names it.
+// 「[Opus 5.5] driverPackage is this package's function prefix, as the stack names it.」
 var driverPackage = func() string {
 	name := runtime.FuncForPC(reflect.ValueOf(namesThisPackage).Pointer()).Name()
 	return strings.TrimSuffix(name, "namesThisPackage")
