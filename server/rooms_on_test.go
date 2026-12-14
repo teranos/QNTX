@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// roomsOffered is whether the node offers the rooms signum, and whether ROOT
-// is told it reaches /api/rooms, which is what the web's Rooms needs.
+// 「[Opus 5.5] roomsOffered is whether the node offers the rooms signum, and whether ROOT」
+// 「[Opus 5.5] is told it reaches /api/rooms, which is what the web's Rooms needs.」
 func roomsOffered(t *testing.T, s *QNTXServer) (signum, reached bool) {
 	t.Helper()
 	for _, served := range s.checkedSigna() {
@@ -43,13 +43,13 @@ func TestRoomsAreOffUntilROOTSwitchesThemOnInAm(t *testing.T) {
 	s.served = served
 	root := auth.WithAdmission(context.Background(), auth.Admitted(auth.LevelRoot, "garden"))
 
-	// Never switched: off. Nothing offers them, and ROOT is not told it reaches them.
+	// 「[Opus 5.5] Never switched: off. Nothing offers them, and ROOT is not told it reaches them.」
 	assert.False(t, s.roomsOn())
 	signum, reached := roomsOffered(t, s)
 	assert.False(t, signum, "the rooms signum is offered while rooms are off")
 	assert.False(t, reached, "ROOT is told it reaches %s while rooms are off", roomsPath)
 
-	// The mux still holds the paths, and each refuses.
+	// 「[Opus 5.5] The mux still holds the paths, and each refuses.」
 	_, mounted := s.answeredFromSigils()[roomsPath]
 	assert.True(t, mounted, "%s is not mounted, so switching rooms on would need a restart", roomsPath)
 	var rooms sigil.Signum
@@ -63,11 +63,11 @@ func TestRoomsAreOffUntilROOTSwitchesThemOnInAm(t *testing.T) {
 		assert.Equal(t, roomsOff, refusal, "rooms %s answered while rooms are off", name)
 	}
 
-	// Nothing is kept for the Node Room while it is off.
+	// 「[Opus 5.5] Nothing is kept for the Node Room while it is off.」
 	s.nodeDB = nil
 	assert.NoError(t, s.keepRoomComment(context.Background(), &roomcomments.Comment{URL: "https://github.com/o/r/pull/1#issuecomment-1"}))
 
-	// ROOT switches them on in am: offered, reached, and read back from the line.
+	// 「[Opus 5.5] ROOT switches them on in am: offered, reached, and read back from the line.」
 	said, refusal := s.amRoomsSet(root, sigil.Sent{"enabled": "true"})
 	require.Nil(t, refusal)
 	assert.Equal(t, amRooms{Enabled: true}, said)
@@ -77,7 +77,7 @@ func TestRoomsAreOffUntilROOTSwitchesThemOnInAm(t *testing.T) {
 	s.rooms.forget()
 	assert.True(t, s.roomsOn(), "the ROOMS line ROOT wrote does not read back as on")
 
-	// And off again.
+	// 「[Opus 5.5] And off again.」
 	_, refusal = s.amRoomsSet(root, sigil.Sent{"enabled": "false"})
 	require.Nil(t, refusal)
 	signum, reached = roomsOffered(t, s)
@@ -87,14 +87,14 @@ func TestRoomsAreOffUntilROOTSwitchesThemOnInAm(t *testing.T) {
 	assert.False(t, s.roomsOn())
 }
 
-// forget is the switch as a node that just began holds it: the line not yet read.
+// 「[Opus 5.5] forget is the switch as a node that just began holds it: the line not yet read.」
 func (r *roomsSwitch) forget() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.known = false
 }
 
-// hold is the switch as the ROOMS line says on, or off.
+// 「[Opus 5.5] hold is the switch as the ROOMS line says on, or off.」
 func (r *roomsSwitch) hold(on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
