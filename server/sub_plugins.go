@@ -127,8 +127,8 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.nodeMailer = servicesManager.MailServer()
 	// "are sigils not exposed to plugin's via gRPC ?"
 	// 「[Opus 5.5] A plugin asks every sigil the node serves, as a linked subsystem does.」
-	servicesManager.SetSigilAsker(func(ctx context.Context, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
-		answer, refused := linkedHost{s: s}.Ask(ctx, signum, name, arrived)
+	servicesManager.SetSigilAsker(func(ctx context.Context, storeToken, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+		answer, refused := s.askedByPlugin(ctx, storeToken, signum, name, arrived)
 		if refused != nil {
 			return nil, refused, nil
 		}

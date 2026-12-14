@@ -19,7 +19,7 @@ func TestAPluginAsksASigilTheNodeServes(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not finished starting")
 
-	s.SetAsker(func(_ context.Context, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+	s.SetAsker(func(_ context.Context, _, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
 		if name != "observe" {
 			return nil, &protocol.Refusal{Why: "not found", Says: "no " + name}, nil
 		}
@@ -43,7 +43,7 @@ func TestAPluginAsksASigilTheNodeServes(t *testing.T) {
 func TestAMintedTokenAsksASigil(t *testing.T) {
 	s := NewSigilServer("handed")
 	s.SetPluginNames(func(token string) (string, bool) { return "humans", token == "minted" })
-	s.SetAsker(func(context.Context, string, string, map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+	s.SetAsker(func(context.Context, string, string, string, map[string]any) (json.RawMessage, *protocol.Refusal, error) {
 		return json.RawMessage(`{}`), nil, nil
 	})
 	_, err := s.Ask(context.Background(), &protocol.AskSigilRequest{AuthToken: "minted", Signum: "datapunt", Sigil: "observe"})
@@ -54,11 +54,25 @@ func TestAMintedTokenAsksASigil(t *testing.T) {
 func TestANumberAPluginSendsKeepsItsDigits(t *testing.T) {
 	s := NewSigilServer("handed")
 	var revision any
-	s.SetAsker(func(_ context.Context, _, _ string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+	s.SetAsker(func(_ context.Context, _, _, _ string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
 		revision = arrived["revision"]
 		return json.RawMessage(`{}`), nil, nil
 	})
 	_, err := s.Ask(context.Background(), &protocol.AskSigilRequest{AuthToken: "handed", Signum: "vectors", Sigil: "add", Arrived: `{"revision":9007199254740993}`})
 	require.NoError(t, err)
 	assert.Equal(t, json.Number("9007199254740993"), revision)
+}
+
+// 「[Opus 5.5] The sigil call a plugin is answering is handed on with what it asks, so the node」
+// 「[Opus 5.5] asks as that call's caller.」
+func TestTheCallAPluginAnswersIsHandedOn(t *testing.T) {
+	s := NewSigilServer("handed")
+	var within string
+	s.SetAsker(func(_ context.Context, storeToken, _, _ string, _ map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+		within = storeToken
+		return json.RawMessage(`{}`), nil, nil
+	})
+	_, err := s.Ask(context.Background(), &protocol.AskSigilRequest{AuthToken: "handed", StoreToken: "the-call", Signum: "humans", Sigil: "unread"})
+	require.NoError(t, err)
+	assert.Equal(t, "the-call", within)
 }

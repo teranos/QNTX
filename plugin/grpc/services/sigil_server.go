@@ -12,9 +12,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// 「[Opus 5.5] SigilAsker is a sigil the node serves, asked by its signum and its name: what a」
-// 「[Opus 5.5] subsystem linked into the node asks (ADR-056). It gives the answer as JSON.」
-type SigilAsker func(ctx context.Context, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error)
+// 「[Opus 5.5] SigilAsker is a sigil the node serves, asked by its signum and its name, within」
+// 「[Opus 5.5] the sigil call storeToken opened, or none. It gives the answer as JSON.」
+type SigilAsker func(ctx context.Context, storeToken, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error)
 
 // 「[Opus 5.5] SigilServer is the SigilService gRPC server: every sigil the node serves, asked by a plugin.」
 type SigilServer struct {
@@ -62,7 +62,7 @@ func (s *SigilServer) Ask(ctx context.Context, req *protocol.AskSigilRequest) (*
 			return nil, errors.Wrapf(err, "what was sent to %s %s is not a JSON object", req.GetSignum(), req.GetSigil())
 		}
 	}
-	answer, refused, err := (*asker)(ctx, req.GetSignum(), req.GetSigil(), arrived)
+	answer, refused, err := (*asker)(ctx, req.GetStoreToken(), req.GetSignum(), req.GetSigil(), arrived)
 	if err != nil {
 		return nil, err
 	}
