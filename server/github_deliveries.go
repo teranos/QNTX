@@ -95,7 +95,7 @@ func catchUpDeliveries(ctx context.Context, gh deliveriesAsker, since time.Time,
 		if err != nil {
 			return redelivered, errors.Wrapf(err, "delivery %d of event %s was not sent again", id, guid)
 		}
-		logger.Infow("A delivery the node never answered is sent again", "delivery", id, "guid", guid)
+		logger.Debugw("A delivery the node never answered is sent again", "delivery", id, "guid", guid)
 		redelivered = append(redelivered, id)
 	}
 	return redelivered, nil
