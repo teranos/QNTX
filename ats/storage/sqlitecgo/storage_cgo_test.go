@@ -378,7 +378,7 @@ func TestRustStore_WALCheckpoint_PassiveUntilTheLimit(t *testing.T) {
 }
 
 // "yes" — checkpoints move into ats-sqlite. A PASSIVE checkpoint answers while
-// another holds the write lock: it takes nothing a write takes.
+// 「[Opus 5.5] another holds the write lock: it takes nothing a write takes.」
 func TestRustStore_WALCheckpointPassive_TakesNoWriteLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "held.db")
 	store, err := NewFileStore(path)

@@ -233,6 +233,7 @@ func asksToWrite(body *ast.BlockStmt) bool {
 // it is a claim somebody makes in the open, or it is a thing a namespace has.
 var nodeReaders = map[string]string{
 	"handlers.go:health":                          "the health of the file underneath, which is the node's to answer",
+	"github_forward.go:forwarder":                 "the deliveries this node hands to the nodes it forwards to, kept in the node's own file until they are delivered",
 	"errors_kept.go:keepErrors":                   "every Error the node answered with, counted and kept every minute: the node's own record of its errors",
 	"errors_kept.go:flushErrors":                  "the errors the node answered with, kept as it stops",
 	"errors_kept.go:writeErrorsOnce":              "one write of the errors the node answered with, and the rows that have gone",
@@ -253,7 +254,6 @@ var nodeReaders = map[string]string{
 	"phones_insights.go:alerted":                  "which of the node's own errors the island alerted of, and when",
 	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
 	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",
-	"phones_sentry.go:heldBack":                   "which sources the shade held back from Sentry today, as the island names them",
 	"sentry_refusal_kept.go:askSentry":            "the latest error the node kept, which Sentry is asked with, counted against the month",
 	"issues_kept.go:flushIssues":                  "what the node logged, kept as it stops: one process's errors, not a namespace's",
 	"issues_kept.go:keepIssues":                   "what the node logged, kept every minute: one process's errors, not a namespace's",

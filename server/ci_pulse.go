@@ -1001,9 +1001,9 @@ func (s *QNTXServer) setupCIWatch() {
 	s.wg.Go("ci.watch.rearm", func() { s.rearmCIWatch(h) })
 }
 
-// rearmCIWatch re-arms ci.watch on the pushes of the last hours, in every
-// namespace the node knows: the ground token attests in its own, and a push is
-// wherever its token acts.
+// 「[Opus 5.5] rearmCIWatch re-arms ci.watch on the pushes of the last hours, in every」
+// 「[Opus 5.5] namespace the node knows: the ground token attests in its own, and a push is」
+// 「[Opus 5.5] wherever its token acts.」
 //
 // "that one namespace can take down all other namespaces and QNXT itself"
 //
@@ -1039,7 +1039,7 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 	}
 }
 
-// rearmIn re-arms ci.watch on the pushes one namespace holds since since.
+// 「[Opus 5.5] rearmIn re-arms ci.watch on the pushes one namespace holds since since.」
 func (s *QNTXServer) rearmIn(h *ciWatchHandler, namespace string, since time.Time, open func() (namespaces.Reading, error)) {
 	store, err := open()
 	var off namespaces.Disabled

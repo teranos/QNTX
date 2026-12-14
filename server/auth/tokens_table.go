@@ -392,9 +392,9 @@ func (t *TokenTable) change(id string, apply func(*TokenRecord)) error {
 	return nil
 }
 
-// DropExpired forgets every token past its expiry at nowMS: the record first,
-// then the row, so a token whose record was not deleted is still a row, and
-// the next open still leaves it unread. It answers how many went.
+// 「[Opus 5.5] DropExpired forgets every token past its expiry at nowMS: the record first,」
+// 「[Opus 5.5] then the row, so a token whose record was not deleted is still a row, and」
+// 「[Opus 5.5] the next open still leaves it unread. It answers how many went.」
 //
 // "22,110 access tokens for 23 users"
 // "THEY REALLY DONT NEED THAT MANY, WE DONT NEED TO KEEP SO MANY, NOT ALL ARE ALIVE"
@@ -433,7 +433,7 @@ func (t *TokenTable) DropExpired(nowMS int64) (int, error) {
 	return dropped, t.load()
 }
 
-// drop deletes one row.
+// 「[Opus 5.5] drop deletes one row.」
 func (t *TokenTable) drop(hash string) error {
 	t.writing.Lock()
 	defer t.writing.Unlock()

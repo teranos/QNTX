@@ -32,8 +32,14 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 	driverOnce.Do(func() {
 		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead())
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
-			logger.Logger.Warnw("A call into the store was slow",
-				"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL)
+			said := []any{"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL}
+			if c.BegunBy != "" {
+				said = append(said, "begun_by", c.BegunBy, "statements", c.Statements, "in_statements", c.InStatements)
+			}
+			if c.CalledBy != "" {
+				said = append(said, "called_by", c.CalledBy)
+			}
+			logger.Logger.Warnw("A call into the store was slow", said...)
 		})
 	})
 }

@@ -918,8 +918,8 @@ func flushWatcherFires(watchers *duckdbcgo.WatcherStore, interval time.Duration)
 	}
 }
 
-// bootStep is a step of the open that says, at info, how long it took since
-// the step before it: the open said nothing for minutes on Q.
+// 「[Opus 5.5] bootStep is a step of the open that says, at info, how long it took since」
+// 「[Opus 5.5] the step before it: the open said nothing for minutes on Q.」
 func bootStep() func(string) {
 	last := time.Now()
 	return func(what string) {

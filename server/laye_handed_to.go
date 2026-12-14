@@ -15,15 +15,15 @@ import (
 // "if i cant approve it, it should 1. not release by itself 2. get us in a state where i can approve or deny it"
 // "no, laye should be the only way"
 //
-// A node with no laye in front of it hands what is said to its agent to the
-// laye am.toml names ([laye] origin), and takes back what that laye released.
-// Whose signature that is, the laye says itself, at its own origin
-// (ADR-061: `/.well-known/did.json` holds the key alone).
+// 「[Fable 5.2] A node with no laye in front of it hands what is said to its agent to the」
+// 「[Fable 5.2] laye am.toml names ([laye] origin), and takes back what that laye released.」
+// 「[Fable 5.2] Whose signature that is, the laye says itself, at its own origin」
+// 「[Fable 5.2] (ADR-061: `/.well-known/did.json` holds the key alone).」
 
-// layeKeyPath is where a laye says its own key.
+// 「[Fable 5.2] layeKeyPath is where a laye says its own key.」
 const layeKeyPath = "/.well-known/did.json"
 
-// layeKeyHeld is how long the key a laye said is held before it is asked again.
+// 「[Fable 5.2] layeKeyHeld is how long the key a laye said is held before it is asked again.」
 const layeKeyHeld = 5 * time.Minute
 
 type layeKey struct {
@@ -35,8 +35,8 @@ type layeKey struct {
 
 var theLayeKey layeKey
 
-// layeHandedTo is the did:key of the laye this node hands to, as that laye
-// says it at its origin, over HTTPS or on this machine alone.
+// 「[Fable 5.2] layeHandedTo is the did:key of the laye this node hands to, as that laye」
+// 「[Fable 5.2] says it at its origin, over HTTPS or on this machine alone.」
 func (s *QNTXServer) layeHandedTo(ctx context.Context) (string, error) {
 	origin := s.layeOrigin()
 	if origin == "" {

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
-	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -87,7 +86,10 @@ type waitsShown struct {
 	// 「[Opus 5.5] rows is each line the island draws under the Error worn, in place of shows; link is where in」
 	// 「[Opus 5.5] the app a tap opens, in place of the Error (ios-common, rows and link).」
 	rows []string
-	link string
+	// 「[Fable 5.2] head and side are the two short lines left and right of the camera in slot 1 of the expanded」
+	// 「[Fable 5.2] island (ios-common, head and side).」
+	head, side []string
+	link       string
 	// "Alert on new."
 	// 「[Opus 5.5] alerts is the errors a move to this alerts of (phones_insights.go), the first the one it says.」
 	alerts []insight
@@ -410,14 +412,18 @@ var leavesAfter = time.Minute
 func (s *QNTXServer) keepShowingWhatWaits() {
 	tick := time.NewTicker(collectedLooked)
 	defer tick.Stop()
+	// 「[Opus 5.5] A session that begins to wait on a person is shown as the core says it」
+	// 「[Opus 5.5] (herdr phase 4), not at the next look.」
+	sessionsChanged := s.coreFeeds.told()
 	for {
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-tick.C:
-			if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
-				s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
-			}
+		case <-sessionsChanged:
+		}
+		if err := s.showWhatWaits(s.ctx, time.Now()); err != nil {
+			s.logger.Errorw("What waits on ROOT was not shown on their phone as it stands", "error", err)
 		}
 	}
 }
@@ -663,7 +669,7 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 	var sentryWears *errors.Error
 	var sentryStale time.Time
 	// What waits in the agents' sessions is asked of herdr-core once, when one stands for it.
-	var blocked []herdr.Terminal
+	var blocked []blockedSession
 	var sessionsErr error
 	sessionsRead := false
 	for token, stands := range live {

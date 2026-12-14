@@ -540,9 +540,9 @@ func (s *QNTXServer) keepLastUsed(table *auth.TokenTable) {
 	})
 }
 
-// dropExpiredTokens forgets every access token past its expiry, once the node
-// is up and then every hour, so what every boot reads is what can still be
-// presented.
+// 「[Opus 5.5] dropExpiredTokens forgets every access token past its expiry, once the node」
+// 「[Opus 5.5] is up and then every hour, so what every boot reads is what can still be」
+// 「[Opus 5.5] presented.」
 //
 // "22,110 access tokens for 23 users"
 func (s *QNTXServer) dropExpiredTokens(table *auth.TokenTable) {

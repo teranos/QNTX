@@ -55,8 +55,8 @@ func (h *Handler) layeAsking(r *http.Request, now time.Time) error {
 	return h.signedByLaye(r, now, h.laye)
 }
 
-// signedByLaye is whether a request is signed by the laye whose did:key is
-// laye, as itself, for this node, short-lived and presented once.
+// 「[Fable 5.2] signedByLaye is whether a request is signed by the laye whose did:key is」
+// 「[Fable 5.2] laye, as itself, for this node, short-lived and presented once.」
 func (h *Handler) signedByLaye(r *http.Request, now time.Time, laye string) error {
 	signed, ok := signedAssertion(r)
 	if !ok {

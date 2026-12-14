@@ -816,7 +816,7 @@ func (m *PluginManager) retryPluginForever(ctx context.Context, pluginCfg Plugin
 
 		err := m.relaunch(retryCtx, pluginCfg)
 		if err == nil && retryCtx.Err() != nil {
-			// Disabled or taken over while it launched: what it launched goes.
+			// 「[Opus 5.5] Disabled or taken over while it launched: what it launched goes.」
 			if _, _, stopErr := m.takeLoaded(pluginCfg.Name); stopErr != nil {
 				m.logger.Warnw("A plugin launched as its retry was cancelled did not stop",
 					"plugin", pluginCfg.Name, "error", stopErr)
@@ -849,9 +849,9 @@ func (m *PluginManager) retryPluginForever(ctx context.Context, pluginCfg Plugin
 			m.logger.Infof("Plugin '%s' did not load on restart cycle %d; trying again in %s: %v", pluginCfg.Name, cycle, retryWait(cycle), err)
 		}
 
-		// Wait before next full restart cycle, longer each time: every cycle
-		// pages the whole binary in again, and at a fixed 5 s claude, raven
-		// and ipluk on L ran 150+ cycles in one morning.
+		// 「[Opus 5.5] Wait before next full restart cycle, longer each time: every cycle」
+		// 「[Opus 5.5] pages the whole binary in again, and at a fixed 5 s claude, raven」
+		// 「[Opus 5.5] and ipluk on L ran 150+ cycles in one morning.」
 		select {
 		case <-retryCtx.Done():
 			return
@@ -860,8 +860,8 @@ func (m *PluginManager) retryPluginForever(ctx context.Context, pluginCfg Plugin
 	}
 }
 
-// retryWait is how long a failed restart cycle waits before the next: 5 s,
-// doubling, held at the health poll's ceiling.
+// 「[Opus 5.5] retryWait is how long a failed restart cycle waits before the next: 5 s,」
+// 「[Opus 5.5] doubling, held at the health poll's ceiling.」
 func retryWait(cycle int) time.Duration {
 	wait := 5 * time.Second
 	for i := 1; i < cycle && wait < maxRestartBackoff; i++ {
@@ -1737,8 +1737,8 @@ func (m *PluginManager) EnablePlugin(ctx context.Context, name string, searchPat
 // Prunes the plugin's watchers from the DB and removes async handlers.
 func (m *PluginManager) DisablePlugin(ctx context.Context, name string, registry *plugin.Registry) error {
 	m.mu.Lock()
-	// A plugin that is disabled is not relaunched. Left running, the retry
-	// loop took ix-linkedin on L to restart cycle 149 after its disable.
+	// 「[Opus 5.5] A plugin that is disabled is not relaunched. Left running, the retry」
+	// 「[Opus 5.5] loop took ix-linkedin on L to restart cycle 149 after its disable.」
 	cancelRetry, retrying := m.retryCancels[name]
 	if retrying {
 		cancelRetry()
