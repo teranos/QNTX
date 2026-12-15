@@ -3,7 +3,7 @@ Related ADR: [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]]
 STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
 BLOCKED: on better Consequence tracking for evaluating wake efficacy. 
 
-> "i want to cut scope a bit for this project and i think saying, 
+> "I want to cut scope a bit for this project and i think saying, 
 > we wont do rooms properly before V1 is fine
 > like, if i want to use a bigger box in the future, 
 > i could do so, and enable rooms again
@@ -11,7 +11,7 @@ BLOCKED: on better Consequence tracking for evaluating wake efficacy.
 > or find like a serious reason for it to impact agents consequentially yet.
 > i also think Rooms was essentially an exploration 
 > into the idea of managing agent-swarms centrally, 
-> but it got sidelined in favor on going deep on laye's collected messages via etcd"
+> but it got sidelined in favor on going deep on laye's collected messages infra"
 
 - 「[Opus 5.5] Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).」
 
