@@ -178,7 +178,7 @@ Under `/auth` with the ceremony, which is routes; split by hand.
 
 One handler per path. `search` is answered by the embeddings handler and may belong here.
 
-`WONTDO: until post-1.0.0`
+`WONTDO: until post-1.1.0`
 
 | sigil | mark |
 | --- | --- |
