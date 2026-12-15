@@ -1,15 +1,11 @@
 
-Related [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]], [[ADR-053-Namespace-Agents]], [[ADR-055-Agent-Memory]], [[ADR-058-Media-Assets]]
-
-
+Related ADR: [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]], [[ADR-053-Namespace-Agents]], [[ADR-055-Agent-Memory]], [[ADR-058-Media-Assets]]
 STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
 
 # Agent Rooms
 
 "i want to cut scope a bit for this project and i think saying, we wont do rooms properly before V1 is fine"
-
 "like, if i want to use a bigger box in the future, i could do so, and enable rooms again"
-
 "i think, i just never managed to make Rooms worthwhile, or find like a serious reason for it to affect agents."
 
 "i also think Rooms was essentially an exploration into the idea before i went deep on laye's collected messages via etcd"
