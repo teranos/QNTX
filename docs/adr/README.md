@@ -28,7 +28,7 @@ In this repository:
 #### What waits on a person
 
 - [[ADR-052-Approvals]]
-- [[ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity]]
+- [[ADR-060-Live-Activity]]
 
 #### 「[Fable 5.2] Nodes」
 
