@@ -8,7 +8,8 @@ Status: Half-implemented. See Not done.
 ### A namespace is named
 
 A namespace is a name. 
-"Creating a namespace, makes that user the owner of one." -> An identity inside QNTX owns it. 
+"Creating a namespace, makes that user the owner of one."
+- An identity owns it. 
 A DID outside QNTX proves you have access to that identity.
 
 
