@@ -4,10 +4,10 @@ package protocol;
 
 option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
 
-// 「[Fable 5.2] ADR-043」
+// 「[] ADR-043」
 // 「[Fable 5.2] https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10」
 
-// 「[Fable 5.2] POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig」
+// 「[] POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig」
 message GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest {
   string namespace = 1;
   string owner = 2;
