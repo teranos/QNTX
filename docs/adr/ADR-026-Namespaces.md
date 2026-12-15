@@ -29,9 +29,7 @@ An identity owns it.
 "and during a new node, you set the name only once,"
 
 「[Opus 5.5] Do the nodes that already exist rename their `default`, or keep it while only new nodes get the new name?」
-
-"so the default namespace get's its name once and doesnt change"
-
+> "so the default namespace get's its name once and doesnt change"
 「[Opus 5.5] Does `system` stay `system` on every node?」
 
 "system is never served"
