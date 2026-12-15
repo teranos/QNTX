@@ -7,13 +7,16 @@ Status: Half-implemented. See Not done.
 
 ### A namespace is named
 
+
 A namespace is a name. 
+"A namespace is defined and configured by it's `ns.toml`"
+
 "Creating a namespace, makes that user the owner of one."
-- An identity owns it. 
+An identity owns it. 
+
 A DID outside QNTX proves you have access to that identity.
 
 
-"A namespace is defined and configured by it's `ns.toml`"
 "A namespace is created disabled and can be enabled by one of it's owners."
 
 ### 「[Opus 5.5] The default is named after its node」
