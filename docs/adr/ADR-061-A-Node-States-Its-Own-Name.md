@@ -1,7 +1,7 @@
-# 「[Opus 5.5] ADR-061: A node states its own name」
+# ADR-061: A node states its own name
 
-「[Opus 5.5] Date: 2026-12-07」
-「[Opus 5[1m]] Status: Decided
+Date: 2026-12-07
+Status: Decided
 
 "where do we get valid identifiers for node from?"
 
