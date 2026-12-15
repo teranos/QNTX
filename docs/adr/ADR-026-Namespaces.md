@@ -85,8 +85,6 @@ DIDs don't nest.
 
 ### `by` is the signer
 
-`by` is the signer. 
-
 ### Foreign attribution goes to attributes
 
 Attribution on an ingested claim becomes provenance in attributes.
