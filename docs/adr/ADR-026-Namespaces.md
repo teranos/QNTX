@@ -7,7 +7,6 @@ Status: Half-implemented. See Not done.
 
 ### A namespace is named
 
-
 A namespace is a name. 
 "A namespace is defined and configured by it's `ns.toml`"
 
