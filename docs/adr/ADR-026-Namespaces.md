@@ -67,7 +67,6 @@ A canvas lives in one namespace and only that one.
 The `system` namespace is the node: `node_identity`, the row keyed `'self'`.
 
 "system namespace should have no canvas"
-
 "For non-default namespaces the canvas needs to be explicitly created and named."
 
 "watcher should be per namespace"
@@ -78,6 +77,7 @@ The `system` namespace is the node: `node_identity`, the row keyed `'self'`.
 
 "not all namespaces need to have access to all plugins"
 "not all plugins need to have access to all namespaces"
+""
 
 ### Namespaces are flat
 
