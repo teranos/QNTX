@@ -18,9 +18,10 @@ An identity owns it.
 ### 「[Opus 5.5] The default is named after its node」
 
 「[Opus 5.5] q's am.toml already declares l serving `default`. A primary refuses a second peer serving it ("a namespace lives at one"), so q would not start with T serving `default` too.」
-"ah, interesting, are you saying namespace name needs to be unique clusterwide/"
+> "ah, interesting, are you saying namespace name needs to be unique clusterwide/"
+
 「[Opus 5.5] Unique among one primary's peers, compared by slug. A node's own namespaces are its own; the clash is only in what the primary is told each peer serves.」
-"but l will keep serving it, but also, i am actually considering something slightly more radical now."
+> "but l will keep serving it, but also, i am actually considering something slightly more radical now."
 
 "we accept that namespaces are said to be uniquiquely named within the same cluster"
 "but we forego the default namespace default name being default"
