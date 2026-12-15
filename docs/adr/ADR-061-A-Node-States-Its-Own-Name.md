@@ -5,7 +5,7 @@ Status: Decided
 
 "where do we get valid identifiers for node from?"
 
-## 「[Fable 5.2] Where a node says it」
+## Where a node says it
 
 "The Node should state their own name right?"
 
@@ -19,7 +19,7 @@ Status: Decided
 
 - 「[Opus 5.5] laye's card says `laye`, the origin it was reached at, and `in_front_of`: the node's key, with the name and origin the node's own card says.」
 
-## 「[Fable 5.2] A node has a name」
+## A node has a name
 
 "let's say it becomes required to have a name, nameless cannot exist anymore once all nodes have a name"
 
