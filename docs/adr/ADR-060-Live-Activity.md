@@ -1,7 +1,7 @@
 # ADR-060: Live Activity
 
 Date: 2026-11-14
-Status: Decided, mostly implemented. Next up is [[wid]]
+Status: Decided, mostly implemented. Next up is [[iOS Widgets]]
 
 What waits on a person is a Live Activity
 "the magic island on iPhone and OSX"
