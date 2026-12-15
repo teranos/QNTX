@@ -1,9 +1,8 @@
 
-[[ADR-048-Node-Agent]]
-[[ADR-049-Obsidian]]
-[[ADR-052-Approvals]]
-[[ADR-053-Namespace-Agents]]
-[[ADR-055-Agent-Memory]]
+[[ADR-048-Node-Agent]], [[ADR-049-Obsidian]]
+,[[ADR-052-Approvals]]
+,[[ADR-053-Namespace-Agents]]
+,[[ADR-055-Agent-Memory]]
 [[ADR-058-Media-Assets]]
 
 
