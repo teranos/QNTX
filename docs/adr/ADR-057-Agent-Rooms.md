@@ -7,7 +7,7 @@
 [[ADR-058-Media-Assets]]
 
 
-pre-0.999.0-polish-blocker 
+deferred to 2.999.0
 
 # Agent Rooms
 
