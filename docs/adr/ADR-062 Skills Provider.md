@@ -1,4 +1,4 @@
-ST
+STATUS: In development, finishing #1992
 # QNTX Skills Provider
 
 [[Skill]] - [[Skill Binding|Binding]] - [[Skill Consequence|Consequence]]
