@@ -37,4 +37,4 @@ Improve One Skill and it's flexibility, move sequencing to workflows, better sha
 
 - [ ] Find our our Q Node usage and see what we need to do for better [[A2A]] served skills.
 
-- [ ] QNTX Skills ADR
+- [ ] Finish QNTX Skills ADR 062
