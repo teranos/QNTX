@@ -1,7 +1,7 @@
 # ADR-060: Live Activity
 
 Date: 2026-11-14
-Status: Decided, Ne
+Status: Decided
 
 What waits on a person is a Live Activity
 "the magic island on iPhone and OSX"
