@@ -19,14 +19,14 @@ Without centralized control, this never ends. You add another cron job, another 
 A handler is a name (`domain.operation`, or `<plugin>/<handler>` for a plugin) and an `Execute(ctx, job)`. The job's payload belongs to the handler's domain; Pulse does not read it.
 
 ```toml
-「[Fable 5.2] [pulse]」
-「[agent] workers = 1」
+「[Opus 5.5] [pulse]」
+「[Opus 5.5] workers = 1」
 ticker_interval_seconds = 1
 ```
 
 The HTTP API is in [openapi.json](https://github.com/teranos/QNTX/blob/main/server/openapi/openapi.json).
 
-## 「[Fable 5.2] Plugins」
+## 「[Opus 5.5] Plugins」
 
 A plugin's handlers run as Pulse jobs, with no Go code in core per handler ([ADR-004](../docs/adr/ADR-004-plugin-pulse-integration.md)). A plugin announces the handler names it can execute when it initializes; the node registers a proxy for each once the plugins have loaded, and a job with that name is forwarded to the plugin over the `ExecuteJob` RPC. Pulse owns the job's state and timeout; the plugin only executes.
 
