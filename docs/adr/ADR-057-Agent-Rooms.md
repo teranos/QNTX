@@ -1,6 +1,7 @@
 
 Related ADR: [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]], [[ADR-053-Namespace-Agents]], [[ADR-055-Agent-Memory]], [[ADR-058-Media-Assets]]
 STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
+BLOCKED: 
 
 > "i want to cut scope a bit for this project and i think saying, 
 > we wont do rooms properly before V1 is fine
@@ -12,7 +13,6 @@ STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
 > i also think Rooms was essentially an exploration into the idea before i went deep on laye's collected messages via etcd"
 
 - 「[Opus 5.5] Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).」
-
 
 # Agent Rooms
 
