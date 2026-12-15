@@ -5,7 +5,7 @@ TODO: kill or convert
 
 Every signum the node holds or will hold, a table each, a row per sigil [[ADR-039-Sigils]] . 
 The mark says whether the sigil is real: `done` is served from its sigil over every surface it names, empty is not yet, `wont` is decided against. 
-Every sigil is asked by subsystems too, over the subsystem surface (`Host.Ask`). The names are the sigils' own; where a sigil is not yet real its name is provisional.
+Every sigil is asked by subsystems too, over the subsystem surface (`Host.Ask`). 
 
 - server/mcp.go offers every served route no sigil answers as an `http_<path>`
   tool that takes a method, a path, a query and a body, and says nothing of what the route takes or answers. A ROOT connector is shown 57 of them:
