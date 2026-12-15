@@ -4,9 +4,7 @@ Plugins are added, configured, enabled and disabled at runtime.
 
 "I log in to QNTX, open the plugin element, press +, enter a repository URL and confirm. The plugin starts disabled; I edit its config and enable it, and I don't think about it anymore."
 
-"it is qntx that actually owns this"
-
-A plugin is its record on the node: its repository, whether it is enabled, and its config. The plugin element and the `plugins` signum write the record. This document is the reference for how a plugin gets onto a node and stays running there.
+A plugin is its record on the node: its repository, whether it is enabled, and its config. The `plugins` signum write the record. This document is the reference for how a plugin gets onto a node and stays running there.
 
 
 ## 2. Sigils and API
@@ -58,9 +56,9 @@ ROOT generates the webhook's secret with the `github` signum's webhook sigil, se
 
 ## What happens
 
-"I expected to also see the plugin README if there is one."
+"I expected to also see the plugin README if there is one." -> should be owned by QNTX-Web
 
-"you can now immediately see, you need to do some separate shit first"
+"you can now immediately see, you need to do some separate shit first"-> should be owned by [[ADR-060-What-Waits-On-A-Person-Is-A-Live-Activity]]
 
 `plugins_list` says per plugin, as `setup`, what still stands between it and its tools working besides Enable: a build its record names and cannot run, or one that has not landed yet. Empty is nothing. What a running plugin's schema requires is the schema's, not the record's.
 
@@ -81,7 +79,7 @@ Each change acts on the one plugin it names. Both transitions emit a colored ban
 
 ## Route discovery
 
-A plugin is its own signum, and the routes it declares are its sigils (ADR-001). Each is also an MCP tool. A Go plugin declares them with `DeclaredRoutes()`.
+A plugin is its own signum, and the routes it declares are its sigils ([[ADR-001-domain-plugin-architecture]]). Each is also an MCP tool. A Go plugin declares them with `DeclaredRoutes()`.
 
 `GET /api/plugins/routes` also maps provider roles to core invocation endpoints (e.g. an `llm-provider` plugin includes `POST /api/prompt/direct` with the provider name).
 

@@ -109,7 +109,7 @@ live updates over WebSocket, requests over REST.
 
 Detailed flows:
 
-- [Element Attestation Flow](development/element-attestation-flow.md)
+- [Element Attestation Flow](element-attestation-flow.md)
 - [GRACE](adr/ADR-036-GRACE.md) (❀ PulseClose)
 
 ---

@@ -120,7 +120,7 @@ When a meld edge triggers a py element, the triggering attestation is injected a
 - **Present** (meld-triggered): `upstream = {"id": "...", "subjects": [...], "predicates": [...], ...}`
 - **Absent** (standalone, user clicks play): `upstream = None`
 
-The name `upstream` reflects that the attestation comes from the upstream element in the meld DAG. Injected by the Rust runtime (see [teranos/pyre](https://github.com/teranos/pyre)) alongside `attest()`. See [development/element-attestation-flow.md](development/element-attestation-flow.md) for the full model.
+The name `upstream` reflects that the attestation comes from the upstream element in the meld DAG. Injected by the Rust runtime (see [teranos/pyre](https://github.com/teranos/pyre)) alongside `attest()`. See [development/element-attestation-flow.md](element-attestation-flow.md) for the full model.
 
 ### `attest()` (Python builtin)
 Creates an attestation from within a py element. Injected into the Python execution context by the Rust runtime (see [teranos/pyre](https://github.com/teranos/pyre)) — not a library import, just available as a global function.

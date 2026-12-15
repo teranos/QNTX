@@ -8,8 +8,10 @@
 
 ## Status
 
-Proposed.
+Proposed. Mostly Implemented, Not final.
+Seriously investigating **herdr-core** as a more sustainable integration target.
 
+Also, weird doc considering the point was Agent Harnesses, but this seems more focussed on A2A than anything else.
 ## Decision
 
 Each harness (Claude Code, Pi, Codex, agy) is a plugin that provides a service, as an `LLMProvider` does ([[ADR-001-domain-plugin-architecture]]): "A plugin that provides a service registers it with core. Other plugins can consume these services through `ServiceRegistry` without knowing which plugin implemented the `.proto`." The `.proto` is A2A's own `A2AService`, served over gRPC (A2A §10), a2a-go's `a2agrpc.NewHandler`.
@@ -43,6 +45,8 @@ What holds there holds here:
 
 ## How a session on a machine is told
 
+Brandon: Isn't this owned by **laye** by now ?
+
 "SESSION A ON MY LAPTOP HAS A NAME"
 "THAT NAME IS NOT TAKEN"
 "GROUND IS THE DELIVERY NETWORK"
@@ -70,17 +74,18 @@ A deferred message is the same row with an `after` gate (ground `CLAUDE.md`).
 
 ## A session's key and its name
 
+Brandon: Isn't this owned by **laye** by now ?
+
 "I have two nodes running at the moment"
 "Why wouldn’t the agents talk to each other through A2A?"
 "Why can’t we make Node Agents aware of each other?"
-"As Peer Node"
+
 "The condition is no handwritten A2A, use spec faithfully, be opportunistic, make sure discovery is implemented in a way that we can move forwards and make it ship to sentry, so next time I come back when I have it deployed and then I can ask you"
 
 Agents talk to each other through A2A: first two nodes, then their Node Agents as peers (`a2a Peers`, `server/a2a_peer_client.go`), on a2a-go's server and client and nothing hand-written (`server/a2a_route.go`, `server/a2a_client.go`). A session is the next agent in that line.
 
 "The true way forwards is A2A"
-"if every session is its own addresable A2A via QNTX so Alder would be addressable"
-"I WANT TO MAKE EVERY SESSION BE ABLE TO NAME ITSELF"
+"if every session is its own addressable A2A via QNTX so Alder would be addressable"
 "session's having their own name"
 "and sessions naming themselves"
 "key per session"
@@ -91,15 +96,6 @@ Agents talk to each other through A2A: first two nodes, then their Node Agents a
 - The session names itself under its own DID with `i name` (#1633), with the name its harness gives it, and is reached by that name as a peer's agent is: by its card, through `a2a Peers` and `a2a SendMessage`.
 - A key that is its own client is named by its DID (#1633); a session that asks as a person is not, and is named as the person is ([[ADR-031-Users]]).
 
-"I HAVE 4 SESSIONS ON MY LAPTOP"
-"EACH OF THEM SHOULD BE ABLE TO GIVE THEMSELVES A NAME THAT HAS NOT BEEN TAKEN"
-"I HAVE A DESKTOP CALLED K"
-"ON K I EXPECT EACH SESSION TO ALSO HAVE ITS OWN KEY AND NAME"
-"I EXPECT K SESSIONS TO BE ABLE TO TALK TO SESSIONS ON MY LAPTOP IF CONNECTIVITY ALLOWS FOR IT"
-"I WANT A SESSION TO BE ABLE TO GIVE ITSELF AN AVAILABLE NAME, AMONGST ALL PARTICIPANTS IN THE CLUSTER"
-"SO, ONE ALDER"
-"ONE SLATE"
-"ONE OTEL"
 
 Where it is built:
 
@@ -143,8 +139,8 @@ Where it is built:
 - [[ADR-002-plugin-configuration]]
 - [[ADR-003-plugin-communication]]
 - [[ADR-014-llm-as-plugin-provided-service]]
-- [[ADR-018-Plugin-lifecycle]]: "dynamically shutting down and starting plugins based on how much they are used and system stress"
+- [[ADR-018-Plugin-lifecycle]]
 - [[ADR-038-MCP]]
 - [[ADR-052-Approvals]]
 - [[ADR-053-Namespace-Agents]]
-- [[ADR-057-Agent-Rooms]]: "A Plugin Provided Rooms Service can use the existing QNTX managed harnesses."
+- [[ADR-057-Agent-Rooms]]

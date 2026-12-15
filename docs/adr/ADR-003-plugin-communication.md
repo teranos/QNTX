@@ -2,7 +2,7 @@
 
 **Status:** Accepted (revised 2026-05-18)
 **Date:** 2026-01-04
-**Deciders:** QNTX Core Team
+**Deciders:** Brandon
 
 ## Context
 
@@ -18,13 +18,13 @@ Plugins need to share data and coordinate work. How should plugins communicate?
 
 ### Communication Channels
 
-Plugins communicate through three mechanisms, all mediated by core:
+Plugins communicate through multiple mechanisms.
 
 1. **Attestations** — durable shared state and event sourcing
 2. **Pulse jobs** — async workflows
 3. **Core-mediated services** — synchronous capability calls (LLM, search, embedding, Python, fetch) routed through `ServiceRegistry`
 
-No direct plugin-to-plugin calls exist. Core mediates everything.
+Direct plugin-to-plugin calls exist because gRPC is part of [[ADR-039-Sigils]] expression.
 
 ### 1. Database Attestations
 
