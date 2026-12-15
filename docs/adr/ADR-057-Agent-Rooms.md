@@ -1,9 +1,5 @@
 
-[[ADR-048-Node-Agent]], [[ADR-049-Obsidian]]
-,[[ADR-052-Approvals]]
-,[[ADR-053-Namespace-Agents]]
-,[[ADR-055-Agent-Memory]]
-[[ADR-058-Media-Assets]]
+Related [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]], [[ADR-053-Namespace-Agents]], [[ADR-055-Agent-Memory]], [[ADR-058-Media-Assets]]
 
 
 STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
