@@ -85,10 +85,24 @@ const shadeTitle = "Sentry by the hour"
 // 「[Fable 5.2] now first, and the link into the Sentry day element. It says no sentence. The errors under it are」
 // 「[Fable 5.2] those projects' own. notRead is why Sentry could not be asked: then the one row says so, and」
 // 「[Fable 5.2] every error that counts against the month is under it, since whose they are is not known.」
-func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
+func shadeStanding(ladder sentryLadder, took, perDay int, sending []projectSending, notRead error, projectOf func(source string) string, since, now time.Time) (sentryStanding, bool) {
 	severity, holds := shadesSaid[ladder.Shade]
+	perHourNow := 0.0
+	for _, one := range sending {
+		perHourNow += one.PerHour
+	}
+	// "Your ownership is island / And it needs to tell me the truth"
+	// 「[Fable 5.2] At the first shade the node holds nothing back, and the island still stands where Sentry's own」
+	// 「[Fable 5.2] count says the quota ends before it is whole again (phones_sentry_hours.go, runsOutBeforeWhole):」
+	// 「[Fable 5.2] a warning, and a panic once it is out. Only where it lasts does nothing stand.」
 	if !holds {
-		return sentryStanding{}, false
+		if notRead != nil || !runsOutBeforeWhole(took, perHourNow, now) {
+			return sentryStanding{}, false
+		}
+		severity = errors.Warn
+		if took >= logger.SentryPerMonth {
+			severity = errors.Panic
+		}
 	}
 	// "Up to three slots on lock screen" / "Up to four slots when expanded."
 	// 「[Fable 5.2] Slots 2 and 3 are the two projects fastest now (ios-common AXIOMAS.md); every project is in says.」
@@ -108,7 +122,7 @@ func shadeStanding(ladder sentryLadder, took int, sending []projectSending, notR
 	}
 	var head, side []string
 	if notRead == nil {
-		head, side = usageSaid(took, perHour, now)
+		head, side = usageSaid(took, perDay, now)
 	}
 	whose := func(source string) bool { return projectOf != nil && sends[projectOf(source)] }
 	says := strings.Join(said, ", ")
@@ -212,14 +226,24 @@ func (s *QNTXServer) sentryStandingNow(ctx context.Context, now time.Time) (sent
 	since := shadeHeld.since
 	shadeHeld.Unlock()
 	sending, err := s.projectsSending(ctx, now)
-	took := 0
+	took, perDay := 0, 0
 	if err == nil {
 		took, err = s.sentryTookThisPeriod(ctx, now)
+	}
+	// "The 132 isn't accounted for in the island"
+	// 「[Opus 5.5] Per day is what Sentry took of every project of the organization in the hours drawn, as it」
+	// 「[Opus 5.5] counts them: the same source as the quota period's count beside it, not a rate times 24.」
+	if err == nil {
+		var hours [sentryHoursDrawn]int
+		hours, err = s.sentryHours(ctx, everySentryProject, now)
+		for _, one := range hours {
+			perDay += one
+		}
 	}
 	if err != nil {
 		s.logger.Named("phones").Warnw("The shade's rows say Sentry was not read: what each project took was not asked", "error", err)
 	}
-	return shadeStanding(ladder, took, sending, err, s.projectOf, since, now)
+	return shadeStanding(ladder, took, perDay, sending, err, s.projectOf, since, now)
 }
 
 // 「[Opus 5.5] countsAgainstTheMonth owns an error of a source whose is, at error or panic: what Sentry's」

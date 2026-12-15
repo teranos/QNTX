@@ -80,6 +80,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	// 「[Opus 5.5] +10 of a project's full day with Sentry, as the island presses it (errors_sentry_day.go).」
 	s.answer(sentryRaisePath, s.HandleSentryRaise)
 	s.answer(sentryDayPath, s.HandleSentryDay)
+	s.answer(sentryProjectPath, s.HandleSentryProject)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.

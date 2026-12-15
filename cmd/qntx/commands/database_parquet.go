@@ -447,7 +447,7 @@ func (h *parquetHandles) WALCheckpoint(truncateAt int64) (busy, walPages, checkp
 		// run reported every page copied while system.db-wal stood at 1.4 GB
 		// with its main file untouched since 2026-11-04: what is not logged is
 		// not known.
-		logger.Logger.Infow("Landing file checkpointed",
+		logger.Logger.Debugw("Landing file checkpointed",
 			"namespace", name, "busy", b, "wal_pages", w, "checkpointed_pages", c,
 			"wal_bytes_before", before, "wal_bytes_after", walBytesOf(landingPath(h.dbPath, name)))
 		busy += b

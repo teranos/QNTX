@@ -179,7 +179,7 @@ func closeAgent(ctx context.Context, core Core, name string) error {
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -227,6 +227,8 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 	deadline := time.Now().Add(roomWaits)
 	waited := false
 	for {
+		// 「[Opus 5.5] Taken before the core is read, so no change after it is missed.」
+		changed := FeedOf(core).Changed()
 		r, at, err := read(ctx, m)
 		if err != nil {
 			return err
@@ -235,7 +237,7 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s is started in the agents' core: %s", name, r))
 			return nil
 		}
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -254,9 +256,15 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s waits for an agent in the agents' core to finish: %s", name, r))
 			waited = true
 		}
+		// "In terms of making a big push on the herdr-core phases work."
+		//
+		// 「[Opus 5.5] An agent that finishes is heard on the core's feed as it does, and looked」
+		// 「[Opus 5.5] at then (herdr phase 4); what the machine has is looked at again in」
+		// 「[Opus 5.5] roomPolls as well, as mycelia reads it apart from the core.」
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-changed:
 		case <-time.After(roomPolls):
 		}
 	}
@@ -273,7 +281,7 @@ func Relieve(ctx context.Context, core Core, m Mycelia) (closed string, why stri
 	if machine.WaitingMemoryAll == mycelia.Unread || machine.WaitingMemoryAll < Stalled {
 		return "", "", nil
 	}
-	terminals, err := core.Terminals(ctx)
+	terminals, err := core.Heard(ctx)
 	if err != nil {
 		return "", "", err
 	}
