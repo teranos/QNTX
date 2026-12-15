@@ -1,5 +1,5 @@
 STATUS: In development, finishing #1992
-DATE: 2026-12-05
+DATE: 2026-12-15
 # QNTX Skills Provider
 
 [[Skill]] - [[Skill Binding|Binding]] - [[Skill Consequence|Consequence]]
