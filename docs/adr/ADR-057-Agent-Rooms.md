@@ -61,9 +61,7 @@ An Agent should be able to Involve other Agents (it can reach) into a Room that 
 ## [[ADR-058-Media-Assets|Media Assets]]
 
 A Room message may reference multiple assets, and an asset may appear in multiple Rooms.
-
 Audio playback, imagery, and attachment references survive reopening a Room according to their configured retention policy.
 
 New messages must not interrupt existing playback unless explicitly requested.
-
 A Room's lifetime does not determine an asset's lifetime.
