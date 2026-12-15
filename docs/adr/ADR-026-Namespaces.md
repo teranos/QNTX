@@ -26,11 +26,8 @@ An identity owns it.
 "but l will keep serving it, but also, i am actually considering something slightly more radical now."
 
 "we accept that namespaces are said to be uniquiquely named within the same cluster"
-
 "but we forego the default namespace default name being default"
-
 "instead it would be default-{node_name} ffrom now on."
-
 "and during a new node, you set the name only once,"
 
 「[Opus 5.5] Do the nodes that already exist rename their `default`, or keep it while only new nodes get the new name?」
