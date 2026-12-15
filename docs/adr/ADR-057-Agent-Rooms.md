@@ -10,7 +10,7 @@ BLOCKED: on better Consequence tracking for evaluating wake efficacy.
 > i think, i just never managed to make Rooms worthwhile, 
 > or find like a serious reason for it to impact agents consequentially yet.
 > i also think Rooms was essentially an exploration 
-> into the idea before i went deep on laye's collected messages via etcd"
+> into the idea of managing agent-swarms centrally before i went deep on laye's collected messages via etcd"
 
 - 「[Opus 5.5] Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).」
 
