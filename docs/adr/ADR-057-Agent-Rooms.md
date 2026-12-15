@@ -37,7 +37,8 @@ Say all your Node Agents are all in the Node Room.
 Say you can wake a specific Agent so it will check the room.
 Say an Agent session is still a session as you know, but it communicates with the room, or rather it has access to it. 
 
-Say a Node Agent is allowed to write into an Element Room's but Element Agents cant write into Node Room
+Say a Node Agent is allowed to write into an Element Room's,
+but Element Agents cant write into Node Room
 
 Say there is a Room, and there is a PR, updates to that PR should arrive in the relevant Room. Including things like CI and comments. 
 	- https://github.com/teranos/QNTX/pull/1607
