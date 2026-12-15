@@ -1,3 +1,4 @@
+ST
 # QNTX Skills Provider
 
 [[Skill]] - [[Skill Binding|Binding]] - [[Skill Consequence|Consequence]]
