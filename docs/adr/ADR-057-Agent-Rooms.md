@@ -7,7 +7,7 @@
 [[ADR-058-Media-Assets]]
 
 
-deferred to 2.999.0
+STATUS: disabled, deferred to 2.1.0
 
 # Agent Rooms
 
