@@ -60,11 +60,14 @@ func (s *QNTXServer) priorityOf(source string) int {
 
 // 「[Opus 5.5] sentryLadder is where the month stands: the shade, what was sent, and each」
 // 「[Opus 5.5] shade's projection to the month's end.」
+// 「[Fable 5.2] CountedBy is whose count Sent is: sentry's own of its quota period, or the node's of the calendar」
+// 「[Fable 5.2] month where Sentry could not be asked.」
 type sentryLadder struct {
 	Shade     int    `json:"shade"`
 	Sent      int    `json:"sent"`
 	PerMonth  int    `json:"per_month"`
 	Projected [4]int `json:"projected"`
+	CountedBy string `json:"counted_by"`
 }
 
 // 「[Opus 5.5] shadeOf is the lowest shade whose projection fits the month, or shadeNothing.」
@@ -114,7 +117,28 @@ func (s *QNTXServer) ladder(ctx context.Context, now time.Time) (sentryLadder, e
 		return sentryLadder{}, errors.Wrap(err, "failed to read every count of what was offered to Sentry")
 	}
 	daysLeft := month.AddDate(0, 1, 0).Sub(now).Hours() / 24
-	return shadeOf(sent, offeredAtLeast, daysLeft), nil
+	countedBy := "node"
+	// "Yesterday Sentry itself said 1064 of 2000 with about 4 days left." / "It means things are in fact / Not fine"
+	// 「[Fable 5.2] The month is Sentry's own: what it says it accepted since its quota period began on the 11th, of」
+	// 「[Fable 5.2] every project and not only what this node sent, projected to that period's end. On 14 December」
+	// 「[Fable 5.2] 2026 the node's own count of the calendar month read as the first shade while Sentry's read」
+	// 「[Fable 5.2] over half its quota, and the island was told every error goes to Sentry again. Where Sentry」
+	// 「[Fable 5.2] cannot be asked the node's count stands, and CountedBy says so.」
+	if took, err := s.sentryTookThisPeriod(ctx, now); err == nil {
+		from, whole := sentryPeriod(now)
+		// 「[Fable 5.2] What Sentry said is up to sentryTookFor old: what the node sent since Sentry was asked is」
+		// 「[Fable 5.2] added, and the count is never less than what the node itself sent this period.」
+		var sincePeriod, sinceAsked int
+		if err := s.nodeDB.QueryRowContext(ctx,
+			`SELECT COUNT(*), COALESCE(SUM(at >= ?), 0) FROM errors_to_sentry WHERE sent = 1 AND at >= ?`,
+			s.sentryPeriodAskedAt(now).Format(keptTime), from.Format(keptTime)).Scan(&sincePeriod, &sinceAsked); err != nil {
+			return sentryLadder{}, errors.Wrap(err, "failed to count what Sentry was sent this quota period")
+		}
+		sent, daysLeft, countedBy = max(took+sinceAsked, sincePeriod), whole.Sub(now).Hours()/24, "sentry"
+	}
+	ladder := shadeOf(sent, offeredAtLeast, daysLeft)
+	ladder.CountedBy = countedBy
+	return ladder, nil
 }
 
 // 「[Opus 5.5] offerToSentry offers each different error at error or panic, once a UTC day, and」
@@ -130,14 +154,17 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 		return
 	}
 	day := now.Format(time.DateOnly)
+	// 「[Opus 5.5] Each project's day, read once and counted on as this sends.」
+	dayOf := map[string]dayFull{}
 	for key, seen := range taken {
 		if severity := seen.made.Severity(); severity != errors.Err && severity != errors.Panic {
 			continue
 		}
-		priority := s.priorityOf(seen.made.Source())
+		source := seen.made.Source()
+		priority := s.priorityOf(source)
 		offered, err := s.nodeDB.ExecContext(ctx,
-			`INSERT OR IGNORE INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, ?, 0)`,
-			key, day, now.Format(keptTime), priority)
+			`INSERT OR IGNORE INTO errors_to_sentry (key, day, at, priority, sent, source) VALUES (?, ?, ?, ?, 0, ?)`,
+			key, day, now.Format(keptTime), priority, source)
 		if err != nil {
 			s.logger.Named("errors").Warnw("An error was not offered to Sentry", "key", key, "error", err)
 			continue
@@ -145,9 +172,34 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 		if fresh, err := offered.RowsAffected(); err != nil || fresh == 0 {
 			continue
 		}
-		if ladder.Shade == shadeNothing || priority < ladder.Shade || !send(seen.made) {
+		if ladder.Shade == shadeNothing || priority < ladder.Shade {
 			continue
 		}
+		// "Set daily limit of 100 errors for the island per day owned by QNTX"
+		// 「[Opus 5.5] Past its project's cap of the day, an error is held back (errors_sentry_day.go).」
+		project := s.projectOf(source)
+		today, read := dayOf[project]
+		if project == "" {
+			today, read = dayFull{}, true
+		}
+		if !read {
+			today, err = s.projectDay(ctx, project, now)
+			if err != nil {
+				s.logger.Named("errors").Warnw("An error was not sent to Sentry: its project's day was not read", "key", key, "project", project, "error", err)
+				continue
+			}
+		}
+		// 「[Opus 5.5] A project ROOT paused is sent nothing; what is held back is kept, as past its cap.」
+		if today.full() || today.Paused {
+			dayOf[project] = today
+			continue
+		}
+		if !send(seen.made) {
+			dayOf[project] = today
+			continue
+		}
+		today.Took++
+		dayOf[project] = today
 		if _, err := s.nodeDB.ExecContext(ctx,
 			`UPDATE errors_to_sentry SET sent = 1 WHERE key = ? AND day = ?`, key, day); err != nil {
 			s.logger.Named("errors").Warnw("An error sent to Sentry was not counted against the month", "key", key, "error", err)

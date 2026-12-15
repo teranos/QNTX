@@ -54,7 +54,7 @@ type Said struct {
 	// 「[Opus 5.5] Apart is whether the turn runs apart from the node: in the session」
 	// 「[Opus 5.5] herdr-core keeps open, so the node stopping is not the turn stopping.」
 	Apart bool
-	// 「[Opus 5.5] Herdr is the herdr-core a turn apart is said in.」
+	// 「[Fable 5.2] Herdr is herdr-core's own client (hc), through which a turn apart is said.」
 	Herdr string
 	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
@@ -66,6 +66,12 @@ type Said struct {
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Waits is told, before the turn's agent starts in the agents' core, each」
+	// 「[Opus 5.5] decision made of room for it and what it was made from: that it waits, what」
+	// 「[Opus 5.5] was closed for it, that it starts. Nil tells nobody.」
+	Waits func(said string)
 }
 
 // MCPServer is one MCP server the session reaches over HTTP, and the bearer it

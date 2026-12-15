@@ -27,6 +27,7 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap/zaptest"
+	"google.golang.org/protobuf/proto"
 )
 
 // The stream a stand-in for Claude Code prints: a run that reached for one
@@ -139,6 +140,37 @@ func TestTheNodeAgentIsSaidNothingUntilItRunsUnderGround(t *testing.T) {
 	// 「[Opus 5.5] The turn waited for the ground build it started, and says what that build came to.」
 	assert.Contains(t, refused.Says, "its ground build ended without it")
 	assert.Contains(t, refused.Says, "its last ground build failed")
+}
+
+// 「[Opus 5.5] A caller that leaves while the turn gets ready, as while the agent's ground」
+// 「[Opus 5.5] builds, does not take what it said with it: the turn is said and answered.」
+func TestACallerThatLeavesWhileTheTurnGetsReadyLeavesItSaid(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	caller := httptest.NewRequest(http.MethodPost, "/api/agent/say", nil)
+	asking, leave := context.WithCancel(sigil.WithCaller(context.Background(), caller))
+	defer leave()
+	ran := make(chan string, 1)
+	turn := aTurn{
+		withoutClaude: true,
+		in:            &inHarness{file: claudeSessionFile, turn: make(chan struct{}, 1)},
+		called:        "Claude Code",
+		ready: func(ctx context.Context, _ string, _ bool) (bool, *protocol.Refusal) {
+			leave()
+			if ctx.Err() != nil {
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the caller left while the turn got ready: " + ctx.Err().Error()}
+			}
+			return false, nil
+		},
+		run: func(r turnRun) (proto.Message, error) {
+			ran <- r.says
+			return &protocol.ClaudeSaid{Answer: "Up 3 days.", Session: r.session}, nil
+		},
+	}
+
+	answer, refused := s.sayInHarness(asking, caller, s.nodeAgent, "how long has the box been up?", turn)
+	require.Nil(t, refused)
+	assert.Equal(t, "Up 3 days.", answer.(*protocol.ClaudeSaid).GetAnswer())
+	assert.Contains(t, <-ran, "how long has the box been up?")
 }
 
 // runningTheNodeAgent is a node whose am.toml names the Node Agent, holding a

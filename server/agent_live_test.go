@@ -130,11 +130,70 @@ func TestTheLiveSessionHandsTheWordsBeforeTheTurnEnds(t *testing.T) {
 	assert.Equal(t, int64(len(init)+len(delta)+len(result)), end.Mark)
 }
 
+// "Doesn’t seem like anything is happening"
+//
+// 「[Opus 5.5] A turn whose agent waits for room in the agents' core prints nothing yet:」
+// 「[Opus 5.5] live says what was decided of room as it changes, then tails the stream」
+// 「[Opus 5.5] once the agent started, on the one connection.」
+func TestTheLiveSessionSaysWhatTheTurnWaitsOnUntilItPrints(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	in := s.nodeAgent.in(s.claudeHarness())
+	in.answering.Store(&turnInSession{session: "s-wait"})
+
+	served := httptest.NewServer(http.HandlerFunc(s.HandleNodeAgentLive))
+	defer served.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	asked, err := http.NewRequestWithContext(ctx, http.MethodGet, served.URL+"/api/agent/live?harness=claude", nil)
+	require.NoError(t, err)
+	answer, err := http.DefaultClient.Do(asked)
+	require.NoError(t, err)
+	defer answer.Body.Close()
+	require.Equal(t, http.StatusOK, answer.StatusCode, "a turn not yet printing is not refused")
+
+	events := bufio.NewReader(answer.Body)
+	next := func() (name string, event protocol.SessionEvent) {
+		for {
+			line, err := events.ReadString('\n')
+			require.NoError(t, err)
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				name = strings.TrimSpace(strings.TrimPrefix(line, "event: "))
+			case strings.HasPrefix(line, "data: "):
+				if name != "end" {
+					require.NoError(t, protojson.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &event))
+				}
+				return
+			}
+		}
+	}
+
+	in.answering.Store(&turnInSession{session: "s-wait", waits: "a waits: mycelia says 300 MiB available"})
+	_, waiting := next()
+	assert.Equal(t, "waiting", waiting.Kind)
+	assert.Equal(t, "a waits: mycelia says 300 MiB available", waiting.Text)
+	in.answering.Store(&turnInSession{session: "s-wait", waits: "a is started: mycelia says 900 MiB available"})
+	_, started := next()
+	assert.Equal(t, "waiting", started.Kind)
+	assert.Equal(t, "a is started: mycelia says 900 MiB available", started.Text)
+
+	home := s.nodeAgent.home
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "turns"), 0o700))
+	stream := filepath.Join(home, "turns", "s-wait.1791900000000000000.stream")
+	require.NoError(t, os.WriteFile(stream, []byte(`{"type":"result","subtype":"success","session_id":"s-wait","is_error":false,"result":"Here."}`+"\n"), 0o600))
+	in.answering.Store(&turnInSession{session: "s-wait", stream: stream})
+	_, ended := next()
+	assert.Equal(t, "ended", ended.Kind)
+	assert.Equal(t, "Here.", ended.Text)
+	name, _ := next()
+	assert.Equal(t, "end", name)
+}
+
 // An element's agent is tailed at its own path, its session its own (ADR-054).
 func TestAnElementAgentsLiveSessionIsItsOwn(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	agent, refused := s.holdElementAgent("agent-element", elementAsRoot)
+	agent, refused := s.holdElementAgent("agent-element")
 	require.Nil(t, refused)
 	stream := filepath.Join(agent.home, "turns", "s-el.1791900000000000000.stream")
 	require.NoError(t, os.MkdirAll(filepath.Dir(stream), 0o700))
@@ -179,10 +238,10 @@ func TestEveryElementAgentHeldIsListed(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
 	for _, element := range []string{"agent-element", "story-1-root-invites-a-user"} {
-		_, refused := s.holdElementAgent(element, elementAsRoot)
+		_, refused := s.holdElementAgent(element)
 		require.Nil(t, refused)
 	}
-	shaken, _ := s.holdElementAgent("agent-element", elementAsRoot)
+	shaken, _ := s.holdElementAgent("agent-element")
 	require.NoError(t, shaken.keepIn(filepath.Join(shaken.sessionDir, claudeSessionFile), "s-shaken"))
 
 	answer, refused := s.elementsList(context.Background(), sigil.Sent{})
@@ -199,7 +258,7 @@ func TestEveryElementAgentHeldIsListed(t *testing.T) {
 func TestAnElementOnTheBoxHasNoConsoleSessions(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	_, refused := s.holdElementAgent("agent-element", elementAsRoot)
+	_, refused := s.holdElementAgent("agent-element")
 	require.Nil(t, refused)
 	answer, refused := s.elementSessions(context.Background(), sigil.Sent{"element": "agent-element"})
 	require.Nil(t, refused)
@@ -212,7 +271,7 @@ func TestAnElementOnTheBoxHasNoConsoleSessions(t *testing.T) {
 func TestAnElementOnTheBoxPicksNoConsoleSession(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	s.nodeDID = &nodedid.Handler{PrivateKey: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))}
-	_, refused := s.holdElementAgent("agent-element", elementAsRoot)
+	_, refused := s.holdElementAgent("agent-element")
 	require.Nil(t, refused)
 	_, refused = s.elementPickSession(context.Background(), sigil.Sent{"element": "agent-element", "session": "sesn_x"})
 	require.NotNil(t, refused)

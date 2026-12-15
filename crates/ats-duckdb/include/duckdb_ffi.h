@@ -208,6 +208,7 @@ StorageResultC duckdb_tokens_set_scope(TokenStore *store, const char *id,
 
 /** Record that the token with this hash was used at now_ms. */
 StorageResultC duckdb_tokens_touch(TokenStore *store, const char *hash, int64_t now_ms);
+StorageResultC duckdb_tokens_forget(TokenStore *store, const char *hash);
 
 /* Users (ADR-031). One object per User under <location>/system/users/,
  * rewritten whole. They sit in system because a User lives in namespaces
@@ -260,7 +261,7 @@ typedef struct {
     char *namespaces_json;
 } NamespacesResultC;
 
-NamespaceStore *duckdb_namespaces_new(const char *location, char **error_out);
+NamespaceStore *duckdb_namespaces_new(const char *location, const char *default_namespace, char **error_out);
 void            duckdb_namespaces_free(NamespaceStore *store);
 
 /** Every namespace as a JSON array in namespaces_json — name, owner or null,

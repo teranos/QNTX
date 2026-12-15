@@ -62,7 +62,7 @@ func (h *Handler) claimable(route string) (setupIdentity, bool) {
 	// reason it is written that way. google: carries no host because Google is
 	// never asked for one, so the provider says where its ceremony happens.
 	if colon := strings.Index(route, ":"); colon > 0 {
-		if p, known := h.providerAt(NamespaceDefault, route[:colon]); known {
+		if p, known := h.providerAt(NamespaceDefault(), route[:colon]); known {
 			if route[colon+1:] == "" || p.Kind != kindRedirect || p.HostDefault == "" {
 				return setupIdentity{}, false
 			}
@@ -106,7 +106,7 @@ func (h *Handler) claimed() bool {
 // GET /setup
 func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 
@@ -133,7 +133,7 @@ func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 		if !ok || seen[identity.provider] {
 			continue
 		}
-		p, known := h.providerAt(NamespaceDefault, identity.provider)
+		p, known := h.providerAt(NamespaceDefault(), identity.provider)
 		if !known {
 			continue
 		}
@@ -156,20 +156,20 @@ type claimRequest struct {
 // POST /setup/claim
 func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 
 	// A claimed node has an owner, and a second claim is not a thing that can
 	// happen. The route is still a way in — through the auth element, not here.
 	if h.claimed() {
-		h.writeError(w, http.StatusConflict, "a User exists", nil)
+		h.writeError(w, r, http.StatusConflict, "a User exists", nil)
 		return
 	}
 
 	var req claimRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body did not parse as JSON", err)
+		h.writeError(w, r, http.StatusBadRequest, "the body did not parse as JSON", err)
 		return
 	}
 
@@ -177,7 +177,7 @@ func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 	// make this an open redirect signed by this node.
 	identity, ok := h.claimableBy(req.Provider)
 	if !ok {
-		h.writeError(w, http.StatusForbidden, "no provider matches", nil)
+		h.writeError(w, r, http.StatusForbidden, "no provider matches", nil)
 		return
 	}
 
@@ -188,23 +188,23 @@ func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 // as the element's ceremony — the only difference is where the host came from.
 func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity setupIdentity, peerPubkeyHex string) {
 	if h.nodeKey == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "no node key", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, "no node key", nil)
 		return
 	}
 
-	p, known := h.providerAt(NamespaceDefault, identity.provider)
+	p, known := h.providerAt(NamespaceDefault(), identity.provider)
 	if !known || p.Kind != kindRedirect {
-		h.writeError(w, http.StatusBadRequest, identity.provider+" is not a redirect provider", nil)
+		h.writeError(w, r, http.StatusBadRequest, identity.provider+" is not a redirect provider", nil)
 		return
 	}
 	if _, err := decodePeerPubkey(peerPubkeyHex); err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
+		h.writeError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	host, err := normalizeHost(identity.host)
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error(), nil)
+		h.writeError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
@@ -212,7 +212,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a claim",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony ticket was not made", err)
+		h.writeError(w, r, http.StatusInternalServerError, "the ceremony ticket was not made", err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -221,7 +221,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 	if err != nil {
 		h.logger.Infow("claim could not start", "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusBadGateway, host+" did not answer", err)
+		h.writeError(w, r, http.StatusBadGateway, host+" did not answer", err)
 		return
 	}
 
@@ -235,7 +235,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not record a claim ceremony, so its callback would find nothing",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, http.StatusInternalServerError, "the ceremony was not recorded", err)
+		h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not recorded", err)
 		return
 	}
 

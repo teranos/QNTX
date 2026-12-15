@@ -254,7 +254,7 @@ func TestTimAPullRequestsBodyIsWrittenBackAsFixtures(t *testing.T) {
 	assert.Contains(t, (*written)[0], "rows for tim@example.com")
 	assert.NotContains(t, (*written)[0], "gmail")
 
-	where := auth.NamespaceDefault
+	where := auth.NamespaceDefault()
 	if s.held.KeepsSystem() {
 		where = auth.NamespaceSystem
 	}

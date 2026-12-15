@@ -77,8 +77,8 @@ type agentSpec struct {
 	TokenRef string
 }
 
-// specOf is how am.toml says the Node Agent runs in Claude Code, at the effort
-// the node gives it.
+// 「[Fable 5.2, Opus 5.5] specOf is how am.toml says the Node Agent runs in Claude Code, at the effort」
+// 「[Fable 5.2, Opus 5.5] the node gives it.」
 func specOf(root appcfg.ClaudeConfig) agentSpec {
 	return agentSpec{Model: root.Model, Effort: effort.Node, Mode: root.Mode, Allow: root.Allow, TokenRef: root.TokenRef}
 }
@@ -123,7 +123,9 @@ const (
 // turnInSession is a turn going on, by the session it is in, and the stream it
 // prints to once it runs: empty until then, and in a harness that prints to no
 // file (Pi).
-type turnInSession struct{ session, stream string }
+// 「[Opus 5.5] waits is what was last decided of room for the turn's agent, while it」
+// 「[Opus 5.5] has no stream yet.」
+type turnInSession struct{ session, stream, waits string }
 
 // theNodeAgent is the Node Agent of the node holding this key, working in home.
 func theNodeAgent(node ed25519.PrivateKey, home string) (*rootAgent, error) {
@@ -388,14 +390,17 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
-				Started: t.started,
+				Started: t.started, Waits: t.waits,
 			}
-			// "Start phase 2"
+			// "Kill all other agents, they are disposable. Do Phase Three now"
 			//
-			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
-			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
-			if s.herdrCore != nil && herdr.AgentsServing() &&
-				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+			// 「[Opus 5.5] Where the node keeps an agents' core, every agent but the Node Agent」
+			// 「[Opus 5.5] is said there, as qntx-agents, and nowhere else: a core that does not」
+			// 「[Opus 5.5] serve refuses the turn, and no claude -p runs it as root instead.」
+			if s.agentsCore && agent != s.nodeAgent {
+				if !strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+					return nil, errors.Newf("%s lives in %s, where qntx-agents cannot enter, so it is not said in the agents' core", agent.called, agent.home)
+				}
 				said.Apart, said.Agents = true, true
 			}
 			if said.Apart && s.herdrCore != nil {
