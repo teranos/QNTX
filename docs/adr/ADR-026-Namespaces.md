@@ -14,7 +14,7 @@ A namespace is a name.
 "Creating a namespace, makes that user the owner of one."
 An identity owns it. 
 
-"A namespace is created disabled and can be enabled by one of it's owners."
+"A namespace is created; disabled, and can be enabled by any of it's owners."
 
 ### 「[Opus 5.5] The default is named after its node」
 
