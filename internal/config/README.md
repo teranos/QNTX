@@ -67,6 +67,6 @@ Both can read from the same `config.toml` file — `config` extracts core keys, 
 
 ## Related Packages
 
-- **[ats](../../ats/)** — Attestation system (uses config for database config)
+- [[ATS]] — Attestation system (uses config for database config)
 - **[internal/logger](../logger/)** — Structured logging (uses config for theme)
 - **[sym](../../sym/)** — Unicode symbols (config symbol: ≡)
