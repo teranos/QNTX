@@ -15,7 +15,7 @@ Every sigil is asked by subsystems too, over the subsystem surface (`Host.Ask`).
 - server/a2a_card.go builds a card's skills from signa alone, so none of these is reached over A2A until it is a sigil.
 ## staands
 
-TODO: rename to 
+TODO: rename to datapixel, spin off into it’s own repo
 
 | sigil | mark |
 | --- | --- |
