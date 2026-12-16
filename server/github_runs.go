@@ -163,8 +163,8 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	if running != "" {
 		return "runner " + running + " runs"
 	}
-	// 「[Opus 5.5] A runner registered at the path for good would be written over, and its」
-	// 「[Opus 5.5] registration deleted when the one-job runner ends.」
+	// 「[Opus 5.5] A runner registered at the path, for good or for the one job it runs now,」
+	// 「[Opus 5.5] would be written over, and its registration deleted when a one-job runner ends.」
 	if _, err := os.Stat(filepath.Join(settings.RunnerPath, ".runner")); err == nil {
 		return "no runner is started: " + settings.RunnerPath + " holds a runner's registration already, and a one-job runner would write over it"
 	}
@@ -419,9 +419,12 @@ func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protoco
 		MaxSteal: int32(settings.RunsMaxSteal), Last: last, Running: running}, nil
 }
 
-func startOneJobRunner(ctx context.Context, settings GitHubSettings, jitConfig string) (func() error, error) {
+// 「[Opus 5.5] A runner outlives the node that started it: a job that deploys the node ends」
+// 「[Opus 5.5] the node, not itself. A node started again finds the runner's registration」
+// 「[Opus 5.5] at the path while it runs, and starts no other.」
+func startOneJobRunner(_ context.Context, settings GitHubSettings, jitConfig string) (func() error, error) {
 	command := runsCommand(settings)
-	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = settings.RunnerPath
 	cmd.Env = append(os.Environ(), runsJitConfig+"="+jitConfig)
 	if err := cmd.Start(); err != nil {
