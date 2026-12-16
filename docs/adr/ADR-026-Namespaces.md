@@ -7,7 +7,7 @@ Status: Half-implemented. See Not done.
 
 ### A namespace is named
 
-「[Opus 5] A namespace is a name.」
+A namespace is a name. 
 "A namespace is defined and configured by it's `ns.toml`"
 
 "Creating a namespace, makes that user the owner of one."
