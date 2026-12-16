@@ -126,6 +126,10 @@ message InitializeRequest {
   // github_endpoint: GitHubService (github.proto, ADR-043), as the namespace the plugin stands in.
   // Each call carries auth_token as its authorization metadata, a bearer token.
   ServiceEndpoint github_endpoint = 21;
+
+  // 「[Opus 5.5] sigil_endpoint: SigilService (sigils.proto), every sigil the node serves.」
+  // 「[Opus 5.5] Each call carries auth_token.」
+  ServiceEndpoint sigil_endpoint = 22;
 }
 
 // ServiceEndpoint is where a service the node runs for plugins answers, or why

@@ -108,6 +108,9 @@ const (
 	// OverSubsystem is a subsystem linked into the node asking a sigil from
 	// inside it (sigil.Within): no line governs it, since no caller crosses.
 	OverSubsystem = "subsystem"
+	// 「[Opus 5.5] OverPlugin is a plugin asking a sigil over SigilService: a caller that crosses,」
+	// 「[Opus 5.5] held to the lines as every caller is.」
+	OverPlugin = "plugin"
 )
 
 // ReachingSigil is who reaches one sigil over one surface. A line names what
