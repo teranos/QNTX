@@ -63,7 +63,6 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 ## 「[Fable 5.2] What a quote points at」
 
 - 「[Fable 5.2] "Relating User Quotes to Digital Imagery" is an attestation between a quote and an asset's name, and where it matters a region or a stretch of it. No service owns the relation.」
-- 「[Fable 5.2] A Room message names its assets. A Room's end is not an asset's end ([[ADR-057-Agent-Rooms]]).」
 - 「[Fable 5.2] The name is what C2PA calls a hard binding. A Content Credential that arrives with an asset is kept as an attestation about it, and one can be written from the attestations QNTX holds.」
 
 ## 「[Fable 5.2] Today」
