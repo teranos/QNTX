@@ -894,8 +894,11 @@ type GitHubStatus struct {
 	Artifacts []*TakenBuild `protobuf:"bytes,9,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
 	// What of a workflow run's build was not installed, and why, oldest first.
 	ArtifactFaults []string `protobuf:"bytes,10,rep,name=artifact_faults,json=artifactFaults,proto3" json:"artifact_faults,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 「[Opus 5.5] Whether this node places each job GitHub says waits for a machine into」
+	// 「[Opus 5.5] etcd, under /backlog/.」
+	Backlog       bool `protobuf:"varint,11,opt,name=backlog,proto3" json:"backlog,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GitHubStatus) Reset() {
@@ -998,6 +1001,159 @@ func (x *GitHubStatus) GetArtifactFaults() []string {
 	return nil
 }
 
+func (x *GitHubStatus) GetBacklog() bool {
+	if x != nil {
+		return x.Backlog
+	}
+	return false
+}
+
+// 「[Opus 5.5] GitHubBacklog is what github backlog answers.」
+type GitHubBacklog struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Opus 5.5] Whether this node places waiting jobs into etcd now.」
+	Enabled       bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubBacklog) Reset() {
+	*x = GitHubBacklog{}
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubBacklog) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubBacklog) ProtoMessage() {}
+
+func (x *GitHubBacklog) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubBacklog.ProtoReflect.Descriptor instead.
+func (*GitHubBacklog) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *GitHubBacklog) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+// "it was the resource aware part that was really like, important here"
+// 「[Opus 5.5] GitHubRuns is what github runs answers: whether this node starts runners of one」
+// 「[Opus 5.5] job each for jobs that wait in etcd, as what, and what its last look came to.」
+type GitHubRuns struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Enabled bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// 「[Opus 5.5] The labels this machine serves, besides self-hosted.」
+	Labels []string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty"`
+	// 「[Opus 5.5] Who a runner runs as, and the slice it runs in; empty is the node's own.」
+	User  string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	Slice string `protobuf:"bytes,4,opt,name=slice,proto3" json:"slice,omitempty"`
+	// 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
+	// 「[Opus 5.5] runner is started.」
+	MaxSteal int32 `protobuf:"varint,5,opt,name=max_steal,json=maxSteal,proto3" json:"max_steal,omitempty"`
+	// 「[Opus 5.5] What the node's last look came to, and the runner it runs, if one.」
+	Last          string `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`
+	Running       string `protobuf:"bytes,7,opt,name=running,proto3" json:"running,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubRuns) Reset() {
+	*x = GitHubRuns{}
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubRuns) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubRuns) ProtoMessage() {}
+
+func (x *GitHubRuns) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubRuns.ProtoReflect.Descriptor instead.
+func (*GitHubRuns) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *GitHubRuns) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GitHubRuns) GetLabels() []string {
+	if x != nil {
+		return x.Labels
+	}
+	return nil
+}
+
+func (x *GitHubRuns) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *GitHubRuns) GetSlice() string {
+	if x != nil {
+		return x.Slice
+	}
+	return ""
+}
+
+func (x *GitHubRuns) GetMaxSteal() int32 {
+	if x != nil {
+		return x.MaxSteal
+	}
+	return 0
+}
+
+func (x *GitHubRuns) GetLast() string {
+	if x != nil {
+		return x.Last
+	}
+	return ""
+}
+
+func (x *GitHubRuns) GetRunning() string {
+	if x != nil {
+		return x.Running
+	}
+	return ""
+}
+
 // GitHubFrom is what github from answers: which GitHub a namespace spends now.
 type GitHubFrom struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1011,7 +1167,7 @@ type GitHubFrom struct {
 
 func (x *GitHubFrom) Reset() {
 	*x = GitHubFrom{}
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[13]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1023,7 +1179,7 @@ func (x *GitHubFrom) String() string {
 func (*GitHubFrom) ProtoMessage() {}
 
 func (x *GitHubFrom) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[13]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,7 +1192,7 @@ func (x *GitHubFrom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubFrom.ProtoReflect.Descriptor instead.
 func (*GitHubFrom) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{13}
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GitHubFrom) GetNamespace() string {
@@ -1070,7 +1226,7 @@ type GitHubFollow struct {
 
 func (x *GitHubFollow) Reset() {
 	*x = GitHubFollow{}
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[14]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1238,7 @@ func (x *GitHubFollow) String() string {
 func (*GitHubFollow) ProtoMessage() {}
 
 func (x *GitHubFollow) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[14]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1251,7 @@ func (x *GitHubFollow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubFollow.ProtoReflect.Descriptor instead.
 func (*GitHubFollow) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{14}
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GitHubFollow) GetRepo() string {
@@ -1158,7 +1314,7 @@ type GitHubRunnerSet struct {
 
 func (x *GitHubRunnerSet) Reset() {
 	*x = GitHubRunnerSet{}
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[15]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1170,7 +1326,7 @@ func (x *GitHubRunnerSet) String() string {
 func (*GitHubRunnerSet) ProtoMessage() {}
 
 func (x *GitHubRunnerSet) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[15]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1183,7 +1339,7 @@ func (x *GitHubRunnerSet) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubRunnerSet.ProtoReflect.Descriptor instead.
 func (*GitHubRunnerSet) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{15}
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GitHubRunnerSet) GetRunner() *GitHubRunner {
@@ -1207,7 +1363,7 @@ type GitHubOperation struct {
 
 func (x *GitHubOperation) Reset() {
 	*x = GitHubOperation{}
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[16]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1219,7 +1375,7 @@ func (x *GitHubOperation) String() string {
 func (*GitHubOperation) ProtoMessage() {}
 
 func (x *GitHubOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[16]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1232,7 +1388,7 @@ func (x *GitHubOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubOperation.ProtoReflect.Descriptor instead.
 func (*GitHubOperation) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{16}
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GitHubOperation) GetOperation() string {
@@ -1275,7 +1431,7 @@ type GitHubOperations struct {
 
 func (x *GitHubOperations) Reset() {
 	*x = GitHubOperations{}
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[17]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1287,7 +1443,7 @@ func (x *GitHubOperations) String() string {
 func (*GitHubOperations) ProtoMessage() {}
 
 func (x *GitHubOperations) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[17]
+	mi := &file_plugin_grpc_protocol_github_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1300,7 +1456,7 @@ func (x *GitHubOperations) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubOperations.ProtoReflect.Descriptor instead.
 func (*GitHubOperations) Descriptor() ([]byte, []int) {
-	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{17}
+	return file_plugin_grpc_protocol_github_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GitHubOperations) GetOperations() []*GitHubOperation {
@@ -1385,7 +1541,7 @@ const file_plugin_grpc_protocol_github_proto_rawDesc = "" +
 	"\x06digest\x18\x02 \x01(\tR\x06digest\x12\x0e\n" +
 	"\x02at\x18\x03 \x01(\tR\x02at\x12\x18\n" +
 	"\achanged\x18\x04 \x01(\bR\achanged\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\x8e\x04\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xa8\x04\n" +
 	"\fGitHubStatus\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x129\n" +
 	"\n" +
@@ -1400,10 +1556,22 @@ const file_plugin_grpc_protocol_github_proto_rawDesc = "" +
 	"\afollows\x18\b \x03(\v2\x16.protocol.GitHubFollowR\afollows\x122\n" +
 	"\tartifacts\x18\t \x03(\v2\x14.protocol.TakenBuildR\tartifacts\x12'\n" +
 	"\x0fartifact_faults\x18\n" +
-	" \x03(\tR\x0eartifactFaults\x1aP\n" +
+	" \x03(\tR\x0eartifactFaults\x12\x18\n" +
+	"\abacklog\x18\v \x01(\bR\abacklog\x1aP\n" +
 	"\vBuildsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
-	"\x05value\x18\x02 \x01(\v2\x15.protocol.PluginBuildR\x05value:\x028\x01\">\n" +
+	"\x05value\x18\x02 \x01(\v2\x15.protocol.PluginBuildR\x05value:\x028\x01\")\n" +
+	"\rGitHubBacklog\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xb3\x01\n" +
+	"\n" +
+	"GitHubRuns\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x16\n" +
+	"\x06labels\x18\x02 \x03(\tR\x06labels\x12\x12\n" +
+	"\x04user\x18\x03 \x01(\tR\x04user\x12\x14\n" +
+	"\x05slice\x18\x04 \x01(\tR\x05slice\x12\x1b\n" +
+	"\tmax_steal\x18\x05 \x01(\x05R\bmaxSteal\x12\x12\n" +
+	"\x04last\x18\x06 \x01(\tR\x04last\x12\x18\n" +
+	"\arunning\x18\a \x01(\tR\arunning\">\n" +
 	"\n" +
 	"GitHubFrom\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
@@ -1642,7 +1810,7 @@ func file_plugin_grpc_protocol_github_proto_rawDescGZIP() []byte {
 	return file_plugin_grpc_protocol_github_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_github_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_plugin_grpc_protocol_github_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_plugin_grpc_protocol_github_proto_goTypes = []any{
 	(*GitHubRateLimitRequest)(nil),  // 0: protocol.GitHubRateLimitRequest
 	(*GitHubRate)(nil),              // 1: protocol.GitHubRate
@@ -1657,750 +1825,752 @@ var file_plugin_grpc_protocol_github_proto_goTypes = []any{
 	(*GitHubRunner)(nil),            // 10: protocol.GitHubRunner
 	(*PluginBuild)(nil),             // 11: protocol.PluginBuild
 	(*GitHubStatus)(nil),            // 12: protocol.GitHubStatus
-	(*GitHubFrom)(nil),              // 13: protocol.GitHubFrom
-	(*GitHubFollow)(nil),            // 14: protocol.GitHubFollow
-	(*GitHubRunnerSet)(nil),         // 15: protocol.GitHubRunnerSet
-	(*GitHubOperation)(nil),         // 16: protocol.GitHubOperation
-	(*GitHubOperations)(nil),        // 17: protocol.GitHubOperations
-	nil,                             // 18: protocol.GitHubRateLimitResponse.ResourcesEntry
-	nil,                             // 19: protocol.GitHubStatus.BuildsEntry
-	nil,                             // 20: protocol.GitHubFollow.InputsEntry
-	(*GitHubGetTheCombinedStatusForASpecificReferenceRequest)(nil),                       // 21: protocol.GitHubGetTheCombinedStatusForASpecificReferenceRequest
-	(*GitHubListCommitStatusesForAReferenceRequest)(nil),                                 // 22: protocol.GitHubListCommitStatusesForAReferenceRequest
-	(*GitHubCreateACommitStatusRequest)(nil),                                             // 23: protocol.GitHubCreateACommitStatusRequest
-	(*GitHubListCommitCommentsForARepositoryRequest)(nil),                                // 24: protocol.GitHubListCommitCommentsForARepositoryRequest
-	(*GitHubGetACommitCommentRequest)(nil),                                               // 25: protocol.GitHubGetACommitCommentRequest
-	(*GitHubUpdateACommitCommentRequest)(nil),                                            // 26: protocol.GitHubUpdateACommitCommentRequest
-	(*GitHubDeleteACommitCommentRequest)(nil),                                            // 27: protocol.GitHubDeleteACommitCommentRequest
-	(*GitHubListCommitCommentsRequest)(nil),                                              // 28: protocol.GitHubListCommitCommentsRequest
-	(*GitHubCreateACommitCommentRequest)(nil),                                            // 29: protocol.GitHubCreateACommitCommentRequest
-	(*GitHubListCommitsRequest)(nil),                                                     // 30: protocol.GitHubListCommitsRequest
-	(*GitHubListBranchesForHEADCommitRequest)(nil),                                       // 31: protocol.GitHubListBranchesForHEADCommitRequest
-	(*GitHubListPullRequestsAssociatedWithACommitRequest)(nil),                           // 32: protocol.GitHubListPullRequestsAssociatedWithACommitRequest
-	(*GitHubGetACommitRequest)(nil),                                                      // 33: protocol.GitHubGetACommitRequest
-	(*GitHubCompareTwoCommitsRequest)(nil),                                               // 34: protocol.GitHubCompareTwoCommitsRequest
-	(*GitHubListBranchesRequest)(nil),                                                    // 35: protocol.GitHubListBranchesRequest
-	(*GitHubGetABranchRequest)(nil),                                                      // 36: protocol.GitHubGetABranchRequest
-	(*GitHubRenameABranchRequest)(nil),                                                   // 37: protocol.GitHubRenameABranchRequest
-	(*GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest)(nil),                        // 38: protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest
-	(*GitHubMergeABranchRequest)(nil),                                                    // 39: protocol.GitHubMergeABranchRequest
-	(*GitHubGetAllRequestedReviewersForAPullRequestRequest)(nil),                         // 40: protocol.GitHubGetAllRequestedReviewersForAPullRequestRequest
-	(*GitHubRequestReviewersForAPullRequestRequest)(nil),                                 // 41: protocol.GitHubRequestReviewersForAPullRequestRequest
-	(*GitHubRemoveRequestedReviewersFromAPullRequestRequest)(nil),                        // 42: protocol.GitHubRemoveRequestedReviewersFromAPullRequestRequest
-	(*GitHubListReviewsForAPullRequestRequest)(nil),                                      // 43: protocol.GitHubListReviewsForAPullRequestRequest
-	(*GitHubCreateAReviewForAPullRequestRequest)(nil),                                    // 44: protocol.GitHubCreateAReviewForAPullRequestRequest
-	(*GitHubGetAReviewForAPullRequestRequest)(nil),                                       // 45: protocol.GitHubGetAReviewForAPullRequestRequest
-	(*GitHubUpdateAReviewForAPullRequestRequest)(nil),                                    // 46: protocol.GitHubUpdateAReviewForAPullRequestRequest
-	(*GitHubDeleteAPendingReviewForAPullRequestRequest)(nil),                             // 47: protocol.GitHubDeleteAPendingReviewForAPullRequestRequest
-	(*GitHubListCommentsForAPullRequestReviewRequest)(nil),                               // 48: protocol.GitHubListCommentsForAPullRequestReviewRequest
-	(*GitHubDismissAReviewForAPullRequestRequest)(nil),                                   // 49: protocol.GitHubDismissAReviewForAPullRequestRequest
-	(*GitHubSubmitAReviewForAPullRequestRequest)(nil),                                    // 50: protocol.GitHubSubmitAReviewForAPullRequestRequest
-	(*GitHubListReviewCommentsInARepositoryRequest)(nil),                                 // 51: protocol.GitHubListReviewCommentsInARepositoryRequest
-	(*GitHubGetAReviewCommentForAPullRequestRequest)(nil),                                // 52: protocol.GitHubGetAReviewCommentForAPullRequestRequest
-	(*GitHubUpdateAReviewCommentForAPullRequestRequest)(nil),                             // 53: protocol.GitHubUpdateAReviewCommentForAPullRequestRequest
-	(*GitHubDeleteAReviewCommentForAPullRequestRequest)(nil),                             // 54: protocol.GitHubDeleteAReviewCommentForAPullRequestRequest
-	(*GitHubListReviewCommentsOnAPullRequestRequest)(nil),                                // 55: protocol.GitHubListReviewCommentsOnAPullRequestRequest
-	(*GitHubCreateAReviewCommentForAPullRequestRequest)(nil),                             // 56: protocol.GitHubCreateAReviewCommentForAPullRequestRequest
-	(*GitHubCreateAReplyForAReviewCommentRequest)(nil),                                   // 57: protocol.GitHubCreateAReplyForAReviewCommentRequest
-	(*GitHubListPullRequestsRequest)(nil),                                                // 58: protocol.GitHubListPullRequestsRequest
-	(*GitHubCreateAPullRequestRequest)(nil),                                              // 59: protocol.GitHubCreateAPullRequestRequest
-	(*GitHubGetAPullRequestRequest)(nil),                                                 // 60: protocol.GitHubGetAPullRequestRequest
-	(*GitHubUpdateAPullRequestRequest)(nil),                                              // 61: protocol.GitHubUpdateAPullRequestRequest
-	(*GitHubListCommitsOnAPullRequestRequest)(nil),                                       // 62: protocol.GitHubListCommitsOnAPullRequestRequest
-	(*GitHubListPullRequestsFilesRequest)(nil),                                           // 63: protocol.GitHubListPullRequestsFilesRequest
-	(*GitHubCheckIfAPullRequestHasBeenMergedRequest)(nil),                                // 64: protocol.GitHubCheckIfAPullRequestHasBeenMergedRequest
-	(*GitHubMergeAPullRequestRequest)(nil),                                               // 65: protocol.GitHubMergeAPullRequestRequest
-	(*GitHubMergeAPullRequestAsynchronouslyRequest)(nil),                                 // 66: protocol.GitHubMergeAPullRequestAsynchronouslyRequest
-	(*GitHubGetTheResultOfAnAsynchronousMergeRequest)(nil),                               // 67: protocol.GitHubGetTheResultOfAnAsynchronousMergeRequest
-	(*GitHubUpdateAPullRequestBranchRequest)(nil),                                        // 68: protocol.GitHubUpdateAPullRequestBranchRequest
-	(*GitHubListRepositoryWorkflowsRequest)(nil),                                         // 69: protocol.GitHubListRepositoryWorkflowsRequest
-	(*GitHubGetAWorkflowRequest)(nil),                                                    // 70: protocol.GitHubGetAWorkflowRequest
-	(*GitHubDisableAWorkflowRequest)(nil),                                                // 71: protocol.GitHubDisableAWorkflowRequest
-	(*GitHubCreateAWorkflowDispatchEventRequest)(nil),                                    // 72: protocol.GitHubCreateAWorkflowDispatchEventRequest
-	(*GitHubEnableAWorkflowRequest)(nil),                                                 // 73: protocol.GitHubEnableAWorkflowRequest
-	(*GitHubGetWorkflowUsageRequest)(nil),                                                // 74: protocol.GitHubGetWorkflowUsageRequest
-	(*GitHubGetAJobForAWorkflowRunRequest)(nil),                                          // 75: protocol.GitHubGetAJobForAWorkflowRunRequest
-	(*GitHubDownloadJobLogsForAWorkflowRunRequest)(nil),                                  // 76: protocol.GitHubDownloadJobLogsForAWorkflowRunRequest
-	(*GitHubListJobsForAWorkflowRunAttemptRequest)(nil),                                  // 77: protocol.GitHubListJobsForAWorkflowRunAttemptRequest
-	(*GitHubListJobsForAWorkflowRunRequest)(nil),                                         // 78: protocol.GitHubListJobsForAWorkflowRunRequest
-	(*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest)(nil),           // 79: protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest
-	(*GitHubListArtifactsForARepositoryRequest)(nil),                                     // 80: protocol.GitHubListArtifactsForARepositoryRequest
-	(*GitHubGetAnArtifactRequest)(nil),                                                   // 81: protocol.GitHubGetAnArtifactRequest
-	(*GitHubDeleteAnArtifactRequest)(nil),                                                // 82: protocol.GitHubDeleteAnArtifactRequest
-	(*GitHubDownloadAnArtifactRequest)(nil),                                              // 83: protocol.GitHubDownloadAnArtifactRequest
-	(*GitHubListWorkflowRunArtifactsRequest)(nil),                                        // 84: protocol.GitHubListWorkflowRunArtifactsRequest
-	(*GitHubReRunAJobFromAWorkflowRunRequest)(nil),                                       // 85: protocol.GitHubReRunAJobFromAWorkflowRunRequest
-	(*GitHubListWorkflowRunsForARepositoryRequest)(nil),                                  // 86: protocol.GitHubListWorkflowRunsForARepositoryRequest
-	(*GitHubGetAWorkflowRunRequest)(nil),                                                 // 87: protocol.GitHubGetAWorkflowRunRequest
-	(*GitHubDeleteAWorkflowRunRequest)(nil),                                              // 88: protocol.GitHubDeleteAWorkflowRunRequest
-	(*GitHubGetTheReviewHistoryForAWorkflowRunRequest)(nil),                              // 89: protocol.GitHubGetTheReviewHistoryForAWorkflowRunRequest
-	(*GitHubApproveAWorkflowRunForAForkPullRequestRequest)(nil),                          // 90: protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest
-	(*GitHubGetAWorkflowRunAttemptRequest)(nil),                                          // 91: protocol.GitHubGetAWorkflowRunAttemptRequest
-	(*GitHubDownloadWorkflowRunAttemptLogsRequest)(nil),                                  // 92: protocol.GitHubDownloadWorkflowRunAttemptLogsRequest
-	(*GitHubCancelAWorkflowRunRequest)(nil),                                              // 93: protocol.GitHubCancelAWorkflowRunRequest
-	(*GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest)(nil),            // 94: protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest
-	(*GitHubForceCancelAWorkflowRunRequest)(nil),                                         // 95: protocol.GitHubForceCancelAWorkflowRunRequest
-	(*GitHubDownloadWorkflowRunLogsRequest)(nil),                                         // 96: protocol.GitHubDownloadWorkflowRunLogsRequest
-	(*GitHubDeleteWorkflowRunLogsRequest)(nil),                                           // 97: protocol.GitHubDeleteWorkflowRunLogsRequest
-	(*GitHubGetPendingDeploymentsForAWorkflowRunRequest)(nil),                            // 98: protocol.GitHubGetPendingDeploymentsForAWorkflowRunRequest
-	(*GitHubReviewPendingDeploymentsForAWorkflowRunRequest)(nil),                         // 99: protocol.GitHubReviewPendingDeploymentsForAWorkflowRunRequest
-	(*GitHubReRunAWorkflowRequest)(nil),                                                  // 100: protocol.GitHubReRunAWorkflowRequest
-	(*GitHubReRunFailedJobsFromAWorkflowRunRequest)(nil),                                 // 101: protocol.GitHubReRunFailedJobsFromAWorkflowRunRequest
-	(*GitHubGetWorkflowRunUsageRequest)(nil),                                             // 102: protocol.GitHubGetWorkflowRunUsageRequest
-	(*GitHubListWorkflowRunsForAWorkflowRequest)(nil),                                    // 103: protocol.GitHubListWorkflowRunsForAWorkflowRequest
-	(*GitHubCreateACheckRunRequest)(nil),                                                 // 104: protocol.GitHubCreateACheckRunRequest
-	(*GitHubGetACheckRunRequest)(nil),                                                    // 105: protocol.GitHubGetACheckRunRequest
-	(*GitHubUpdateACheckRunRequest)(nil),                                                 // 106: protocol.GitHubUpdateACheckRunRequest
-	(*GitHubListCheckRunAnnotationsRequest)(nil),                                         // 107: protocol.GitHubListCheckRunAnnotationsRequest
-	(*GitHubRerequestACheckRunRequest)(nil),                                              // 108: protocol.GitHubRerequestACheckRunRequest
-	(*GitHubListCheckRunsInACheckSuiteRequest)(nil),                                      // 109: protocol.GitHubListCheckRunsInACheckSuiteRequest
-	(*GitHubListCheckRunsForAGitReferenceRequest)(nil),                                   // 110: protocol.GitHubListCheckRunsForAGitReferenceRequest
-	(*GitHubCreateACheckSuiteRequest)(nil),                                               // 111: protocol.GitHubCreateACheckSuiteRequest
-	(*GitHubUpdateRepositoryPreferencesForCheckSuitesRequest)(nil),                       // 112: protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesRequest
-	(*GitHubGetACheckSuiteRequest)(nil),                                                  // 113: protocol.GitHubGetACheckSuiteRequest
-	(*GitHubRerequestACheckSuiteRequest)(nil),                                            // 114: protocol.GitHubRerequestACheckSuiteRequest
-	(*GitHubListCheckSuitesForAGitReferenceRequest)(nil),                                 // 115: protocol.GitHubListCheckSuitesForAGitReferenceRequest
-	(*GitHubListIssueCommentsForARepositoryRequest)(nil),                                 // 116: protocol.GitHubListIssueCommentsForARepositoryRequest
-	(*GitHubGetAnIssueCommentRequest)(nil),                                               // 117: protocol.GitHubGetAnIssueCommentRequest
-	(*GitHubUpdateAnIssueCommentRequest)(nil),                                            // 118: protocol.GitHubUpdateAnIssueCommentRequest
-	(*GitHubDeleteAnIssueCommentRequest)(nil),                                            // 119: protocol.GitHubDeleteAnIssueCommentRequest
-	(*GitHubPinAnIssueCommentRequest)(nil),                                               // 120: protocol.GitHubPinAnIssueCommentRequest
-	(*GitHubUnpinAnIssueCommentRequest)(nil),                                             // 121: protocol.GitHubUnpinAnIssueCommentRequest
-	(*GitHubListIssueCommentsRequest)(nil),                                               // 122: protocol.GitHubListIssueCommentsRequest
-	(*GitHubCreateAnIssueCommentRequest)(nil),                                            // 123: protocol.GitHubCreateAnIssueCommentRequest
-	(*GitHubListFailedOrganizationInvitationsRequest)(nil),                               // 124: protocol.GitHubListFailedOrganizationInvitationsRequest
-	(*GitHubListPendingOrganizationInvitationsRequest)(nil),                              // 125: protocol.GitHubListPendingOrganizationInvitationsRequest
-	(*GitHubCreateAnOrganizationInvitationRequest)(nil),                                  // 126: protocol.GitHubCreateAnOrganizationInvitationRequest
-	(*GitHubCancelAnOrganizationInvitationRequest)(nil),                                  // 127: protocol.GitHubCancelAnOrganizationInvitationRequest
-	(*GitHubListOrganizationInvitationTeamsRequest)(nil),                                 // 128: protocol.GitHubListOrganizationInvitationTeamsRequest
-	(*GitHubListOrganizationMembersRequest)(nil),                                         // 129: protocol.GitHubListOrganizationMembersRequest
-	(*GitHubCheckOrganizationMembershipForAUserRequest)(nil),                             // 130: protocol.GitHubCheckOrganizationMembershipForAUserRequest
-	(*GitHubRemoveAnOrganizationMemberRequest)(nil),                                      // 131: protocol.GitHubRemoveAnOrganizationMemberRequest
-	(*GitHubGetOrganizationMembershipForAUserRequest)(nil),                               // 132: protocol.GitHubGetOrganizationMembershipForAUserRequest
-	(*GitHubSetOrganizationMembershipForAUserRequest)(nil),                               // 133: protocol.GitHubSetOrganizationMembershipForAUserRequest
-	(*GitHubRemoveOrganizationMembershipForAUserRequest)(nil),                            // 134: protocol.GitHubRemoveOrganizationMembershipForAUserRequest
-	(*GitHubListPublicOrganizationMembersRequest)(nil),                                   // 135: protocol.GitHubListPublicOrganizationMembersRequest
-	(*GitHubCheckPublicOrganizationMembershipForAUserRequest)(nil),                       // 136: protocol.GitHubCheckPublicOrganizationMembershipForAUserRequest
-	(*GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest)(nil),          // 137: protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest
-	(*GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest)(nil),       // 138: protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest
-	(*GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest)(nil),              // 139: protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest
-	(*GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest)(nil),              // 140: protocol.GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest
-	(*GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest)(nil),           // 141: protocol.GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest
-	(*GitHubListOrganizationsRequest)(nil),                                               // 142: protocol.GitHubListOrganizationsRequest
-	(*GitHubGetAnOrganizationRequest)(nil),                                               // 143: protocol.GitHubGetAnOrganizationRequest
-	(*GitHubUpdateAnOrganizationRequest)(nil),                                            // 144: protocol.GitHubUpdateAnOrganizationRequest
-	(*GitHubDeleteAnOrganizationRequest)(nil),                                            // 145: protocol.GitHubDeleteAnOrganizationRequest
-	(*GitHubListAppInstallationsForAnOrganizationRequest)(nil),                           // 146: protocol.GitHubListAppInstallationsForAnOrganizationRequest
-	(*GitHubGetImmutableReleasesSettingsForAnOrganizationRequest)(nil),                   // 147: protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationRequest
-	(*GitHubSetImmutableReleasesSettingsForAnOrganizationRequest)(nil),                   // 148: protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationRequest
-	(*GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest)(nil),         // 149: protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest
-	(*GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest)(nil),          // 150: protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest
-	(*GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest)(nil),   // 151: protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
-	(*GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest)(nil),  // 152: protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
-	(*GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest)(nil),                // 153: protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest
-	(*GitHubListOrganizationsForTheAuthenticatedUserRequest)(nil),                        // 154: protocol.GitHubListOrganizationsForTheAuthenticatedUserRequest
-	(*GitHubListOrganizationsForAUserRequest)(nil),                                       // 155: protocol.GitHubListOrganizationsForAUserRequest
-	(*GitHubListIssuesAssignedToTheAuthenticatedUserRequest)(nil),                        // 156: protocol.GitHubListIssuesAssignedToTheAuthenticatedUserRequest
-	(*GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest)(nil),            // 157: protocol.GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest
-	(*GitHubListRepositoryIssuesRequest)(nil),                                            // 158: protocol.GitHubListRepositoryIssuesRequest
-	(*GitHubCreateAnIssueRequest)(nil),                                                   // 159: protocol.GitHubCreateAnIssueRequest
-	(*GitHubGetAnIssueRequest)(nil),                                                      // 160: protocol.GitHubGetAnIssueRequest
-	(*GitHubUpdateAnIssueRequest)(nil),                                                   // 161: protocol.GitHubUpdateAnIssueRequest
-	(*GitHubLockAnIssueRequest)(nil),                                                     // 162: protocol.GitHubLockAnIssueRequest
-	(*GitHubUnlockAnIssueRequest)(nil),                                                   // 163: protocol.GitHubUnlockAnIssueRequest
-	(*GitHubListIssueSuggestionsRequest)(nil),                                            // 164: protocol.GitHubListIssueSuggestionsRequest
-	(*GitHubApproveAnIssueSuggestionRequest)(nil),                                        // 165: protocol.GitHubApproveAnIssueSuggestionRequest
-	(*GitHubDismissAnIssueSuggestionRequest)(nil),                                        // 166: protocol.GitHubDismissAnIssueSuggestionRequest
-	(*GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest)(nil),             // 167: protocol.GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest
-	(*GitHubListOrganizationRepositoriesRequest)(nil),                                    // 168: protocol.GitHubListOrganizationRepositoriesRequest
-	(*GitHubCreateAnOrganizationRepositoryRequest)(nil),                                  // 169: protocol.GitHubCreateAnOrganizationRepositoryRequest
-	(*GitHubGetARepositoryRequest)(nil),                                                  // 170: protocol.GitHubGetARepositoryRequest
-	(*GitHubUpdateARepositoryRequest)(nil),                                               // 171: protocol.GitHubUpdateARepositoryRequest
-	(*GitHubDeleteARepositoryRequest)(nil),                                               // 172: protocol.GitHubDeleteARepositoryRequest
-	(*GitHubListRepositoryActivitiesRequest)(nil),                                        // 173: protocol.GitHubListRepositoryActivitiesRequest
-	(*GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest)(nil),        // 174: protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest
-	(*GitHubEnableDependabotSecurityUpdatesRequest)(nil),                                 // 175: protocol.GitHubEnableDependabotSecurityUpdatesRequest
-	(*GitHubDisableDependabotSecurityUpdatesRequest)(nil),                                // 176: protocol.GitHubDisableDependabotSecurityUpdatesRequest
-	(*GitHubListCODEOWNERSErrorsRequest)(nil),                                            // 177: protocol.GitHubListCODEOWNERSErrorsRequest
-	(*GitHubListRepositoryContributorsRequest)(nil),                                      // 178: protocol.GitHubListRepositoryContributorsRequest
-	(*GitHubCreateARepositoryDispatchEventRequest)(nil),                                  // 179: protocol.GitHubCreateARepositoryDispatchEventRequest
-	(*GitHubGetTheHashAlgorithmForARepositoryRequest)(nil),                               // 180: protocol.GitHubGetTheHashAlgorithmForARepositoryRequest
-	(*GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest)(nil),                // 181: protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest
-	(*GitHubEnableImmutableReleasesRequest)(nil),                                         // 182: protocol.GitHubEnableImmutableReleasesRequest
-	(*GitHubDisableImmutableReleasesRequest)(nil),                                        // 183: protocol.GitHubDisableImmutableReleasesRequest
-	(*GitHubListRepositoryLanguagesRequest)(nil),                                         // 184: protocol.GitHubListRepositoryLanguagesRequest
-	(*GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest)(nil),     // 185: protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest
-	(*GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest)(nil),               // 186: protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest
-	(*GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest)(nil),              // 187: protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest
-	(*GitHubListRepositoryTagsRequest)(nil),                                              // 188: protocol.GitHubListRepositoryTagsRequest
-	(*GitHubListRepositoryTeamsRequest)(nil),                                             // 189: protocol.GitHubListRepositoryTeamsRequest
-	(*GitHubGetAllRepositoryTopicsRequest)(nil),                                          // 190: protocol.GitHubGetAllRepositoryTopicsRequest
-	(*GitHubReplaceAllRepositoryTopicsRequest)(nil),                                      // 191: protocol.GitHubReplaceAllRepositoryTopicsRequest
-	(*GitHubTransferARepositoryRequest)(nil),                                             // 192: protocol.GitHubTransferARepositoryRequest
-	(*GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest)(nil),              // 193: protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest
-	(*GitHubEnableVulnerabilityAlertsRequest)(nil),                                       // 194: protocol.GitHubEnableVulnerabilityAlertsRequest
-	(*GitHubDisableVulnerabilityAlertsRequest)(nil),                                      // 195: protocol.GitHubDisableVulnerabilityAlertsRequest
-	(*GitHubCreateARepositoryUsingATemplateRequest)(nil),                                 // 196: protocol.GitHubCreateARepositoryUsingATemplateRequest
-	(*GitHubListPublicRepositoriesRequest)(nil),                                          // 197: protocol.GitHubListPublicRepositoriesRequest
-	(*GitHubListRepositoriesForTheAuthenticatedUserRequest)(nil),                         // 198: protocol.GitHubListRepositoriesForTheAuthenticatedUserRequest
-	(*GitHubCreateARepositoryForTheAuthenticatedUserRequest)(nil),                        // 199: protocol.GitHubCreateARepositoryForTheAuthenticatedUserRequest
-	(*GitHubListRepositoriesForAUserRequest)(nil),                                        // 200: protocol.GitHubListRepositoriesForAUserRequest
-	(*GitHubGetRepositoryContentRequest)(nil),                                            // 201: protocol.GitHubGetRepositoryContentRequest
-	(*GitHubGetARepositoryREADMERequest)(nil),                                            // 202: protocol.GitHubGetARepositoryREADMERequest
-	(*GitHubGetARepositoryREADMEForADirectoryRequest)(nil),                               // 203: protocol.GitHubGetARepositoryREADMEForADirectoryRequest
-	(*GitHubCreateOrUpdateFileContentsRequest)(nil),                                      // 204: protocol.GitHubCreateOrUpdateFileContentsRequest
-	(*GitHubDeleteAFileRequest)(nil),                                                     // 205: protocol.GitHubDeleteAFileRequest
-	(*GitHubCreateAReferenceRequest)(nil),                                                // 206: protocol.GitHubCreateAReferenceRequest
-	(*GitHubListDeliveriesForAnAppWebhookRequest)(nil),                                   // 207: protocol.GitHubListDeliveriesForAnAppWebhookRequest
-	(*GitHubRedeliverADeliveryForAnAppWebhookRequest)(nil),                               // 208: protocol.GitHubRedeliverADeliveryForAnAppWebhookRequest
-	(*GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest)(nil),                // 209: protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest
-	(*GitHubCreateAnInstallationAccessTokenForAnAppRequest)(nil),                         // 210: protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest
-	(*GitHubListInstallationsForTheAuthenticatedAppRequest)(nil),                         // 211: protocol.GitHubListInstallationsForTheAuthenticatedAppRequest
-	(*GitHubListRepositoriesAccessibleToTheAppInstallationRequest)(nil),                  // 212: protocol.GitHubListRepositoriesAccessibleToTheAppInstallationRequest
-	(*GitHubGetTheCombinedStatusForASpecificReferenceResponse)(nil),                      // 213: protocol.GitHubGetTheCombinedStatusForASpecificReferenceResponse
-	(*GitHubListCommitStatusesForAReferenceResponse)(nil),                                // 214: protocol.GitHubListCommitStatusesForAReferenceResponse
-	(*GitHubCreateACommitStatusResponse)(nil),                                            // 215: protocol.GitHubCreateACommitStatusResponse
-	(*GitHubListCommitCommentsForARepositoryResponse)(nil),                               // 216: protocol.GitHubListCommitCommentsForARepositoryResponse
-	(*GitHubGetACommitCommentResponse)(nil),                                              // 217: protocol.GitHubGetACommitCommentResponse
-	(*GitHubDeleteACommitCommentResponse)(nil),                                           // 218: protocol.GitHubDeleteACommitCommentResponse
-	(*GitHubListCommitsResponse)(nil),                                                    // 219: protocol.GitHubListCommitsResponse
-	(*GitHubListBranchesForHEADCommitResponse)(nil),                                      // 220: protocol.GitHubListBranchesForHEADCommitResponse
-	(*GitHubListPullRequestsAssociatedWithACommitResponse)(nil),                          // 221: protocol.GitHubListPullRequestsAssociatedWithACommitResponse
-	(*GitHubGetACommitResponse)(nil),                                                     // 222: protocol.GitHubGetACommitResponse
-	(*GitHubCompareTwoCommitsResponse)(nil),                                              // 223: protocol.GitHubCompareTwoCommitsResponse
-	(*GitHubListBranchesResponse)(nil),                                                   // 224: protocol.GitHubListBranchesResponse
-	(*GitHubGetABranchResponse)(nil),                                                     // 225: protocol.GitHubGetABranchResponse
-	(*GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse)(nil),                       // 226: protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse
-	(*GitHubMergeABranchResponse)(nil),                                                   // 227: protocol.GitHubMergeABranchResponse
-	(*GitHubGetAllRequestedReviewersForAPullRequestResponse)(nil),                        // 228: protocol.GitHubGetAllRequestedReviewersForAPullRequestResponse
-	(*GitHubRequestReviewersForAPullRequestResponse)(nil),                                // 229: protocol.GitHubRequestReviewersForAPullRequestResponse
-	(*GitHubListReviewsForAPullRequestResponse)(nil),                                     // 230: protocol.GitHubListReviewsForAPullRequestResponse
-	(*GitHubCreateAReviewForAPullRequestResponse)(nil),                                   // 231: protocol.GitHubCreateAReviewForAPullRequestResponse
-	(*GitHubListCommentsForAPullRequestReviewResponse)(nil),                              // 232: protocol.GitHubListCommentsForAPullRequestReviewResponse
-	(*GitHubListReviewCommentsInARepositoryResponse)(nil),                                // 233: protocol.GitHubListReviewCommentsInARepositoryResponse
-	(*GitHubGetAReviewCommentForAPullRequestResponse)(nil),                               // 234: protocol.GitHubGetAReviewCommentForAPullRequestResponse
-	(*GitHubDeleteAReviewCommentForAPullRequestResponse)(nil),                            // 235: protocol.GitHubDeleteAReviewCommentForAPullRequestResponse
-	(*GitHubListPullRequestsResponse)(nil),                                               // 236: protocol.GitHubListPullRequestsResponse
-	(*GitHubCreateAPullRequestResponse)(nil),                                             // 237: protocol.GitHubCreateAPullRequestResponse
-	(*GitHubListCommitsOnAPullRequestResponse)(nil),                                      // 238: protocol.GitHubListCommitsOnAPullRequestResponse
-	(*GitHubListPullRequestsFilesResponse)(nil),                                          // 239: protocol.GitHubListPullRequestsFilesResponse
-	(*GitHubCheckIfAPullRequestHasBeenMergedResponse)(nil),                               // 240: protocol.GitHubCheckIfAPullRequestHasBeenMergedResponse
-	(*GitHubMergeAPullRequestResponse)(nil),                                              // 241: protocol.GitHubMergeAPullRequestResponse
-	(*GitHubMergeAPullRequestAsynchronouslyResponse)(nil),                                // 242: protocol.GitHubMergeAPullRequestAsynchronouslyResponse
-	(*GitHubUpdateAPullRequestBranchResponse)(nil),                                       // 243: protocol.GitHubUpdateAPullRequestBranchResponse
-	(*GitHubListRepositoryWorkflowsResponse)(nil),                                        // 244: protocol.GitHubListRepositoryWorkflowsResponse
-	(*GitHubGetAWorkflowResponse)(nil),                                                   // 245: protocol.GitHubGetAWorkflowResponse
-	(*GitHubDisableAWorkflowResponse)(nil),                                               // 246: protocol.GitHubDisableAWorkflowResponse
-	(*GitHubCreateAWorkflowDispatchEventResponse)(nil),                                   // 247: protocol.GitHubCreateAWorkflowDispatchEventResponse
-	(*GitHubEnableAWorkflowResponse)(nil),                                                // 248: protocol.GitHubEnableAWorkflowResponse
-	(*GitHubGetWorkflowUsageResponse)(nil),                                               // 249: protocol.GitHubGetWorkflowUsageResponse
-	(*GitHubGetAJobForAWorkflowRunResponse)(nil),                                         // 250: protocol.GitHubGetAJobForAWorkflowRunResponse
-	(*GitHubDownloadJobLogsForAWorkflowRunResponse)(nil),                                 // 251: protocol.GitHubDownloadJobLogsForAWorkflowRunResponse
-	(*GitHubListJobsForAWorkflowRunAttemptResponse)(nil),                                 // 252: protocol.GitHubListJobsForAWorkflowRunAttemptResponse
-	(*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse)(nil),          // 253: protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse
-	(*GitHubListArtifactsForARepositoryResponse)(nil),                                    // 254: protocol.GitHubListArtifactsForARepositoryResponse
-	(*GitHubGetAnArtifactResponse)(nil),                                                  // 255: protocol.GitHubGetAnArtifactResponse
-	(*GitHubDeleteAnArtifactResponse)(nil),                                               // 256: protocol.GitHubDeleteAnArtifactResponse
-	(*GitHubDownloadAnArtifactResponse)(nil),                                             // 257: protocol.GitHubDownloadAnArtifactResponse
-	(*GitHubReRunAJobFromAWorkflowRunResponse)(nil),                                      // 258: protocol.GitHubReRunAJobFromAWorkflowRunResponse
-	(*GitHubListWorkflowRunsForARepositoryResponse)(nil),                                 // 259: protocol.GitHubListWorkflowRunsForARepositoryResponse
-	(*GitHubGetAWorkflowRunResponse)(nil),                                                // 260: protocol.GitHubGetAWorkflowRunResponse
-	(*GitHubDeleteAWorkflowRunResponse)(nil),                                             // 261: protocol.GitHubDeleteAWorkflowRunResponse
-	(*GitHubGetTheReviewHistoryForAWorkflowRunResponse)(nil),                             // 262: protocol.GitHubGetTheReviewHistoryForAWorkflowRunResponse
-	(*GitHubApproveAWorkflowRunForAForkPullRequestResponse)(nil),                         // 263: protocol.GitHubApproveAWorkflowRunForAForkPullRequestResponse
-	(*GitHubDownloadWorkflowRunAttemptLogsResponse)(nil),                                 // 264: protocol.GitHubDownloadWorkflowRunAttemptLogsResponse
-	(*GitHubCancelAWorkflowRunResponse)(nil),                                             // 265: protocol.GitHubCancelAWorkflowRunResponse
-	(*GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse)(nil),           // 266: protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse
-	(*GitHubForceCancelAWorkflowRunResponse)(nil),                                        // 267: protocol.GitHubForceCancelAWorkflowRunResponse
-	(*GitHubDownloadWorkflowRunLogsResponse)(nil),                                        // 268: protocol.GitHubDownloadWorkflowRunLogsResponse
-	(*GitHubDeleteWorkflowRunLogsResponse)(nil),                                          // 269: protocol.GitHubDeleteWorkflowRunLogsResponse
-	(*GitHubGetPendingDeploymentsForAWorkflowRunResponse)(nil),                           // 270: protocol.GitHubGetPendingDeploymentsForAWorkflowRunResponse
-	(*GitHubReviewPendingDeploymentsForAWorkflowRunResponse)(nil),                        // 271: protocol.GitHubReviewPendingDeploymentsForAWorkflowRunResponse
-	(*GitHubReRunAWorkflowResponse)(nil),                                                 // 272: protocol.GitHubReRunAWorkflowResponse
-	(*GitHubReRunFailedJobsFromAWorkflowRunResponse)(nil),                                // 273: protocol.GitHubReRunFailedJobsFromAWorkflowRunResponse
-	(*GitHubGetWorkflowRunUsageResponse)(nil),                                            // 274: protocol.GitHubGetWorkflowRunUsageResponse
-	(*GitHubCreateACheckRunResponse)(nil),                                                // 275: protocol.GitHubCreateACheckRunResponse
-	(*GitHubListCheckRunAnnotationsResponse)(nil),                                        // 276: protocol.GitHubListCheckRunAnnotationsResponse
-	(*GitHubRerequestACheckRunResponse)(nil),                                             // 277: protocol.GitHubRerequestACheckRunResponse
-	(*GitHubListCheckRunsInACheckSuiteResponse)(nil),                                     // 278: protocol.GitHubListCheckRunsInACheckSuiteResponse
-	(*GitHubCreateACheckSuiteResponse)(nil),                                              // 279: protocol.GitHubCreateACheckSuiteResponse
-	(*GitHubUpdateRepositoryPreferencesForCheckSuitesResponse)(nil),                      // 280: protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesResponse
-	(*GitHubRerequestACheckSuiteResponse)(nil),                                           // 281: protocol.GitHubRerequestACheckSuiteResponse
-	(*GitHubListCheckSuitesForAGitReferenceResponse)(nil),                                // 282: protocol.GitHubListCheckSuitesForAGitReferenceResponse
-	(*GitHubListIssueCommentsForARepositoryResponse)(nil),                                // 283: protocol.GitHubListIssueCommentsForARepositoryResponse
-	(*GitHubGetAnIssueCommentResponse)(nil),                                              // 284: protocol.GitHubGetAnIssueCommentResponse
-	(*GitHubDeleteAnIssueCommentResponse)(nil),                                           // 285: protocol.GitHubDeleteAnIssueCommentResponse
-	(*GitHubUnpinAnIssueCommentResponse)(nil),                                            // 286: protocol.GitHubUnpinAnIssueCommentResponse
-	(*GitHubListFailedOrganizationInvitationsResponse)(nil),                              // 287: protocol.GitHubListFailedOrganizationInvitationsResponse
-	(*GitHubCreateAnOrganizationInvitationResponse)(nil),                                 // 288: protocol.GitHubCreateAnOrganizationInvitationResponse
-	(*GitHubCancelAnOrganizationInvitationResponse)(nil),                                 // 289: protocol.GitHubCancelAnOrganizationInvitationResponse
-	(*GitHubListOrganizationInvitationTeamsResponse)(nil),                                // 290: protocol.GitHubListOrganizationInvitationTeamsResponse
-	(*GitHubListOrganizationMembersResponse)(nil),                                        // 291: protocol.GitHubListOrganizationMembersResponse
-	(*GitHubCheckOrganizationMembershipForAUserResponse)(nil),                            // 292: protocol.GitHubCheckOrganizationMembershipForAUserResponse
-	(*GitHubRemoveAnOrganizationMemberResponse)(nil),                                     // 293: protocol.GitHubRemoveAnOrganizationMemberResponse
-	(*GitHubGetOrganizationMembershipForAUserResponse)(nil),                              // 294: protocol.GitHubGetOrganizationMembershipForAUserResponse
-	(*GitHubRemoveOrganizationMembershipForAUserResponse)(nil),                           // 295: protocol.GitHubRemoveOrganizationMembershipForAUserResponse
-	(*GitHubCheckPublicOrganizationMembershipForAUserResponse)(nil),                      // 296: protocol.GitHubCheckPublicOrganizationMembershipForAUserResponse
-	(*GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse)(nil),         // 297: protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse
-	(*GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse)(nil),      // 298: protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse
-	(*GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse)(nil),             // 299: protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse
-	(*GitHubListOrganizationsResponse)(nil),                                              // 300: protocol.GitHubListOrganizationsResponse
-	(*GitHubGetAnOrganizationResponse)(nil),                                              // 301: protocol.GitHubGetAnOrganizationResponse
-	(*GitHubDeleteAnOrganizationResponse)(nil),                                           // 302: protocol.GitHubDeleteAnOrganizationResponse
-	(*GitHubListAppInstallationsForAnOrganizationResponse)(nil),                          // 303: protocol.GitHubListAppInstallationsForAnOrganizationResponse
-	(*GitHubGetImmutableReleasesSettingsForAnOrganizationResponse)(nil),                  // 304: protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationResponse
-	(*GitHubSetImmutableReleasesSettingsForAnOrganizationResponse)(nil),                  // 305: protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationResponse
-	(*GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse)(nil),        // 306: protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse
-	(*GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse)(nil),         // 307: protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse
-	(*GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse)(nil),  // 308: protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
-	(*GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse)(nil), // 309: protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
-	(*GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse)(nil),               // 310: protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse
-	(*GitHubListIssuesAssignedToTheAuthenticatedUserResponse)(nil),                       // 311: protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
-	(*GitHubCreateAnIssueResponse)(nil),                                                  // 312: protocol.GitHubCreateAnIssueResponse
-	(*GitHubUpdateAnIssueResponse)(nil),                                                  // 313: protocol.GitHubUpdateAnIssueResponse
-	(*GitHubLockAnIssueResponse)(nil),                                                    // 314: protocol.GitHubLockAnIssueResponse
-	(*GitHubUnlockAnIssueResponse)(nil),                                                  // 315: protocol.GitHubUnlockAnIssueResponse
-	(*GitHubListIssueSuggestionsResponse)(nil),                                           // 316: protocol.GitHubListIssueSuggestionsResponse
-	(*GitHubApproveAnIssueSuggestionResponse)(nil),                                       // 317: protocol.GitHubApproveAnIssueSuggestionResponse
-	(*GitHubListOrganizationRepositoriesResponse)(nil),                                   // 318: protocol.GitHubListOrganizationRepositoriesResponse
-	(*GitHubCreateAnOrganizationRepositoryResponse)(nil),                                 // 319: protocol.GitHubCreateAnOrganizationRepositoryResponse
-	(*GitHubDeleteARepositoryResponse)(nil),                                              // 320: protocol.GitHubDeleteARepositoryResponse
-	(*GitHubListRepositoryActivitiesResponse)(nil),                                       // 321: protocol.GitHubListRepositoryActivitiesResponse
-	(*GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse)(nil),       // 322: protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse
-	(*GitHubEnableDependabotSecurityUpdatesResponse)(nil),                                // 323: protocol.GitHubEnableDependabotSecurityUpdatesResponse
-	(*GitHubDisableDependabotSecurityUpdatesResponse)(nil),                               // 324: protocol.GitHubDisableDependabotSecurityUpdatesResponse
-	(*GitHubListCODEOWNERSErrorsResponse)(nil),                                           // 325: protocol.GitHubListCODEOWNERSErrorsResponse
-	(*GitHubListRepositoryContributorsResponse)(nil),                                     // 326: protocol.GitHubListRepositoryContributorsResponse
-	(*GitHubCreateARepositoryDispatchEventResponse)(nil),                                 // 327: protocol.GitHubCreateARepositoryDispatchEventResponse
-	(*GitHubGetTheHashAlgorithmForARepositoryResponse)(nil),                              // 328: protocol.GitHubGetTheHashAlgorithmForARepositoryResponse
-	(*GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse)(nil),               // 329: protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse
-	(*GitHubEnableImmutableReleasesResponse)(nil),                                        // 330: protocol.GitHubEnableImmutableReleasesResponse
-	(*GitHubDisableImmutableReleasesResponse)(nil),                                       // 331: protocol.GitHubDisableImmutableReleasesResponse
-	(*GitHubListRepositoryLanguagesResponse)(nil),                                        // 332: protocol.GitHubListRepositoryLanguagesResponse
-	(*GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse)(nil),    // 333: protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse
-	(*GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse)(nil),              // 334: protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse
-	(*GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse)(nil),             // 335: protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse
-	(*GitHubListRepositoryTagsResponse)(nil),                                             // 336: protocol.GitHubListRepositoryTagsResponse
-	(*GitHubListRepositoryTeamsResponse)(nil),                                            // 337: protocol.GitHubListRepositoryTeamsResponse
-	(*GitHubGetAllRepositoryTopicsResponse)(nil),                                         // 338: protocol.GitHubGetAllRepositoryTopicsResponse
-	(*GitHubTransferARepositoryResponse)(nil),                                            // 339: protocol.GitHubTransferARepositoryResponse
-	(*GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse)(nil),             // 340: protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse
-	(*GitHubEnableVulnerabilityAlertsResponse)(nil),                                      // 341: protocol.GitHubEnableVulnerabilityAlertsResponse
-	(*GitHubDisableVulnerabilityAlertsResponse)(nil),                                     // 342: protocol.GitHubDisableVulnerabilityAlertsResponse
-	(*GitHubListRepositoriesForTheAuthenticatedUserResponse)(nil),                        // 343: protocol.GitHubListRepositoriesForTheAuthenticatedUserResponse
-	(*GitHubGetRepositoryContentResponse)(nil),                                           // 344: protocol.GitHubGetRepositoryContentResponse
-	(*GitHubGetARepositoryREADMEResponse)(nil),                                           // 345: protocol.GitHubGetARepositoryREADMEResponse
-	(*GitHubCreateOrUpdateFileContentsResponse)(nil),                                     // 346: protocol.GitHubCreateOrUpdateFileContentsResponse
-	(*GitHubDeleteAFileResponse)(nil),                                                    // 347: protocol.GitHubDeleteAFileResponse
-	(*GitHubCreateAReferenceResponse)(nil),                                               // 348: protocol.GitHubCreateAReferenceResponse
-	(*GitHubListDeliveriesForAnAppWebhookResponse)(nil),                                  // 349: protocol.GitHubListDeliveriesForAnAppWebhookResponse
-	(*GitHubRedeliverADeliveryForAnAppWebhookResponse)(nil),                              // 350: protocol.GitHubRedeliverADeliveryForAnAppWebhookResponse
-	(*GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse)(nil),               // 351: protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse
-	(*GitHubCreateAnInstallationAccessTokenForAnAppResponse)(nil),                        // 352: protocol.GitHubCreateAnInstallationAccessTokenForAnAppResponse
-	(*GitHubListInstallationsForTheAuthenticatedAppResponse)(nil),                        // 353: protocol.GitHubListInstallationsForTheAuthenticatedAppResponse
-	(*GitHubListRepositoriesAccessibleToTheAppInstallationResponse)(nil),                 // 354: protocol.GitHubListRepositoriesAccessibleToTheAppInstallationResponse
+	(*GitHubBacklog)(nil),           // 13: protocol.GitHubBacklog
+	(*GitHubRuns)(nil),              // 14: protocol.GitHubRuns
+	(*GitHubFrom)(nil),              // 15: protocol.GitHubFrom
+	(*GitHubFollow)(nil),            // 16: protocol.GitHubFollow
+	(*GitHubRunnerSet)(nil),         // 17: protocol.GitHubRunnerSet
+	(*GitHubOperation)(nil),         // 18: protocol.GitHubOperation
+	(*GitHubOperations)(nil),        // 19: protocol.GitHubOperations
+	nil,                             // 20: protocol.GitHubRateLimitResponse.ResourcesEntry
+	nil,                             // 21: protocol.GitHubStatus.BuildsEntry
+	nil,                             // 22: protocol.GitHubFollow.InputsEntry
+	(*GitHubGetTheCombinedStatusForASpecificReferenceRequest)(nil),                       // 23: protocol.GitHubGetTheCombinedStatusForASpecificReferenceRequest
+	(*GitHubListCommitStatusesForAReferenceRequest)(nil),                                 // 24: protocol.GitHubListCommitStatusesForAReferenceRequest
+	(*GitHubCreateACommitStatusRequest)(nil),                                             // 25: protocol.GitHubCreateACommitStatusRequest
+	(*GitHubListCommitCommentsForARepositoryRequest)(nil),                                // 26: protocol.GitHubListCommitCommentsForARepositoryRequest
+	(*GitHubGetACommitCommentRequest)(nil),                                               // 27: protocol.GitHubGetACommitCommentRequest
+	(*GitHubUpdateACommitCommentRequest)(nil),                                            // 28: protocol.GitHubUpdateACommitCommentRequest
+	(*GitHubDeleteACommitCommentRequest)(nil),                                            // 29: protocol.GitHubDeleteACommitCommentRequest
+	(*GitHubListCommitCommentsRequest)(nil),                                              // 30: protocol.GitHubListCommitCommentsRequest
+	(*GitHubCreateACommitCommentRequest)(nil),                                            // 31: protocol.GitHubCreateACommitCommentRequest
+	(*GitHubListCommitsRequest)(nil),                                                     // 32: protocol.GitHubListCommitsRequest
+	(*GitHubListBranchesForHEADCommitRequest)(nil),                                       // 33: protocol.GitHubListBranchesForHEADCommitRequest
+	(*GitHubListPullRequestsAssociatedWithACommitRequest)(nil),                           // 34: protocol.GitHubListPullRequestsAssociatedWithACommitRequest
+	(*GitHubGetACommitRequest)(nil),                                                      // 35: protocol.GitHubGetACommitRequest
+	(*GitHubCompareTwoCommitsRequest)(nil),                                               // 36: protocol.GitHubCompareTwoCommitsRequest
+	(*GitHubListBranchesRequest)(nil),                                                    // 37: protocol.GitHubListBranchesRequest
+	(*GitHubGetABranchRequest)(nil),                                                      // 38: protocol.GitHubGetABranchRequest
+	(*GitHubRenameABranchRequest)(nil),                                                   // 39: protocol.GitHubRenameABranchRequest
+	(*GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest)(nil),                        // 40: protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest
+	(*GitHubMergeABranchRequest)(nil),                                                    // 41: protocol.GitHubMergeABranchRequest
+	(*GitHubGetAllRequestedReviewersForAPullRequestRequest)(nil),                         // 42: protocol.GitHubGetAllRequestedReviewersForAPullRequestRequest
+	(*GitHubRequestReviewersForAPullRequestRequest)(nil),                                 // 43: protocol.GitHubRequestReviewersForAPullRequestRequest
+	(*GitHubRemoveRequestedReviewersFromAPullRequestRequest)(nil),                        // 44: protocol.GitHubRemoveRequestedReviewersFromAPullRequestRequest
+	(*GitHubListReviewsForAPullRequestRequest)(nil),                                      // 45: protocol.GitHubListReviewsForAPullRequestRequest
+	(*GitHubCreateAReviewForAPullRequestRequest)(nil),                                    // 46: protocol.GitHubCreateAReviewForAPullRequestRequest
+	(*GitHubGetAReviewForAPullRequestRequest)(nil),                                       // 47: protocol.GitHubGetAReviewForAPullRequestRequest
+	(*GitHubUpdateAReviewForAPullRequestRequest)(nil),                                    // 48: protocol.GitHubUpdateAReviewForAPullRequestRequest
+	(*GitHubDeleteAPendingReviewForAPullRequestRequest)(nil),                             // 49: protocol.GitHubDeleteAPendingReviewForAPullRequestRequest
+	(*GitHubListCommentsForAPullRequestReviewRequest)(nil),                               // 50: protocol.GitHubListCommentsForAPullRequestReviewRequest
+	(*GitHubDismissAReviewForAPullRequestRequest)(nil),                                   // 51: protocol.GitHubDismissAReviewForAPullRequestRequest
+	(*GitHubSubmitAReviewForAPullRequestRequest)(nil),                                    // 52: protocol.GitHubSubmitAReviewForAPullRequestRequest
+	(*GitHubListReviewCommentsInARepositoryRequest)(nil),                                 // 53: protocol.GitHubListReviewCommentsInARepositoryRequest
+	(*GitHubGetAReviewCommentForAPullRequestRequest)(nil),                                // 54: protocol.GitHubGetAReviewCommentForAPullRequestRequest
+	(*GitHubUpdateAReviewCommentForAPullRequestRequest)(nil),                             // 55: protocol.GitHubUpdateAReviewCommentForAPullRequestRequest
+	(*GitHubDeleteAReviewCommentForAPullRequestRequest)(nil),                             // 56: protocol.GitHubDeleteAReviewCommentForAPullRequestRequest
+	(*GitHubListReviewCommentsOnAPullRequestRequest)(nil),                                // 57: protocol.GitHubListReviewCommentsOnAPullRequestRequest
+	(*GitHubCreateAReviewCommentForAPullRequestRequest)(nil),                             // 58: protocol.GitHubCreateAReviewCommentForAPullRequestRequest
+	(*GitHubCreateAReplyForAReviewCommentRequest)(nil),                                   // 59: protocol.GitHubCreateAReplyForAReviewCommentRequest
+	(*GitHubListPullRequestsRequest)(nil),                                                // 60: protocol.GitHubListPullRequestsRequest
+	(*GitHubCreateAPullRequestRequest)(nil),                                              // 61: protocol.GitHubCreateAPullRequestRequest
+	(*GitHubGetAPullRequestRequest)(nil),                                                 // 62: protocol.GitHubGetAPullRequestRequest
+	(*GitHubUpdateAPullRequestRequest)(nil),                                              // 63: protocol.GitHubUpdateAPullRequestRequest
+	(*GitHubListCommitsOnAPullRequestRequest)(nil),                                       // 64: protocol.GitHubListCommitsOnAPullRequestRequest
+	(*GitHubListPullRequestsFilesRequest)(nil),                                           // 65: protocol.GitHubListPullRequestsFilesRequest
+	(*GitHubCheckIfAPullRequestHasBeenMergedRequest)(nil),                                // 66: protocol.GitHubCheckIfAPullRequestHasBeenMergedRequest
+	(*GitHubMergeAPullRequestRequest)(nil),                                               // 67: protocol.GitHubMergeAPullRequestRequest
+	(*GitHubMergeAPullRequestAsynchronouslyRequest)(nil),                                 // 68: protocol.GitHubMergeAPullRequestAsynchronouslyRequest
+	(*GitHubGetTheResultOfAnAsynchronousMergeRequest)(nil),                               // 69: protocol.GitHubGetTheResultOfAnAsynchronousMergeRequest
+	(*GitHubUpdateAPullRequestBranchRequest)(nil),                                        // 70: protocol.GitHubUpdateAPullRequestBranchRequest
+	(*GitHubListRepositoryWorkflowsRequest)(nil),                                         // 71: protocol.GitHubListRepositoryWorkflowsRequest
+	(*GitHubGetAWorkflowRequest)(nil),                                                    // 72: protocol.GitHubGetAWorkflowRequest
+	(*GitHubDisableAWorkflowRequest)(nil),                                                // 73: protocol.GitHubDisableAWorkflowRequest
+	(*GitHubCreateAWorkflowDispatchEventRequest)(nil),                                    // 74: protocol.GitHubCreateAWorkflowDispatchEventRequest
+	(*GitHubEnableAWorkflowRequest)(nil),                                                 // 75: protocol.GitHubEnableAWorkflowRequest
+	(*GitHubGetWorkflowUsageRequest)(nil),                                                // 76: protocol.GitHubGetWorkflowUsageRequest
+	(*GitHubGetAJobForAWorkflowRunRequest)(nil),                                          // 77: protocol.GitHubGetAJobForAWorkflowRunRequest
+	(*GitHubDownloadJobLogsForAWorkflowRunRequest)(nil),                                  // 78: protocol.GitHubDownloadJobLogsForAWorkflowRunRequest
+	(*GitHubListJobsForAWorkflowRunAttemptRequest)(nil),                                  // 79: protocol.GitHubListJobsForAWorkflowRunAttemptRequest
+	(*GitHubListJobsForAWorkflowRunRequest)(nil),                                         // 80: protocol.GitHubListJobsForAWorkflowRunRequest
+	(*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest)(nil),           // 81: protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest
+	(*GitHubListArtifactsForARepositoryRequest)(nil),                                     // 82: protocol.GitHubListArtifactsForARepositoryRequest
+	(*GitHubGetAnArtifactRequest)(nil),                                                   // 83: protocol.GitHubGetAnArtifactRequest
+	(*GitHubDeleteAnArtifactRequest)(nil),                                                // 84: protocol.GitHubDeleteAnArtifactRequest
+	(*GitHubDownloadAnArtifactRequest)(nil),                                              // 85: protocol.GitHubDownloadAnArtifactRequest
+	(*GitHubListWorkflowRunArtifactsRequest)(nil),                                        // 86: protocol.GitHubListWorkflowRunArtifactsRequest
+	(*GitHubReRunAJobFromAWorkflowRunRequest)(nil),                                       // 87: protocol.GitHubReRunAJobFromAWorkflowRunRequest
+	(*GitHubListWorkflowRunsForARepositoryRequest)(nil),                                  // 88: protocol.GitHubListWorkflowRunsForARepositoryRequest
+	(*GitHubGetAWorkflowRunRequest)(nil),                                                 // 89: protocol.GitHubGetAWorkflowRunRequest
+	(*GitHubDeleteAWorkflowRunRequest)(nil),                                              // 90: protocol.GitHubDeleteAWorkflowRunRequest
+	(*GitHubGetTheReviewHistoryForAWorkflowRunRequest)(nil),                              // 91: protocol.GitHubGetTheReviewHistoryForAWorkflowRunRequest
+	(*GitHubApproveAWorkflowRunForAForkPullRequestRequest)(nil),                          // 92: protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest
+	(*GitHubGetAWorkflowRunAttemptRequest)(nil),                                          // 93: protocol.GitHubGetAWorkflowRunAttemptRequest
+	(*GitHubDownloadWorkflowRunAttemptLogsRequest)(nil),                                  // 94: protocol.GitHubDownloadWorkflowRunAttemptLogsRequest
+	(*GitHubCancelAWorkflowRunRequest)(nil),                                              // 95: protocol.GitHubCancelAWorkflowRunRequest
+	(*GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest)(nil),            // 96: protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest
+	(*GitHubForceCancelAWorkflowRunRequest)(nil),                                         // 97: protocol.GitHubForceCancelAWorkflowRunRequest
+	(*GitHubDownloadWorkflowRunLogsRequest)(nil),                                         // 98: protocol.GitHubDownloadWorkflowRunLogsRequest
+	(*GitHubDeleteWorkflowRunLogsRequest)(nil),                                           // 99: protocol.GitHubDeleteWorkflowRunLogsRequest
+	(*GitHubGetPendingDeploymentsForAWorkflowRunRequest)(nil),                            // 100: protocol.GitHubGetPendingDeploymentsForAWorkflowRunRequest
+	(*GitHubReviewPendingDeploymentsForAWorkflowRunRequest)(nil),                         // 101: protocol.GitHubReviewPendingDeploymentsForAWorkflowRunRequest
+	(*GitHubReRunAWorkflowRequest)(nil),                                                  // 102: protocol.GitHubReRunAWorkflowRequest
+	(*GitHubReRunFailedJobsFromAWorkflowRunRequest)(nil),                                 // 103: protocol.GitHubReRunFailedJobsFromAWorkflowRunRequest
+	(*GitHubGetWorkflowRunUsageRequest)(nil),                                             // 104: protocol.GitHubGetWorkflowRunUsageRequest
+	(*GitHubListWorkflowRunsForAWorkflowRequest)(nil),                                    // 105: protocol.GitHubListWorkflowRunsForAWorkflowRequest
+	(*GitHubCreateACheckRunRequest)(nil),                                                 // 106: protocol.GitHubCreateACheckRunRequest
+	(*GitHubGetACheckRunRequest)(nil),                                                    // 107: protocol.GitHubGetACheckRunRequest
+	(*GitHubUpdateACheckRunRequest)(nil),                                                 // 108: protocol.GitHubUpdateACheckRunRequest
+	(*GitHubListCheckRunAnnotationsRequest)(nil),                                         // 109: protocol.GitHubListCheckRunAnnotationsRequest
+	(*GitHubRerequestACheckRunRequest)(nil),                                              // 110: protocol.GitHubRerequestACheckRunRequest
+	(*GitHubListCheckRunsInACheckSuiteRequest)(nil),                                      // 111: protocol.GitHubListCheckRunsInACheckSuiteRequest
+	(*GitHubListCheckRunsForAGitReferenceRequest)(nil),                                   // 112: protocol.GitHubListCheckRunsForAGitReferenceRequest
+	(*GitHubCreateACheckSuiteRequest)(nil),                                               // 113: protocol.GitHubCreateACheckSuiteRequest
+	(*GitHubUpdateRepositoryPreferencesForCheckSuitesRequest)(nil),                       // 114: protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesRequest
+	(*GitHubGetACheckSuiteRequest)(nil),                                                  // 115: protocol.GitHubGetACheckSuiteRequest
+	(*GitHubRerequestACheckSuiteRequest)(nil),                                            // 116: protocol.GitHubRerequestACheckSuiteRequest
+	(*GitHubListCheckSuitesForAGitReferenceRequest)(nil),                                 // 117: protocol.GitHubListCheckSuitesForAGitReferenceRequest
+	(*GitHubListIssueCommentsForARepositoryRequest)(nil),                                 // 118: protocol.GitHubListIssueCommentsForARepositoryRequest
+	(*GitHubGetAnIssueCommentRequest)(nil),                                               // 119: protocol.GitHubGetAnIssueCommentRequest
+	(*GitHubUpdateAnIssueCommentRequest)(nil),                                            // 120: protocol.GitHubUpdateAnIssueCommentRequest
+	(*GitHubDeleteAnIssueCommentRequest)(nil),                                            // 121: protocol.GitHubDeleteAnIssueCommentRequest
+	(*GitHubPinAnIssueCommentRequest)(nil),                                               // 122: protocol.GitHubPinAnIssueCommentRequest
+	(*GitHubUnpinAnIssueCommentRequest)(nil),                                             // 123: protocol.GitHubUnpinAnIssueCommentRequest
+	(*GitHubListIssueCommentsRequest)(nil),                                               // 124: protocol.GitHubListIssueCommentsRequest
+	(*GitHubCreateAnIssueCommentRequest)(nil),                                            // 125: protocol.GitHubCreateAnIssueCommentRequest
+	(*GitHubListFailedOrganizationInvitationsRequest)(nil),                               // 126: protocol.GitHubListFailedOrganizationInvitationsRequest
+	(*GitHubListPendingOrganizationInvitationsRequest)(nil),                              // 127: protocol.GitHubListPendingOrganizationInvitationsRequest
+	(*GitHubCreateAnOrganizationInvitationRequest)(nil),                                  // 128: protocol.GitHubCreateAnOrganizationInvitationRequest
+	(*GitHubCancelAnOrganizationInvitationRequest)(nil),                                  // 129: protocol.GitHubCancelAnOrganizationInvitationRequest
+	(*GitHubListOrganizationInvitationTeamsRequest)(nil),                                 // 130: protocol.GitHubListOrganizationInvitationTeamsRequest
+	(*GitHubListOrganizationMembersRequest)(nil),                                         // 131: protocol.GitHubListOrganizationMembersRequest
+	(*GitHubCheckOrganizationMembershipForAUserRequest)(nil),                             // 132: protocol.GitHubCheckOrganizationMembershipForAUserRequest
+	(*GitHubRemoveAnOrganizationMemberRequest)(nil),                                      // 133: protocol.GitHubRemoveAnOrganizationMemberRequest
+	(*GitHubGetOrganizationMembershipForAUserRequest)(nil),                               // 134: protocol.GitHubGetOrganizationMembershipForAUserRequest
+	(*GitHubSetOrganizationMembershipForAUserRequest)(nil),                               // 135: protocol.GitHubSetOrganizationMembershipForAUserRequest
+	(*GitHubRemoveOrganizationMembershipForAUserRequest)(nil),                            // 136: protocol.GitHubRemoveOrganizationMembershipForAUserRequest
+	(*GitHubListPublicOrganizationMembersRequest)(nil),                                   // 137: protocol.GitHubListPublicOrganizationMembersRequest
+	(*GitHubCheckPublicOrganizationMembershipForAUserRequest)(nil),                       // 138: protocol.GitHubCheckPublicOrganizationMembershipForAUserRequest
+	(*GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest)(nil),          // 139: protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest
+	(*GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest)(nil),       // 140: protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest
+	(*GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest)(nil),              // 141: protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest
+	(*GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest)(nil),              // 142: protocol.GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest
+	(*GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest)(nil),           // 143: protocol.GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest
+	(*GitHubListOrganizationsRequest)(nil),                                               // 144: protocol.GitHubListOrganizationsRequest
+	(*GitHubGetAnOrganizationRequest)(nil),                                               // 145: protocol.GitHubGetAnOrganizationRequest
+	(*GitHubUpdateAnOrganizationRequest)(nil),                                            // 146: protocol.GitHubUpdateAnOrganizationRequest
+	(*GitHubDeleteAnOrganizationRequest)(nil),                                            // 147: protocol.GitHubDeleteAnOrganizationRequest
+	(*GitHubListAppInstallationsForAnOrganizationRequest)(nil),                           // 148: protocol.GitHubListAppInstallationsForAnOrganizationRequest
+	(*GitHubGetImmutableReleasesSettingsForAnOrganizationRequest)(nil),                   // 149: protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationRequest
+	(*GitHubSetImmutableReleasesSettingsForAnOrganizationRequest)(nil),                   // 150: protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationRequest
+	(*GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest)(nil),         // 151: protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest
+	(*GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest)(nil),          // 152: protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest
+	(*GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest)(nil),   // 153: protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
+	(*GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest)(nil),  // 154: protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
+	(*GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest)(nil),                // 155: protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest
+	(*GitHubListOrganizationsForTheAuthenticatedUserRequest)(nil),                        // 156: protocol.GitHubListOrganizationsForTheAuthenticatedUserRequest
+	(*GitHubListOrganizationsForAUserRequest)(nil),                                       // 157: protocol.GitHubListOrganizationsForAUserRequest
+	(*GitHubListIssuesAssignedToTheAuthenticatedUserRequest)(nil),                        // 158: protocol.GitHubListIssuesAssignedToTheAuthenticatedUserRequest
+	(*GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest)(nil),            // 159: protocol.GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest
+	(*GitHubListRepositoryIssuesRequest)(nil),                                            // 160: protocol.GitHubListRepositoryIssuesRequest
+	(*GitHubCreateAnIssueRequest)(nil),                                                   // 161: protocol.GitHubCreateAnIssueRequest
+	(*GitHubGetAnIssueRequest)(nil),                                                      // 162: protocol.GitHubGetAnIssueRequest
+	(*GitHubUpdateAnIssueRequest)(nil),                                                   // 163: protocol.GitHubUpdateAnIssueRequest
+	(*GitHubLockAnIssueRequest)(nil),                                                     // 164: protocol.GitHubLockAnIssueRequest
+	(*GitHubUnlockAnIssueRequest)(nil),                                                   // 165: protocol.GitHubUnlockAnIssueRequest
+	(*GitHubListIssueSuggestionsRequest)(nil),                                            // 166: protocol.GitHubListIssueSuggestionsRequest
+	(*GitHubApproveAnIssueSuggestionRequest)(nil),                                        // 167: protocol.GitHubApproveAnIssueSuggestionRequest
+	(*GitHubDismissAnIssueSuggestionRequest)(nil),                                        // 168: protocol.GitHubDismissAnIssueSuggestionRequest
+	(*GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest)(nil),             // 169: protocol.GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest
+	(*GitHubListOrganizationRepositoriesRequest)(nil),                                    // 170: protocol.GitHubListOrganizationRepositoriesRequest
+	(*GitHubCreateAnOrganizationRepositoryRequest)(nil),                                  // 171: protocol.GitHubCreateAnOrganizationRepositoryRequest
+	(*GitHubGetARepositoryRequest)(nil),                                                  // 172: protocol.GitHubGetARepositoryRequest
+	(*GitHubUpdateARepositoryRequest)(nil),                                               // 173: protocol.GitHubUpdateARepositoryRequest
+	(*GitHubDeleteARepositoryRequest)(nil),                                               // 174: protocol.GitHubDeleteARepositoryRequest
+	(*GitHubListRepositoryActivitiesRequest)(nil),                                        // 175: protocol.GitHubListRepositoryActivitiesRequest
+	(*GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest)(nil),        // 176: protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest
+	(*GitHubEnableDependabotSecurityUpdatesRequest)(nil),                                 // 177: protocol.GitHubEnableDependabotSecurityUpdatesRequest
+	(*GitHubDisableDependabotSecurityUpdatesRequest)(nil),                                // 178: protocol.GitHubDisableDependabotSecurityUpdatesRequest
+	(*GitHubListCODEOWNERSErrorsRequest)(nil),                                            // 179: protocol.GitHubListCODEOWNERSErrorsRequest
+	(*GitHubListRepositoryContributorsRequest)(nil),                                      // 180: protocol.GitHubListRepositoryContributorsRequest
+	(*GitHubCreateARepositoryDispatchEventRequest)(nil),                                  // 181: protocol.GitHubCreateARepositoryDispatchEventRequest
+	(*GitHubGetTheHashAlgorithmForARepositoryRequest)(nil),                               // 182: protocol.GitHubGetTheHashAlgorithmForARepositoryRequest
+	(*GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest)(nil),                // 183: protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest
+	(*GitHubEnableImmutableReleasesRequest)(nil),                                         // 184: protocol.GitHubEnableImmutableReleasesRequest
+	(*GitHubDisableImmutableReleasesRequest)(nil),                                        // 185: protocol.GitHubDisableImmutableReleasesRequest
+	(*GitHubListRepositoryLanguagesRequest)(nil),                                         // 186: protocol.GitHubListRepositoryLanguagesRequest
+	(*GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest)(nil),     // 187: protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest
+	(*GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest)(nil),               // 188: protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest
+	(*GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest)(nil),              // 189: protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest
+	(*GitHubListRepositoryTagsRequest)(nil),                                              // 190: protocol.GitHubListRepositoryTagsRequest
+	(*GitHubListRepositoryTeamsRequest)(nil),                                             // 191: protocol.GitHubListRepositoryTeamsRequest
+	(*GitHubGetAllRepositoryTopicsRequest)(nil),                                          // 192: protocol.GitHubGetAllRepositoryTopicsRequest
+	(*GitHubReplaceAllRepositoryTopicsRequest)(nil),                                      // 193: protocol.GitHubReplaceAllRepositoryTopicsRequest
+	(*GitHubTransferARepositoryRequest)(nil),                                             // 194: protocol.GitHubTransferARepositoryRequest
+	(*GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest)(nil),              // 195: protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest
+	(*GitHubEnableVulnerabilityAlertsRequest)(nil),                                       // 196: protocol.GitHubEnableVulnerabilityAlertsRequest
+	(*GitHubDisableVulnerabilityAlertsRequest)(nil),                                      // 197: protocol.GitHubDisableVulnerabilityAlertsRequest
+	(*GitHubCreateARepositoryUsingATemplateRequest)(nil),                                 // 198: protocol.GitHubCreateARepositoryUsingATemplateRequest
+	(*GitHubListPublicRepositoriesRequest)(nil),                                          // 199: protocol.GitHubListPublicRepositoriesRequest
+	(*GitHubListRepositoriesForTheAuthenticatedUserRequest)(nil),                         // 200: protocol.GitHubListRepositoriesForTheAuthenticatedUserRequest
+	(*GitHubCreateARepositoryForTheAuthenticatedUserRequest)(nil),                        // 201: protocol.GitHubCreateARepositoryForTheAuthenticatedUserRequest
+	(*GitHubListRepositoriesForAUserRequest)(nil),                                        // 202: protocol.GitHubListRepositoriesForAUserRequest
+	(*GitHubGetRepositoryContentRequest)(nil),                                            // 203: protocol.GitHubGetRepositoryContentRequest
+	(*GitHubGetARepositoryREADMERequest)(nil),                                            // 204: protocol.GitHubGetARepositoryREADMERequest
+	(*GitHubGetARepositoryREADMEForADirectoryRequest)(nil),                               // 205: protocol.GitHubGetARepositoryREADMEForADirectoryRequest
+	(*GitHubCreateOrUpdateFileContentsRequest)(nil),                                      // 206: protocol.GitHubCreateOrUpdateFileContentsRequest
+	(*GitHubDeleteAFileRequest)(nil),                                                     // 207: protocol.GitHubDeleteAFileRequest
+	(*GitHubCreateAReferenceRequest)(nil),                                                // 208: protocol.GitHubCreateAReferenceRequest
+	(*GitHubListDeliveriesForAnAppWebhookRequest)(nil),                                   // 209: protocol.GitHubListDeliveriesForAnAppWebhookRequest
+	(*GitHubRedeliverADeliveryForAnAppWebhookRequest)(nil),                               // 210: protocol.GitHubRedeliverADeliveryForAnAppWebhookRequest
+	(*GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest)(nil),                // 211: protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest
+	(*GitHubCreateAnInstallationAccessTokenForAnAppRequest)(nil),                         // 212: protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest
+	(*GitHubListInstallationsForTheAuthenticatedAppRequest)(nil),                         // 213: protocol.GitHubListInstallationsForTheAuthenticatedAppRequest
+	(*GitHubListRepositoriesAccessibleToTheAppInstallationRequest)(nil),                  // 214: protocol.GitHubListRepositoriesAccessibleToTheAppInstallationRequest
+	(*GitHubGetTheCombinedStatusForASpecificReferenceResponse)(nil),                      // 215: protocol.GitHubGetTheCombinedStatusForASpecificReferenceResponse
+	(*GitHubListCommitStatusesForAReferenceResponse)(nil),                                // 216: protocol.GitHubListCommitStatusesForAReferenceResponse
+	(*GitHubCreateACommitStatusResponse)(nil),                                            // 217: protocol.GitHubCreateACommitStatusResponse
+	(*GitHubListCommitCommentsForARepositoryResponse)(nil),                               // 218: protocol.GitHubListCommitCommentsForARepositoryResponse
+	(*GitHubGetACommitCommentResponse)(nil),                                              // 219: protocol.GitHubGetACommitCommentResponse
+	(*GitHubDeleteACommitCommentResponse)(nil),                                           // 220: protocol.GitHubDeleteACommitCommentResponse
+	(*GitHubListCommitsResponse)(nil),                                                    // 221: protocol.GitHubListCommitsResponse
+	(*GitHubListBranchesForHEADCommitResponse)(nil),                                      // 222: protocol.GitHubListBranchesForHEADCommitResponse
+	(*GitHubListPullRequestsAssociatedWithACommitResponse)(nil),                          // 223: protocol.GitHubListPullRequestsAssociatedWithACommitResponse
+	(*GitHubGetACommitResponse)(nil),                                                     // 224: protocol.GitHubGetACommitResponse
+	(*GitHubCompareTwoCommitsResponse)(nil),                                              // 225: protocol.GitHubCompareTwoCommitsResponse
+	(*GitHubListBranchesResponse)(nil),                                                   // 226: protocol.GitHubListBranchesResponse
+	(*GitHubGetABranchResponse)(nil),                                                     // 227: protocol.GitHubGetABranchResponse
+	(*GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse)(nil),                       // 228: protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse
+	(*GitHubMergeABranchResponse)(nil),                                                   // 229: protocol.GitHubMergeABranchResponse
+	(*GitHubGetAllRequestedReviewersForAPullRequestResponse)(nil),                        // 230: protocol.GitHubGetAllRequestedReviewersForAPullRequestResponse
+	(*GitHubRequestReviewersForAPullRequestResponse)(nil),                                // 231: protocol.GitHubRequestReviewersForAPullRequestResponse
+	(*GitHubListReviewsForAPullRequestResponse)(nil),                                     // 232: protocol.GitHubListReviewsForAPullRequestResponse
+	(*GitHubCreateAReviewForAPullRequestResponse)(nil),                                   // 233: protocol.GitHubCreateAReviewForAPullRequestResponse
+	(*GitHubListCommentsForAPullRequestReviewResponse)(nil),                              // 234: protocol.GitHubListCommentsForAPullRequestReviewResponse
+	(*GitHubListReviewCommentsInARepositoryResponse)(nil),                                // 235: protocol.GitHubListReviewCommentsInARepositoryResponse
+	(*GitHubGetAReviewCommentForAPullRequestResponse)(nil),                               // 236: protocol.GitHubGetAReviewCommentForAPullRequestResponse
+	(*GitHubDeleteAReviewCommentForAPullRequestResponse)(nil),                            // 237: protocol.GitHubDeleteAReviewCommentForAPullRequestResponse
+	(*GitHubListPullRequestsResponse)(nil),                                               // 238: protocol.GitHubListPullRequestsResponse
+	(*GitHubCreateAPullRequestResponse)(nil),                                             // 239: protocol.GitHubCreateAPullRequestResponse
+	(*GitHubListCommitsOnAPullRequestResponse)(nil),                                      // 240: protocol.GitHubListCommitsOnAPullRequestResponse
+	(*GitHubListPullRequestsFilesResponse)(nil),                                          // 241: protocol.GitHubListPullRequestsFilesResponse
+	(*GitHubCheckIfAPullRequestHasBeenMergedResponse)(nil),                               // 242: protocol.GitHubCheckIfAPullRequestHasBeenMergedResponse
+	(*GitHubMergeAPullRequestResponse)(nil),                                              // 243: protocol.GitHubMergeAPullRequestResponse
+	(*GitHubMergeAPullRequestAsynchronouslyResponse)(nil),                                // 244: protocol.GitHubMergeAPullRequestAsynchronouslyResponse
+	(*GitHubUpdateAPullRequestBranchResponse)(nil),                                       // 245: protocol.GitHubUpdateAPullRequestBranchResponse
+	(*GitHubListRepositoryWorkflowsResponse)(nil),                                        // 246: protocol.GitHubListRepositoryWorkflowsResponse
+	(*GitHubGetAWorkflowResponse)(nil),                                                   // 247: protocol.GitHubGetAWorkflowResponse
+	(*GitHubDisableAWorkflowResponse)(nil),                                               // 248: protocol.GitHubDisableAWorkflowResponse
+	(*GitHubCreateAWorkflowDispatchEventResponse)(nil),                                   // 249: protocol.GitHubCreateAWorkflowDispatchEventResponse
+	(*GitHubEnableAWorkflowResponse)(nil),                                                // 250: protocol.GitHubEnableAWorkflowResponse
+	(*GitHubGetWorkflowUsageResponse)(nil),                                               // 251: protocol.GitHubGetWorkflowUsageResponse
+	(*GitHubGetAJobForAWorkflowRunResponse)(nil),                                         // 252: protocol.GitHubGetAJobForAWorkflowRunResponse
+	(*GitHubDownloadJobLogsForAWorkflowRunResponse)(nil),                                 // 253: protocol.GitHubDownloadJobLogsForAWorkflowRunResponse
+	(*GitHubListJobsForAWorkflowRunAttemptResponse)(nil),                                 // 254: protocol.GitHubListJobsForAWorkflowRunAttemptResponse
+	(*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse)(nil),          // 255: protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse
+	(*GitHubListArtifactsForARepositoryResponse)(nil),                                    // 256: protocol.GitHubListArtifactsForARepositoryResponse
+	(*GitHubGetAnArtifactResponse)(nil),                                                  // 257: protocol.GitHubGetAnArtifactResponse
+	(*GitHubDeleteAnArtifactResponse)(nil),                                               // 258: protocol.GitHubDeleteAnArtifactResponse
+	(*GitHubDownloadAnArtifactResponse)(nil),                                             // 259: protocol.GitHubDownloadAnArtifactResponse
+	(*GitHubReRunAJobFromAWorkflowRunResponse)(nil),                                      // 260: protocol.GitHubReRunAJobFromAWorkflowRunResponse
+	(*GitHubListWorkflowRunsForARepositoryResponse)(nil),                                 // 261: protocol.GitHubListWorkflowRunsForARepositoryResponse
+	(*GitHubGetAWorkflowRunResponse)(nil),                                                // 262: protocol.GitHubGetAWorkflowRunResponse
+	(*GitHubDeleteAWorkflowRunResponse)(nil),                                             // 263: protocol.GitHubDeleteAWorkflowRunResponse
+	(*GitHubGetTheReviewHistoryForAWorkflowRunResponse)(nil),                             // 264: protocol.GitHubGetTheReviewHistoryForAWorkflowRunResponse
+	(*GitHubApproveAWorkflowRunForAForkPullRequestResponse)(nil),                         // 265: protocol.GitHubApproveAWorkflowRunForAForkPullRequestResponse
+	(*GitHubDownloadWorkflowRunAttemptLogsResponse)(nil),                                 // 266: protocol.GitHubDownloadWorkflowRunAttemptLogsResponse
+	(*GitHubCancelAWorkflowRunResponse)(nil),                                             // 267: protocol.GitHubCancelAWorkflowRunResponse
+	(*GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse)(nil),           // 268: protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse
+	(*GitHubForceCancelAWorkflowRunResponse)(nil),                                        // 269: protocol.GitHubForceCancelAWorkflowRunResponse
+	(*GitHubDownloadWorkflowRunLogsResponse)(nil),                                        // 270: protocol.GitHubDownloadWorkflowRunLogsResponse
+	(*GitHubDeleteWorkflowRunLogsResponse)(nil),                                          // 271: protocol.GitHubDeleteWorkflowRunLogsResponse
+	(*GitHubGetPendingDeploymentsForAWorkflowRunResponse)(nil),                           // 272: protocol.GitHubGetPendingDeploymentsForAWorkflowRunResponse
+	(*GitHubReviewPendingDeploymentsForAWorkflowRunResponse)(nil),                        // 273: protocol.GitHubReviewPendingDeploymentsForAWorkflowRunResponse
+	(*GitHubReRunAWorkflowResponse)(nil),                                                 // 274: protocol.GitHubReRunAWorkflowResponse
+	(*GitHubReRunFailedJobsFromAWorkflowRunResponse)(nil),                                // 275: protocol.GitHubReRunFailedJobsFromAWorkflowRunResponse
+	(*GitHubGetWorkflowRunUsageResponse)(nil),                                            // 276: protocol.GitHubGetWorkflowRunUsageResponse
+	(*GitHubCreateACheckRunResponse)(nil),                                                // 277: protocol.GitHubCreateACheckRunResponse
+	(*GitHubListCheckRunAnnotationsResponse)(nil),                                        // 278: protocol.GitHubListCheckRunAnnotationsResponse
+	(*GitHubRerequestACheckRunResponse)(nil),                                             // 279: protocol.GitHubRerequestACheckRunResponse
+	(*GitHubListCheckRunsInACheckSuiteResponse)(nil),                                     // 280: protocol.GitHubListCheckRunsInACheckSuiteResponse
+	(*GitHubCreateACheckSuiteResponse)(nil),                                              // 281: protocol.GitHubCreateACheckSuiteResponse
+	(*GitHubUpdateRepositoryPreferencesForCheckSuitesResponse)(nil),                      // 282: protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesResponse
+	(*GitHubRerequestACheckSuiteResponse)(nil),                                           // 283: protocol.GitHubRerequestACheckSuiteResponse
+	(*GitHubListCheckSuitesForAGitReferenceResponse)(nil),                                // 284: protocol.GitHubListCheckSuitesForAGitReferenceResponse
+	(*GitHubListIssueCommentsForARepositoryResponse)(nil),                                // 285: protocol.GitHubListIssueCommentsForARepositoryResponse
+	(*GitHubGetAnIssueCommentResponse)(nil),                                              // 286: protocol.GitHubGetAnIssueCommentResponse
+	(*GitHubDeleteAnIssueCommentResponse)(nil),                                           // 287: protocol.GitHubDeleteAnIssueCommentResponse
+	(*GitHubUnpinAnIssueCommentResponse)(nil),                                            // 288: protocol.GitHubUnpinAnIssueCommentResponse
+	(*GitHubListFailedOrganizationInvitationsResponse)(nil),                              // 289: protocol.GitHubListFailedOrganizationInvitationsResponse
+	(*GitHubCreateAnOrganizationInvitationResponse)(nil),                                 // 290: protocol.GitHubCreateAnOrganizationInvitationResponse
+	(*GitHubCancelAnOrganizationInvitationResponse)(nil),                                 // 291: protocol.GitHubCancelAnOrganizationInvitationResponse
+	(*GitHubListOrganizationInvitationTeamsResponse)(nil),                                // 292: protocol.GitHubListOrganizationInvitationTeamsResponse
+	(*GitHubListOrganizationMembersResponse)(nil),                                        // 293: protocol.GitHubListOrganizationMembersResponse
+	(*GitHubCheckOrganizationMembershipForAUserResponse)(nil),                            // 294: protocol.GitHubCheckOrganizationMembershipForAUserResponse
+	(*GitHubRemoveAnOrganizationMemberResponse)(nil),                                     // 295: protocol.GitHubRemoveAnOrganizationMemberResponse
+	(*GitHubGetOrganizationMembershipForAUserResponse)(nil),                              // 296: protocol.GitHubGetOrganizationMembershipForAUserResponse
+	(*GitHubRemoveOrganizationMembershipForAUserResponse)(nil),                           // 297: protocol.GitHubRemoveOrganizationMembershipForAUserResponse
+	(*GitHubCheckPublicOrganizationMembershipForAUserResponse)(nil),                      // 298: protocol.GitHubCheckPublicOrganizationMembershipForAUserResponse
+	(*GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse)(nil),         // 299: protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse
+	(*GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse)(nil),      // 300: protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse
+	(*GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse)(nil),             // 301: protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse
+	(*GitHubListOrganizationsResponse)(nil),                                              // 302: protocol.GitHubListOrganizationsResponse
+	(*GitHubGetAnOrganizationResponse)(nil),                                              // 303: protocol.GitHubGetAnOrganizationResponse
+	(*GitHubDeleteAnOrganizationResponse)(nil),                                           // 304: protocol.GitHubDeleteAnOrganizationResponse
+	(*GitHubListAppInstallationsForAnOrganizationResponse)(nil),                          // 305: protocol.GitHubListAppInstallationsForAnOrganizationResponse
+	(*GitHubGetImmutableReleasesSettingsForAnOrganizationResponse)(nil),                  // 306: protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationResponse
+	(*GitHubSetImmutableReleasesSettingsForAnOrganizationResponse)(nil),                  // 307: protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationResponse
+	(*GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse)(nil),        // 308: protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse
+	(*GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse)(nil),         // 309: protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse
+	(*GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse)(nil),  // 310: protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
+	(*GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse)(nil), // 311: protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
+	(*GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse)(nil),               // 312: protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse
+	(*GitHubListIssuesAssignedToTheAuthenticatedUserResponse)(nil),                       // 313: protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
+	(*GitHubCreateAnIssueResponse)(nil),                                                  // 314: protocol.GitHubCreateAnIssueResponse
+	(*GitHubUpdateAnIssueResponse)(nil),                                                  // 315: protocol.GitHubUpdateAnIssueResponse
+	(*GitHubLockAnIssueResponse)(nil),                                                    // 316: protocol.GitHubLockAnIssueResponse
+	(*GitHubUnlockAnIssueResponse)(nil),                                                  // 317: protocol.GitHubUnlockAnIssueResponse
+	(*GitHubListIssueSuggestionsResponse)(nil),                                           // 318: protocol.GitHubListIssueSuggestionsResponse
+	(*GitHubApproveAnIssueSuggestionResponse)(nil),                                       // 319: protocol.GitHubApproveAnIssueSuggestionResponse
+	(*GitHubListOrganizationRepositoriesResponse)(nil),                                   // 320: protocol.GitHubListOrganizationRepositoriesResponse
+	(*GitHubCreateAnOrganizationRepositoryResponse)(nil),                                 // 321: protocol.GitHubCreateAnOrganizationRepositoryResponse
+	(*GitHubDeleteARepositoryResponse)(nil),                                              // 322: protocol.GitHubDeleteARepositoryResponse
+	(*GitHubListRepositoryActivitiesResponse)(nil),                                       // 323: protocol.GitHubListRepositoryActivitiesResponse
+	(*GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse)(nil),       // 324: protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse
+	(*GitHubEnableDependabotSecurityUpdatesResponse)(nil),                                // 325: protocol.GitHubEnableDependabotSecurityUpdatesResponse
+	(*GitHubDisableDependabotSecurityUpdatesResponse)(nil),                               // 326: protocol.GitHubDisableDependabotSecurityUpdatesResponse
+	(*GitHubListCODEOWNERSErrorsResponse)(nil),                                           // 327: protocol.GitHubListCODEOWNERSErrorsResponse
+	(*GitHubListRepositoryContributorsResponse)(nil),                                     // 328: protocol.GitHubListRepositoryContributorsResponse
+	(*GitHubCreateARepositoryDispatchEventResponse)(nil),                                 // 329: protocol.GitHubCreateARepositoryDispatchEventResponse
+	(*GitHubGetTheHashAlgorithmForARepositoryResponse)(nil),                              // 330: protocol.GitHubGetTheHashAlgorithmForARepositoryResponse
+	(*GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse)(nil),               // 331: protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse
+	(*GitHubEnableImmutableReleasesResponse)(nil),                                        // 332: protocol.GitHubEnableImmutableReleasesResponse
+	(*GitHubDisableImmutableReleasesResponse)(nil),                                       // 333: protocol.GitHubDisableImmutableReleasesResponse
+	(*GitHubListRepositoryLanguagesResponse)(nil),                                        // 334: protocol.GitHubListRepositoryLanguagesResponse
+	(*GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse)(nil),    // 335: protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse
+	(*GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse)(nil),              // 336: protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse
+	(*GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse)(nil),             // 337: protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse
+	(*GitHubListRepositoryTagsResponse)(nil),                                             // 338: protocol.GitHubListRepositoryTagsResponse
+	(*GitHubListRepositoryTeamsResponse)(nil),                                            // 339: protocol.GitHubListRepositoryTeamsResponse
+	(*GitHubGetAllRepositoryTopicsResponse)(nil),                                         // 340: protocol.GitHubGetAllRepositoryTopicsResponse
+	(*GitHubTransferARepositoryResponse)(nil),                                            // 341: protocol.GitHubTransferARepositoryResponse
+	(*GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse)(nil),             // 342: protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse
+	(*GitHubEnableVulnerabilityAlertsResponse)(nil),                                      // 343: protocol.GitHubEnableVulnerabilityAlertsResponse
+	(*GitHubDisableVulnerabilityAlertsResponse)(nil),                                     // 344: protocol.GitHubDisableVulnerabilityAlertsResponse
+	(*GitHubListRepositoriesForTheAuthenticatedUserResponse)(nil),                        // 345: protocol.GitHubListRepositoriesForTheAuthenticatedUserResponse
+	(*GitHubGetRepositoryContentResponse)(nil),                                           // 346: protocol.GitHubGetRepositoryContentResponse
+	(*GitHubGetARepositoryREADMEResponse)(nil),                                           // 347: protocol.GitHubGetARepositoryREADMEResponse
+	(*GitHubCreateOrUpdateFileContentsResponse)(nil),                                     // 348: protocol.GitHubCreateOrUpdateFileContentsResponse
+	(*GitHubDeleteAFileResponse)(nil),                                                    // 349: protocol.GitHubDeleteAFileResponse
+	(*GitHubCreateAReferenceResponse)(nil),                                               // 350: protocol.GitHubCreateAReferenceResponse
+	(*GitHubListDeliveriesForAnAppWebhookResponse)(nil),                                  // 351: protocol.GitHubListDeliveriesForAnAppWebhookResponse
+	(*GitHubRedeliverADeliveryForAnAppWebhookResponse)(nil),                              // 352: protocol.GitHubRedeliverADeliveryForAnAppWebhookResponse
+	(*GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse)(nil),               // 353: protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse
+	(*GitHubCreateAnInstallationAccessTokenForAnAppResponse)(nil),                        // 354: protocol.GitHubCreateAnInstallationAccessTokenForAnAppResponse
+	(*GitHubListInstallationsForTheAuthenticatedAppResponse)(nil),                        // 355: protocol.GitHubListInstallationsForTheAuthenticatedAppResponse
+	(*GitHubListRepositoriesAccessibleToTheAppInstallationResponse)(nil),                 // 356: protocol.GitHubListRepositoriesAccessibleToTheAppInstallationResponse
 }
 var file_plugin_grpc_protocol_github_proto_depIdxs = []int32{
-	18,  // 0: protocol.GitHubRateLimitResponse.resources:type_name -> protocol.GitHubRateLimitResponse.ResourcesEntry
+	20,  // 0: protocol.GitHubRateLimitResponse.resources:type_name -> protocol.GitHubRateLimitResponse.ResourcesEntry
 	6,   // 1: protocol.GitHubNamespace.rate:type_name -> protocol.GitHubCoreRate
 	8,   // 2: protocol.RunnerStats.taken:type_name -> protocol.TakenBuild
 	9,   // 3: protocol.GitHubRunner.stats:type_name -> protocol.RunnerStats
 	7,   // 4: protocol.GitHubStatus.namespaces:type_name -> protocol.GitHubNamespace
 	10,  // 5: protocol.GitHubStatus.runner:type_name -> protocol.GitHubRunner
-	19,  // 6: protocol.GitHubStatus.builds:type_name -> protocol.GitHubStatus.BuildsEntry
-	14,  // 7: protocol.GitHubStatus.follows:type_name -> protocol.GitHubFollow
+	21,  // 6: protocol.GitHubStatus.builds:type_name -> protocol.GitHubStatus.BuildsEntry
+	16,  // 7: protocol.GitHubStatus.follows:type_name -> protocol.GitHubFollow
 	8,   // 8: protocol.GitHubStatus.artifacts:type_name -> protocol.TakenBuild
-	20,  // 9: protocol.GitHubFollow.inputs:type_name -> protocol.GitHubFollow.InputsEntry
+	22,  // 9: protocol.GitHubFollow.inputs:type_name -> protocol.GitHubFollow.InputsEntry
 	10,  // 10: protocol.GitHubRunnerSet.runner:type_name -> protocol.GitHubRunner
-	16,  // 11: protocol.GitHubOperations.operations:type_name -> protocol.GitHubOperation
+	18,  // 11: protocol.GitHubOperations.operations:type_name -> protocol.GitHubOperation
 	1,   // 12: protocol.GitHubRateLimitResponse.ResourcesEntry.value:type_name -> protocol.GitHubRate
 	11,  // 13: protocol.GitHubStatus.BuildsEntry.value:type_name -> protocol.PluginBuild
 	0,   // 14: protocol.GitHubService.RateLimit:input_type -> protocol.GitHubRateLimitRequest
-	21,  // 15: protocol.GitHubService.GetTheCombinedStatusForASpecificReference:input_type -> protocol.GitHubGetTheCombinedStatusForASpecificReferenceRequest
-	22,  // 16: protocol.GitHubService.ListCommitStatusesForAReference:input_type -> protocol.GitHubListCommitStatusesForAReferenceRequest
-	23,  // 17: protocol.GitHubService.CreateACommitStatus:input_type -> protocol.GitHubCreateACommitStatusRequest
-	24,  // 18: protocol.GitHubService.ListCommitCommentsForARepository:input_type -> protocol.GitHubListCommitCommentsForARepositoryRequest
-	25,  // 19: protocol.GitHubService.GetACommitComment:input_type -> protocol.GitHubGetACommitCommentRequest
-	26,  // 20: protocol.GitHubService.UpdateACommitComment:input_type -> protocol.GitHubUpdateACommitCommentRequest
-	27,  // 21: protocol.GitHubService.DeleteACommitComment:input_type -> protocol.GitHubDeleteACommitCommentRequest
-	28,  // 22: protocol.GitHubService.ListCommitComments:input_type -> protocol.GitHubListCommitCommentsRequest
-	29,  // 23: protocol.GitHubService.CreateACommitComment:input_type -> protocol.GitHubCreateACommitCommentRequest
-	30,  // 24: protocol.GitHubService.ListCommits:input_type -> protocol.GitHubListCommitsRequest
-	31,  // 25: protocol.GitHubService.ListBranchesForHEADCommit:input_type -> protocol.GitHubListBranchesForHEADCommitRequest
-	32,  // 26: protocol.GitHubService.ListPullRequestsAssociatedWithACommit:input_type -> protocol.GitHubListPullRequestsAssociatedWithACommitRequest
-	33,  // 27: protocol.GitHubService.GetACommit:input_type -> protocol.GitHubGetACommitRequest
-	34,  // 28: protocol.GitHubService.CompareTwoCommits:input_type -> protocol.GitHubCompareTwoCommitsRequest
-	35,  // 29: protocol.GitHubService.ListBranches:input_type -> protocol.GitHubListBranchesRequest
-	36,  // 30: protocol.GitHubService.GetABranch:input_type -> protocol.GitHubGetABranchRequest
-	37,  // 31: protocol.GitHubService.RenameABranch:input_type -> protocol.GitHubRenameABranchRequest
-	38,  // 32: protocol.GitHubService.SyncAForkBranchWithTheUpstreamRepository:input_type -> protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest
-	39,  // 33: protocol.GitHubService.MergeABranch:input_type -> protocol.GitHubMergeABranchRequest
-	40,  // 34: protocol.GitHubService.GetAllRequestedReviewersForAPullRequest:input_type -> protocol.GitHubGetAllRequestedReviewersForAPullRequestRequest
-	41,  // 35: protocol.GitHubService.RequestReviewersForAPullRequest:input_type -> protocol.GitHubRequestReviewersForAPullRequestRequest
-	42,  // 36: protocol.GitHubService.RemoveRequestedReviewersFromAPullRequest:input_type -> protocol.GitHubRemoveRequestedReviewersFromAPullRequestRequest
-	43,  // 37: protocol.GitHubService.ListReviewsForAPullRequest:input_type -> protocol.GitHubListReviewsForAPullRequestRequest
-	44,  // 38: protocol.GitHubService.CreateAReviewForAPullRequest:input_type -> protocol.GitHubCreateAReviewForAPullRequestRequest
-	45,  // 39: protocol.GitHubService.GetAReviewForAPullRequest:input_type -> protocol.GitHubGetAReviewForAPullRequestRequest
-	46,  // 40: protocol.GitHubService.UpdateAReviewForAPullRequest:input_type -> protocol.GitHubUpdateAReviewForAPullRequestRequest
-	47,  // 41: protocol.GitHubService.DeleteAPendingReviewForAPullRequest:input_type -> protocol.GitHubDeleteAPendingReviewForAPullRequestRequest
-	48,  // 42: protocol.GitHubService.ListCommentsForAPullRequestReview:input_type -> protocol.GitHubListCommentsForAPullRequestReviewRequest
-	49,  // 43: protocol.GitHubService.DismissAReviewForAPullRequest:input_type -> protocol.GitHubDismissAReviewForAPullRequestRequest
-	50,  // 44: protocol.GitHubService.SubmitAReviewForAPullRequest:input_type -> protocol.GitHubSubmitAReviewForAPullRequestRequest
-	51,  // 45: protocol.GitHubService.ListReviewCommentsInARepository:input_type -> protocol.GitHubListReviewCommentsInARepositoryRequest
-	52,  // 46: protocol.GitHubService.GetAReviewCommentForAPullRequest:input_type -> protocol.GitHubGetAReviewCommentForAPullRequestRequest
-	53,  // 47: protocol.GitHubService.UpdateAReviewCommentForAPullRequest:input_type -> protocol.GitHubUpdateAReviewCommentForAPullRequestRequest
-	54,  // 48: protocol.GitHubService.DeleteAReviewCommentForAPullRequest:input_type -> protocol.GitHubDeleteAReviewCommentForAPullRequestRequest
-	55,  // 49: protocol.GitHubService.ListReviewCommentsOnAPullRequest:input_type -> protocol.GitHubListReviewCommentsOnAPullRequestRequest
-	56,  // 50: protocol.GitHubService.CreateAReviewCommentForAPullRequest:input_type -> protocol.GitHubCreateAReviewCommentForAPullRequestRequest
-	57,  // 51: protocol.GitHubService.CreateAReplyForAReviewComment:input_type -> protocol.GitHubCreateAReplyForAReviewCommentRequest
-	58,  // 52: protocol.GitHubService.ListPullRequests:input_type -> protocol.GitHubListPullRequestsRequest
-	59,  // 53: protocol.GitHubService.CreateAPullRequest:input_type -> protocol.GitHubCreateAPullRequestRequest
-	60,  // 54: protocol.GitHubService.GetAPullRequest:input_type -> protocol.GitHubGetAPullRequestRequest
-	61,  // 55: protocol.GitHubService.UpdateAPullRequest:input_type -> protocol.GitHubUpdateAPullRequestRequest
-	62,  // 56: protocol.GitHubService.ListCommitsOnAPullRequest:input_type -> protocol.GitHubListCommitsOnAPullRequestRequest
-	63,  // 57: protocol.GitHubService.ListPullRequestsFiles:input_type -> protocol.GitHubListPullRequestsFilesRequest
-	64,  // 58: protocol.GitHubService.CheckIfAPullRequestHasBeenMerged:input_type -> protocol.GitHubCheckIfAPullRequestHasBeenMergedRequest
-	65,  // 59: protocol.GitHubService.MergeAPullRequest:input_type -> protocol.GitHubMergeAPullRequestRequest
-	66,  // 60: protocol.GitHubService.MergeAPullRequestAsynchronously:input_type -> protocol.GitHubMergeAPullRequestAsynchronouslyRequest
-	67,  // 61: protocol.GitHubService.GetTheResultOfAnAsynchronousMerge:input_type -> protocol.GitHubGetTheResultOfAnAsynchronousMergeRequest
-	68,  // 62: protocol.GitHubService.UpdateAPullRequestBranch:input_type -> protocol.GitHubUpdateAPullRequestBranchRequest
-	69,  // 63: protocol.GitHubService.ListRepositoryWorkflows:input_type -> protocol.GitHubListRepositoryWorkflowsRequest
-	70,  // 64: protocol.GitHubService.GetAWorkflow:input_type -> protocol.GitHubGetAWorkflowRequest
-	71,  // 65: protocol.GitHubService.DisableAWorkflow:input_type -> protocol.GitHubDisableAWorkflowRequest
-	72,  // 66: protocol.GitHubService.CreateAWorkflowDispatchEvent:input_type -> protocol.GitHubCreateAWorkflowDispatchEventRequest
-	73,  // 67: protocol.GitHubService.EnableAWorkflow:input_type -> protocol.GitHubEnableAWorkflowRequest
-	74,  // 68: protocol.GitHubService.GetWorkflowUsage:input_type -> protocol.GitHubGetWorkflowUsageRequest
-	75,  // 69: protocol.GitHubService.GetAJobForAWorkflowRun:input_type -> protocol.GitHubGetAJobForAWorkflowRunRequest
-	76,  // 70: protocol.GitHubService.DownloadJobLogsForAWorkflowRun:input_type -> protocol.GitHubDownloadJobLogsForAWorkflowRunRequest
-	77,  // 71: protocol.GitHubService.ListJobsForAWorkflowRunAttempt:input_type -> protocol.GitHubListJobsForAWorkflowRunAttemptRequest
-	78,  // 72: protocol.GitHubService.ListJobsForAWorkflowRun:input_type -> protocol.GitHubListJobsForAWorkflowRunRequest
-	79,  // 73: protocol.GitHubService.CreateConfigurationForAJustInTimeRunnerForARepository:input_type -> protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest
-	80,  // 74: protocol.GitHubService.ListArtifactsForARepository:input_type -> protocol.GitHubListArtifactsForARepositoryRequest
-	81,  // 75: protocol.GitHubService.GetAnArtifact:input_type -> protocol.GitHubGetAnArtifactRequest
-	82,  // 76: protocol.GitHubService.DeleteAnArtifact:input_type -> protocol.GitHubDeleteAnArtifactRequest
-	83,  // 77: protocol.GitHubService.DownloadAnArtifact:input_type -> protocol.GitHubDownloadAnArtifactRequest
-	84,  // 78: protocol.GitHubService.ListWorkflowRunArtifacts:input_type -> protocol.GitHubListWorkflowRunArtifactsRequest
-	85,  // 79: protocol.GitHubService.ReRunAJobFromAWorkflowRun:input_type -> protocol.GitHubReRunAJobFromAWorkflowRunRequest
-	86,  // 80: protocol.GitHubService.ListWorkflowRunsForARepository:input_type -> protocol.GitHubListWorkflowRunsForARepositoryRequest
-	87,  // 81: protocol.GitHubService.GetAWorkflowRun:input_type -> protocol.GitHubGetAWorkflowRunRequest
-	88,  // 82: protocol.GitHubService.DeleteAWorkflowRun:input_type -> protocol.GitHubDeleteAWorkflowRunRequest
-	89,  // 83: protocol.GitHubService.GetTheReviewHistoryForAWorkflowRun:input_type -> protocol.GitHubGetTheReviewHistoryForAWorkflowRunRequest
-	90,  // 84: protocol.GitHubService.ApproveAWorkflowRunForAForkPullRequest:input_type -> protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest
-	91,  // 85: protocol.GitHubService.GetAWorkflowRunAttempt:input_type -> protocol.GitHubGetAWorkflowRunAttemptRequest
-	92,  // 86: protocol.GitHubService.DownloadWorkflowRunAttemptLogs:input_type -> protocol.GitHubDownloadWorkflowRunAttemptLogsRequest
-	93,  // 87: protocol.GitHubService.CancelAWorkflowRun:input_type -> protocol.GitHubCancelAWorkflowRunRequest
-	94,  // 88: protocol.GitHubService.ReviewCustomDeploymentProtectionRulesForAWorkflowRun:input_type -> protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest
-	95,  // 89: protocol.GitHubService.ForceCancelAWorkflowRun:input_type -> protocol.GitHubForceCancelAWorkflowRunRequest
-	96,  // 90: protocol.GitHubService.DownloadWorkflowRunLogs:input_type -> protocol.GitHubDownloadWorkflowRunLogsRequest
-	97,  // 91: protocol.GitHubService.DeleteWorkflowRunLogs:input_type -> protocol.GitHubDeleteWorkflowRunLogsRequest
-	98,  // 92: protocol.GitHubService.GetPendingDeploymentsForAWorkflowRun:input_type -> protocol.GitHubGetPendingDeploymentsForAWorkflowRunRequest
-	99,  // 93: protocol.GitHubService.ReviewPendingDeploymentsForAWorkflowRun:input_type -> protocol.GitHubReviewPendingDeploymentsForAWorkflowRunRequest
-	100, // 94: protocol.GitHubService.ReRunAWorkflow:input_type -> protocol.GitHubReRunAWorkflowRequest
-	101, // 95: protocol.GitHubService.ReRunFailedJobsFromAWorkflowRun:input_type -> protocol.GitHubReRunFailedJobsFromAWorkflowRunRequest
-	102, // 96: protocol.GitHubService.GetWorkflowRunUsage:input_type -> protocol.GitHubGetWorkflowRunUsageRequest
-	103, // 97: protocol.GitHubService.ListWorkflowRunsForAWorkflow:input_type -> protocol.GitHubListWorkflowRunsForAWorkflowRequest
-	104, // 98: protocol.GitHubService.CreateACheckRun:input_type -> protocol.GitHubCreateACheckRunRequest
-	105, // 99: protocol.GitHubService.GetACheckRun:input_type -> protocol.GitHubGetACheckRunRequest
-	106, // 100: protocol.GitHubService.UpdateACheckRun:input_type -> protocol.GitHubUpdateACheckRunRequest
-	107, // 101: protocol.GitHubService.ListCheckRunAnnotations:input_type -> protocol.GitHubListCheckRunAnnotationsRequest
-	108, // 102: protocol.GitHubService.RerequestACheckRun:input_type -> protocol.GitHubRerequestACheckRunRequest
-	109, // 103: protocol.GitHubService.ListCheckRunsInACheckSuite:input_type -> protocol.GitHubListCheckRunsInACheckSuiteRequest
-	110, // 104: protocol.GitHubService.ListCheckRunsForAGitReference:input_type -> protocol.GitHubListCheckRunsForAGitReferenceRequest
-	111, // 105: protocol.GitHubService.CreateACheckSuite:input_type -> protocol.GitHubCreateACheckSuiteRequest
-	112, // 106: protocol.GitHubService.UpdateRepositoryPreferencesForCheckSuites:input_type -> protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesRequest
-	113, // 107: protocol.GitHubService.GetACheckSuite:input_type -> protocol.GitHubGetACheckSuiteRequest
-	114, // 108: protocol.GitHubService.RerequestACheckSuite:input_type -> protocol.GitHubRerequestACheckSuiteRequest
-	115, // 109: protocol.GitHubService.ListCheckSuitesForAGitReference:input_type -> protocol.GitHubListCheckSuitesForAGitReferenceRequest
-	116, // 110: protocol.GitHubService.ListIssueCommentsForARepository:input_type -> protocol.GitHubListIssueCommentsForARepositoryRequest
-	117, // 111: protocol.GitHubService.GetAnIssueComment:input_type -> protocol.GitHubGetAnIssueCommentRequest
-	118, // 112: protocol.GitHubService.UpdateAnIssueComment:input_type -> protocol.GitHubUpdateAnIssueCommentRequest
-	119, // 113: protocol.GitHubService.DeleteAnIssueComment:input_type -> protocol.GitHubDeleteAnIssueCommentRequest
-	120, // 114: protocol.GitHubService.PinAnIssueComment:input_type -> protocol.GitHubPinAnIssueCommentRequest
-	121, // 115: protocol.GitHubService.UnpinAnIssueComment:input_type -> protocol.GitHubUnpinAnIssueCommentRequest
-	122, // 116: protocol.GitHubService.ListIssueComments:input_type -> protocol.GitHubListIssueCommentsRequest
-	123, // 117: protocol.GitHubService.CreateAnIssueComment:input_type -> protocol.GitHubCreateAnIssueCommentRequest
-	124, // 118: protocol.GitHubService.ListFailedOrganizationInvitations:input_type -> protocol.GitHubListFailedOrganizationInvitationsRequest
-	125, // 119: protocol.GitHubService.ListPendingOrganizationInvitations:input_type -> protocol.GitHubListPendingOrganizationInvitationsRequest
-	126, // 120: protocol.GitHubService.CreateAnOrganizationInvitation:input_type -> protocol.GitHubCreateAnOrganizationInvitationRequest
-	127, // 121: protocol.GitHubService.CancelAnOrganizationInvitation:input_type -> protocol.GitHubCancelAnOrganizationInvitationRequest
-	128, // 122: protocol.GitHubService.ListOrganizationInvitationTeams:input_type -> protocol.GitHubListOrganizationInvitationTeamsRequest
-	129, // 123: protocol.GitHubService.ListOrganizationMembers:input_type -> protocol.GitHubListOrganizationMembersRequest
-	130, // 124: protocol.GitHubService.CheckOrganizationMembershipForAUser:input_type -> protocol.GitHubCheckOrganizationMembershipForAUserRequest
-	131, // 125: protocol.GitHubService.RemoveAnOrganizationMember:input_type -> protocol.GitHubRemoveAnOrganizationMemberRequest
-	132, // 126: protocol.GitHubService.GetOrganizationMembershipForAUser:input_type -> protocol.GitHubGetOrganizationMembershipForAUserRequest
-	133, // 127: protocol.GitHubService.SetOrganizationMembershipForAUser:input_type -> protocol.GitHubSetOrganizationMembershipForAUserRequest
-	134, // 128: protocol.GitHubService.RemoveOrganizationMembershipForAUser:input_type -> protocol.GitHubRemoveOrganizationMembershipForAUserRequest
-	135, // 129: protocol.GitHubService.ListPublicOrganizationMembers:input_type -> protocol.GitHubListPublicOrganizationMembersRequest
-	136, // 130: protocol.GitHubService.CheckPublicOrganizationMembershipForAUser:input_type -> protocol.GitHubCheckPublicOrganizationMembershipForAUserRequest
-	137, // 131: protocol.GitHubService.SetPublicOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest
-	138, // 132: protocol.GitHubService.RemovePublicOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest
-	139, // 133: protocol.GitHubService.ListOrganizationMembershipsForTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest
-	140, // 134: protocol.GitHubService.GetAnOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest
-	141, // 135: protocol.GitHubService.UpdateAnOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest
-	142, // 136: protocol.GitHubService.ListOrganizations:input_type -> protocol.GitHubListOrganizationsRequest
-	143, // 137: protocol.GitHubService.GetAnOrganization:input_type -> protocol.GitHubGetAnOrganizationRequest
-	144, // 138: protocol.GitHubService.UpdateAnOrganization:input_type -> protocol.GitHubUpdateAnOrganizationRequest
-	145, // 139: protocol.GitHubService.DeleteAnOrganization:input_type -> protocol.GitHubDeleteAnOrganizationRequest
-	146, // 140: protocol.GitHubService.ListAppInstallationsForAnOrganization:input_type -> protocol.GitHubListAppInstallationsForAnOrganizationRequest
-	147, // 141: protocol.GitHubService.GetImmutableReleasesSettingsForAnOrganization:input_type -> protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationRequest
-	148, // 142: protocol.GitHubService.SetImmutableReleasesSettingsForAnOrganization:input_type -> protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationRequest
-	149, // 143: protocol.GitHubService.ListSelectedRepositoriesForImmutableReleasesEnforcement:input_type -> protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest
-	150, // 144: protocol.GitHubService.SetSelectedRepositoriesForImmutableReleasesEnforcement:input_type -> protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest
-	151, // 145: protocol.GitHubService.EnableASelectedRepositoryForImmutableReleasesInAnOrganization:input_type -> protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
-	152, // 146: protocol.GitHubService.DisableASelectedRepositoryForImmutableReleasesInAnOrganization:input_type -> protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
-	153, // 147: protocol.GitHubService.EnableOrDisableASecurityFeatureForAnOrganization:input_type -> protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest
-	154, // 148: protocol.GitHubService.ListOrganizationsForTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationsForTheAuthenticatedUserRequest
-	155, // 149: protocol.GitHubService.ListOrganizationsForAUser:input_type -> protocol.GitHubListOrganizationsForAUserRequest
-	156, // 150: protocol.GitHubService.ListIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserRequest
-	157, // 151: protocol.GitHubService.ListOrganizationIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest
-	158, // 152: protocol.GitHubService.ListRepositoryIssues:input_type -> protocol.GitHubListRepositoryIssuesRequest
-	159, // 153: protocol.GitHubService.CreateAnIssue:input_type -> protocol.GitHubCreateAnIssueRequest
-	160, // 154: protocol.GitHubService.GetAnIssue:input_type -> protocol.GitHubGetAnIssueRequest
-	161, // 155: protocol.GitHubService.UpdateAnIssue:input_type -> protocol.GitHubUpdateAnIssueRequest
-	162, // 156: protocol.GitHubService.LockAnIssue:input_type -> protocol.GitHubLockAnIssueRequest
-	163, // 157: protocol.GitHubService.UnlockAnIssue:input_type -> protocol.GitHubUnlockAnIssueRequest
-	164, // 158: protocol.GitHubService.ListIssueSuggestions:input_type -> protocol.GitHubListIssueSuggestionsRequest
-	165, // 159: protocol.GitHubService.ApproveAnIssueSuggestion:input_type -> protocol.GitHubApproveAnIssueSuggestionRequest
-	166, // 160: protocol.GitHubService.DismissAnIssueSuggestion:input_type -> protocol.GitHubDismissAnIssueSuggestionRequest
-	167, // 161: protocol.GitHubService.ListUserAccountIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest
-	168, // 162: protocol.GitHubService.ListOrganizationRepositories:input_type -> protocol.GitHubListOrganizationRepositoriesRequest
-	169, // 163: protocol.GitHubService.CreateAnOrganizationRepository:input_type -> protocol.GitHubCreateAnOrganizationRepositoryRequest
-	170, // 164: protocol.GitHubService.GetARepository:input_type -> protocol.GitHubGetARepositoryRequest
-	171, // 165: protocol.GitHubService.UpdateARepository:input_type -> protocol.GitHubUpdateARepositoryRequest
-	172, // 166: protocol.GitHubService.DeleteARepository:input_type -> protocol.GitHubDeleteARepositoryRequest
-	173, // 167: protocol.GitHubService.ListRepositoryActivities:input_type -> protocol.GitHubListRepositoryActivitiesRequest
-	174, // 168: protocol.GitHubService.CheckIfDependabotSecurityUpdatesAreEnabledForARepository:input_type -> protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest
-	175, // 169: protocol.GitHubService.EnableDependabotSecurityUpdates:input_type -> protocol.GitHubEnableDependabotSecurityUpdatesRequest
-	176, // 170: protocol.GitHubService.DisableDependabotSecurityUpdates:input_type -> protocol.GitHubDisableDependabotSecurityUpdatesRequest
-	177, // 171: protocol.GitHubService.ListCODEOWNERSErrors:input_type -> protocol.GitHubListCODEOWNERSErrorsRequest
-	178, // 172: protocol.GitHubService.ListRepositoryContributors:input_type -> protocol.GitHubListRepositoryContributorsRequest
-	179, // 173: protocol.GitHubService.CreateARepositoryDispatchEvent:input_type -> protocol.GitHubCreateARepositoryDispatchEventRequest
-	180, // 174: protocol.GitHubService.GetTheHashAlgorithmForARepository:input_type -> protocol.GitHubGetTheHashAlgorithmForARepositoryRequest
-	181, // 175: protocol.GitHubService.CheckIfImmutableReleasesAreEnabledForARepository:input_type -> protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest
-	182, // 176: protocol.GitHubService.EnableImmutableReleases:input_type -> protocol.GitHubEnableImmutableReleasesRequest
-	183, // 177: protocol.GitHubService.DisableImmutableReleases:input_type -> protocol.GitHubDisableImmutableReleasesRequest
-	184, // 178: protocol.GitHubService.ListRepositoryLanguages:input_type -> protocol.GitHubListRepositoryLanguagesRequest
-	185, // 179: protocol.GitHubService.CheckIfPrivateVulnerabilityReportingIsEnabledForARepository:input_type -> protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest
-	186, // 180: protocol.GitHubService.EnablePrivateVulnerabilityReportingForARepository:input_type -> protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest
-	187, // 181: protocol.GitHubService.DisablePrivateVulnerabilityReportingForARepository:input_type -> protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest
-	188, // 182: protocol.GitHubService.ListRepositoryTags:input_type -> protocol.GitHubListRepositoryTagsRequest
-	189, // 183: protocol.GitHubService.ListRepositoryTeams:input_type -> protocol.GitHubListRepositoryTeamsRequest
-	190, // 184: protocol.GitHubService.GetAllRepositoryTopics:input_type -> protocol.GitHubGetAllRepositoryTopicsRequest
-	191, // 185: protocol.GitHubService.ReplaceAllRepositoryTopics:input_type -> protocol.GitHubReplaceAllRepositoryTopicsRequest
-	192, // 186: protocol.GitHubService.TransferARepository:input_type -> protocol.GitHubTransferARepositoryRequest
-	193, // 187: protocol.GitHubService.CheckIfVulnerabilityAlertsAreEnabledForARepository:input_type -> protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest
-	194, // 188: protocol.GitHubService.EnableVulnerabilityAlerts:input_type -> protocol.GitHubEnableVulnerabilityAlertsRequest
-	195, // 189: protocol.GitHubService.DisableVulnerabilityAlerts:input_type -> protocol.GitHubDisableVulnerabilityAlertsRequest
-	196, // 190: protocol.GitHubService.CreateARepositoryUsingATemplate:input_type -> protocol.GitHubCreateARepositoryUsingATemplateRequest
-	197, // 191: protocol.GitHubService.ListPublicRepositories:input_type -> protocol.GitHubListPublicRepositoriesRequest
-	198, // 192: protocol.GitHubService.ListRepositoriesForTheAuthenticatedUser:input_type -> protocol.GitHubListRepositoriesForTheAuthenticatedUserRequest
-	199, // 193: protocol.GitHubService.CreateARepositoryForTheAuthenticatedUser:input_type -> protocol.GitHubCreateARepositoryForTheAuthenticatedUserRequest
-	200, // 194: protocol.GitHubService.ListRepositoriesForAUser:input_type -> protocol.GitHubListRepositoriesForAUserRequest
-	201, // 195: protocol.GitHubService.GetRepositoryContent:input_type -> protocol.GitHubGetRepositoryContentRequest
-	202, // 196: protocol.GitHubService.GetARepositoryREADME:input_type -> protocol.GitHubGetARepositoryREADMERequest
-	203, // 197: protocol.GitHubService.GetARepositoryREADMEForADirectory:input_type -> protocol.GitHubGetARepositoryREADMEForADirectoryRequest
-	204, // 198: protocol.GitHubService.CreateOrUpdateFileContents:input_type -> protocol.GitHubCreateOrUpdateFileContentsRequest
-	205, // 199: protocol.GitHubService.DeleteAFile:input_type -> protocol.GitHubDeleteAFileRequest
-	206, // 200: protocol.GitHubService.CreateAReference:input_type -> protocol.GitHubCreateAReferenceRequest
-	207, // 201: protocol.GitHubService.ListDeliveriesForAnAppWebhook:input_type -> protocol.GitHubListDeliveriesForAnAppWebhookRequest
-	208, // 202: protocol.GitHubService.RedeliverADeliveryForAnAppWebhook:input_type -> protocol.GitHubRedeliverADeliveryForAnAppWebhookRequest
-	209, // 203: protocol.GitHubService.GetARepositoryInstallationForTheAuthenticatedApp:input_type -> protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest
-	210, // 204: protocol.GitHubService.CreateAnInstallationAccessTokenForAnApp:input_type -> protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest
-	211, // 205: protocol.GitHubService.ListInstallationsForTheAuthenticatedApp:input_type -> protocol.GitHubListInstallationsForTheAuthenticatedAppRequest
-	212, // 206: protocol.GitHubService.ListRepositoriesAccessibleToTheAppInstallation:input_type -> protocol.GitHubListRepositoriesAccessibleToTheAppInstallationRequest
+	23,  // 15: protocol.GitHubService.GetTheCombinedStatusForASpecificReference:input_type -> protocol.GitHubGetTheCombinedStatusForASpecificReferenceRequest
+	24,  // 16: protocol.GitHubService.ListCommitStatusesForAReference:input_type -> protocol.GitHubListCommitStatusesForAReferenceRequest
+	25,  // 17: protocol.GitHubService.CreateACommitStatus:input_type -> protocol.GitHubCreateACommitStatusRequest
+	26,  // 18: protocol.GitHubService.ListCommitCommentsForARepository:input_type -> protocol.GitHubListCommitCommentsForARepositoryRequest
+	27,  // 19: protocol.GitHubService.GetACommitComment:input_type -> protocol.GitHubGetACommitCommentRequest
+	28,  // 20: protocol.GitHubService.UpdateACommitComment:input_type -> protocol.GitHubUpdateACommitCommentRequest
+	29,  // 21: protocol.GitHubService.DeleteACommitComment:input_type -> protocol.GitHubDeleteACommitCommentRequest
+	30,  // 22: protocol.GitHubService.ListCommitComments:input_type -> protocol.GitHubListCommitCommentsRequest
+	31,  // 23: protocol.GitHubService.CreateACommitComment:input_type -> protocol.GitHubCreateACommitCommentRequest
+	32,  // 24: protocol.GitHubService.ListCommits:input_type -> protocol.GitHubListCommitsRequest
+	33,  // 25: protocol.GitHubService.ListBranchesForHEADCommit:input_type -> protocol.GitHubListBranchesForHEADCommitRequest
+	34,  // 26: protocol.GitHubService.ListPullRequestsAssociatedWithACommit:input_type -> protocol.GitHubListPullRequestsAssociatedWithACommitRequest
+	35,  // 27: protocol.GitHubService.GetACommit:input_type -> protocol.GitHubGetACommitRequest
+	36,  // 28: protocol.GitHubService.CompareTwoCommits:input_type -> protocol.GitHubCompareTwoCommitsRequest
+	37,  // 29: protocol.GitHubService.ListBranches:input_type -> protocol.GitHubListBranchesRequest
+	38,  // 30: protocol.GitHubService.GetABranch:input_type -> protocol.GitHubGetABranchRequest
+	39,  // 31: protocol.GitHubService.RenameABranch:input_type -> protocol.GitHubRenameABranchRequest
+	40,  // 32: protocol.GitHubService.SyncAForkBranchWithTheUpstreamRepository:input_type -> protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryRequest
+	41,  // 33: protocol.GitHubService.MergeABranch:input_type -> protocol.GitHubMergeABranchRequest
+	42,  // 34: protocol.GitHubService.GetAllRequestedReviewersForAPullRequest:input_type -> protocol.GitHubGetAllRequestedReviewersForAPullRequestRequest
+	43,  // 35: protocol.GitHubService.RequestReviewersForAPullRequest:input_type -> protocol.GitHubRequestReviewersForAPullRequestRequest
+	44,  // 36: protocol.GitHubService.RemoveRequestedReviewersFromAPullRequest:input_type -> protocol.GitHubRemoveRequestedReviewersFromAPullRequestRequest
+	45,  // 37: protocol.GitHubService.ListReviewsForAPullRequest:input_type -> protocol.GitHubListReviewsForAPullRequestRequest
+	46,  // 38: protocol.GitHubService.CreateAReviewForAPullRequest:input_type -> protocol.GitHubCreateAReviewForAPullRequestRequest
+	47,  // 39: protocol.GitHubService.GetAReviewForAPullRequest:input_type -> protocol.GitHubGetAReviewForAPullRequestRequest
+	48,  // 40: protocol.GitHubService.UpdateAReviewForAPullRequest:input_type -> protocol.GitHubUpdateAReviewForAPullRequestRequest
+	49,  // 41: protocol.GitHubService.DeleteAPendingReviewForAPullRequest:input_type -> protocol.GitHubDeleteAPendingReviewForAPullRequestRequest
+	50,  // 42: protocol.GitHubService.ListCommentsForAPullRequestReview:input_type -> protocol.GitHubListCommentsForAPullRequestReviewRequest
+	51,  // 43: protocol.GitHubService.DismissAReviewForAPullRequest:input_type -> protocol.GitHubDismissAReviewForAPullRequestRequest
+	52,  // 44: protocol.GitHubService.SubmitAReviewForAPullRequest:input_type -> protocol.GitHubSubmitAReviewForAPullRequestRequest
+	53,  // 45: protocol.GitHubService.ListReviewCommentsInARepository:input_type -> protocol.GitHubListReviewCommentsInARepositoryRequest
+	54,  // 46: protocol.GitHubService.GetAReviewCommentForAPullRequest:input_type -> protocol.GitHubGetAReviewCommentForAPullRequestRequest
+	55,  // 47: protocol.GitHubService.UpdateAReviewCommentForAPullRequest:input_type -> protocol.GitHubUpdateAReviewCommentForAPullRequestRequest
+	56,  // 48: protocol.GitHubService.DeleteAReviewCommentForAPullRequest:input_type -> protocol.GitHubDeleteAReviewCommentForAPullRequestRequest
+	57,  // 49: protocol.GitHubService.ListReviewCommentsOnAPullRequest:input_type -> protocol.GitHubListReviewCommentsOnAPullRequestRequest
+	58,  // 50: protocol.GitHubService.CreateAReviewCommentForAPullRequest:input_type -> protocol.GitHubCreateAReviewCommentForAPullRequestRequest
+	59,  // 51: protocol.GitHubService.CreateAReplyForAReviewComment:input_type -> protocol.GitHubCreateAReplyForAReviewCommentRequest
+	60,  // 52: protocol.GitHubService.ListPullRequests:input_type -> protocol.GitHubListPullRequestsRequest
+	61,  // 53: protocol.GitHubService.CreateAPullRequest:input_type -> protocol.GitHubCreateAPullRequestRequest
+	62,  // 54: protocol.GitHubService.GetAPullRequest:input_type -> protocol.GitHubGetAPullRequestRequest
+	63,  // 55: protocol.GitHubService.UpdateAPullRequest:input_type -> protocol.GitHubUpdateAPullRequestRequest
+	64,  // 56: protocol.GitHubService.ListCommitsOnAPullRequest:input_type -> protocol.GitHubListCommitsOnAPullRequestRequest
+	65,  // 57: protocol.GitHubService.ListPullRequestsFiles:input_type -> protocol.GitHubListPullRequestsFilesRequest
+	66,  // 58: protocol.GitHubService.CheckIfAPullRequestHasBeenMerged:input_type -> protocol.GitHubCheckIfAPullRequestHasBeenMergedRequest
+	67,  // 59: protocol.GitHubService.MergeAPullRequest:input_type -> protocol.GitHubMergeAPullRequestRequest
+	68,  // 60: protocol.GitHubService.MergeAPullRequestAsynchronously:input_type -> protocol.GitHubMergeAPullRequestAsynchronouslyRequest
+	69,  // 61: protocol.GitHubService.GetTheResultOfAnAsynchronousMerge:input_type -> protocol.GitHubGetTheResultOfAnAsynchronousMergeRequest
+	70,  // 62: protocol.GitHubService.UpdateAPullRequestBranch:input_type -> protocol.GitHubUpdateAPullRequestBranchRequest
+	71,  // 63: protocol.GitHubService.ListRepositoryWorkflows:input_type -> protocol.GitHubListRepositoryWorkflowsRequest
+	72,  // 64: protocol.GitHubService.GetAWorkflow:input_type -> protocol.GitHubGetAWorkflowRequest
+	73,  // 65: protocol.GitHubService.DisableAWorkflow:input_type -> protocol.GitHubDisableAWorkflowRequest
+	74,  // 66: protocol.GitHubService.CreateAWorkflowDispatchEvent:input_type -> protocol.GitHubCreateAWorkflowDispatchEventRequest
+	75,  // 67: protocol.GitHubService.EnableAWorkflow:input_type -> protocol.GitHubEnableAWorkflowRequest
+	76,  // 68: protocol.GitHubService.GetWorkflowUsage:input_type -> protocol.GitHubGetWorkflowUsageRequest
+	77,  // 69: protocol.GitHubService.GetAJobForAWorkflowRun:input_type -> protocol.GitHubGetAJobForAWorkflowRunRequest
+	78,  // 70: protocol.GitHubService.DownloadJobLogsForAWorkflowRun:input_type -> protocol.GitHubDownloadJobLogsForAWorkflowRunRequest
+	79,  // 71: protocol.GitHubService.ListJobsForAWorkflowRunAttempt:input_type -> protocol.GitHubListJobsForAWorkflowRunAttemptRequest
+	80,  // 72: protocol.GitHubService.ListJobsForAWorkflowRun:input_type -> protocol.GitHubListJobsForAWorkflowRunRequest
+	81,  // 73: protocol.GitHubService.CreateConfigurationForAJustInTimeRunnerForARepository:input_type -> protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest
+	82,  // 74: protocol.GitHubService.ListArtifactsForARepository:input_type -> protocol.GitHubListArtifactsForARepositoryRequest
+	83,  // 75: protocol.GitHubService.GetAnArtifact:input_type -> protocol.GitHubGetAnArtifactRequest
+	84,  // 76: protocol.GitHubService.DeleteAnArtifact:input_type -> protocol.GitHubDeleteAnArtifactRequest
+	85,  // 77: protocol.GitHubService.DownloadAnArtifact:input_type -> protocol.GitHubDownloadAnArtifactRequest
+	86,  // 78: protocol.GitHubService.ListWorkflowRunArtifacts:input_type -> protocol.GitHubListWorkflowRunArtifactsRequest
+	87,  // 79: protocol.GitHubService.ReRunAJobFromAWorkflowRun:input_type -> protocol.GitHubReRunAJobFromAWorkflowRunRequest
+	88,  // 80: protocol.GitHubService.ListWorkflowRunsForARepository:input_type -> protocol.GitHubListWorkflowRunsForARepositoryRequest
+	89,  // 81: protocol.GitHubService.GetAWorkflowRun:input_type -> protocol.GitHubGetAWorkflowRunRequest
+	90,  // 82: protocol.GitHubService.DeleteAWorkflowRun:input_type -> protocol.GitHubDeleteAWorkflowRunRequest
+	91,  // 83: protocol.GitHubService.GetTheReviewHistoryForAWorkflowRun:input_type -> protocol.GitHubGetTheReviewHistoryForAWorkflowRunRequest
+	92,  // 84: protocol.GitHubService.ApproveAWorkflowRunForAForkPullRequest:input_type -> protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest
+	93,  // 85: protocol.GitHubService.GetAWorkflowRunAttempt:input_type -> protocol.GitHubGetAWorkflowRunAttemptRequest
+	94,  // 86: protocol.GitHubService.DownloadWorkflowRunAttemptLogs:input_type -> protocol.GitHubDownloadWorkflowRunAttemptLogsRequest
+	95,  // 87: protocol.GitHubService.CancelAWorkflowRun:input_type -> protocol.GitHubCancelAWorkflowRunRequest
+	96,  // 88: protocol.GitHubService.ReviewCustomDeploymentProtectionRulesForAWorkflowRun:input_type -> protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest
+	97,  // 89: protocol.GitHubService.ForceCancelAWorkflowRun:input_type -> protocol.GitHubForceCancelAWorkflowRunRequest
+	98,  // 90: protocol.GitHubService.DownloadWorkflowRunLogs:input_type -> protocol.GitHubDownloadWorkflowRunLogsRequest
+	99,  // 91: protocol.GitHubService.DeleteWorkflowRunLogs:input_type -> protocol.GitHubDeleteWorkflowRunLogsRequest
+	100, // 92: protocol.GitHubService.GetPendingDeploymentsForAWorkflowRun:input_type -> protocol.GitHubGetPendingDeploymentsForAWorkflowRunRequest
+	101, // 93: protocol.GitHubService.ReviewPendingDeploymentsForAWorkflowRun:input_type -> protocol.GitHubReviewPendingDeploymentsForAWorkflowRunRequest
+	102, // 94: protocol.GitHubService.ReRunAWorkflow:input_type -> protocol.GitHubReRunAWorkflowRequest
+	103, // 95: protocol.GitHubService.ReRunFailedJobsFromAWorkflowRun:input_type -> protocol.GitHubReRunFailedJobsFromAWorkflowRunRequest
+	104, // 96: protocol.GitHubService.GetWorkflowRunUsage:input_type -> protocol.GitHubGetWorkflowRunUsageRequest
+	105, // 97: protocol.GitHubService.ListWorkflowRunsForAWorkflow:input_type -> protocol.GitHubListWorkflowRunsForAWorkflowRequest
+	106, // 98: protocol.GitHubService.CreateACheckRun:input_type -> protocol.GitHubCreateACheckRunRequest
+	107, // 99: protocol.GitHubService.GetACheckRun:input_type -> protocol.GitHubGetACheckRunRequest
+	108, // 100: protocol.GitHubService.UpdateACheckRun:input_type -> protocol.GitHubUpdateACheckRunRequest
+	109, // 101: protocol.GitHubService.ListCheckRunAnnotations:input_type -> protocol.GitHubListCheckRunAnnotationsRequest
+	110, // 102: protocol.GitHubService.RerequestACheckRun:input_type -> protocol.GitHubRerequestACheckRunRequest
+	111, // 103: protocol.GitHubService.ListCheckRunsInACheckSuite:input_type -> protocol.GitHubListCheckRunsInACheckSuiteRequest
+	112, // 104: protocol.GitHubService.ListCheckRunsForAGitReference:input_type -> protocol.GitHubListCheckRunsForAGitReferenceRequest
+	113, // 105: protocol.GitHubService.CreateACheckSuite:input_type -> protocol.GitHubCreateACheckSuiteRequest
+	114, // 106: protocol.GitHubService.UpdateRepositoryPreferencesForCheckSuites:input_type -> protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesRequest
+	115, // 107: protocol.GitHubService.GetACheckSuite:input_type -> protocol.GitHubGetACheckSuiteRequest
+	116, // 108: protocol.GitHubService.RerequestACheckSuite:input_type -> protocol.GitHubRerequestACheckSuiteRequest
+	117, // 109: protocol.GitHubService.ListCheckSuitesForAGitReference:input_type -> protocol.GitHubListCheckSuitesForAGitReferenceRequest
+	118, // 110: protocol.GitHubService.ListIssueCommentsForARepository:input_type -> protocol.GitHubListIssueCommentsForARepositoryRequest
+	119, // 111: protocol.GitHubService.GetAnIssueComment:input_type -> protocol.GitHubGetAnIssueCommentRequest
+	120, // 112: protocol.GitHubService.UpdateAnIssueComment:input_type -> protocol.GitHubUpdateAnIssueCommentRequest
+	121, // 113: protocol.GitHubService.DeleteAnIssueComment:input_type -> protocol.GitHubDeleteAnIssueCommentRequest
+	122, // 114: protocol.GitHubService.PinAnIssueComment:input_type -> protocol.GitHubPinAnIssueCommentRequest
+	123, // 115: protocol.GitHubService.UnpinAnIssueComment:input_type -> protocol.GitHubUnpinAnIssueCommentRequest
+	124, // 116: protocol.GitHubService.ListIssueComments:input_type -> protocol.GitHubListIssueCommentsRequest
+	125, // 117: protocol.GitHubService.CreateAnIssueComment:input_type -> protocol.GitHubCreateAnIssueCommentRequest
+	126, // 118: protocol.GitHubService.ListFailedOrganizationInvitations:input_type -> protocol.GitHubListFailedOrganizationInvitationsRequest
+	127, // 119: protocol.GitHubService.ListPendingOrganizationInvitations:input_type -> protocol.GitHubListPendingOrganizationInvitationsRequest
+	128, // 120: protocol.GitHubService.CreateAnOrganizationInvitation:input_type -> protocol.GitHubCreateAnOrganizationInvitationRequest
+	129, // 121: protocol.GitHubService.CancelAnOrganizationInvitation:input_type -> protocol.GitHubCancelAnOrganizationInvitationRequest
+	130, // 122: protocol.GitHubService.ListOrganizationInvitationTeams:input_type -> protocol.GitHubListOrganizationInvitationTeamsRequest
+	131, // 123: protocol.GitHubService.ListOrganizationMembers:input_type -> protocol.GitHubListOrganizationMembersRequest
+	132, // 124: protocol.GitHubService.CheckOrganizationMembershipForAUser:input_type -> protocol.GitHubCheckOrganizationMembershipForAUserRequest
+	133, // 125: protocol.GitHubService.RemoveAnOrganizationMember:input_type -> protocol.GitHubRemoveAnOrganizationMemberRequest
+	134, // 126: protocol.GitHubService.GetOrganizationMembershipForAUser:input_type -> protocol.GitHubGetOrganizationMembershipForAUserRequest
+	135, // 127: protocol.GitHubService.SetOrganizationMembershipForAUser:input_type -> protocol.GitHubSetOrganizationMembershipForAUserRequest
+	136, // 128: protocol.GitHubService.RemoveOrganizationMembershipForAUser:input_type -> protocol.GitHubRemoveOrganizationMembershipForAUserRequest
+	137, // 129: protocol.GitHubService.ListPublicOrganizationMembers:input_type -> protocol.GitHubListPublicOrganizationMembersRequest
+	138, // 130: protocol.GitHubService.CheckPublicOrganizationMembershipForAUser:input_type -> protocol.GitHubCheckPublicOrganizationMembershipForAUserRequest
+	139, // 131: protocol.GitHubService.SetPublicOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserRequest
+	140, // 132: protocol.GitHubService.RemovePublicOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserRequest
+	141, // 133: protocol.GitHubService.ListOrganizationMembershipsForTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserRequest
+	142, // 134: protocol.GitHubService.GetAnOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest
+	143, // 135: protocol.GitHubService.UpdateAnOrganizationMembershipForTheAuthenticatedUser:input_type -> protocol.GitHubUpdateAnOrganizationMembershipForTheAuthenticatedUserRequest
+	144, // 136: protocol.GitHubService.ListOrganizations:input_type -> protocol.GitHubListOrganizationsRequest
+	145, // 137: protocol.GitHubService.GetAnOrganization:input_type -> protocol.GitHubGetAnOrganizationRequest
+	146, // 138: protocol.GitHubService.UpdateAnOrganization:input_type -> protocol.GitHubUpdateAnOrganizationRequest
+	147, // 139: protocol.GitHubService.DeleteAnOrganization:input_type -> protocol.GitHubDeleteAnOrganizationRequest
+	148, // 140: protocol.GitHubService.ListAppInstallationsForAnOrganization:input_type -> protocol.GitHubListAppInstallationsForAnOrganizationRequest
+	149, // 141: protocol.GitHubService.GetImmutableReleasesSettingsForAnOrganization:input_type -> protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationRequest
+	150, // 142: protocol.GitHubService.SetImmutableReleasesSettingsForAnOrganization:input_type -> protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationRequest
+	151, // 143: protocol.GitHubService.ListSelectedRepositoriesForImmutableReleasesEnforcement:input_type -> protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementRequest
+	152, // 144: protocol.GitHubService.SetSelectedRepositoriesForImmutableReleasesEnforcement:input_type -> protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementRequest
+	153, // 145: protocol.GitHubService.EnableASelectedRepositoryForImmutableReleasesInAnOrganization:input_type -> protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
+	154, // 146: protocol.GitHubService.DisableASelectedRepositoryForImmutableReleasesInAnOrganization:input_type -> protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationRequest
+	155, // 147: protocol.GitHubService.EnableOrDisableASecurityFeatureForAnOrganization:input_type -> protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationRequest
+	156, // 148: protocol.GitHubService.ListOrganizationsForTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationsForTheAuthenticatedUserRequest
+	157, // 149: protocol.GitHubService.ListOrganizationsForAUser:input_type -> protocol.GitHubListOrganizationsForAUserRequest
+	158, // 150: protocol.GitHubService.ListIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserRequest
+	159, // 151: protocol.GitHubService.ListOrganizationIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListOrganizationIssuesAssignedToTheAuthenticatedUserRequest
+	160, // 152: protocol.GitHubService.ListRepositoryIssues:input_type -> protocol.GitHubListRepositoryIssuesRequest
+	161, // 153: protocol.GitHubService.CreateAnIssue:input_type -> protocol.GitHubCreateAnIssueRequest
+	162, // 154: protocol.GitHubService.GetAnIssue:input_type -> protocol.GitHubGetAnIssueRequest
+	163, // 155: protocol.GitHubService.UpdateAnIssue:input_type -> protocol.GitHubUpdateAnIssueRequest
+	164, // 156: protocol.GitHubService.LockAnIssue:input_type -> protocol.GitHubLockAnIssueRequest
+	165, // 157: protocol.GitHubService.UnlockAnIssue:input_type -> protocol.GitHubUnlockAnIssueRequest
+	166, // 158: protocol.GitHubService.ListIssueSuggestions:input_type -> protocol.GitHubListIssueSuggestionsRequest
+	167, // 159: protocol.GitHubService.ApproveAnIssueSuggestion:input_type -> protocol.GitHubApproveAnIssueSuggestionRequest
+	168, // 160: protocol.GitHubService.DismissAnIssueSuggestion:input_type -> protocol.GitHubDismissAnIssueSuggestionRequest
+	169, // 161: protocol.GitHubService.ListUserAccountIssuesAssignedToTheAuthenticatedUser:input_type -> protocol.GitHubListUserAccountIssuesAssignedToTheAuthenticatedUserRequest
+	170, // 162: protocol.GitHubService.ListOrganizationRepositories:input_type -> protocol.GitHubListOrganizationRepositoriesRequest
+	171, // 163: protocol.GitHubService.CreateAnOrganizationRepository:input_type -> protocol.GitHubCreateAnOrganizationRepositoryRequest
+	172, // 164: protocol.GitHubService.GetARepository:input_type -> protocol.GitHubGetARepositoryRequest
+	173, // 165: protocol.GitHubService.UpdateARepository:input_type -> protocol.GitHubUpdateARepositoryRequest
+	174, // 166: protocol.GitHubService.DeleteARepository:input_type -> protocol.GitHubDeleteARepositoryRequest
+	175, // 167: protocol.GitHubService.ListRepositoryActivities:input_type -> protocol.GitHubListRepositoryActivitiesRequest
+	176, // 168: protocol.GitHubService.CheckIfDependabotSecurityUpdatesAreEnabledForARepository:input_type -> protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryRequest
+	177, // 169: protocol.GitHubService.EnableDependabotSecurityUpdates:input_type -> protocol.GitHubEnableDependabotSecurityUpdatesRequest
+	178, // 170: protocol.GitHubService.DisableDependabotSecurityUpdates:input_type -> protocol.GitHubDisableDependabotSecurityUpdatesRequest
+	179, // 171: protocol.GitHubService.ListCODEOWNERSErrors:input_type -> protocol.GitHubListCODEOWNERSErrorsRequest
+	180, // 172: protocol.GitHubService.ListRepositoryContributors:input_type -> protocol.GitHubListRepositoryContributorsRequest
+	181, // 173: protocol.GitHubService.CreateARepositoryDispatchEvent:input_type -> protocol.GitHubCreateARepositoryDispatchEventRequest
+	182, // 174: protocol.GitHubService.GetTheHashAlgorithmForARepository:input_type -> protocol.GitHubGetTheHashAlgorithmForARepositoryRequest
+	183, // 175: protocol.GitHubService.CheckIfImmutableReleasesAreEnabledForARepository:input_type -> protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryRequest
+	184, // 176: protocol.GitHubService.EnableImmutableReleases:input_type -> protocol.GitHubEnableImmutableReleasesRequest
+	185, // 177: protocol.GitHubService.DisableImmutableReleases:input_type -> protocol.GitHubDisableImmutableReleasesRequest
+	186, // 178: protocol.GitHubService.ListRepositoryLanguages:input_type -> protocol.GitHubListRepositoryLanguagesRequest
+	187, // 179: protocol.GitHubService.CheckIfPrivateVulnerabilityReportingIsEnabledForARepository:input_type -> protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryRequest
+	188, // 180: protocol.GitHubService.EnablePrivateVulnerabilityReportingForARepository:input_type -> protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryRequest
+	189, // 181: protocol.GitHubService.DisablePrivateVulnerabilityReportingForARepository:input_type -> protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryRequest
+	190, // 182: protocol.GitHubService.ListRepositoryTags:input_type -> protocol.GitHubListRepositoryTagsRequest
+	191, // 183: protocol.GitHubService.ListRepositoryTeams:input_type -> protocol.GitHubListRepositoryTeamsRequest
+	192, // 184: protocol.GitHubService.GetAllRepositoryTopics:input_type -> protocol.GitHubGetAllRepositoryTopicsRequest
+	193, // 185: protocol.GitHubService.ReplaceAllRepositoryTopics:input_type -> protocol.GitHubReplaceAllRepositoryTopicsRequest
+	194, // 186: protocol.GitHubService.TransferARepository:input_type -> protocol.GitHubTransferARepositoryRequest
+	195, // 187: protocol.GitHubService.CheckIfVulnerabilityAlertsAreEnabledForARepository:input_type -> protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryRequest
+	196, // 188: protocol.GitHubService.EnableVulnerabilityAlerts:input_type -> protocol.GitHubEnableVulnerabilityAlertsRequest
+	197, // 189: protocol.GitHubService.DisableVulnerabilityAlerts:input_type -> protocol.GitHubDisableVulnerabilityAlertsRequest
+	198, // 190: protocol.GitHubService.CreateARepositoryUsingATemplate:input_type -> protocol.GitHubCreateARepositoryUsingATemplateRequest
+	199, // 191: protocol.GitHubService.ListPublicRepositories:input_type -> protocol.GitHubListPublicRepositoriesRequest
+	200, // 192: protocol.GitHubService.ListRepositoriesForTheAuthenticatedUser:input_type -> protocol.GitHubListRepositoriesForTheAuthenticatedUserRequest
+	201, // 193: protocol.GitHubService.CreateARepositoryForTheAuthenticatedUser:input_type -> protocol.GitHubCreateARepositoryForTheAuthenticatedUserRequest
+	202, // 194: protocol.GitHubService.ListRepositoriesForAUser:input_type -> protocol.GitHubListRepositoriesForAUserRequest
+	203, // 195: protocol.GitHubService.GetRepositoryContent:input_type -> protocol.GitHubGetRepositoryContentRequest
+	204, // 196: protocol.GitHubService.GetARepositoryREADME:input_type -> protocol.GitHubGetARepositoryREADMERequest
+	205, // 197: protocol.GitHubService.GetARepositoryREADMEForADirectory:input_type -> protocol.GitHubGetARepositoryREADMEForADirectoryRequest
+	206, // 198: protocol.GitHubService.CreateOrUpdateFileContents:input_type -> protocol.GitHubCreateOrUpdateFileContentsRequest
+	207, // 199: protocol.GitHubService.DeleteAFile:input_type -> protocol.GitHubDeleteAFileRequest
+	208, // 200: protocol.GitHubService.CreateAReference:input_type -> protocol.GitHubCreateAReferenceRequest
+	209, // 201: protocol.GitHubService.ListDeliveriesForAnAppWebhook:input_type -> protocol.GitHubListDeliveriesForAnAppWebhookRequest
+	210, // 202: protocol.GitHubService.RedeliverADeliveryForAnAppWebhook:input_type -> protocol.GitHubRedeliverADeliveryForAnAppWebhookRequest
+	211, // 203: protocol.GitHubService.GetARepositoryInstallationForTheAuthenticatedApp:input_type -> protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppRequest
+	212, // 204: protocol.GitHubService.CreateAnInstallationAccessTokenForAnApp:input_type -> protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest
+	213, // 205: protocol.GitHubService.ListInstallationsForTheAuthenticatedApp:input_type -> protocol.GitHubListInstallationsForTheAuthenticatedAppRequest
+	214, // 206: protocol.GitHubService.ListRepositoriesAccessibleToTheAppInstallation:input_type -> protocol.GitHubListRepositoriesAccessibleToTheAppInstallationRequest
 	2,   // 207: protocol.GitHubService.RateLimit:output_type -> protocol.GitHubRateLimitResponse
-	213, // 208: protocol.GitHubService.GetTheCombinedStatusForASpecificReference:output_type -> protocol.GitHubGetTheCombinedStatusForASpecificReferenceResponse
-	214, // 209: protocol.GitHubService.ListCommitStatusesForAReference:output_type -> protocol.GitHubListCommitStatusesForAReferenceResponse
-	215, // 210: protocol.GitHubService.CreateACommitStatus:output_type -> protocol.GitHubCreateACommitStatusResponse
-	216, // 211: protocol.GitHubService.ListCommitCommentsForARepository:output_type -> protocol.GitHubListCommitCommentsForARepositoryResponse
-	217, // 212: protocol.GitHubService.GetACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
-	217, // 213: protocol.GitHubService.UpdateACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
-	218, // 214: protocol.GitHubService.DeleteACommitComment:output_type -> protocol.GitHubDeleteACommitCommentResponse
-	216, // 215: protocol.GitHubService.ListCommitComments:output_type -> protocol.GitHubListCommitCommentsForARepositoryResponse
-	217, // 216: protocol.GitHubService.CreateACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
-	219, // 217: protocol.GitHubService.ListCommits:output_type -> protocol.GitHubListCommitsResponse
-	220, // 218: protocol.GitHubService.ListBranchesForHEADCommit:output_type -> protocol.GitHubListBranchesForHEADCommitResponse
-	221, // 219: protocol.GitHubService.ListPullRequestsAssociatedWithACommit:output_type -> protocol.GitHubListPullRequestsAssociatedWithACommitResponse
-	222, // 220: protocol.GitHubService.GetACommit:output_type -> protocol.GitHubGetACommitResponse
-	223, // 221: protocol.GitHubService.CompareTwoCommits:output_type -> protocol.GitHubCompareTwoCommitsResponse
-	224, // 222: protocol.GitHubService.ListBranches:output_type -> protocol.GitHubListBranchesResponse
-	225, // 223: protocol.GitHubService.GetABranch:output_type -> protocol.GitHubGetABranchResponse
-	225, // 224: protocol.GitHubService.RenameABranch:output_type -> protocol.GitHubGetABranchResponse
-	226, // 225: protocol.GitHubService.SyncAForkBranchWithTheUpstreamRepository:output_type -> protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse
-	227, // 226: protocol.GitHubService.MergeABranch:output_type -> protocol.GitHubMergeABranchResponse
-	228, // 227: protocol.GitHubService.GetAllRequestedReviewersForAPullRequest:output_type -> protocol.GitHubGetAllRequestedReviewersForAPullRequestResponse
-	229, // 228: protocol.GitHubService.RequestReviewersForAPullRequest:output_type -> protocol.GitHubRequestReviewersForAPullRequestResponse
-	229, // 229: protocol.GitHubService.RemoveRequestedReviewersFromAPullRequest:output_type -> protocol.GitHubRequestReviewersForAPullRequestResponse
-	230, // 230: protocol.GitHubService.ListReviewsForAPullRequest:output_type -> protocol.GitHubListReviewsForAPullRequestResponse
-	231, // 231: protocol.GitHubService.CreateAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	231, // 232: protocol.GitHubService.GetAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	231, // 233: protocol.GitHubService.UpdateAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	231, // 234: protocol.GitHubService.DeleteAPendingReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	232, // 235: protocol.GitHubService.ListCommentsForAPullRequestReview:output_type -> protocol.GitHubListCommentsForAPullRequestReviewResponse
-	231, // 236: protocol.GitHubService.DismissAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	231, // 237: protocol.GitHubService.SubmitAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
-	233, // 238: protocol.GitHubService.ListReviewCommentsInARepository:output_type -> protocol.GitHubListReviewCommentsInARepositoryResponse
-	234, // 239: protocol.GitHubService.GetAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
-	234, // 240: protocol.GitHubService.UpdateAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
-	235, // 241: protocol.GitHubService.DeleteAReviewCommentForAPullRequest:output_type -> protocol.GitHubDeleteAReviewCommentForAPullRequestResponse
-	233, // 242: protocol.GitHubService.ListReviewCommentsOnAPullRequest:output_type -> protocol.GitHubListReviewCommentsInARepositoryResponse
-	234, // 243: protocol.GitHubService.CreateAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
-	234, // 244: protocol.GitHubService.CreateAReplyForAReviewComment:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
-	236, // 245: protocol.GitHubService.ListPullRequests:output_type -> protocol.GitHubListPullRequestsResponse
-	237, // 246: protocol.GitHubService.CreateAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
-	237, // 247: protocol.GitHubService.GetAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
-	237, // 248: protocol.GitHubService.UpdateAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
-	238, // 249: protocol.GitHubService.ListCommitsOnAPullRequest:output_type -> protocol.GitHubListCommitsOnAPullRequestResponse
-	239, // 250: protocol.GitHubService.ListPullRequestsFiles:output_type -> protocol.GitHubListPullRequestsFilesResponse
-	240, // 251: protocol.GitHubService.CheckIfAPullRequestHasBeenMerged:output_type -> protocol.GitHubCheckIfAPullRequestHasBeenMergedResponse
-	241, // 252: protocol.GitHubService.MergeAPullRequest:output_type -> protocol.GitHubMergeAPullRequestResponse
-	242, // 253: protocol.GitHubService.MergeAPullRequestAsynchronously:output_type -> protocol.GitHubMergeAPullRequestAsynchronouslyResponse
-	242, // 254: protocol.GitHubService.GetTheResultOfAnAsynchronousMerge:output_type -> protocol.GitHubMergeAPullRequestAsynchronouslyResponse
-	243, // 255: protocol.GitHubService.UpdateAPullRequestBranch:output_type -> protocol.GitHubUpdateAPullRequestBranchResponse
-	244, // 256: protocol.GitHubService.ListRepositoryWorkflows:output_type -> protocol.GitHubListRepositoryWorkflowsResponse
-	245, // 257: protocol.GitHubService.GetAWorkflow:output_type -> protocol.GitHubGetAWorkflowResponse
-	246, // 258: protocol.GitHubService.DisableAWorkflow:output_type -> protocol.GitHubDisableAWorkflowResponse
-	247, // 259: protocol.GitHubService.CreateAWorkflowDispatchEvent:output_type -> protocol.GitHubCreateAWorkflowDispatchEventResponse
-	248, // 260: protocol.GitHubService.EnableAWorkflow:output_type -> protocol.GitHubEnableAWorkflowResponse
-	249, // 261: protocol.GitHubService.GetWorkflowUsage:output_type -> protocol.GitHubGetWorkflowUsageResponse
-	250, // 262: protocol.GitHubService.GetAJobForAWorkflowRun:output_type -> protocol.GitHubGetAJobForAWorkflowRunResponse
-	251, // 263: protocol.GitHubService.DownloadJobLogsForAWorkflowRun:output_type -> protocol.GitHubDownloadJobLogsForAWorkflowRunResponse
-	252, // 264: protocol.GitHubService.ListJobsForAWorkflowRunAttempt:output_type -> protocol.GitHubListJobsForAWorkflowRunAttemptResponse
-	252, // 265: protocol.GitHubService.ListJobsForAWorkflowRun:output_type -> protocol.GitHubListJobsForAWorkflowRunAttemptResponse
-	253, // 266: protocol.GitHubService.CreateConfigurationForAJustInTimeRunnerForARepository:output_type -> protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse
-	254, // 267: protocol.GitHubService.ListArtifactsForARepository:output_type -> protocol.GitHubListArtifactsForARepositoryResponse
-	255, // 268: protocol.GitHubService.GetAnArtifact:output_type -> protocol.GitHubGetAnArtifactResponse
-	256, // 269: protocol.GitHubService.DeleteAnArtifact:output_type -> protocol.GitHubDeleteAnArtifactResponse
-	257, // 270: protocol.GitHubService.DownloadAnArtifact:output_type -> protocol.GitHubDownloadAnArtifactResponse
-	254, // 271: protocol.GitHubService.ListWorkflowRunArtifacts:output_type -> protocol.GitHubListArtifactsForARepositoryResponse
-	258, // 272: protocol.GitHubService.ReRunAJobFromAWorkflowRun:output_type -> protocol.GitHubReRunAJobFromAWorkflowRunResponse
-	259, // 273: protocol.GitHubService.ListWorkflowRunsForARepository:output_type -> protocol.GitHubListWorkflowRunsForARepositoryResponse
-	260, // 274: protocol.GitHubService.GetAWorkflowRun:output_type -> protocol.GitHubGetAWorkflowRunResponse
-	261, // 275: protocol.GitHubService.DeleteAWorkflowRun:output_type -> protocol.GitHubDeleteAWorkflowRunResponse
-	262, // 276: protocol.GitHubService.GetTheReviewHistoryForAWorkflowRun:output_type -> protocol.GitHubGetTheReviewHistoryForAWorkflowRunResponse
-	263, // 277: protocol.GitHubService.ApproveAWorkflowRunForAForkPullRequest:output_type -> protocol.GitHubApproveAWorkflowRunForAForkPullRequestResponse
-	260, // 278: protocol.GitHubService.GetAWorkflowRunAttempt:output_type -> protocol.GitHubGetAWorkflowRunResponse
-	264, // 279: protocol.GitHubService.DownloadWorkflowRunAttemptLogs:output_type -> protocol.GitHubDownloadWorkflowRunAttemptLogsResponse
-	265, // 280: protocol.GitHubService.CancelAWorkflowRun:output_type -> protocol.GitHubCancelAWorkflowRunResponse
-	266, // 281: protocol.GitHubService.ReviewCustomDeploymentProtectionRulesForAWorkflowRun:output_type -> protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse
-	267, // 282: protocol.GitHubService.ForceCancelAWorkflowRun:output_type -> protocol.GitHubForceCancelAWorkflowRunResponse
-	268, // 283: protocol.GitHubService.DownloadWorkflowRunLogs:output_type -> protocol.GitHubDownloadWorkflowRunLogsResponse
-	269, // 284: protocol.GitHubService.DeleteWorkflowRunLogs:output_type -> protocol.GitHubDeleteWorkflowRunLogsResponse
-	270, // 285: protocol.GitHubService.GetPendingDeploymentsForAWorkflowRun:output_type -> protocol.GitHubGetPendingDeploymentsForAWorkflowRunResponse
-	271, // 286: protocol.GitHubService.ReviewPendingDeploymentsForAWorkflowRun:output_type -> protocol.GitHubReviewPendingDeploymentsForAWorkflowRunResponse
-	272, // 287: protocol.GitHubService.ReRunAWorkflow:output_type -> protocol.GitHubReRunAWorkflowResponse
-	273, // 288: protocol.GitHubService.ReRunFailedJobsFromAWorkflowRun:output_type -> protocol.GitHubReRunFailedJobsFromAWorkflowRunResponse
-	274, // 289: protocol.GitHubService.GetWorkflowRunUsage:output_type -> protocol.GitHubGetWorkflowRunUsageResponse
-	259, // 290: protocol.GitHubService.ListWorkflowRunsForAWorkflow:output_type -> protocol.GitHubListWorkflowRunsForARepositoryResponse
-	275, // 291: protocol.GitHubService.CreateACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
-	275, // 292: protocol.GitHubService.GetACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
-	275, // 293: protocol.GitHubService.UpdateACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
-	276, // 294: protocol.GitHubService.ListCheckRunAnnotations:output_type -> protocol.GitHubListCheckRunAnnotationsResponse
-	277, // 295: protocol.GitHubService.RerequestACheckRun:output_type -> protocol.GitHubRerequestACheckRunResponse
-	278, // 296: protocol.GitHubService.ListCheckRunsInACheckSuite:output_type -> protocol.GitHubListCheckRunsInACheckSuiteResponse
-	278, // 297: protocol.GitHubService.ListCheckRunsForAGitReference:output_type -> protocol.GitHubListCheckRunsInACheckSuiteResponse
-	279, // 298: protocol.GitHubService.CreateACheckSuite:output_type -> protocol.GitHubCreateACheckSuiteResponse
-	280, // 299: protocol.GitHubService.UpdateRepositoryPreferencesForCheckSuites:output_type -> protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesResponse
-	279, // 300: protocol.GitHubService.GetACheckSuite:output_type -> protocol.GitHubCreateACheckSuiteResponse
-	281, // 301: protocol.GitHubService.RerequestACheckSuite:output_type -> protocol.GitHubRerequestACheckSuiteResponse
-	282, // 302: protocol.GitHubService.ListCheckSuitesForAGitReference:output_type -> protocol.GitHubListCheckSuitesForAGitReferenceResponse
-	283, // 303: protocol.GitHubService.ListIssueCommentsForARepository:output_type -> protocol.GitHubListIssueCommentsForARepositoryResponse
-	284, // 304: protocol.GitHubService.GetAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
-	284, // 305: protocol.GitHubService.UpdateAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
-	285, // 306: protocol.GitHubService.DeleteAnIssueComment:output_type -> protocol.GitHubDeleteAnIssueCommentResponse
-	284, // 307: protocol.GitHubService.PinAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
-	286, // 308: protocol.GitHubService.UnpinAnIssueComment:output_type -> protocol.GitHubUnpinAnIssueCommentResponse
-	283, // 309: protocol.GitHubService.ListIssueComments:output_type -> protocol.GitHubListIssueCommentsForARepositoryResponse
-	284, // 310: protocol.GitHubService.CreateAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
-	287, // 311: protocol.GitHubService.ListFailedOrganizationInvitations:output_type -> protocol.GitHubListFailedOrganizationInvitationsResponse
-	287, // 312: protocol.GitHubService.ListPendingOrganizationInvitations:output_type -> protocol.GitHubListFailedOrganizationInvitationsResponse
-	288, // 313: protocol.GitHubService.CreateAnOrganizationInvitation:output_type -> protocol.GitHubCreateAnOrganizationInvitationResponse
-	289, // 314: protocol.GitHubService.CancelAnOrganizationInvitation:output_type -> protocol.GitHubCancelAnOrganizationInvitationResponse
-	290, // 315: protocol.GitHubService.ListOrganizationInvitationTeams:output_type -> protocol.GitHubListOrganizationInvitationTeamsResponse
-	291, // 316: protocol.GitHubService.ListOrganizationMembers:output_type -> protocol.GitHubListOrganizationMembersResponse
-	292, // 317: protocol.GitHubService.CheckOrganizationMembershipForAUser:output_type -> protocol.GitHubCheckOrganizationMembershipForAUserResponse
-	293, // 318: protocol.GitHubService.RemoveAnOrganizationMember:output_type -> protocol.GitHubRemoveAnOrganizationMemberResponse
-	294, // 319: protocol.GitHubService.GetOrganizationMembershipForAUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
-	294, // 320: protocol.GitHubService.SetOrganizationMembershipForAUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
-	295, // 321: protocol.GitHubService.RemoveOrganizationMembershipForAUser:output_type -> protocol.GitHubRemoveOrganizationMembershipForAUserResponse
-	291, // 322: protocol.GitHubService.ListPublicOrganizationMembers:output_type -> protocol.GitHubListOrganizationMembersResponse
-	296, // 323: protocol.GitHubService.CheckPublicOrganizationMembershipForAUser:output_type -> protocol.GitHubCheckPublicOrganizationMembershipForAUserResponse
-	297, // 324: protocol.GitHubService.SetPublicOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse
-	298, // 325: protocol.GitHubService.RemovePublicOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse
-	299, // 326: protocol.GitHubService.ListOrganizationMembershipsForTheAuthenticatedUser:output_type -> protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse
-	294, // 327: protocol.GitHubService.GetAnOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
-	294, // 328: protocol.GitHubService.UpdateAnOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
-	300, // 329: protocol.GitHubService.ListOrganizations:output_type -> protocol.GitHubListOrganizationsResponse
-	301, // 330: protocol.GitHubService.GetAnOrganization:output_type -> protocol.GitHubGetAnOrganizationResponse
-	301, // 331: protocol.GitHubService.UpdateAnOrganization:output_type -> protocol.GitHubGetAnOrganizationResponse
-	302, // 332: protocol.GitHubService.DeleteAnOrganization:output_type -> protocol.GitHubDeleteAnOrganizationResponse
-	303, // 333: protocol.GitHubService.ListAppInstallationsForAnOrganization:output_type -> protocol.GitHubListAppInstallationsForAnOrganizationResponse
-	304, // 334: protocol.GitHubService.GetImmutableReleasesSettingsForAnOrganization:output_type -> protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationResponse
-	305, // 335: protocol.GitHubService.SetImmutableReleasesSettingsForAnOrganization:output_type -> protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationResponse
-	306, // 336: protocol.GitHubService.ListSelectedRepositoriesForImmutableReleasesEnforcement:output_type -> protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse
-	307, // 337: protocol.GitHubService.SetSelectedRepositoriesForImmutableReleasesEnforcement:output_type -> protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse
-	308, // 338: protocol.GitHubService.EnableASelectedRepositoryForImmutableReleasesInAnOrganization:output_type -> protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
-	309, // 339: protocol.GitHubService.DisableASelectedRepositoryForImmutableReleasesInAnOrganization:output_type -> protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
-	310, // 340: protocol.GitHubService.EnableOrDisableASecurityFeatureForAnOrganization:output_type -> protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse
-	300, // 341: protocol.GitHubService.ListOrganizationsForTheAuthenticatedUser:output_type -> protocol.GitHubListOrganizationsResponse
-	300, // 342: protocol.GitHubService.ListOrganizationsForAUser:output_type -> protocol.GitHubListOrganizationsResponse
-	311, // 343: protocol.GitHubService.ListIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
-	311, // 344: protocol.GitHubService.ListOrganizationIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
-	311, // 345: protocol.GitHubService.ListRepositoryIssues:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
-	312, // 346: protocol.GitHubService.CreateAnIssue:output_type -> protocol.GitHubCreateAnIssueResponse
-	312, // 347: protocol.GitHubService.GetAnIssue:output_type -> protocol.GitHubCreateAnIssueResponse
-	313, // 348: protocol.GitHubService.UpdateAnIssue:output_type -> protocol.GitHubUpdateAnIssueResponse
-	314, // 349: protocol.GitHubService.LockAnIssue:output_type -> protocol.GitHubLockAnIssueResponse
-	315, // 350: protocol.GitHubService.UnlockAnIssue:output_type -> protocol.GitHubUnlockAnIssueResponse
-	316, // 351: protocol.GitHubService.ListIssueSuggestions:output_type -> protocol.GitHubListIssueSuggestionsResponse
-	317, // 352: protocol.GitHubService.ApproveAnIssueSuggestion:output_type -> protocol.GitHubApproveAnIssueSuggestionResponse
-	317, // 353: protocol.GitHubService.DismissAnIssueSuggestion:output_type -> protocol.GitHubApproveAnIssueSuggestionResponse
-	311, // 354: protocol.GitHubService.ListUserAccountIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
-	318, // 355: protocol.GitHubService.ListOrganizationRepositories:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
-	319, // 356: protocol.GitHubService.CreateAnOrganizationRepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
-	319, // 357: protocol.GitHubService.GetARepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
-	319, // 358: protocol.GitHubService.UpdateARepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
-	320, // 359: protocol.GitHubService.DeleteARepository:output_type -> protocol.GitHubDeleteARepositoryResponse
-	321, // 360: protocol.GitHubService.ListRepositoryActivities:output_type -> protocol.GitHubListRepositoryActivitiesResponse
-	322, // 361: protocol.GitHubService.CheckIfDependabotSecurityUpdatesAreEnabledForARepository:output_type -> protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse
-	323, // 362: protocol.GitHubService.EnableDependabotSecurityUpdates:output_type -> protocol.GitHubEnableDependabotSecurityUpdatesResponse
-	324, // 363: protocol.GitHubService.DisableDependabotSecurityUpdates:output_type -> protocol.GitHubDisableDependabotSecurityUpdatesResponse
-	325, // 364: protocol.GitHubService.ListCODEOWNERSErrors:output_type -> protocol.GitHubListCODEOWNERSErrorsResponse
-	326, // 365: protocol.GitHubService.ListRepositoryContributors:output_type -> protocol.GitHubListRepositoryContributorsResponse
-	327, // 366: protocol.GitHubService.CreateARepositoryDispatchEvent:output_type -> protocol.GitHubCreateARepositoryDispatchEventResponse
-	328, // 367: protocol.GitHubService.GetTheHashAlgorithmForARepository:output_type -> protocol.GitHubGetTheHashAlgorithmForARepositoryResponse
-	329, // 368: protocol.GitHubService.CheckIfImmutableReleasesAreEnabledForARepository:output_type -> protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse
-	330, // 369: protocol.GitHubService.EnableImmutableReleases:output_type -> protocol.GitHubEnableImmutableReleasesResponse
-	331, // 370: protocol.GitHubService.DisableImmutableReleases:output_type -> protocol.GitHubDisableImmutableReleasesResponse
-	332, // 371: protocol.GitHubService.ListRepositoryLanguages:output_type -> protocol.GitHubListRepositoryLanguagesResponse
-	333, // 372: protocol.GitHubService.CheckIfPrivateVulnerabilityReportingIsEnabledForARepository:output_type -> protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse
-	334, // 373: protocol.GitHubService.EnablePrivateVulnerabilityReportingForARepository:output_type -> protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse
-	335, // 374: protocol.GitHubService.DisablePrivateVulnerabilityReportingForARepository:output_type -> protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse
-	336, // 375: protocol.GitHubService.ListRepositoryTags:output_type -> protocol.GitHubListRepositoryTagsResponse
-	337, // 376: protocol.GitHubService.ListRepositoryTeams:output_type -> protocol.GitHubListRepositoryTeamsResponse
-	338, // 377: protocol.GitHubService.GetAllRepositoryTopics:output_type -> protocol.GitHubGetAllRepositoryTopicsResponse
-	338, // 378: protocol.GitHubService.ReplaceAllRepositoryTopics:output_type -> protocol.GitHubGetAllRepositoryTopicsResponse
-	339, // 379: protocol.GitHubService.TransferARepository:output_type -> protocol.GitHubTransferARepositoryResponse
-	340, // 380: protocol.GitHubService.CheckIfVulnerabilityAlertsAreEnabledForARepository:output_type -> protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse
-	341, // 381: protocol.GitHubService.EnableVulnerabilityAlerts:output_type -> protocol.GitHubEnableVulnerabilityAlertsResponse
-	342, // 382: protocol.GitHubService.DisableVulnerabilityAlerts:output_type -> protocol.GitHubDisableVulnerabilityAlertsResponse
-	319, // 383: protocol.GitHubService.CreateARepositoryUsingATemplate:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
-	318, // 384: protocol.GitHubService.ListPublicRepositories:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
-	343, // 385: protocol.GitHubService.ListRepositoriesForTheAuthenticatedUser:output_type -> protocol.GitHubListRepositoriesForTheAuthenticatedUserResponse
-	319, // 386: protocol.GitHubService.CreateARepositoryForTheAuthenticatedUser:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
-	318, // 387: protocol.GitHubService.ListRepositoriesForAUser:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
-	344, // 388: protocol.GitHubService.GetRepositoryContent:output_type -> protocol.GitHubGetRepositoryContentResponse
-	345, // 389: protocol.GitHubService.GetARepositoryREADME:output_type -> protocol.GitHubGetARepositoryREADMEResponse
-	345, // 390: protocol.GitHubService.GetARepositoryREADMEForADirectory:output_type -> protocol.GitHubGetARepositoryREADMEResponse
-	346, // 391: protocol.GitHubService.CreateOrUpdateFileContents:output_type -> protocol.GitHubCreateOrUpdateFileContentsResponse
-	347, // 392: protocol.GitHubService.DeleteAFile:output_type -> protocol.GitHubDeleteAFileResponse
-	348, // 393: protocol.GitHubService.CreateAReference:output_type -> protocol.GitHubCreateAReferenceResponse
-	349, // 394: protocol.GitHubService.ListDeliveriesForAnAppWebhook:output_type -> protocol.GitHubListDeliveriesForAnAppWebhookResponse
-	350, // 395: protocol.GitHubService.RedeliverADeliveryForAnAppWebhook:output_type -> protocol.GitHubRedeliverADeliveryForAnAppWebhookResponse
-	351, // 396: protocol.GitHubService.GetARepositoryInstallationForTheAuthenticatedApp:output_type -> protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse
-	352, // 397: protocol.GitHubService.CreateAnInstallationAccessTokenForAnApp:output_type -> protocol.GitHubCreateAnInstallationAccessTokenForAnAppResponse
-	353, // 398: protocol.GitHubService.ListInstallationsForTheAuthenticatedApp:output_type -> protocol.GitHubListInstallationsForTheAuthenticatedAppResponse
-	354, // 399: protocol.GitHubService.ListRepositoriesAccessibleToTheAppInstallation:output_type -> protocol.GitHubListRepositoriesAccessibleToTheAppInstallationResponse
+	215, // 208: protocol.GitHubService.GetTheCombinedStatusForASpecificReference:output_type -> protocol.GitHubGetTheCombinedStatusForASpecificReferenceResponse
+	216, // 209: protocol.GitHubService.ListCommitStatusesForAReference:output_type -> protocol.GitHubListCommitStatusesForAReferenceResponse
+	217, // 210: protocol.GitHubService.CreateACommitStatus:output_type -> protocol.GitHubCreateACommitStatusResponse
+	218, // 211: protocol.GitHubService.ListCommitCommentsForARepository:output_type -> protocol.GitHubListCommitCommentsForARepositoryResponse
+	219, // 212: protocol.GitHubService.GetACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
+	219, // 213: protocol.GitHubService.UpdateACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
+	220, // 214: protocol.GitHubService.DeleteACommitComment:output_type -> protocol.GitHubDeleteACommitCommentResponse
+	218, // 215: protocol.GitHubService.ListCommitComments:output_type -> protocol.GitHubListCommitCommentsForARepositoryResponse
+	219, // 216: protocol.GitHubService.CreateACommitComment:output_type -> protocol.GitHubGetACommitCommentResponse
+	221, // 217: protocol.GitHubService.ListCommits:output_type -> protocol.GitHubListCommitsResponse
+	222, // 218: protocol.GitHubService.ListBranchesForHEADCommit:output_type -> protocol.GitHubListBranchesForHEADCommitResponse
+	223, // 219: protocol.GitHubService.ListPullRequestsAssociatedWithACommit:output_type -> protocol.GitHubListPullRequestsAssociatedWithACommitResponse
+	224, // 220: protocol.GitHubService.GetACommit:output_type -> protocol.GitHubGetACommitResponse
+	225, // 221: protocol.GitHubService.CompareTwoCommits:output_type -> protocol.GitHubCompareTwoCommitsResponse
+	226, // 222: protocol.GitHubService.ListBranches:output_type -> protocol.GitHubListBranchesResponse
+	227, // 223: protocol.GitHubService.GetABranch:output_type -> protocol.GitHubGetABranchResponse
+	227, // 224: protocol.GitHubService.RenameABranch:output_type -> protocol.GitHubGetABranchResponse
+	228, // 225: protocol.GitHubService.SyncAForkBranchWithTheUpstreamRepository:output_type -> protocol.GitHubSyncAForkBranchWithTheUpstreamRepositoryResponse
+	229, // 226: protocol.GitHubService.MergeABranch:output_type -> protocol.GitHubMergeABranchResponse
+	230, // 227: protocol.GitHubService.GetAllRequestedReviewersForAPullRequest:output_type -> protocol.GitHubGetAllRequestedReviewersForAPullRequestResponse
+	231, // 228: protocol.GitHubService.RequestReviewersForAPullRequest:output_type -> protocol.GitHubRequestReviewersForAPullRequestResponse
+	231, // 229: protocol.GitHubService.RemoveRequestedReviewersFromAPullRequest:output_type -> protocol.GitHubRequestReviewersForAPullRequestResponse
+	232, // 230: protocol.GitHubService.ListReviewsForAPullRequest:output_type -> protocol.GitHubListReviewsForAPullRequestResponse
+	233, // 231: protocol.GitHubService.CreateAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	233, // 232: protocol.GitHubService.GetAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	233, // 233: protocol.GitHubService.UpdateAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	233, // 234: protocol.GitHubService.DeleteAPendingReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	234, // 235: protocol.GitHubService.ListCommentsForAPullRequestReview:output_type -> protocol.GitHubListCommentsForAPullRequestReviewResponse
+	233, // 236: protocol.GitHubService.DismissAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	233, // 237: protocol.GitHubService.SubmitAReviewForAPullRequest:output_type -> protocol.GitHubCreateAReviewForAPullRequestResponse
+	235, // 238: protocol.GitHubService.ListReviewCommentsInARepository:output_type -> protocol.GitHubListReviewCommentsInARepositoryResponse
+	236, // 239: protocol.GitHubService.GetAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
+	236, // 240: protocol.GitHubService.UpdateAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
+	237, // 241: protocol.GitHubService.DeleteAReviewCommentForAPullRequest:output_type -> protocol.GitHubDeleteAReviewCommentForAPullRequestResponse
+	235, // 242: protocol.GitHubService.ListReviewCommentsOnAPullRequest:output_type -> protocol.GitHubListReviewCommentsInARepositoryResponse
+	236, // 243: protocol.GitHubService.CreateAReviewCommentForAPullRequest:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
+	236, // 244: protocol.GitHubService.CreateAReplyForAReviewComment:output_type -> protocol.GitHubGetAReviewCommentForAPullRequestResponse
+	238, // 245: protocol.GitHubService.ListPullRequests:output_type -> protocol.GitHubListPullRequestsResponse
+	239, // 246: protocol.GitHubService.CreateAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
+	239, // 247: protocol.GitHubService.GetAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
+	239, // 248: protocol.GitHubService.UpdateAPullRequest:output_type -> protocol.GitHubCreateAPullRequestResponse
+	240, // 249: protocol.GitHubService.ListCommitsOnAPullRequest:output_type -> protocol.GitHubListCommitsOnAPullRequestResponse
+	241, // 250: protocol.GitHubService.ListPullRequestsFiles:output_type -> protocol.GitHubListPullRequestsFilesResponse
+	242, // 251: protocol.GitHubService.CheckIfAPullRequestHasBeenMerged:output_type -> protocol.GitHubCheckIfAPullRequestHasBeenMergedResponse
+	243, // 252: protocol.GitHubService.MergeAPullRequest:output_type -> protocol.GitHubMergeAPullRequestResponse
+	244, // 253: protocol.GitHubService.MergeAPullRequestAsynchronously:output_type -> protocol.GitHubMergeAPullRequestAsynchronouslyResponse
+	244, // 254: protocol.GitHubService.GetTheResultOfAnAsynchronousMerge:output_type -> protocol.GitHubMergeAPullRequestAsynchronouslyResponse
+	245, // 255: protocol.GitHubService.UpdateAPullRequestBranch:output_type -> protocol.GitHubUpdateAPullRequestBranchResponse
+	246, // 256: protocol.GitHubService.ListRepositoryWorkflows:output_type -> protocol.GitHubListRepositoryWorkflowsResponse
+	247, // 257: protocol.GitHubService.GetAWorkflow:output_type -> protocol.GitHubGetAWorkflowResponse
+	248, // 258: protocol.GitHubService.DisableAWorkflow:output_type -> protocol.GitHubDisableAWorkflowResponse
+	249, // 259: protocol.GitHubService.CreateAWorkflowDispatchEvent:output_type -> protocol.GitHubCreateAWorkflowDispatchEventResponse
+	250, // 260: protocol.GitHubService.EnableAWorkflow:output_type -> protocol.GitHubEnableAWorkflowResponse
+	251, // 261: protocol.GitHubService.GetWorkflowUsage:output_type -> protocol.GitHubGetWorkflowUsageResponse
+	252, // 262: protocol.GitHubService.GetAJobForAWorkflowRun:output_type -> protocol.GitHubGetAJobForAWorkflowRunResponse
+	253, // 263: protocol.GitHubService.DownloadJobLogsForAWorkflowRun:output_type -> protocol.GitHubDownloadJobLogsForAWorkflowRunResponse
+	254, // 264: protocol.GitHubService.ListJobsForAWorkflowRunAttempt:output_type -> protocol.GitHubListJobsForAWorkflowRunAttemptResponse
+	254, // 265: protocol.GitHubService.ListJobsForAWorkflowRun:output_type -> protocol.GitHubListJobsForAWorkflowRunAttemptResponse
+	255, // 266: protocol.GitHubService.CreateConfigurationForAJustInTimeRunnerForARepository:output_type -> protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse
+	256, // 267: protocol.GitHubService.ListArtifactsForARepository:output_type -> protocol.GitHubListArtifactsForARepositoryResponse
+	257, // 268: protocol.GitHubService.GetAnArtifact:output_type -> protocol.GitHubGetAnArtifactResponse
+	258, // 269: protocol.GitHubService.DeleteAnArtifact:output_type -> protocol.GitHubDeleteAnArtifactResponse
+	259, // 270: protocol.GitHubService.DownloadAnArtifact:output_type -> protocol.GitHubDownloadAnArtifactResponse
+	256, // 271: protocol.GitHubService.ListWorkflowRunArtifacts:output_type -> protocol.GitHubListArtifactsForARepositoryResponse
+	260, // 272: protocol.GitHubService.ReRunAJobFromAWorkflowRun:output_type -> protocol.GitHubReRunAJobFromAWorkflowRunResponse
+	261, // 273: protocol.GitHubService.ListWorkflowRunsForARepository:output_type -> protocol.GitHubListWorkflowRunsForARepositoryResponse
+	262, // 274: protocol.GitHubService.GetAWorkflowRun:output_type -> protocol.GitHubGetAWorkflowRunResponse
+	263, // 275: protocol.GitHubService.DeleteAWorkflowRun:output_type -> protocol.GitHubDeleteAWorkflowRunResponse
+	264, // 276: protocol.GitHubService.GetTheReviewHistoryForAWorkflowRun:output_type -> protocol.GitHubGetTheReviewHistoryForAWorkflowRunResponse
+	265, // 277: protocol.GitHubService.ApproveAWorkflowRunForAForkPullRequest:output_type -> protocol.GitHubApproveAWorkflowRunForAForkPullRequestResponse
+	262, // 278: protocol.GitHubService.GetAWorkflowRunAttempt:output_type -> protocol.GitHubGetAWorkflowRunResponse
+	266, // 279: protocol.GitHubService.DownloadWorkflowRunAttemptLogs:output_type -> protocol.GitHubDownloadWorkflowRunAttemptLogsResponse
+	267, // 280: protocol.GitHubService.CancelAWorkflowRun:output_type -> protocol.GitHubCancelAWorkflowRunResponse
+	268, // 281: protocol.GitHubService.ReviewCustomDeploymentProtectionRulesForAWorkflowRun:output_type -> protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunResponse
+	269, // 282: protocol.GitHubService.ForceCancelAWorkflowRun:output_type -> protocol.GitHubForceCancelAWorkflowRunResponse
+	270, // 283: protocol.GitHubService.DownloadWorkflowRunLogs:output_type -> protocol.GitHubDownloadWorkflowRunLogsResponse
+	271, // 284: protocol.GitHubService.DeleteWorkflowRunLogs:output_type -> protocol.GitHubDeleteWorkflowRunLogsResponse
+	272, // 285: protocol.GitHubService.GetPendingDeploymentsForAWorkflowRun:output_type -> protocol.GitHubGetPendingDeploymentsForAWorkflowRunResponse
+	273, // 286: protocol.GitHubService.ReviewPendingDeploymentsForAWorkflowRun:output_type -> protocol.GitHubReviewPendingDeploymentsForAWorkflowRunResponse
+	274, // 287: protocol.GitHubService.ReRunAWorkflow:output_type -> protocol.GitHubReRunAWorkflowResponse
+	275, // 288: protocol.GitHubService.ReRunFailedJobsFromAWorkflowRun:output_type -> protocol.GitHubReRunFailedJobsFromAWorkflowRunResponse
+	276, // 289: protocol.GitHubService.GetWorkflowRunUsage:output_type -> protocol.GitHubGetWorkflowRunUsageResponse
+	261, // 290: protocol.GitHubService.ListWorkflowRunsForAWorkflow:output_type -> protocol.GitHubListWorkflowRunsForARepositoryResponse
+	277, // 291: protocol.GitHubService.CreateACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
+	277, // 292: protocol.GitHubService.GetACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
+	277, // 293: protocol.GitHubService.UpdateACheckRun:output_type -> protocol.GitHubCreateACheckRunResponse
+	278, // 294: protocol.GitHubService.ListCheckRunAnnotations:output_type -> protocol.GitHubListCheckRunAnnotationsResponse
+	279, // 295: protocol.GitHubService.RerequestACheckRun:output_type -> protocol.GitHubRerequestACheckRunResponse
+	280, // 296: protocol.GitHubService.ListCheckRunsInACheckSuite:output_type -> protocol.GitHubListCheckRunsInACheckSuiteResponse
+	280, // 297: protocol.GitHubService.ListCheckRunsForAGitReference:output_type -> protocol.GitHubListCheckRunsInACheckSuiteResponse
+	281, // 298: protocol.GitHubService.CreateACheckSuite:output_type -> protocol.GitHubCreateACheckSuiteResponse
+	282, // 299: protocol.GitHubService.UpdateRepositoryPreferencesForCheckSuites:output_type -> protocol.GitHubUpdateRepositoryPreferencesForCheckSuitesResponse
+	281, // 300: protocol.GitHubService.GetACheckSuite:output_type -> protocol.GitHubCreateACheckSuiteResponse
+	283, // 301: protocol.GitHubService.RerequestACheckSuite:output_type -> protocol.GitHubRerequestACheckSuiteResponse
+	284, // 302: protocol.GitHubService.ListCheckSuitesForAGitReference:output_type -> protocol.GitHubListCheckSuitesForAGitReferenceResponse
+	285, // 303: protocol.GitHubService.ListIssueCommentsForARepository:output_type -> protocol.GitHubListIssueCommentsForARepositoryResponse
+	286, // 304: protocol.GitHubService.GetAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
+	286, // 305: protocol.GitHubService.UpdateAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
+	287, // 306: protocol.GitHubService.DeleteAnIssueComment:output_type -> protocol.GitHubDeleteAnIssueCommentResponse
+	286, // 307: protocol.GitHubService.PinAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
+	288, // 308: protocol.GitHubService.UnpinAnIssueComment:output_type -> protocol.GitHubUnpinAnIssueCommentResponse
+	285, // 309: protocol.GitHubService.ListIssueComments:output_type -> protocol.GitHubListIssueCommentsForARepositoryResponse
+	286, // 310: protocol.GitHubService.CreateAnIssueComment:output_type -> protocol.GitHubGetAnIssueCommentResponse
+	289, // 311: protocol.GitHubService.ListFailedOrganizationInvitations:output_type -> protocol.GitHubListFailedOrganizationInvitationsResponse
+	289, // 312: protocol.GitHubService.ListPendingOrganizationInvitations:output_type -> protocol.GitHubListFailedOrganizationInvitationsResponse
+	290, // 313: protocol.GitHubService.CreateAnOrganizationInvitation:output_type -> protocol.GitHubCreateAnOrganizationInvitationResponse
+	291, // 314: protocol.GitHubService.CancelAnOrganizationInvitation:output_type -> protocol.GitHubCancelAnOrganizationInvitationResponse
+	292, // 315: protocol.GitHubService.ListOrganizationInvitationTeams:output_type -> protocol.GitHubListOrganizationInvitationTeamsResponse
+	293, // 316: protocol.GitHubService.ListOrganizationMembers:output_type -> protocol.GitHubListOrganizationMembersResponse
+	294, // 317: protocol.GitHubService.CheckOrganizationMembershipForAUser:output_type -> protocol.GitHubCheckOrganizationMembershipForAUserResponse
+	295, // 318: protocol.GitHubService.RemoveAnOrganizationMember:output_type -> protocol.GitHubRemoveAnOrganizationMemberResponse
+	296, // 319: protocol.GitHubService.GetOrganizationMembershipForAUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
+	296, // 320: protocol.GitHubService.SetOrganizationMembershipForAUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
+	297, // 321: protocol.GitHubService.RemoveOrganizationMembershipForAUser:output_type -> protocol.GitHubRemoveOrganizationMembershipForAUserResponse
+	293, // 322: protocol.GitHubService.ListPublicOrganizationMembers:output_type -> protocol.GitHubListOrganizationMembersResponse
+	298, // 323: protocol.GitHubService.CheckPublicOrganizationMembershipForAUser:output_type -> protocol.GitHubCheckPublicOrganizationMembershipForAUserResponse
+	299, // 324: protocol.GitHubService.SetPublicOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubSetPublicOrganizationMembershipForTheAuthenticatedUserResponse
+	300, // 325: protocol.GitHubService.RemovePublicOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubRemovePublicOrganizationMembershipForTheAuthenticatedUserResponse
+	301, // 326: protocol.GitHubService.ListOrganizationMembershipsForTheAuthenticatedUser:output_type -> protocol.GitHubListOrganizationMembershipsForTheAuthenticatedUserResponse
+	296, // 327: protocol.GitHubService.GetAnOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
+	296, // 328: protocol.GitHubService.UpdateAnOrganizationMembershipForTheAuthenticatedUser:output_type -> protocol.GitHubGetOrganizationMembershipForAUserResponse
+	302, // 329: protocol.GitHubService.ListOrganizations:output_type -> protocol.GitHubListOrganizationsResponse
+	303, // 330: protocol.GitHubService.GetAnOrganization:output_type -> protocol.GitHubGetAnOrganizationResponse
+	303, // 331: protocol.GitHubService.UpdateAnOrganization:output_type -> protocol.GitHubGetAnOrganizationResponse
+	304, // 332: protocol.GitHubService.DeleteAnOrganization:output_type -> protocol.GitHubDeleteAnOrganizationResponse
+	305, // 333: protocol.GitHubService.ListAppInstallationsForAnOrganization:output_type -> protocol.GitHubListAppInstallationsForAnOrganizationResponse
+	306, // 334: protocol.GitHubService.GetImmutableReleasesSettingsForAnOrganization:output_type -> protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationResponse
+	307, // 335: protocol.GitHubService.SetImmutableReleasesSettingsForAnOrganization:output_type -> protocol.GitHubSetImmutableReleasesSettingsForAnOrganizationResponse
+	308, // 336: protocol.GitHubService.ListSelectedRepositoriesForImmutableReleasesEnforcement:output_type -> protocol.GitHubListSelectedRepositoriesForImmutableReleasesEnforcementResponse
+	309, // 337: protocol.GitHubService.SetSelectedRepositoriesForImmutableReleasesEnforcement:output_type -> protocol.GitHubSetSelectedRepositoriesForImmutableReleasesEnforcementResponse
+	310, // 338: protocol.GitHubService.EnableASelectedRepositoryForImmutableReleasesInAnOrganization:output_type -> protocol.GitHubEnableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
+	311, // 339: protocol.GitHubService.DisableASelectedRepositoryForImmutableReleasesInAnOrganization:output_type -> protocol.GitHubDisableASelectedRepositoryForImmutableReleasesInAnOrganizationResponse
+	312, // 340: protocol.GitHubService.EnableOrDisableASecurityFeatureForAnOrganization:output_type -> protocol.GitHubEnableOrDisableASecurityFeatureForAnOrganizationResponse
+	302, // 341: protocol.GitHubService.ListOrganizationsForTheAuthenticatedUser:output_type -> protocol.GitHubListOrganizationsResponse
+	302, // 342: protocol.GitHubService.ListOrganizationsForAUser:output_type -> protocol.GitHubListOrganizationsResponse
+	313, // 343: protocol.GitHubService.ListIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
+	313, // 344: protocol.GitHubService.ListOrganizationIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
+	313, // 345: protocol.GitHubService.ListRepositoryIssues:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
+	314, // 346: protocol.GitHubService.CreateAnIssue:output_type -> protocol.GitHubCreateAnIssueResponse
+	314, // 347: protocol.GitHubService.GetAnIssue:output_type -> protocol.GitHubCreateAnIssueResponse
+	315, // 348: protocol.GitHubService.UpdateAnIssue:output_type -> protocol.GitHubUpdateAnIssueResponse
+	316, // 349: protocol.GitHubService.LockAnIssue:output_type -> protocol.GitHubLockAnIssueResponse
+	317, // 350: protocol.GitHubService.UnlockAnIssue:output_type -> protocol.GitHubUnlockAnIssueResponse
+	318, // 351: protocol.GitHubService.ListIssueSuggestions:output_type -> protocol.GitHubListIssueSuggestionsResponse
+	319, // 352: protocol.GitHubService.ApproveAnIssueSuggestion:output_type -> protocol.GitHubApproveAnIssueSuggestionResponse
+	319, // 353: protocol.GitHubService.DismissAnIssueSuggestion:output_type -> protocol.GitHubApproveAnIssueSuggestionResponse
+	313, // 354: protocol.GitHubService.ListUserAccountIssuesAssignedToTheAuthenticatedUser:output_type -> protocol.GitHubListIssuesAssignedToTheAuthenticatedUserResponse
+	320, // 355: protocol.GitHubService.ListOrganizationRepositories:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
+	321, // 356: protocol.GitHubService.CreateAnOrganizationRepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
+	321, // 357: protocol.GitHubService.GetARepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
+	321, // 358: protocol.GitHubService.UpdateARepository:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
+	322, // 359: protocol.GitHubService.DeleteARepository:output_type -> protocol.GitHubDeleteARepositoryResponse
+	323, // 360: protocol.GitHubService.ListRepositoryActivities:output_type -> protocol.GitHubListRepositoryActivitiesResponse
+	324, // 361: protocol.GitHubService.CheckIfDependabotSecurityUpdatesAreEnabledForARepository:output_type -> protocol.GitHubCheckIfDependabotSecurityUpdatesAreEnabledForARepositoryResponse
+	325, // 362: protocol.GitHubService.EnableDependabotSecurityUpdates:output_type -> protocol.GitHubEnableDependabotSecurityUpdatesResponse
+	326, // 363: protocol.GitHubService.DisableDependabotSecurityUpdates:output_type -> protocol.GitHubDisableDependabotSecurityUpdatesResponse
+	327, // 364: protocol.GitHubService.ListCODEOWNERSErrors:output_type -> protocol.GitHubListCODEOWNERSErrorsResponse
+	328, // 365: protocol.GitHubService.ListRepositoryContributors:output_type -> protocol.GitHubListRepositoryContributorsResponse
+	329, // 366: protocol.GitHubService.CreateARepositoryDispatchEvent:output_type -> protocol.GitHubCreateARepositoryDispatchEventResponse
+	330, // 367: protocol.GitHubService.GetTheHashAlgorithmForARepository:output_type -> protocol.GitHubGetTheHashAlgorithmForARepositoryResponse
+	331, // 368: protocol.GitHubService.CheckIfImmutableReleasesAreEnabledForARepository:output_type -> protocol.GitHubCheckIfImmutableReleasesAreEnabledForARepositoryResponse
+	332, // 369: protocol.GitHubService.EnableImmutableReleases:output_type -> protocol.GitHubEnableImmutableReleasesResponse
+	333, // 370: protocol.GitHubService.DisableImmutableReleases:output_type -> protocol.GitHubDisableImmutableReleasesResponse
+	334, // 371: protocol.GitHubService.ListRepositoryLanguages:output_type -> protocol.GitHubListRepositoryLanguagesResponse
+	335, // 372: protocol.GitHubService.CheckIfPrivateVulnerabilityReportingIsEnabledForARepository:output_type -> protocol.GitHubCheckIfPrivateVulnerabilityReportingIsEnabledForARepositoryResponse
+	336, // 373: protocol.GitHubService.EnablePrivateVulnerabilityReportingForARepository:output_type -> protocol.GitHubEnablePrivateVulnerabilityReportingForARepositoryResponse
+	337, // 374: protocol.GitHubService.DisablePrivateVulnerabilityReportingForARepository:output_type -> protocol.GitHubDisablePrivateVulnerabilityReportingForARepositoryResponse
+	338, // 375: protocol.GitHubService.ListRepositoryTags:output_type -> protocol.GitHubListRepositoryTagsResponse
+	339, // 376: protocol.GitHubService.ListRepositoryTeams:output_type -> protocol.GitHubListRepositoryTeamsResponse
+	340, // 377: protocol.GitHubService.GetAllRepositoryTopics:output_type -> protocol.GitHubGetAllRepositoryTopicsResponse
+	340, // 378: protocol.GitHubService.ReplaceAllRepositoryTopics:output_type -> protocol.GitHubGetAllRepositoryTopicsResponse
+	341, // 379: protocol.GitHubService.TransferARepository:output_type -> protocol.GitHubTransferARepositoryResponse
+	342, // 380: protocol.GitHubService.CheckIfVulnerabilityAlertsAreEnabledForARepository:output_type -> protocol.GitHubCheckIfVulnerabilityAlertsAreEnabledForARepositoryResponse
+	343, // 381: protocol.GitHubService.EnableVulnerabilityAlerts:output_type -> protocol.GitHubEnableVulnerabilityAlertsResponse
+	344, // 382: protocol.GitHubService.DisableVulnerabilityAlerts:output_type -> protocol.GitHubDisableVulnerabilityAlertsResponse
+	321, // 383: protocol.GitHubService.CreateARepositoryUsingATemplate:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
+	320, // 384: protocol.GitHubService.ListPublicRepositories:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
+	345, // 385: protocol.GitHubService.ListRepositoriesForTheAuthenticatedUser:output_type -> protocol.GitHubListRepositoriesForTheAuthenticatedUserResponse
+	321, // 386: protocol.GitHubService.CreateARepositoryForTheAuthenticatedUser:output_type -> protocol.GitHubCreateAnOrganizationRepositoryResponse
+	320, // 387: protocol.GitHubService.ListRepositoriesForAUser:output_type -> protocol.GitHubListOrganizationRepositoriesResponse
+	346, // 388: protocol.GitHubService.GetRepositoryContent:output_type -> protocol.GitHubGetRepositoryContentResponse
+	347, // 389: protocol.GitHubService.GetARepositoryREADME:output_type -> protocol.GitHubGetARepositoryREADMEResponse
+	347, // 390: protocol.GitHubService.GetARepositoryREADMEForADirectory:output_type -> protocol.GitHubGetARepositoryREADMEResponse
+	348, // 391: protocol.GitHubService.CreateOrUpdateFileContents:output_type -> protocol.GitHubCreateOrUpdateFileContentsResponse
+	349, // 392: protocol.GitHubService.DeleteAFile:output_type -> protocol.GitHubDeleteAFileResponse
+	350, // 393: protocol.GitHubService.CreateAReference:output_type -> protocol.GitHubCreateAReferenceResponse
+	351, // 394: protocol.GitHubService.ListDeliveriesForAnAppWebhook:output_type -> protocol.GitHubListDeliveriesForAnAppWebhookResponse
+	352, // 395: protocol.GitHubService.RedeliverADeliveryForAnAppWebhook:output_type -> protocol.GitHubRedeliverADeliveryForAnAppWebhookResponse
+	353, // 396: protocol.GitHubService.GetARepositoryInstallationForTheAuthenticatedApp:output_type -> protocol.GitHubGetARepositoryInstallationForTheAuthenticatedAppResponse
+	354, // 397: protocol.GitHubService.CreateAnInstallationAccessTokenForAnApp:output_type -> protocol.GitHubCreateAnInstallationAccessTokenForAnAppResponse
+	355, // 398: protocol.GitHubService.ListInstallationsForTheAuthenticatedApp:output_type -> protocol.GitHubListInstallationsForTheAuthenticatedAppResponse
+	356, // 399: protocol.GitHubService.ListRepositoriesAccessibleToTheAppInstallation:output_type -> protocol.GitHubListRepositoriesAccessibleToTheAppInstallationResponse
 	207, // [207:400] is the sub-list for method output_type
 	14,  // [14:207] is the sub-list for method input_type
 	14,  // [14:14] is the sub-list for extension type_name
@@ -2443,7 +2613,7 @@ func file_plugin_grpc_protocol_github_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_github_proto_rawDesc), len(file_plugin_grpc_protocol_github_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

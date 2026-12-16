@@ -584,6 +584,15 @@ message GitHubStatus {
   repeated TakenBuild artifacts = 9;
   // What of a workflow run's build was not installed, and why, oldest first.
   repeated string artifact_faults = 10;
+  // 「[Opus 5.5] Whether this node places each job GitHub says waits for a machine into」
+  // 「[Opus 5.5] etcd, under /backlog/.」
+  bool backlog = 11;
+}
+
+// 「[Opus 5.5] GitHubBacklog is what github backlog answers.」
+message GitHubBacklog {
+  // 「[Opus 5.5] Whether this node places waiting jobs into etcd now.」
+  bool enabled = 1;
 }
 
 // GitHubFrom is what github from answers: which GitHub a namespace spends now.

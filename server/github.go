@@ -70,6 +70,8 @@ type gitHubHost interface {
 	cometsMovedBy(forge.Push) []string
 	waitForward(forwardPayload) error
 	keepRoomComment(context.Context, *roomcomments.Comment) error
+	// 「[] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
+	backlogKeys() backlogKeeper
 }
 
 // TODO(forge): Credentials per forge host (see GitHubKeeper).
@@ -185,6 +187,7 @@ func (g *gitHub) signum() sigil.Signum {
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/runner"},
 				},
 				githubFollowSigil(),
+				githubBacklogSigil(),
 				githubForwardSigil(),
 				githubRelaySigil(),
 				githubAskSigils()[0],
@@ -199,6 +202,7 @@ func (g *gitHub) signum() sigil.Signum {
 			"webhook":      g.githubWebhook,
 			"webhook_path": g.githubWebhookPath,
 			"follow":       g.githubFollow,
+			"backlog":      g.githubBacklog,
 			"forward":      g.githubForward,
 			"relay":        g.githubRelay,
 			"ask":          g.githubAsk,
@@ -220,6 +224,7 @@ func (g *gitHub) githubStatus(ctx context.Context, _ sigil.Sent) (any, *protocol
 	g.host.fillBuilds(status)
 	_, status.Webhook = g.gitHubWebhook()
 	status.WebhookPath, status.WebhookUrl = settings.WebhookPath, g.webhookURL(settings.WebhookPath)
+	status.Backlog = settings.Backlog
 	follows, err := g.host.nodeRecords().Follows()
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
