@@ -269,6 +269,7 @@ func (s *PluginServer) Initialize(ctx context.Context, req *protocol.InitializeR
 			"embedding": req.EmbeddingEndpoint,
 			"mail":      req.MailEndpoint,
 			"github":    req.GithubEndpoint,
+			"sigil":     req.SigilEndpoint,
 		} {
 			key, value := EndpointFrom(service, handed).configKey(service)
 			pluginConfig[key] = value

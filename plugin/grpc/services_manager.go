@@ -33,6 +33,7 @@ type ServiceEndpoints struct {
 	Fetch        ServiceEndpoint
 	Mail         ServiceEndpoint
 	GitHub       ServiceEndpoint
+	Sigil        ServiceEndpoint
 	AuthToken    string
 }
 
@@ -66,6 +67,8 @@ type ServicesManager struct {
 	mailServer         *grpc.Server
 	mailSrv            *services.MailServer // wired once the node has Users and its DID
 	githubServer       *grpc.Server
+	sigilServer        *grpc.Server
+	sigilSrv           *services.SigilServer // 「[Opus 5.5] handed what asks the node's sigils once they are served」
 	github             handedGitHub // the node's GitHubService, handed before Start
 	logger             *zap.SugaredLogger
 	// running is every service server that started, in the order it did.
@@ -155,6 +158,7 @@ func (m *ServicesManager) Start(ctx context.Context, store ats.AttestationStore,
 	m.scheduleSrv = services.NewScheduleServer(scheduleStore, authToken, m.logger)
 	m.fetchSrv = services.NewFetchServer(store, authToken, m.node, m.fetchCfg, m.logger)
 	m.mailSrv = services.NewMailServer(authToken, m.logger)
+	m.sigilSrv = services.NewSigilServer(authToken)
 
 	m.endpointsMu.Lock()
 	defer m.endpointsMu.Unlock()
@@ -232,6 +236,11 @@ func (m *ServicesManager) Start(ctx context.Context, store ats.AttestationStore,
 	// Start GitHub service, as the namespace each plugin stands in (ADR-043)
 	m.endpoints.GitHub = m.startOptional("github", func() (string, error) {
 		return m.startGitHubService(ctx)
+	})
+
+	// 「[Opus 5.5] Start the sigil service: every sigil the node serves, asked by a plugin.」
+	m.endpoints.Sigil = m.startOptional("sigil", func() (string, error) {
+		return m.startSigilService(ctx)
 	})
 
 	return nil
@@ -492,6 +501,24 @@ func (m *ServicesManager) startMailService(ctx context.Context) (string, error) 
 	return m.serveAt(ctx, "Mail", m.mailServer, listener, &m.endpoints.Mail), nil
 }
 
+func (m *ServicesManager) startSigilService(ctx context.Context) (string, error) {
+	listener, err := listenLocal()
+	if err != nil {
+		return "", err
+	}
+
+	m.sigilServer = grpc.NewServer()
+	protocol.RegisterSigilServiceServer(m.sigilServer, m.sigilSrv)
+
+	return m.serveAt(ctx, "Sigil", m.sigilServer, listener, &m.endpoints.Sigil), nil
+}
+
+// 「[Opus 5.5] SetSigilAsker hands the sigil service what asks the node's sigils. Until then a」
+// 「[Opus 5.5] plugin asking one is told the node has not finished starting.」
+func (m *ServicesManager) SetSigilAsker(asker services.SigilAsker) {
+	m.sigilSrv.SetAsker(asker)
+}
+
 // MailServer is the mail service, for what the node mails in its own name
 // (ADR-042). Made by Start whether or not its server came to serve plugins.
 func (m *ServicesManager) MailServer() *services.MailServer {
@@ -528,6 +555,7 @@ func (m *ServicesManager) SetPluginStores(plugins services.PluginStores) {
 // SetPluginNames hands the mail service which plugin each token the node handed out is for.
 func (m *ServicesManager) SetPluginNames(plugins services.PluginNames) {
 	m.mailSrv.SetPluginNames(plugins)
+	m.sigilSrv.SetPluginNames(plugins)
 	// The file service knows a plugin by its own token too: one standing in a
 	// namespace is handed that and not the shared one.
 	if m.fileSrv != nil {
