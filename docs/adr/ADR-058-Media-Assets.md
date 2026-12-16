@@ -12,6 +12,7 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 "- [[Envato]] assets that we already have and use, made searchable."
 "- Relating User Quotes to Digital Imagery"
 "- ai image horde data we create can go in there."
+“”
 "- Media sent to the QNTX app could be added to our Media vault"
 
 ## 「[Fable 5.2] An asset is its bytes」
