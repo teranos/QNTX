@@ -1058,18 +1058,21 @@ func (x *GitHubBacklog) GetEnabled() bool {
 // 「[Opus 5.5] GitHubRuns is what github runs answers: whether this node starts runners of one」
 // 「[Opus 5.5] job each for jobs that wait in etcd, as what, and what its last look came to.」
 type GitHubRuns struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Enabled bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 「[Opus 5.5] Whether this node starts runners of one job each now.」
+	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// 「[Opus 5.5] The labels this machine serves, besides self-hosted.」
 	Labels []string `protobuf:"bytes,2,rep,name=labels,proto3" json:"labels,omitempty"`
-	// 「[Opus 5.5] Who a runner runs as, and the slice it runs in; empty is the node's own.」
-	User  string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	// 「[Opus 5.5] Who a runner runs as; empty is the node's own user.」
+	User string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
+	// 「[Opus 5.5] The systemd slice a runner runs in; empty is the node's own.」
 	Slice string `protobuf:"bytes,4,opt,name=slice,proto3" json:"slice,omitempty"`
 	// 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
 	// 「[Opus 5.5] runner is started.」
 	MaxSteal int32 `protobuf:"varint,5,opt,name=max_steal,json=maxSteal,proto3" json:"max_steal,omitempty"`
-	// 「[Opus 5.5] What the node's last look came to, and the runner it runs, if one.」
-	Last          string `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`
+	// 「[Opus 5.5] What the node's last look for a job came to.」
+	Last string `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`
+	// 「[Opus 5.5] The runner this node runs now; empty when none.」
 	Running       string `protobuf:"bytes,7,opt,name=running,proto3" json:"running,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

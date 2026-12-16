@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -110,9 +111,13 @@ func backlogNode(t *testing.T) (*gitHub, *backlogHeld, func(event string, body [
 	keys := &backlogHeld{held: map[string]string{}, revision: map[string]int64{}, goesAfter: map[string]time.Duration{}}
 	s.backlogKept = keys
 	g := &gitHub{host: commentsHost{QNTXServer: s}}
+	// 「[Opus 5.5] Each delivery its own id: the webhook answers one it took already without」
+	// 「[Opus 5.5] handling it again.」
+	sent := 0
 	deliver := func(event string, body []byte) (int, map[string]any) {
+		sent++
 		w := httptest.NewRecorder()
-		g.HandleGitHubWebhook(w, signedDelivery(t, secret, event, "delivery", body))
+		g.HandleGitHubWebhook(w, signedDelivery(t, secret, event, fmt.Sprintf("delivery-%d", sent), body))
 		var answered map[string]any
 		if w.Code == http.StatusOK {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())

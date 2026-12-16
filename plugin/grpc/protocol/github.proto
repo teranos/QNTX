@@ -599,17 +599,20 @@ message GitHubBacklog {
 // 「[Opus 5.5] GitHubRuns is what github runs answers: whether this node starts runners of one」
 // 「[Opus 5.5] job each for jobs that wait in etcd, as what, and what its last look came to.」
 message GitHubRuns {
+  // 「[Opus 5.5] Whether this node starts runners of one job each now.」
   bool enabled = 1;
   // 「[Opus 5.5] The labels this machine serves, besides self-hosted.」
   repeated string labels = 2;
-  // 「[Opus 5.5] Who a runner runs as, and the slice it runs in; empty is the node's own.」
+  // 「[Opus 5.5] Who a runner runs as; empty is the node's own user.」
   string user = 3;
+  // 「[Opus 5.5] The systemd slice a runner runs in; empty is the node's own.」
   string slice = 4;
   // 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
   // 「[Opus 5.5] runner is started.」
   int32 max_steal = 5;
-  // 「[Opus 5.5] What the node's last look came to, and the runner it runs, if one.」
+  // 「[Opus 5.5] What the node's last look for a job came to.」
   string last = 6;
+  // 「[Opus 5.5] The runner this node runs now; empty when none.」
   string running = 7;
 }
 
