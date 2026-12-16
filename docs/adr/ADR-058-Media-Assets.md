@@ -6,7 +6,7 @@ Relates to: [[ADR-049-Obsidian]], [[ADR-054-ROOT-SHAKE]], [[ADR-055-Agent-Memory
 From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 
 "What's interesting is that TwelveLabs can do a lot for us probably."
-"Like, some idea's are;"
+"Like, some idea's are;
 "- making the TwelveLabs data available in [[ADR-057-Agent-Rooms|Rooms]],"
 "- Storing Screenshot's taken with [[ADR-054-ROOT-SHAKE|ROOT SHAKE]],"
 "- [[Envato]] assets that we already have and use, made searchable."
