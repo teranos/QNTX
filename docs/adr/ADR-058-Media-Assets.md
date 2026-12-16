@@ -73,8 +73,8 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 
 
 「[Fable 5.2] The node keeps a recording.」
-- [ ] 「[Fable 5.2] The node answers a kept file with its name, `sha256:<hex>`.」
-- [ ] 「[Fable 5.2] The node attests each file it keeps: the name, who brought it, that it holds it, and the TwelveLabs-shaped facts.」
+「[Fable 5.2] The node answers a kept file with its name, `sha256:<hex>`.」
+「[Fable 5.2] The node attests each file it keeps: the name, who brought it, that it holds it, and the TwelveLabs-shaped facts.」
 
 ## 「[Fable 5.2] After」
 
