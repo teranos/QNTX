@@ -3,7 +3,7 @@
 Date: 2026-11-14
 Status: Decided, mostly implemented. Next up is [[iOS Widgets]]
 
-What waits on a person is a Live Activity
+「[Opus 5.5] What waits on a person is a Live Activity」
 "the magic island on iPhone and OSX"
 
 ## The rule
