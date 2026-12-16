@@ -348,6 +348,16 @@
     ]
   },
   {
+    "name": "github_forwards",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/github_forward.go"
+    ]
+  },
+  {
     "name": "github_room_comments",
     "sqlite": true,
     "duckdb": false,
@@ -480,6 +490,16 @@
   },
   {
     "name": "sentry_day_raised",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry_day.go"
+    ]
+  },
+  {
+    "name": "sentry_project_said",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
