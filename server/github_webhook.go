@@ -205,6 +205,9 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, status, err.Error())
 			return
 		}
+		if strings.HasPrefix(waiting, "placed ") {
+			g.oneJobs().kick()
+		}
 		// A pull request, its checks and main's CI are what approvals read
 		// (ADR-052). Every other event is taken and nothing is done with it.
 		touched, err := g.host.approvalsFromGitHub(r.Context(), event, body)

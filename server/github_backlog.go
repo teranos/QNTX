@@ -64,6 +64,9 @@ const (
 type backlogKeeper interface {
 	Held(key string) (value []byte, revision int64, err error)
 	Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error)
+	// 「[Opus 5.5] Waiting is every key under the backlog's prefix and what it holds, each a」
+	// 「[Opus 5.5] whole key: what a node looks through for a job its machine could take.」
+	Waiting() (map[string][]byte, error)
 }
 
 // 「[Fable 5.2] TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.」

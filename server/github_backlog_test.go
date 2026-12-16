@@ -50,6 +50,17 @@ func (b *backlogHeld) Put(key string, revision int64, value []byte, goesAfter ti
 	return true, nil
 }
 
+func (b *backlogHeld) Waiting() (map[string][]byte, error) {
+	if b.refuses != nil {
+		return nil, b.refuses
+	}
+	waiting := make(map[string][]byte, len(b.held))
+	for key, value := range b.held {
+		waiting[key] = []byte(value)
+	}
+	return waiting, nil
+}
+
 func (b *backlogHeld) write(key, value string, goesAfter time.Duration) {
 	b.puts++
 	b.held[key] = value

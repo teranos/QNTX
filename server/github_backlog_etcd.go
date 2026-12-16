@@ -3,6 +3,7 @@
 package server
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -60,6 +61,24 @@ func (e *etcdBacklogKeys) Held(key string) ([]byte, int64, error) {
 		return nil, 0, e.failed(err)
 	}
 	return read[key].Value, read[key].Revision, nil
+}
+
+func (e *etcdBacklogKeys) Waiting() (map[string][]byte, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	keys, err := e.opened()
+	if err != nil {
+		return nil, err
+	}
+	held, err := keys.Held()
+	if err != nil {
+		return nil, e.failed(err)
+	}
+	whole := make(map[string][]byte, len(held))
+	for name, value := range held {
+		whole[backlogPrefix+strings.TrimPrefix(name, "/")] = value
+	}
+	return whole, nil
 }
 
 func (e *etcdBacklogKeys) Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error) {

@@ -595,6 +595,24 @@ message GitHubBacklog {
   bool enabled = 1;
 }
 
+// "it was the resource aware part that was really like, important here"
+// 「[Opus 5.5] GitHubRuns is what github runs answers: whether this node starts runners of one」
+// 「[Opus 5.5] job each for jobs that wait in etcd, as what, and what its last look came to.」
+message GitHubRuns {
+  bool enabled = 1;
+  // 「[Opus 5.5] The labels this machine serves, besides self-hosted.」
+  repeated string labels = 2;
+  // 「[Opus 5.5] Who a runner runs as, and the slice it runs in; empty is the node's own.」
+  string user = 3;
+  string slice = 4;
+  // 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
+  // 「[Opus 5.5] runner is started.」
+  int32 max_steal = 5;
+  // 「[Opus 5.5] What the node's last look came to, and the runner it runs, if one.」
+  string last = 6;
+  string running = 7;
+}
+
 // GitHubFrom is what github from answers: which GitHub a namespace spends now.
 message GitHubFrom {
   // The namespace, as it was created.
