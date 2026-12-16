@@ -7,12 +7,12 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 
 "What's interesting is that TwelveLabs can do a lot for us probably."
 "Like, some idea's are;
-"- making the TwelveLabs data available in [[ADR-057-Agent-Rooms|Rooms]],"
-"- Storing Screenshot's taken with [[ADR-054-ROOT-SHAKE|ROOT SHAKE]],"
+"- making the TwelveLabs data available in [[ADR-057-Agent-Rooms|Rooms]],
+"- Storing Screenshot's taken with [[ADR-054-ROOT-SHAKE|ROOT SHAKE]],
 "- [[Envato]] assets that we already have and use, made searchable."
-"- Relating User Quotes to Digital Imagery"
-"- ai image horde data we create can go in there."
-“Pinterest MCP”
+"- Relating User Quotes to Digital Imagery
+"- ai image horde data we create can go in there.
+“Pinterest MCP
 "- Media sent to the QNTX app could be added to our Media vault"
 
 ## 「[Fable 5.2] An asset is its bytes」
