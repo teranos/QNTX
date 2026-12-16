@@ -28,7 +28,7 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 
 ## 「[Fable 5.2] Holding is said, not built」
 
-"k would be storing media assets"
+"QNTX-NoNode would be storing media assets"
 
 - 「[Fable 5.2] A node that keeps an asset's bytes attests that it holds them. K holds. A node that receives bytes and does not keep them hands them to one that does, and the name is unchanged by the trip.」
 - 「[Fable 5.2] Where an asset is, is read from who attests holding it. A holder that is lost loses a copy and no identity.」
