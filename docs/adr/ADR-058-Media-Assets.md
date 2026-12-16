@@ -82,5 +82,4 @@ From: [[2026-11-11-eleven-i-meant-twelve-labs]]
 
 - [ ] 「[Fable 5.2] A node hands what it received to the node that holds.」
 - [ ] 「[Fable 5.2] A provider plugin hands a copy to TwelveLabs and attests the id it was given.」
-- [ ] 「[Fable 5.2] A Room message names an asset, and plays it.」
 - [ ] 「[Fable 5.2] A spoken quote names its recording.」
