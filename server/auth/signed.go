@@ -162,6 +162,9 @@ func (h *Handler) signsForItsPeople(did string) bool {
 	return false
 }
 
+// 「[Fable 5.2] SignsForItsPeople is signsForItsPeople, asked from outside the gate.」
+func (h *Handler) SignsForItsPeople(did string) bool { return h.signsForItsPeople(did) }
+
 // primaryDIDFresh is how long the DID a primary said is kept before a signer
 // other than it makes the node ask again.
 const primaryDIDFresh = time.Minute

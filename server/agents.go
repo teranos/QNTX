@@ -21,6 +21,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -342,7 +343,7 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(s.nodeDID.PrivateKey, purpose, home)
+	agent, err := s.clustersAgent(s.nodeDID.PrivateKey, namespace, purpose, home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
 	}
@@ -373,6 +374,13 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 type agentsHeld struct {
 	mu   sync.Mutex
 	held map[string]*rootAgent
+}
+
+// 「[Fable 5.2] all is each agent held, by its purpose.」
+func (a *agentsHeld) all() map[string]*rootAgent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return maps.Clone(a.held)
 }
 
 // of is the agent held under purpose, and whether one is.
@@ -571,7 +579,7 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(node.PrivateKey, agentPurpose(namespace, model), home)
+	agent, err := s.clustersAgent(node.PrivateKey, namespace, agentPurpose(namespace, model), home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " in Pi has no key of its own: " + err.Error()}
 	}

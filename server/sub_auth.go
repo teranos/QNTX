@@ -402,6 +402,9 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		s.keepPresent(keeper)
 		authHandler.Present = s.peerPresent
 	}
+	if err := s.standInCluster(s.deps.cfg, authHandler.SignsForItsPeople); err != nil {
+		return err
+	}
 	// Every other door am.toml names. The node's own relying party is
 	// already the door onto default; a door that cannot work is refused here
 	// rather than when somebody arrives at it, and one bad door does not take
