@@ -54,9 +54,11 @@ func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org str
 	changed, err := gh.UpdateABudgetForAnOrganization(as, &protocol.GitHubUpdateABudgetForAnOrganizationRequest{Org: org, BudgetId: old.GetId(), BudgetAmount: dollars})
 	if err := saidNo(err, changed); err == nil {
 		return "changed where it stands", nil
-	} else if answeredTo(changed, http.MethodPatch) != http.StatusForbidden {
+	} else if refused := answeredTo(changed, http.MethodPatch); refused != http.StatusForbidden && refused != http.StatusNotFound {
 		return "", errors.Wrapf(err, "GitHub did not change the Actions budget of %s", org)
 	}
+	// 「[Opus 5.5] GitHub answered the App's PATCH of the budget it had just listed with 404 Not found. (sbvh-nl,」
+	// 「[Opus 5.5] 2026-12-17): that is GitHub not letting the App there, as a 403 would be.」
 	stops := old.GetPreventFurtherUsage()
 	made, err := gh.CreateABudgetForAnOrganization(as, &protocol.GitHubCreateABudgetForAnOrganizationRequest{
 		Org: org, BudgetAmount: dollars, PreventFurtherUsage: &stops, BudgetAlerting: old.GetBudgetAlerting(),

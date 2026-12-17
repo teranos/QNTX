@@ -586,3 +586,18 @@ func TestAMonthIsWholeDollars(t *testing.T) {
 	}
 	assert.Empty(t, gh.took())
 }
+
+// 「[Opus 5.5] GitHub answers the App's change of a budget it just listed with 404: that, too, makes it anew.」
+func TestAMonthGitHubSaysIsNotFoundIsMadeAnew(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	ctx := context.Background()
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	gh.took()
+	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
+
+	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 21}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"change a 21", "make actions organization 21 stops=true alerts=[someone]", "take a"}, gh.took())
+	assert.Equal(t, 21.0, *said.Owners[0].Max)
+}
