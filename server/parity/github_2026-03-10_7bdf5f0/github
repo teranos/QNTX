@@ -57,6 +57,22 @@
     statuses                                                                                            100  protocol.GitHubAppsAppsAppPermissions.statuses, protocol.GitHubOrgsOrgsAppPermissions.statuses
     vulnerability_alerts                                                                                100  protocol.GitHubAppsAppsAppPermissions.vulnerability_alerts, protocol.GitHubOrgsOrgsAppPermissions.vulnerability_alerts
     workflows                                                                                           100  protocol.GitHubAppsAppsAppPermissions.workflows, protocol.GitHubOrgsOrgsAppPermissions.workflows
+  billing-usage-report                                                                                    0
+  billing-usage-report.usageItems                                                                         0
+  billing-usage-report-user                                                                               0
+  billing-usage-report-user.usageItems                                                                    0
+  budget                                                                                                 72
+    budget_alerting                                                                                     100  protocol.GitHubBillingBudgetsBudget.budget_alerting
+    budget_amount                                                                                       100  protocol.GitHubBillingBudgetsBudget.budget_amount
+    budget_entity_name                                                                                  100  protocol.GitHubBillingBudgetsBudget.budget_entity_name
+    budget_product_sku                                                                                  100  protocol.GitHubBillingBudgetsBudget.budget_product_sku
+    budget_scope                                                                                        100  protocol.GitHubBillingBudgetsBudget.budget_scope
+    budget_type                                                                                         100  protocol.GitHubBillingBudgetsBudget.budget_type
+    consumed_amount                                                                                       0
+    expires_at                                                                                            0
+    id                                                                                                  100  protocol.GitHubBillingBudgetsBudget.id
+    prevent_further_usage                                                                               100  protocol.GitHubBillingBudgetsBudget.prevent_further_usage
+    user                                                                                                  0
   content-file                                                                                           78
     _links                                                                                                0
     content                                                                                             100  protocol.GitHubGetARepositoryREADMEResponse.content
@@ -86,6 +102,13 @@
   file-commit.commit.verification                                                                         0
   file-commit.content                                                                                     0
   file-commit.content._links                                                                              0
+  get_all_budgets                                                                                        60
+    budgets                                                                                             100  protocol.GitHubGetAllBudgetsForAnOrganizationResponse.budgets
+    effective_budget                                                                                      0
+    has_next_page                                                                                       100  protocol.GitHubGetAllBudgetsForAnOrganizationResponse.has_next_page
+    total_count                                                                                         100  protocol.GitHubGetAllBudgetsForAnOrganizationResponse.total_count
+    user                                                                                                  0
+  get_all_budgets.effective_budget                                                                        0
   git-ref.object                                                                                          0
   integration                                                                                            92
     client_id                                                                                           100  protocol.GitHubBranchesBranchesGitHubApp.client_id
@@ -173,6 +196,12 @@
   review-custom-gates-comment-required                                                                    0
   review-custom-gates-state-required                                                                      0
   GET /installation/repositories 200.repositories                                                         0
+  GET /organizations/{org}/settings/billing/budgets                                                      80
+    org                                                                                                 100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.org
+    page                                                                                                100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.page
+    per_page                                                                                            100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.per_page
+    scope                                                                                               100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.scope
+    user                                                                                                  0
   GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts 200                                           0
   POST /repos/{owner}/{repo}/actions/runs/{run_id}/deployment_protection_rule                            50
     owner                                                                                               100  protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest.owner
@@ -298,7 +327,7 @@
     merge_action                                                                                        100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.merge_action
     merge_method                                                                                        100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.merge_method
     sha                                                                                                 100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.sha
-  403 at 100 not shown, all shows them
+  406 at 100 not shown, all shows them
 
   out of spec
     protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest follows no column with namespace
@@ -403,6 +432,8 @@
     protocol.GitHubGetAWorkflowRunAttemptRequest follows no column with namespace
     protocol.GitHubGetAWorkflowRunRequest follows no column with namespace
     protocol.GitHubGetAWorkflowRunResponse follows no column with error, success
+    protocol.GitHubGetAllBudgetsForAnOrganizationRequest follows no column with namespace
+    protocol.GitHubGetAllBudgetsForAnOrganizationResponse follows no column with error, success
     protocol.GitHubGetAllRepositoryTopicsRequest follows no column with namespace
     protocol.GitHubGetAllRepositoryTopicsResponse follows no column with error, success
     protocol.GitHubGetAllRequestedReviewersForAPullRequestRequest follows no column with namespace
@@ -415,6 +446,10 @@
     protocol.GitHubGetAnOrganizationMembershipForTheAuthenticatedUserRequest follows no column with namespace
     protocol.GitHubGetAnOrganizationRequest follows no column with namespace
     protocol.GitHubGetAnOrganizationResponse follows no column with error, success
+    protocol.GitHubGetBillingUsageReportForAUserRequest follows no column with namespace
+    protocol.GitHubGetBillingUsageReportForAUserResponse follows no column with error, success
+    protocol.GitHubGetBillingUsageReportForAnOrganizationRequest follows no column with namespace
+    protocol.GitHubGetBillingUsageReportForAnOrganizationResponse follows no column with error, success
     protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationRequest follows no column with namespace
     protocol.GitHubGetImmutableReleasesSettingsForAnOrganizationResponse follows no column with error, success
     protocol.GitHubGetOrganizationMembershipForAUserRequest follows no column with namespace
@@ -553,6 +588,8 @@
     protocol.GitHubPullsCommentsReactionRollup.minus_1 → reaction-rollup.minus_1, which the schema does not have
     protocol.GitHubIssuesCommentsReactionRollup.plus_1 → reaction-rollup.plus_1, which the schema does not have
     protocol.GitHubIssuesCommentsReactionRollup.minus_1 → reaction-rollup.minus_1, which the schema does not have
+    protocol.GitHubGetBillingUsageReportForAUserResponse.usage_items → billing-usage-report-user.usage_items, which the schema does not have
+    protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.usage_items → billing-usage-report.usage_items, which the schema does not have
     protocol.GitHubGetRepositoryContentResponse.items → GET /repos/{owner}/{repo}/contents/{path} 200.items, which the schema does not have
     protocol.GitHubGetRepositoryContentResponse.answered → GET /repos/{owner}/{repo}/contents/{path} 200.answered, which the schema does not have
     protocol.GitHubPullsReviewsReactionRollup.plus_1 → reaction-rollup.plus_1, which the schema does not have

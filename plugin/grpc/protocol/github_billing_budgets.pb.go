@@ -182,9 +182,10 @@ type GitHubBillingBudgetsBudget struct {
 	BudgetProductSku string                 `protobuf:"bytes,3,opt,name=budget_product_sku,json=budgetProductSku,proto3" json:"budget_product_sku,omitempty"`
 	BudgetScope      string                 `protobuf:"bytes,4,opt,name=budget_scope,json=budgetScope,proto3" json:"budget_scope,omitempty"`
 	// 「[Fable 5.2] Whole dollars.」
-	BudgetAmount        int64  `protobuf:"varint,5,opt,name=budget_amount,json=budgetAmount,proto3" json:"budget_amount,omitempty"`
-	PreventFurtherUsage bool   `protobuf:"varint,6,opt,name=prevent_further_usage,json=preventFurtherUsage,proto3" json:"prevent_further_usage,omitempty"`
-	BudgetEntityName    string `protobuf:"bytes,7,opt,name=budget_entity_name,json=budgetEntityName,proto3" json:"budget_entity_name,omitempty"`
+	BudgetAmount        int64                                      `protobuf:"varint,5,opt,name=budget_amount,json=budgetAmount,proto3" json:"budget_amount,omitempty"`
+	PreventFurtherUsage bool                                       `protobuf:"varint,6,opt,name=prevent_further_usage,json=preventFurtherUsage,proto3" json:"prevent_further_usage,omitempty"`
+	BudgetEntityName    string                                     `protobuf:"bytes,7,opt,name=budget_entity_name,json=budgetEntityName,proto3" json:"budget_entity_name,omitempty"`
+	BudgetAlerting      *GitHubBillingBudgetsBudget_BudgetAlerting `protobuf:"bytes,8,opt,name=budget_alerting,json=budgetAlerting,proto3" json:"budget_alerting,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -268,6 +269,65 @@ func (x *GitHubBillingBudgetsBudget) GetBudgetEntityName() string {
 	return ""
 }
 
+func (x *GitHubBillingBudgetsBudget) GetBudgetAlerting() *GitHubBillingBudgetsBudget_BudgetAlerting {
+	if x != nil {
+		return x.BudgetAlerting
+	}
+	return nil
+}
+
+type GitHubBillingBudgetsBudget_BudgetAlerting struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	WillAlert       bool                   `protobuf:"varint,1,opt,name=will_alert,json=willAlert,proto3" json:"will_alert,omitempty"`
+	AlertRecipients []string               `protobuf:"bytes,2,rep,name=alert_recipients,json=alertRecipients,proto3" json:"alert_recipients,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GitHubBillingBudgetsBudget_BudgetAlerting) Reset() {
+	*x = GitHubBillingBudgetsBudget_BudgetAlerting{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubBillingBudgetsBudget_BudgetAlerting) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubBillingBudgetsBudget_BudgetAlerting) ProtoMessage() {}
+
+func (x *GitHubBillingBudgetsBudget_BudgetAlerting) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubBillingBudgetsBudget_BudgetAlerting.ProtoReflect.Descriptor instead.
+func (*GitHubBillingBudgetsBudget_BudgetAlerting) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{2, 0}
+}
+
+func (x *GitHubBillingBudgetsBudget_BudgetAlerting) GetWillAlert() bool {
+	if x != nil {
+		return x.WillAlert
+	}
+	return false
+}
+
+func (x *GitHubBillingBudgetsBudget_BudgetAlerting) GetAlertRecipients() []string {
+	if x != nil {
+		return x.AlertRecipients
+	}
+	return nil
+}
+
 var File_plugin_grpc_protocol_github_billing_budgets_proto protoreflect.FileDescriptor
 
 const file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc = "" +
@@ -285,7 +345,7 @@ const file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc = "" +
 	"\abudgets\x18\x03 \x03(\v2$.protocol.GitHubBillingBudgetsBudgetR\abudgets\x12\"\n" +
 	"\rhas_next_page\x18\x04 \x01(\bR\vhasNextPage\x12\x1f\n" +
 	"\vtotal_count\x18\x05 \x01(\x03R\n" +
-	"totalCount\"\xa5\x02\n" +
+	"totalCount\"\xdf\x03\n" +
 	"\x1aGitHubBillingBudgetsBudget\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vbudget_type\x18\x02 \x01(\tR\n" +
@@ -294,7 +354,12 @@ const file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc = "" +
 	"\fbudget_scope\x18\x04 \x01(\tR\vbudgetScope\x12#\n" +
 	"\rbudget_amount\x18\x05 \x01(\x03R\fbudgetAmount\x122\n" +
 	"\x15prevent_further_usage\x18\x06 \x01(\bR\x13preventFurtherUsage\x12,\n" +
-	"\x12budget_entity_name\x18\a \x01(\tR\x10budgetEntityNameB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
+	"\x12budget_entity_name\x18\a \x01(\tR\x10budgetEntityName\x12\\\n" +
+	"\x0fbudget_alerting\x18\b \x01(\v23.protocol.GitHubBillingBudgetsBudget.BudgetAlertingR\x0ebudgetAlerting\x1aZ\n" +
+	"\x0eBudgetAlerting\x12\x1d\n" +
+	"\n" +
+	"will_alert\x18\x01 \x01(\bR\twillAlert\x12)\n" +
+	"\x10alert_recipients\x18\x02 \x03(\tR\x0falertRecipientsB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
 
 var (
 	file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescOnce sync.Once
@@ -308,19 +373,21 @@ func file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP() []byte
 	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_plugin_grpc_protocol_github_billing_budgets_proto_goTypes = []any{
 	(*GitHubGetAllBudgetsForAnOrganizationRequest)(nil),  // 0: protocol.GitHubGetAllBudgetsForAnOrganizationRequest
 	(*GitHubGetAllBudgetsForAnOrganizationResponse)(nil), // 1: protocol.GitHubGetAllBudgetsForAnOrganizationResponse
 	(*GitHubBillingBudgetsBudget)(nil),                   // 2: protocol.GitHubBillingBudgetsBudget
+	(*GitHubBillingBudgetsBudget_BudgetAlerting)(nil),    // 3: protocol.GitHubBillingBudgetsBudget.BudgetAlerting
 }
 var file_plugin_grpc_protocol_github_billing_budgets_proto_depIdxs = []int32{
 	2, // 0: protocol.GitHubGetAllBudgetsForAnOrganizationResponse.budgets:type_name -> protocol.GitHubBillingBudgetsBudget
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3, // 1: protocol.GitHubBillingBudgetsBudget.budget_alerting:type_name -> protocol.GitHubBillingBudgetsBudget.BudgetAlerting
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_github_billing_budgets_proto_init() }
@@ -334,7 +401,7 @@ func file_plugin_grpc_protocol_github_billing_budgets_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc), len(file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

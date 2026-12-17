@@ -26,6 +26,11 @@ message GitHubGetAllBudgetsForAnOrganizationResponse {
 
 // budget
 message GitHubBillingBudgetsBudget {
+  message BudgetAlerting {
+    bool will_alert = 1;
+    repeated string alert_recipients = 2;
+  }
+
   string id = 1;
   string budget_type = 2;
   string budget_product_sku = 3;
@@ -34,4 +39,5 @@ message GitHubBillingBudgetsBudget {
   int64 budget_amount = 5;
   bool prevent_further_usage = 6;
   string budget_entity_name = 7;
+  BudgetAlerting budget_alerting = 8;
 }
