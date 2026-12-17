@@ -1,0 +1,84 @@
+{
+  "concurrency": {
+    "cancel-in-progress": false,
+    "group": "built-mac-${{ github.ref_name }}"
+  },
+  "jobs": {
+    "tree-macos": {
+      "env": {
+        "COMMIT": "${{ github.sha }}",
+        "GH_TOKEN": "${{ github.token }}",
+        "RELEASE": "${{ format('built-{0}', github.ref_name) }}"
+      },
+      "name": "QNTX, as a tree a Mac is put",
+      "runs-on": "macos-latest",
+      "steps": [
+        {
+          "name": "Checkout repository",
+          "uses": "actions/checkout@v5",
+          "with": {
+            "fetch-depth": 0,
+            "ref": "${{ github.sha }}"
+          }
+        },
+        {
+          "id": "version",
+          "name": "Compute version tag",
+          "run": "echo \"tag=$(git describe --tags --match 'v*' --dirty)\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "uses": "actions/setup-go@v5",
+          "with": {
+            "go-version-file": "go.mod"
+          }
+        },
+        {
+          "name": "Install Nix",
+          "uses": "cachix/install-nix-action@v30",
+          "with": {
+            "extra_nix_config": "experimental-features = nix-command flakes\n"
+          }
+        },
+        {
+          "name": "Setup Cachix",
+          "uses": "cachix/cachix-action@v14",
+          "with": {
+            "authToken": "${{ secrets.CACHIX_AUTH_TOKEN }}",
+            "name": "qntx"
+          }
+        },
+        {
+          "name": "The Rust libraries, static, and ats.wasm",
+          "run": "FFI=$(nix build .#ats-ffi --print-out-paths --no-link --print-build-logs)\nWASM=$(nix build .#ats-wasm --print-out-paths --no-link --print-build-logs)\nmkdir -p target/release\ncp \"$FFI/lib/libats_sqlite.a\" \"$FFI/lib/libats_etcd.a\" target/release/\ncp \"$WASM/lib/ats.wasm\" ats/wasm/ats.wasm\n"
+        },
+        {
+          "name": "The tree",
+          "run": "VERSION=github.com/teranos/QNTX/internal/version\nFLAGS=\"-X '$VERSION.VersionTag=${{ steps.version.outputs.tag }}' -X '$VERSION.BuildTime=built' -X '$VERSION.CommitHash=$COMMIT'\"\nmkdir tree\ngo build -tags rustsqlite,qntxwasm,rustetcd -ldflags=\"$FLAGS\" -o tree/qntx ./cmd/qntx\ngo build -tags rustsqlite,qntxwasm,rustetcd -ldflags=\"$FLAGS\" -o tree/qntx-claude-plugin ./plugins/claude\nfor b in tree/qntx tree/qntx-claude-plugin; do\n  otool -L \"$b\"\n  if otool -L \"$b\" | tail -n +2 | grep -v -q -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/'; then\n    echo \"$b asks what a Mac does not hold\"\n    exit 1\n  fi\ndone\nprintf '%s\\n' \"$COMMIT\" > tree/commit\ntar -czf \"QNTX-aarch64-macos-$COMMIT.tar.gz\" -C tree .\nls -l \"QNTX-aarch64-macos-$COMMIT.tar.gz\"\n"
+        },
+        {
+          "name": "It starts from the tree, opened where nothing was built",
+          "run": "mkdir -p \"$RUNNER_TEMP/opened\"\ntar -xzf \"QNTX-aarch64-macos-$COMMIT.tar.gz\" -C \"$RUNNER_TEMP/opened\"\ntest \"$(cat \"$RUNNER_TEMP/opened/commit\")\" = \"$COMMIT\"\ncd \"$RUNNER_TEMP\"\nenv -i HOME=\"$RUNNER_TEMP\" PATH=/usr/bin:/bin \"$RUNNER_TEMP/opened/qntx\" version\n"
+        },
+        {
+          "name": "On the release a machine asks",
+          "run": "# 「[Fable 5.2] The Linux build makes the release, and takes a quarter of an hour.」\nfor wait in $(seq 1 180); do\n  gh release view \"$RELEASE\" > /dev/null 2>&1 && break\n  sleep 10\ndone\ngh release upload \"$RELEASE\" \"QNTX-aarch64-macos-$COMMIT.tar.gz\" --clobber\n"
+        }
+      ]
+    }
+  },
+  "name": "Built for a Mac",
+  "on": {
+    "push": {
+      "branches": [
+        "main"
+      ],
+      "paths-ignore": [
+        "docs/**",
+        "**/*.md"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "write"
+  }
+}
