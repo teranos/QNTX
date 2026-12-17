@@ -42,6 +42,9 @@ func (s *QNTXServer) standInCluster(cfg *appcfg.Config, primary func(did string)
 		DID: s.nodeDID.DID, Node: s.nodeDID.PrivateKey, Names: named, Store: store,
 		From: func(did string) bool { return did != cfg.Laye.DID && primary(did) },
 		Dir:  filepath.Join(home, ".qntx", "cluster"),
+		Took: func(purpose, did string) {
+			s.logger.Infow("This node holds the key of what the cluster owns", "of", purpose, "did", did)
+		},
 	}
 	s.wg.Go("cluster.join", s.joinCluster)
 	return nil

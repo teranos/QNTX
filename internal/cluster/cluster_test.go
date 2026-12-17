@@ -38,6 +38,19 @@ func (m *inMemory) Read(keys ...string) (map[string]Kept, error) {
 	return read, nil
 }
 
+func (m *inMemory) Held() (map[string][]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.down {
+		return nil, errors.New("etcd does not answer")
+	}
+	all := map[string][]byte{}
+	for key, kept := range m.held {
+		all[key] = kept.Value
+	}
+	return all, nil
+}
+
 func (m *inMemory) Swap(unchanged map[string]int64, put map[string][]byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -88,6 +101,11 @@ func derived(t *testing.T, from *Cluster, purpose string) ed25519.PrivateKey {
 	key, err := access.DeriveKey(from.Node, purpose)
 	require.NoError(t, err)
 	return key
+}
+
+func (c *Cluster) publicOf(t *testing.T, purpose string) ed25519.PublicKey {
+	t.Helper()
+	return derived(t, c, purpose).Public().(ed25519.PublicKey)
 }
 
 const anAgent = "agent:brandon:opus"
