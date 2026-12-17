@@ -137,8 +137,6 @@ func TestAFeedHoldsWhatTheCoreSaysAsItSaysIt(t *testing.T) {
 	heldUntil(t, g, func(ts []Terminal, err error) bool { return err == nil && len(ts) == 0 })
 }
 
-// "oh, btw on my phone i cant seem to be able to do anything anymore with agents currently."
-//
 // 「[Fable 5.2] The events are herdr-core 0.1.23's own, as it said them of a program that」
 // 「[Fable 5.2] ended one turn done and the next blocked: the terminal is live throughout, and」
 // 「[Fable 5.2] blocked is still shown to a person.」
@@ -170,6 +168,29 @@ func TestASessionIsLiveAfterItsTurnEnded(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, held)
 	assert.True(t, blocked.Blocked(), "a session that waits on a person is shown to them")
+}
+
+// 「[Fable 5.2] A change the feed does not know is not guessed at: it starts again from the core.」
+func TestAChangeTheFeedDoesNotKnowIsAskedOfTheCoreWhole(t *testing.T) {
+	was := followAgain
+	followAgain = time.Millisecond
+	t.Cleanup(func() { followAgain = was })
+	f := Follow(t.Context(), Core{Socket: coreSaying(t, func(n int) []string {
+		if n > 1 {
+			return []string{`{"id":1,"jsonrpc":"2.0","result":{"seq":5,"terminals":[{"address":"t1","name":"a","state":"live","pid":8}]}}`}
+		}
+		return []string{
+			`{"id":1,"jsonrpc":"2.0","result":{"seq":3,"terminals":[{"address":"t1","name":"a","state":"live","pid":7}]}}`,
+			`{"jsonrpc":"2.0","method":"event","params":{"data":{"state":"anything","name":"else"},"seq":4,"terminal":"t1","type":"restarted"}}`,
+		}
+	})})
+	terminals := heldUntil(t, f, func(ts []Terminal, err error) bool {
+		one, held := named(ts, "t1")
+		return err == nil && held && one.Pid == 8
+	})
+	one, _ := named(terminals, "t1")
+	assert.Equal(t, "live", one.State)
+	assert.Equal(t, "a", one.Name)
 }
 
 // 「[Opus 5.5] A feed that fell behind is told it missed events, and starts again from a」
