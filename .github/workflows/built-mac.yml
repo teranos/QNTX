@@ -1,16 +1,39 @@
 {
   "concurrency": {
     "cancel-in-progress": false,
-    "group": "built-mac-${{ github.ref_name }}"
+    "group": "built-mac"
   },
   "jobs": {
+    "asked": {
+      "env": {
+        "GH_REPO": "${{ github.repository }}",
+        "GH_TOKEN": "${{ github.token }}",
+        "RELEASE": "built-main"
+      },
+      "name": "the commit a Mac has no tree of",
+      "outputs": {
+        "commit": "${{ steps.head.outputs.commit }}"
+      },
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "id": "head",
+          "name": "head",
+          "run": "COMMIT=$(gh release download \"$RELEASE\" --pattern head --output -)\nHELD=$(gh release view \"$RELEASE\" --json assets --jq '.assets[].name')\ncase \"$HELD\" in\n  *\"QNTX-aarch64-macos-$COMMIT.tar.gz\"*) echo \"a Mac has its tree of $COMMIT\" ;;\n  *) echo \"commit=$COMMIT\" >> \"$GITHUB_OUTPUT\" ;;\nesac\n"
+        }
+      ]
+    },
     "tree-macos": {
       "env": {
-        "COMMIT": "${{ github.sha }}",
+        "COMMIT": "${{ needs.asked.outputs.commit }}",
         "GH_TOKEN": "${{ github.token }}",
-        "RELEASE": "${{ format('built-{0}', github.ref_name) }}"
+        "RELEASE": "built-main"
       },
+      "if": "needs.asked.outputs.commit != ''",
       "name": "QNTX, as a tree a Mac is put",
+      "needs": [
+        "asked"
+      ],
       "runs-on": "macos-latest",
       "steps": [
         {
@@ -18,7 +41,7 @@
           "uses": "actions/checkout@v5",
           "with": {
             "fetch-depth": 0,
-            "ref": "${{ github.sha }}"
+            "ref": "${{ needs.asked.outputs.commit }}"
           }
         },
         {
@@ -61,22 +84,18 @@
         },
         {
           "name": "On the release a machine asks",
-          "run": "# 「[Fable 5.2] The Linux build makes the release, and takes a quarter of an hour.」\nfor wait in $(seq 1 180); do\n  gh release view \"$RELEASE\" > /dev/null 2>&1 && break\n  sleep 10\ndone\ngh release upload \"$RELEASE\" \"QNTX-aarch64-macos-$COMMIT.tar.gz\" --clobber\n"
+          "run": "gh release upload \"$RELEASE\" \"QNTX-aarch64-macos-$COMMIT.tar.gz\" --clobber\n"
         }
       ]
     }
   },
   "name": "Built for a Mac",
   "on": {
-    "push": {
-      "branches": [
-        "main"
-      ],
-      "paths-ignore": [
-        "docs/**",
-        "**/*.md"
-      ]
-    }
+    "schedule": [
+      {
+        "cron": "17 * * * *"
+      }
+    ]
   },
   "permissions": {
     "contents": "write"

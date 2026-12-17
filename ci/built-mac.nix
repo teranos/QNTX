@@ -7,13 +7,15 @@
 # "it doesnt need to block us"
 # "the mac build isnt critical"
 # "the linux ones are"
-# "main is fine"
+# "mac on main is fine"
+# "and mac should not run faster than once per hour as well, no need to"
 #
 # "Memory contention on this machine remains to be a big blocking issue"
 # 「[Opus 5.5] For an arm64 Mac, QNTX-aarch64-macos-<commit>.tar.gz: a Mac that built QNTX」
 # 「[Opus 5.5] itself spent hours of its own memory on it, 2026-12-12, with its swap at 14945 of」
 # 「[Opus 5.5] 15360 MB.」
-# 「[Fable 5.2] It is put on the release ci/built.nix makes, built-main, and is built of main alone.」
+# 「[Fable 5.2] Once an hour the commit head names on built-main (ci/built.nix) is asked, and its」
+# 「[Fable 5.2] Mac tree is built and put beside its Linux one, where it is not there yet.」
 # 「[Fable 5.2] On 2026-12-17 GitHub had no Mac free for a quarter of an hour, twice,」
 # 「[Fable 5.2] and a Linux node waited for a tree it never asks for.」
 let
@@ -29,23 +31,45 @@ let
     else
       throw "ci/built-mac.nix: ci/branch-latest.nix has no single step named ${name}";
 
-  commit = "\${{ github.sha }}";
-  release = "\${{ format('built-{0}', github.ref_name) }}";
+  commit = "\${{ needs.asked.outputs.commit }}";
+  release = "built-main";
 in
 {
   name = "Built for a Mac";
 
-  on.push = {
-    branches = [ "main" ];
-    paths-ignore = [ "docs/**" "**/*.md" ];
-  };
+  on.schedule = [ { cron = "17 * * * *"; } ];
 
   concurrency = {
-    group = "built-mac-\${{ github.ref_name }}";
+    group = "built-mac";
     cancel-in-progress = false;
   };
 
   permissions.contents = "write";
+
+  jobs.asked = {
+    name = "the commit a Mac has no tree of";
+    runs-on = "ubuntu-latest";
+    outputs.commit = "\${{ steps.head.outputs.commit }}";
+    env = {
+      RELEASE = release;
+      GH_TOKEN = "\${{ github.token }}";
+      GH_REPO = "\${{ github.repository }}";
+    };
+    steps = [
+      {
+        name = "head";
+        id = "head";
+        run = ''
+          COMMIT=$(gh release download "$RELEASE" --pattern head --output -)
+          HELD=$(gh release view "$RELEASE" --json assets --jq '.assets[].name')
+          case "$HELD" in
+            *"QNTX-aarch64-macos-$COMMIT.tar.gz"*) echo "a Mac has its tree of $COMMIT" ;;
+            *) echo "commit=$COMMIT" >> "$GITHUB_OUTPUT" ;;
+          esac
+        '';
+      }
+    ];
+  };
 
   # "Memory contention on this machine remains to be a big blocking issue"
   # "the general tendency or move, is to go from homebrew to homemanager"
@@ -55,6 +79,8 @@ in
   # 「[Opus 5.5] only what every Mac holds (/usr/lib, /System).」
   jobs.tree-macos = {
     name = "QNTX, as a tree a Mac is put";
+    needs = [ "asked" ];
+    "if" = "needs.asked.outputs.commit != ''";
     runs-on = "macos-latest";
     env = {
       COMMIT = commit;
@@ -130,11 +156,6 @@ in
       {
         name = "On the release a machine asks";
         run = ''
-          # 「[Fable 5.2] The Linux build makes the release, and takes a quarter of an hour.」
-          for wait in $(seq 1 180); do
-            gh release view "$RELEASE" > /dev/null 2>&1 && break
-            sleep 10
-          done
           gh release upload "$RELEASE" "QNTX-aarch64-macos-$COMMIT.tar.gz" --clobber
         '';
       }
