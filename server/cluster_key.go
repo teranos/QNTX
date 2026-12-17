@@ -91,7 +91,7 @@ func (s *QNTXServer) clustersKey(namespace, purpose string, own ed25519.PrivateK
 }
 
 // 「[Fable 5.2] clustersAgent is the agent of that purpose in namespace, the same one at every node」
-// 「[Fable 5.2] of the cluster.」
+// 「[] of the cluster.」
 func (s *QNTXServer) clustersAgent(node ed25519.PrivateKey, namespace, purpose, home string) (*rootAgent, error) {
 	own, err := access.DeriveKey(node, purpose)
 	if err != nil {
