@@ -404,3 +404,22 @@ func TestTheElementSaysOfAProject(t *testing.T) {
 		return w.Code
 	}())
 }
+
+// "In the expanded row, you can either pause sending to sentry for that project"
+// 「[Fable 5.2] am.toml may name the node's project by its id. Paused and capped by its slug, it is held all the same,」
+// 「[Fable 5.2] and its errors are said to be its own.」
+func TestAProjectNamedByItsIdIsPausedByItsSlug(t *testing.T) {
+	now := time.Date(2026, 12, 17, 14, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{})
+	s.sentryConfig.Project = "4500000000000001"
+	assert.Equal(t, "qntx-go", s.projectOf("node"))
+	_, err := s.nodeDB.Exec(`INSERT INTO sentry_project_said (project, paused, at) VALUES ('qntx-go', 1, '2026-12-17T13:53:24Z')`)
+	require.NoError(t, err)
+
+	sent := 0
+	s.offerToSentry(context.Background(), map[string]*errorSeen{"one": failedOf("node", 1)}, func(errors.Error) bool { sent++; return true })
+	assert.Zero(t, sent, "it is paused")
+
+	s.sentryConfig.Project = "garden"
+	assert.Equal(t, "garden", s.projectOf("node"), "a slug is taken as it is")
+}
