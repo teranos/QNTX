@@ -129,7 +129,7 @@ func TestANamespacesSecretsOpenAtEveryNode(t *testing.T) {
 }
 
 // 「[Fable 5.2] r asks with its own key and gets nothing, and what it puts in the store for k is」
-// 「[Fable 5.2] refused there.」
+// 「[] refused there.」
 func TestANodeNotNamedGetsNoKeyAndHandsNoneOn(t *testing.T) {
 	store := &inMemory{held: map[string]Kept{}}
 	q, k, r := theNodes(t, store)
