@@ -31,6 +31,16 @@ func (e *sharedEtcd) Read(keys ...string) (map[string]cluster.Kept, error) {
 	return read, nil
 }
 
+func (e *sharedEtcd) Held() (map[string][]byte, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	all := map[string][]byte{}
+	for key, kept := range e.held {
+		all[key] = kept.Value
+	}
+	return all, nil
+}
+
 func (e *sharedEtcd) Swap(unchanged map[string]int64, put map[string][]byte) (bool, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

@@ -1,4 +1,4 @@
-// Package cluster holds the key every node of a cluster shares.
+// 「[Fable 5.2] Package cluster holds the key every node of a cluster shares.」
 //
 // "The node should cease to be the primary unit that a human or Agent thinks in."
 //
@@ -53,6 +53,8 @@ type Kept struct {
 // 「[Fable 5.2] is at the revision named, 0 for one not held.」
 type Store interface {
 	Read(keys ...string) (map[string]Kept, error)
+	// 「[Fable 5.2] Held is all the cluster keeps there, each by its whole key.」
+	Held() (map[string][]byte, error)
 	Swap(unchanged map[string]int64, put map[string][]byte) (bool, error)
 }
 
@@ -70,6 +72,8 @@ type Cluster struct {
 	Store Store
 	// 「[Fable 5.2] Dir is where this node keeps its own sealed copies: etcd lost, the key is not.」
 	Dir string
+	// 「[Fable 5.2] Took is told of each key this node took that another made; nil tells nobody.」
+	Took func(purpose, did string)
 
 	mu  sync.Mutex
 	key []byte
@@ -122,46 +126,10 @@ func (c *Cluster) Join() error {
 	if err := c.stands(held); err != nil {
 		return err
 	}
-	if err := c.ownsStand(); err != nil {
+	if err := c.handOn(in); err != nil {
 		return err
 	}
-	return c.handOn(in)
-}
-
-// 「[Fable 5.2] ownsStand gives the store back each key this node kept and the store no longer holds.」
-func (c *Cluster) ownsStand() error {
-	files, err := os.ReadDir(c.Dir)
-	if err != nil {
-		return errors.Wrapf(err, "what this node keeps of the cluster in %s was not listed", c.Dir)
-	}
-	here := map[string]string{}
-	var read []string
-	for _, file := range files {
-		if purpose, is := strings.CutPrefix(file.Name(), "of-"); is && !strings.HasSuffix(purpose, ".new") {
-			here[ownsAt+purpose] = file.Name()
-			read = append(read, ownsAt+purpose)
-		}
-	}
-	if len(read) == 0 {
-		return nil
-	}
-	held, err := c.Store.Read(read...)
-	if err != nil {
-		return errors.Wrap(err, "the keys of what the cluster owns were not read")
-	}
-	for at, name := range here {
-		if _, is := held[at]; is {
-			continue
-		}
-		value, _, err := c.kept(name)
-		if err != nil {
-			return err
-		}
-		if _, err := c.Store.Swap(map[string]int64{at: 0}, map[string][]byte{at: value}); err != nil {
-			return errors.Wrapf(err, "the store lost %s and was not given it back", at)
-		}
-	}
-	return nil
+	return c.ownsStand()
 }
 
 // 「[Fable 5.2] take gets the key: the one sealed for this node, or a new one where none was」
@@ -366,7 +334,11 @@ func (c *Cluster) aead() (cipher.AEAD, error) {
 	if c.key == nil {
 		return nil, errors.WithStack(ErrNoKey)
 	}
-	under, err := hkdf.Key(sha256.New, c.key, nil, "qntx:cluster:owns", 32)
+	return aeadOf(c.key)
+}
+
+func aeadOf(key []byte) (cipher.AEAD, error) {
+	under, err := hkdf.Key(sha256.New, key, nil, "qntx:cluster:owns", 32)
 	if err != nil {
 		return nil, errors.Wrap(err, "no key to seal what the cluster owns with")
 	}
@@ -471,7 +443,11 @@ func openOwn(aead cipher.AEAD, purpose string, value []byte) (ed25519.PrivateKey
 	if len(seed) != ed25519.SeedSize {
 		return nil, errors.Newf("the key of %s is %d bytes", purpose, len(seed))
 	}
-	return ed25519.NewKeyFromSeed(seed), nil
+	key := ed25519.NewKeyFromSeed(seed)
+	if public, is := key.Public().(ed25519.PublicKey); !is || access.EncodeDIDKey(public) != said.DID {
+		return nil, errors.Newf("the key of %s is not the one of %s, as it is said to be", purpose, said.DID)
+	}
+	return key, nil
 }
 
 func (c *Cluster) kept(name string) ([]byte, bool, error) {

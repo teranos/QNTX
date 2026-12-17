@@ -42,6 +42,9 @@ func (s *QNTXServer) standInCluster(cfg *appcfg.Config, primary func(did string)
 		DID: s.nodeDID.DID, Node: s.nodeDID.PrivateKey, Names: named, Store: store,
 		From: func(did string) bool { return did != cfg.Laye.DID && primary(did) },
 		Dir:  filepath.Join(home, ".qntx", "cluster"),
+		Took: func(purpose, did string) {
+			s.logger.Infow("This node holds the key of what the cluster owns", "of", purpose, "did", did)
+		},
 	}
 	s.wg.Go("cluster.join", s.joinCluster)
 	return nil
@@ -91,7 +94,7 @@ func (s *QNTXServer) clustersKey(namespace, purpose string, own ed25519.PrivateK
 }
 
 // 「[Fable 5.2] clustersAgent is the agent of that purpose in namespace, the same one at every node」
-// 「[Fable 5.2] of the cluster.」
+// 「[] of the cluster.」
 func (s *QNTXServer) clustersAgent(node ed25519.PrivateKey, namespace, purpose, home string) (*rootAgent, error) {
 	own, err := access.DeriveKey(node, purpose)
 	if err != nil {

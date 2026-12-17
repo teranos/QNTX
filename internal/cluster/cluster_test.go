@@ -38,6 +38,19 @@ func (m *inMemory) Read(keys ...string) (map[string]Kept, error) {
 	return read, nil
 }
 
+func (m *inMemory) Held() (map[string][]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.down {
+		return nil, errors.New("etcd does not answer")
+	}
+	all := map[string][]byte{}
+	for key, kept := range m.held {
+		all[key] = kept.Value
+	}
+	return all, nil
+}
+
 func (m *inMemory) Swap(unchanged map[string]int64, put map[string][]byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -90,6 +103,11 @@ func derived(t *testing.T, from *Cluster, purpose string) ed25519.PrivateKey {
 	return key
 }
 
+func (c *Cluster) publicOf(t *testing.T, purpose string) ed25519.PublicKey {
+	t.Helper()
+	return derived(t, c, purpose).Public().(ed25519.PublicKey)
+}
+
 const anAgent = "agent:brandon:opus"
 
 // 「[Fable 5.2] One agent, run at one node and then at another, has the same DID on both.」
@@ -129,7 +147,7 @@ func TestANamespacesSecretsOpenAtEveryNode(t *testing.T) {
 }
 
 // 「[Fable 5.2] r asks with its own key and gets nothing, and what it puts in the store for k is」
-// 「[Fable 5.2] refused there.」
+// 「[] refused there.」
 func TestANodeNotNamedGetsNoKeyAndHandsNoneOn(t *testing.T) {
 	store := &inMemory{held: map[string]Kept{}}
 	q, k, r := theNodes(t, store)

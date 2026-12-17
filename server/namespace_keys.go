@@ -265,7 +265,7 @@ func (s *QNTXServer) sealerOf(purpose, namespace string) (cipher.AEAD, error) {
 	return sealerUnder(key, purpose, namespace)
 }
 
-// nodesKeyFor is the key derived from the node's own for the purpose in the namespace.
+// 「[Fable 5.2] nodesKeyFor is the key derived from the node's own for the purpose in the namespace.」
 func (s *QNTXServer) nodesKeyFor(purpose, namespace string) (ed25519.PrivateKey, error) {
 	node, err := named.Pointed("this node's key, which the "+purpose+" of "+namespace+" are sealed under,", s.nodeDID)
 	if err != nil {
