@@ -30,10 +30,17 @@ type billed struct {
 	noOn    string
 	states  map[int64]string
 	asked   []string
+	budgets []*protocol.GitHubBillingBudgetsBudget
+	// 「[Opus 5.5] noChange, noMake and noTake are what GitHub answers a change, a new budget and a removal with.」
+	noChange, noMake, noTake string
 }
 
 func newBilled(day string) *billed {
-	return &billed{day: day, states: map[int64]string{1: "active", 2: "disabled_manually", 3: "active"}}
+	alerts := &protocol.GitHubBillingBudgetsBudget_BudgetAlerting{WillAlert: true, AlertRecipients: []string{"someone"}}
+	return &billed{day: day, states: map[int64]string{1: "active", 2: "disabled_manually", 3: "active"}, budgets: []*protocol.GitHubBillingBudgetsBudget{
+		{Id: "p", BudgetProductSku: "packages", BudgetScope: "organization"},
+		{Id: "a", BudgetProductSku: "actions", BudgetScope: "organization", BudgetAmount: 20, PreventFurtherUsage: true,
+			BudgetType: "ProductPricing", BudgetEntityName: "abcd-nl", BudgetAlerting: alerts}}}
 }
 
 func (b *billed) ListInstallationsForTheAuthenticatedApp(context.Context, *protocol.GitHubListInstallationsForTheAuthenticatedAppRequest) (*protocol.GitHubListInstallationsForTheAuthenticatedAppResponse, error) {
@@ -58,8 +65,39 @@ func (b *billed) GetAllBudgetsForAnOrganization(context.Context, *protocol.GitHu
 	if b.noMax != "" {
 		return &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{Error: b.noMax}, nil
 	}
-	return &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{Success: true, Budgets: []*protocol.GitHubBillingBudgetsBudget{
-		{BudgetProductSku: "packages", BudgetScope: "organization"}, {BudgetProductSku: "actions", BudgetScope: "organization", BudgetAmount: 20}}}, nil
+	return &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{Success: true, Budgets: b.budgets}, nil
+}
+
+func (b *billed) UpdateABudgetForAnOrganization(_ context.Context, asked *protocol.GitHubUpdateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error) {
+	b.asked = append(b.asked, fmt.Sprintf("change %s %d", asked.BudgetId, asked.BudgetAmount))
+	if b.noChange != "" {
+		return &protocol.GitHubCreateABudgetForAnOrganizationResponse{Error: b.noChange}, nil
+	}
+	for _, one := range b.budgets {
+		if one.Id == asked.BudgetId {
+			one.BudgetAmount = asked.BudgetAmount
+		}
+	}
+	return &protocol.GitHubCreateABudgetForAnOrganizationResponse{Success: true}, nil
+}
+
+func (b *billed) CreateABudgetForAnOrganization(_ context.Context, asked *protocol.GitHubCreateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error) {
+	b.asked = append(b.asked, fmt.Sprintf("make %s %s %d stops=%v alerts=%v", asked.BudgetProductSku, asked.BudgetScope, asked.BudgetAmount, asked.GetPreventFurtherUsage(), asked.GetBudgetAlerting().GetAlertRecipients()))
+	if b.noMake != "" {
+		return &protocol.GitHubCreateABudgetForAnOrganizationResponse{Error: b.noMake}, nil
+	}
+	made := &protocol.GitHubBillingBudgetsBudget{Id: "new", BudgetProductSku: asked.BudgetProductSku, BudgetScope: asked.BudgetScope, BudgetAmount: asked.BudgetAmount}
+	b.budgets = append(b.budgets, made)
+	return &protocol.GitHubCreateABudgetForAnOrganizationResponse{Success: true, Budget: made}, nil
+}
+
+func (b *billed) DeleteABudgetForAnOrganization(_ context.Context, asked *protocol.GitHubDeleteABudgetForAnOrganizationRequest) (*protocol.GitHubDeleteABudgetForAnOrganizationResponse, error) {
+	b.asked = append(b.asked, "take "+asked.BudgetId)
+	if b.noTake != "" {
+		return &protocol.GitHubDeleteABudgetForAnOrganizationResponse{Error: b.noTake}, nil
+	}
+	b.budgets = slices.DeleteFunc(b.budgets, func(one *protocol.GitHubBillingBudgetsBudget) bool { return one.Id == asked.BudgetId })
+	return &protocol.GitHubDeleteABudgetForAnOrganizationResponse{Success: true}, nil
 }
 
 func (b *billed) ListWorkflowRunsForARepository(context.Context, *protocol.GitHubListWorkflowRunsForARepositoryRequest) (*protocol.GitHubListWorkflowRunsForARepositoryResponse, error) {
@@ -465,4 +503,86 @@ func TestANodeThatIsNotTheAppHoldsNothing(t *testing.T) {
 	assert.Contains(t, said.Why, "does not sign as the GitHub App")
 	code, _ := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"each":1}`)
 	assert.Equal(t, http.StatusBadRequest, code)
+}
+
+// "The $20.00 is shown, but you can't change it there. lame"
+func TestAnOrganizationsMonthIsChangedWhereItStands(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	ctx := context.Background()
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	gh.took()
+
+	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 25}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"change a 25"}, gh.took())
+	assert.Equal(t, 25.0, *said.Owners[0].Max)
+}
+
+// 「[Opus 5.5] Refused a change as the App, a budget is made anew with the old one's settings, and the old one goes after.」
+func TestAMonthTheAppMayNotChangeIsMadeAnew(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	ctx := context.Background()
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	gh.took()
+	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 403: Resource not accessible by integration"
+
+	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 25}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"change a 25", "make actions organization 25 stops=true alerts=[someone]", "take a"}, gh.took())
+	assert.Equal(t, 25.0, *said.Owners[0].Max)
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	said, err := s.usageGitHubNow(ctx, aThursday)
+	require.NoError(t, err)
+	assert.Equal(t, 25.0, *said.Owners[0].Max)
+}
+
+// 「[Opus 5.5] Nothing is taken away that was not replaced: refused both, the old budget stands and why is said.」
+func TestAMonthNotMadeAnewKeepsTheOldOne(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	ctx := context.Background()
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	gh.took()
+	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 403: Resource not accessible by integration"
+	gh.noMake = "GitHub POST /organizations/abcd-nl/settings/billing/budgets answered 422: a budget for this already exists"
+
+	w := httptest.NewRecorder()
+	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
+	assert.Equal(t, http.StatusBadGateway, w.Code)
+	assert.Contains(t, w.Body.String(), "a budget for this already exists")
+	assert.Contains(t, w.Body.String(), "the one of $20 stands")
+	assert.Equal(t, []string{"change a 25", "make actions organization 25 stops=true alerts=[someone]"}, gh.took())
+	said, err := s.usageGitHubNow(ctx, aThursday)
+	require.NoError(t, err)
+	assert.Equal(t, 20.0, *said.Owners[0].Max)
+}
+
+// 「[Opus 5.5] A change refused for anything but the App makes nothing anew.」
+func TestAMonthGitHubRefusesIsNotMadeAnew(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	ctx := context.Background()
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	gh.took()
+	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 400: Bad request"
+
+	w := httptest.NewRecorder()
+	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
+	assert.Equal(t, http.StatusBadGateway, w.Code)
+	assert.Equal(t, []string{"change a 25"}, gh.took())
+}
+
+// 「[Opus 5.5] GitHub keeps a budget in whole dollars: anything else is refused before GitHub is asked.」
+func TestAMonthIsWholeDollars(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
+	gh.took()
+	for _, body := range []string{`{"owner": "abcd-nl", "max": 25.5}`, `{"owner": "abcd-nl", "max": 0}`, `{"owner": "abcd-nl", "max": 25, "each": 3}`} {
+		code, _ := pressUsage(t, s.HandleUsageLimit, usageLimitPath, body)
+		assert.Equal(t, http.StatusBadRequest, code, body)
+	}
+	assert.Empty(t, gh.took())
 }

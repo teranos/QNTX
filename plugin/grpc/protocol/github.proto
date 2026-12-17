@@ -432,6 +432,12 @@ service GitHubService {
   rpc GetBillingUsageReportForAUser(GitHubGetBillingUsageReportForAUserRequest) returns (GitHubGetBillingUsageReportForAUserResponse);
   // 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
   rpc GetAllBudgetsForAnOrganization(GitHubGetAllBudgetsForAnOrganizationRequest) returns (GitHubGetAllBudgetsForAnOrganizationResponse);
+  // 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#create-a-budget-for-an-organization」
+  rpc CreateABudgetForAnOrganization(GitHubCreateABudgetForAnOrganizationRequest) returns (GitHubCreateABudgetForAnOrganizationResponse);
+  // 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#update-a-budget-for-an-organization」
+  rpc UpdateABudgetForAnOrganization(GitHubUpdateABudgetForAnOrganizationRequest) returns (GitHubCreateABudgetForAnOrganizationResponse);
+  // 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#delete-a-budget-for-an-organization」
+  rpc DeleteABudgetForAnOrganization(GitHubDeleteABudgetForAnOrganizationRequest) returns (GitHubDeleteABudgetForAnOrganizationResponse);
 
   // https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
   rpc ListDeliveriesForAnAppWebhook(GitHubListDeliveriesForAnAppWebhookRequest) returns (GitHubListDeliveriesForAnAppWebhookResponse);
