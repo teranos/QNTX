@@ -269,28 +269,3 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 		}
 	}
 }
-
-// 「[Opus 5.5] Relieve gives back the agent that sat idle longest while memory stands still,」
-// 「[Opus 5.5] with nobody starting one: what Room let in is corrected by what the machine」
-// 「[Opus 5.5] does after. closed is the agent it closed, or none.」
-func Relieve(ctx context.Context, core Core, m Mycelia) (closed string, why string, err error) {
-	machine, err := m.Machine(ctx)
-	if err != nil {
-		return "", "", errors.Wrap(err, "mycelia did not say what the machine has")
-	}
-	if machine.WaitingMemoryAll == mycelia.Unread || machine.WaitingMemoryAll < Stalled {
-		return "", "", nil
-	}
-	terminals, err := core.Heard(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	idle, ok := idlest(terminals, "")
-	if !ok {
-		return "", "", nil
-	}
-	if err := closeAgent(ctx, core, idle.Name); err != nil {
-		return "", "", err
-	}
-	return idle.Name, fmt.Sprintf("every task stood still on memory %.2f%% of the time", machine.WaitingMemoryAll*100), nil
-}
