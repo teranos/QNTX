@@ -426,11 +426,11 @@ service GitHubService {
   // https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
   rpc CreateAReference(GitHubCreateAReferenceRequest) returns (GitHubCreateAReferenceResponse);
 
-  // https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization
+  // 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization」
   rpc GetBillingUsageReportForAnOrganization(GitHubGetBillingUsageReportForAnOrganizationRequest) returns (GitHubGetBillingUsageReportForAnOrganizationResponse);
-  // https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user
+  // 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user」
   rpc GetBillingUsageReportForAUser(GitHubGetBillingUsageReportForAUserRequest) returns (GitHubGetBillingUsageReportForAUserResponse);
-  // https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization
+  // 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
   rpc GetAllBudgetsForAnOrganization(GitHubGetAllBudgetsForAnOrganizationRequest) returns (GitHubGetAllBudgetsForAnOrganizationResponse);
 
   // https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
