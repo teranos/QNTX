@@ -37,8 +37,8 @@ func actionsBudget(as context.Context, gh usageAsker, org string) (*protocol.Git
 
 // 「[Opus 5.5] setMonthMax is GitHub stopping an organization's Actions at dollars a month from now on. GitHub's own」
 // 「[Opus 5.5] description says the App may not change a budget where it stands (enabledForGitHubApps: false): changed」
-// 「[Opus 5.5] there, it is; refused as the App, it is made anew with the old one's settings, and the old one is taken」
-// 「[Opus 5.5] away after, so the organization is never without one. It says how it was done.」
+// 「[Opus 5.5] there, it is; refused as the App, it is made anew with the old one's settings. GitHub keeps one at a」
+// 「[Opus 5.5] time, so the old one is taken away first, and made again where the new one was not. It says how it was done.」
 func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org string, dollars int64) (string, error) {
 	as := services.AsInstallationOf(ctx, installation)
 	old, err := actionsBudget(as, gh, org)
@@ -60,18 +60,26 @@ func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org str
 	// 「[Opus 5.5] GitHub answered the App's PATCH of the budget it had just listed with 404 Not found. (sbvh-nl,」
 	// 「[Opus 5.5] 2026-12-17): that is GitHub not letting the App there, as a 403 would be.」
 	stops := old.GetPreventFurtherUsage()
-	made, err := gh.CreateABudgetForAnOrganization(as, &protocol.GitHubCreateABudgetForAnOrganizationRequest{
-		Org: org, BudgetAmount: dollars, PreventFurtherUsage: &stops, BudgetAlerting: old.GetBudgetAlerting(),
-		BudgetScope: old.GetBudgetScope(), BudgetEntityName: old.GetBudgetEntityName(), BudgetType: old.GetBudgetType(), BudgetProductSku: old.GetBudgetProductSku(),
-	})
-	if err := saidNo(err, made); err != nil {
-		return "", errors.Wrapf(err, "GitHub did not let the App change the Actions budget of %s, nor make a new one; the one of $%d stands", org, old.GetBudgetAmount())
+	makeAt := func(amount int64) error {
+		made, err := gh.CreateABudgetForAnOrganization(as, &protocol.GitHubCreateABudgetForAnOrganizationRequest{
+			Org: org, BudgetAmount: amount, PreventFurtherUsage: &stops, BudgetAlerting: old.GetBudgetAlerting(),
+			BudgetScope: old.GetBudgetScope(), BudgetEntityName: old.GetBudgetEntityName(), BudgetType: old.GetBudgetType(), BudgetProductSku: old.GetBudgetProductSku(),
+		})
+		return saidNo(err, made)
 	}
+	// 「[Opus 5.5] GitHub answered a second Actions budget of abcd-nl with 409 A budget with the same scope and entity」
+	// 「[Opus 5.5] already exists. (2026-12-17): the old one goes first.」
 	gone, err := gh.DeleteABudgetForAnOrganization(as, &protocol.GitHubDeleteABudgetForAnOrganizationRequest{Org: org, BudgetId: old.GetId()})
 	if err := saidNo(err, gone); err != nil {
-		return "", errors.Wrapf(err, "the Actions budget of %s of $%d is made, and the old one of $%d, which stops Actions first, was not taken away", org, dollars, old.GetBudgetAmount())
+		return "", errors.Wrapf(err, "GitHub did not let the App change the Actions budget of %s, nor take it away to make it anew; the one of $%d stands", org, old.GetBudgetAmount())
 	}
-	return "made anew, the old one taken away", nil
+	if err := makeAt(dollars); err != nil {
+		if again := makeAt(old.GetBudgetAmount()); again != nil {
+			return "", errors.Wrapf(again, "%s HAS NO ACTIONS BUDGET ON GITHUB NOW: the one of $%d was taken away, and neither $%d (%v) nor $%d was made", org, old.GetBudgetAmount(), dollars, err, old.GetBudgetAmount())
+		}
+		return "", errors.Wrapf(err, "GitHub did not make the Actions budget of %s at $%d; the one of $%d is made again", org, dollars, old.GetBudgetAmount())
+	}
+	return "taken away and made anew", nil
 }
 
 // 「[Opus 5.5] sayMonthMax is ROOT saying what an organization's Actions may be billed a month: GitHub's own budget.」
