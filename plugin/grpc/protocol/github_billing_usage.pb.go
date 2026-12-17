@@ -21,7 +21,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// GET /organizations/{org}/settings/billing/usage
+// 「[Fable 5.2] GET /organizations/{org}/settings/billing/usage」
 type GitHubGetBillingUsageReportForAnOrganizationRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
@@ -158,7 +158,7 @@ func (x *GitHubGetBillingUsageReportForAnOrganizationResponse) GetUsageItems() [
 	return nil
 }
 
-// GET /users/{username}/settings/billing/usage
+// 「[Fable 5.2] GET /users/{username}/settings/billing/usage」
 type GitHubGetBillingUsageReportForAUserRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
