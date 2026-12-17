@@ -5,10 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"github.com/teranos/QNTX/internal/herdr"
-	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -25,7 +23,17 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		if err != nil {
 			held.err = errors.Wrap(err, "the herdr-core this build pins did not read")
 		} else {
-			held.path, held.err = pin.Ensure(ctx, dir)
+			// 「[Opus 5.5] Every pinned version is put beside the one new sessions start in.」
+			pins, err := herdr.Pins()
+			if err != nil {
+				held.err = errors.Wrap(err, "the herdr-cores this build pins did not read")
+			} else {
+				var failed map[string]error
+				held.path, failed, held.err = herdr.EnsureAll(ctx, dir, pins)
+				for version, err := range failed {
+					logger.Errorw("a pinned herdr-core was not fetched", "version", version, "dir", dir, "error", err)
+				}
+			}
 		}
 		if held.err != nil {
 			logger.Errorw("herdr-core was not fetched", "dir", dir, "error", held.err)
@@ -41,7 +49,8 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			held.err = errors.Wrap(err, "whose herdr-core the node's agents live in did not read")
 		} else if held.err = herdr.Quiet(home); held.err == nil {
 			var served herdr.Served
-			if served, held.err = (herdr.Core{HC: hc}).Serves(ctx); held.err == nil {
+			byItself := herdr.Core{HC: hc}
+			if served, held.err = byItself.Serves(ctx); held.err == nil {
 				held.path = hc
 				// 「[Opus 5.5] A core that cannot tell, as root's run in a system unit, says null: logged」
 				// 「[Opus 5.5] as "unknown", where the pointer was "<unknown type 23>" (q, 2026-12-13 04:44).」
@@ -51,14 +60,28 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 				}
 				logger.Infow("herdr-core serves this node", "hc", hc, "version", served.Version, "pid", served.Pid,
 					"keeps_running_after_logout", keeps, "linger_user", served.LingerUser)
-				if served.Version != pin.Version {
-					logger.Errorw("the herdr-core that serves is not the one this node pins", "serves", served.Version, "pinned", pin.Version)
+				// 「[Opus 5.5] A core serving another version keeps its sessions; new ones start in」
+				// 「[Opus 5.5] the pinned version's own core.」
+				held.core, held.cores = herdr.ChooseCore(byItself, served.Version, pin, dir)
+				if held.core != byItself {
+					// "i need to not get locked out ever"
+					// 「[Opus 5.5] One that does not serve is not chosen: the core before stays the one.」
+					if chosen, err := held.core.Serves(ctx); err != nil {
+						logger.Errorw("herdr-core of the pinned version does not serve, so new sessions start in the core before", "version", pin.Version,
+							"session", held.core.Session, "before", served.Version, "error", err)
+						held.core, held.cores = byItself, nil
+					} else {
+						logger.Infow("new sessions start in their version's own herdr-core", "version", chosen.Version, "session", held.core.Session, "pid", chosen.Pid,
+							"held", served.Version)
+					}
 				}
 				if served.KeepsRunningAfterLogout != nil && !*served.KeepsRunningAfterLogout {
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
 						"hint", "loginctl enable-linger "+served.LingerUser)
 				}
-				follow(herdr.Core{HC: hc})
+				for _, core := range append([]herdr.Core{held.core}, held.cores...) {
+					follow(core)
+				}
 			}
 		}
 		if held.err != nil {
@@ -75,48 +98,8 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			logger.Infow("the agents' herdr-core serves", "user", herdr.CoreUser, "agents", herdr.AgentsUser, "socket", herdr.AgentsSocket())
 		}
 		if ran && err == nil {
-			spawn("agent.herdr-core.relieve", func() { relieveAgents(ctx, logger) })
 			follow(herdr.AgentsCore())
 		}
 	})
 	return held
-}
-
-// relievesEvery is how often the node asks whether the machine stands still on
-// memory while agents sit open in the agents' core: as often as mycelia reads the
-// processes (machine.d PROCESSES_EVERY).
-var relievesEvery = 15 * time.Second
-
-// "2 isn’t based on anything when we upgrade the node"
-//
-// relieveAgents gives back the agent in the agents' core that sat idle longest
-// whenever mycelia says the machine stands still on memory, so what was let in when
-// it fitted is corrected by what the machine does after. What it could not ask is
-// logged once, until what it says changes.
-func relieveAgents(ctx context.Context, logger *zap.SugaredLogger) {
-	socket, err := mycelia.SocketOfNode()
-	if err != nil {
-		logger.Errorw("the agents' core is not relieved: whose mycelia to ask did not read", "error", err)
-		return
-	}
-	m, core, lastErr := herdr.MyceliaAt(socket), herdr.AgentsCore(), ""
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(relievesEvery):
-		}
-		closed, why, err := herdr.Relieve(ctx, core, m)
-		if err != nil {
-			if err.Error() != lastErr {
-				logger.Warnw("whether the agents' core is to be relieved was not known", "error", err)
-				lastErr = err.Error()
-			}
-			continue
-		}
-		lastErr = ""
-		if closed != "" {
-			logger.Infow("an agent idle longest was closed: the machine stands still on memory", "agent", closed, "why", why)
-		}
-	}
 }

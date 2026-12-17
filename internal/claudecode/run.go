@@ -14,6 +14,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/agentenv"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -56,9 +57,17 @@ type Said struct {
 	Apart bool
 	// 「[Fable 5.2] Herdr is herdr-core's own client (hc), through which a turn apart is said.」
 	Herdr string
+	// 「[Opus 5.5] HerdrSession is the herdr-core session of the version a new session starts」
+	// 「[Opus 5.5] in, as hc reaches it; empty is the core hc reaches by itself.」
+	HerdrSession string
+	// 「[Opus 5.5] Held is every other core the node holds, where a session started before may」
+	// 「[Opus 5.5] still be: it goes on there.」
+	Held []herdr.Core
 	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
 	Agents bool
+	// 「[Fable 5.2] Reached is whether the agent's Claude Code reached the node since it started.」
+	Reached bool
 	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
 	// 「[Opus 5.5] element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn」
 	// 「[Opus 5.5] point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」」
@@ -170,6 +179,9 @@ type Answer struct {
 	IsError bool
 	Subtype string
 	Session string
+	// 「[Fable 5.2] WentOn is the session it went on in, where that is another than it was said」
+	// 「[Fable 5.2] in: what is said next is said there.」
+	WentOn  string
 	Model   string
 	Version string
 	CostUSD float64
@@ -292,7 +304,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
-		if err := cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "could not start %s", binary), letGo()), handedOver())
 	}
 	// Started, the turn is followed to its end whatever else fails: a failure

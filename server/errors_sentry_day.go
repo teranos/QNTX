@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,11 +50,13 @@ var sentryProjectOfSource = map[string]string{"island": "qntx-island", "page": "
 var showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) }
 
 // 「[Opus 5.5] nodeProject is the project the node's own DSN sends to.」
+// 「[Fable 5.2] By its slug, as a cap and Pause are kept: where am.toml says its id, a number, it is the node's own.」
 func (s *QNTXServer) nodeProject() string {
-	if s.sentryConfig.Project != "" {
-		return s.sentryConfig.Project
+	named := s.sentryConfig.Project
+	if _, err := strconv.ParseUint(named, 10, 64); named == "" || err == nil {
+		return nodeSentryProject
 	}
-	return nodeSentryProject
+	return named
 }
 
 // 「[Opus 5.5] projectOf is the project an error of source goes to: its own where [sentry.projects] gives it one,」

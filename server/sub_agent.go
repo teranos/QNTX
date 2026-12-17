@@ -27,6 +27,19 @@ type harnessHeld struct {
 	fetched chan struct{}
 	path    string
 	err     error
+	// 「[Opus 5.5] herdr-core alone: core is where a new session starts, cores those held」
+	// 「[Opus 5.5] for the sessions started before.」
+	core  herdr.Core
+	cores []herdr.Core
+}
+
+// 「[Opus 5.5] newSessions is the herdr-core core a new session starts in: the one chosen, or」
+// 「[Opus 5.5] the core hc at path reaches by itself where none was.」
+func (h *harnessHeld) newSessions() herdr.Core {
+	if h.core.HC == "" {
+		return herdr.Core{HC: h.path}
+	}
+	return h.core
 }
 
 // called is the harness's name, for a sentence about it.

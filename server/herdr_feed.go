@@ -41,7 +41,7 @@ func (c *coreFeeds) told() chan struct{} {
 // 「[Opus 5.5] followCore follows core on a feed of its own, from now until the node」
 // 「[Opus 5.5] stops, and tells what waits on ROOT whenever who waits on a person changes.」
 func (s *QNTXServer) followCore(core herdr.Core) {
-	// 「[Opus 5.5] The node's one feed of the core: Room and Relieve read the same.」
+	// 「[Opus 5.5] The node's one feed of the core: Room reads the same.」
 	feed := herdr.FeedOf(core)
 	s.coreFeeds.Lock()
 	s.coreFeeds.held = append(s.coreFeeds.held, coreFeed{core: core, feed: feed})
@@ -98,8 +98,11 @@ type blockedSession struct {
 func (s *QNTXServer) coresServing() []coreFeed {
 	cores := []coreFeed{}
 	if s.herdrCore != nil {
-		if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
-			cores = append(cores, coreFeed{core: herdr.Core{HC: hc}})
+		if _, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+			// 「[Opus 5.5] The core new sessions start in, and each held for the sessions before.」
+			for _, core := range append([]herdr.Core{s.herdrCore.newSessions()}, s.herdrCore.cores...) {
+				cores = append(cores, coreFeed{core: core})
+			}
 		}
 	}
 	if s.agentsCore && herdr.AgentsServing() {

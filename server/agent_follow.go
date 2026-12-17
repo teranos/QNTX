@@ -64,8 +64,12 @@ func (s *QNTXServer) followLeftTurn(agent *rootAgent, in *inHarness, store ats.A
 	if err != nil {
 		return err
 	}
-	if !held {
-		if err := agent.keepIn(in.file, turn.Session); err != nil {
+	goesOn := turn.Session
+	if answer.WentOn != "" {
+		goesOn = answer.WentOn
+	}
+	if !held || (continued == turn.Session && goesOn != continued) {
+		if err := agent.keepIn(in.file, goesOn); err != nil {
 			return errors.Wrapf(err, "the turn in %s was read to its end, and the session was not kept", turn.Session)
 		}
 	}

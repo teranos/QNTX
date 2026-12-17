@@ -1,4 +1,4 @@
 # Shared Go vendorHash for all builds from repo root
 # To update: set vendorHash = pkgs.lib.fakeHash; in flake.nix,
 # run `nix build .#qntx`, copy the hash from the error, paste it here.
-"sha256-yrkc07mjXxkMNq8xXktGmFFS3YzEBCNPFrQRO8gOyA0="
+"sha256-jYKbkg2QG0PV1G2vTZqkIXSorfWiZdD7uO4qTflhmHg="

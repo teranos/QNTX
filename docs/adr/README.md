@@ -33,3 +33,4 @@ In this repository:
 #### 「[Fable 5.2] Nodes」
 
 - 「[Fable 5.2] [[ADR-061-A-Node-States-Its-Own-Name]]」
+- 「[Opus 5.5] [[ADR-062-Phase-6]]」

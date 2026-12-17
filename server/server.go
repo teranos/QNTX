@@ -135,6 +135,10 @@ type QNTXServer struct {
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
+	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
+	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
+	usage     githubUsage
+	usageAsks usageAsker
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer

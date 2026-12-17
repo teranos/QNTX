@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/herdr"
 )
 
 // 「[Opus 5.5] What was decided of room for a turn crosses as a record of its own, never」
@@ -45,7 +46,14 @@ func TestEveryFieldOfSaidCrossesToThePlugin(t *testing.T) {
 			case reflect.String:
 				field.Set(reflect.ValueOf([]string{name + "-sent"}))
 			case reflect.Struct:
-				field.Set(reflect.ValueOf([]claudecode.MCPServer{{Name: name + "-sent", URL: "http://127.0.0.1:1/mcp"}}))
+				switch field.Type().Elem() {
+				case reflect.TypeOf(claudecode.MCPServer{}):
+					field.Set(reflect.ValueOf([]claudecode.MCPServer{{Name: name + "-sent", URL: "http://127.0.0.1:1/mcp"}}))
+				case reflect.TypeOf(herdr.Core{}):
+					field.Set(reflect.ValueOf([]herdr.Core{{HC: name + "-sent", Socket: name + "-socket", Session: name + "-session"}}))
+				default:
+					t.Fatalf("Said.%s is a %s this test does not fill", name, field.Type())
+				}
 			default:
 				t.Fatalf("Said.%s is a %s this test does not fill", name, field.Type())
 			}

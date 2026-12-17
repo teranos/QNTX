@@ -60,13 +60,46 @@ func TestThePinReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Version != "0.1.23" || PinnedVersion != "0.1.23" {
-		t.Fatalf("pinned %q, %q", p.Version, PinnedVersion)
+	if p.Version == "" || PinnedVersion != p.Version || !p.NewSessions {
+		t.Fatalf("pinned %+v, %q", p, PinnedVersion)
 	}
 	for _, platform := range []string{"linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64"} {
 		if a := p.Artifacts[platform]; len(a.SHA256) != 64 || a.File != "herdr-core-"+platform+".tar.gz" {
 			t.Fatalf("%s: %+v", platform, a)
 		}
+	}
+}
+
+// "but make it so we can support multiple versions of it though and that we can roll back easily"
+// 「[Opus 5.5] herdr's own releases keep a version's archives under the version.」
+func TestEveryPinReadsWithWhereItsArchivesAre(t *testing.T) {
+	pins, err := Pins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := 0
+	for _, p := range pins {
+		if p.NewSessions {
+			chosen++
+		}
+		if p.Version == "0.1.23" && p.Base != "https://releases.herdr.dev/core/0.1.23" {
+			t.Fatalf("0.1.23 is fetched from %q", p.Base)
+		}
+	}
+	if chosen != 1 {
+		t.Fatalf("%d pins are for new sessions", chosen)
+	}
+	// 「[Opus 5.5] Ours is the one new sessions start in; 0.1.23 stays pinned beside it.」
+	byVersion := map[string]Pin{}
+	for _, p := range pins {
+		byVersion[p.Version] = p
+	}
+	if p := byVersion["0.1.23"]; p.NewSessions {
+		t.Errorf("0.1.23 is still for new sessions")
+	}
+	ours := byVersion["0.1.23-teranos.1"]
+	if !ours.NewSessions || ours.Base != "https://github.com/teranos/herdr-core/releases/download/v0.1.23-teranos.1" {
+		t.Errorf("0.1.23-teranos.1: %+v", ours)
 	}
 }
 
@@ -142,5 +175,100 @@ func TestEnsureRefusesAWrongDigest(t *testing.T) {
 	}
 	if _, err := p.Ensure(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("an archive that is not the pinned one was installed")
+	}
+}
+
+// "fork it, we will be maintaining our own"
+// A release of the fork keeps its archives under its tag: the pin's base is where they are.
+func TestEnsureFetchesTheArchiveFromThePinsBase(t *testing.T) {
+	body := archive(t, map[string]string{"herdr-core": "#!/bin/sh\n", "LICENSE": "apache", "THIRD-PARTY-NOTICES": "notices"})
+	p := pinFor(t, body)
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = r.URL.Path; w.Write(body) }))
+	t.Cleanup(srv.Close)
+	p.Base = srv.URL + "/releases/download/v9.9.9"
+	if _, err := p.Ensure(context.Background(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	platform, _ := Platform()
+	if want := "/releases/download/v9.9.9/herdr-core-" + platform + ".tar.gz"; asked != want {
+		t.Fatalf("asked %q, want %q", asked, want)
+	}
+}
+
+// "old ones unaffectd"
+// 「[Opus 5.5] A version fetched beside the one new sessions start in moves nothing.」
+func TestFetchLeavesCurrentWhereItWas(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "0.0.1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("0.0.1", filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "beside"}))
+	path, err := p.Fetch(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "beside" || path != filepath.Join(dir, "9.9.9", "herdr-core") {
+		t.Fatalf("%s holds %q", path, got)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "0.0.1" {
+		t.Fatalf("current moved to %q", held)
+	}
+}
+
+// "i need to not get locked out ever"
+// 「[Opus 5.5] Every pinned version is on disk; one that did not fetch keeps none from serving.」
+func TestEnsureAllPutsEveryVersionAndPointsAtTheOneForNewSessions(t *testing.T) {
+	chosen := pinFor(t, archive(t, map[string]string{"herdr-core": "new"}))
+	chosen.NewSessions = true
+	before := pinFor(t, archive(t, map[string]string{"herdr-core": "before"}))
+	before.Version = "9.9.8"
+	broken := pinFor(t, archive(t, map[string]string{"herdr-core": "broken"}))
+	broken.Version = "9.9.7"
+	for k, a := range broken.Artifacts {
+		a.SHA256 = hex.EncodeToString(make([]byte, 32))
+		broken.Artifacts[k] = a
+	}
+	dir := t.TempDir()
+	path, failed, err := EnsureAll(context.Background(), dir, []Pin{before, broken, chosen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != filepath.Join(dir, "9.9.9", "herdr-core") {
+		t.Fatalf("path %s", path)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "9.9.9" {
+		t.Fatalf("current is %q", held)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "9.9.8", "herdr-core")); string(got) != "before" {
+		t.Fatalf("9.9.8 holds %q", got)
+	}
+	if len(failed) != 1 || failed["9.9.7"] == nil {
+		t.Fatalf("failed %v", failed)
+	}
+}
+
+// "switch onlt for new sessions"
+// "old ones unaffectd"
+func TestANewSessionStartsInTheChosenVersionsCore(t *testing.T) {
+	dir := "/n/herdr-core"
+	byItself := Core{HC: dir + "/current/herdr-core"}
+	chosen, held := ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23"}, dir)
+	if chosen != byItself || len(held) != 0 {
+		t.Errorf("the core serving the chosen version: new sessions in %+v, held %+v", chosen, held)
+	}
+	chosen, held = ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23-teranos.1"}, dir)
+	if want := (Core{HC: dir + "/0.1.23-teranos.1/herdr-core", Session: "0.1.23-teranos.1"}); chosen != want {
+		t.Errorf("new sessions in %+v, want %+v", chosen, want)
+	}
+	if len(held) != 1 || held[0] != byItself {
+		t.Errorf("the core before is not held for its sessions: %+v", held)
+	}
+	chosen, held = ChooseCore(byItself, "", Pin{Version: "0.1.23"}, dir)
+	if chosen != byItself || len(held) != 0 {
+		t.Errorf("no core served yet: new sessions in %+v, held %+v", chosen, held)
 	}
 }

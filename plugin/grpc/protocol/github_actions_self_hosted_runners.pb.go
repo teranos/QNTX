@@ -21,19 +21,19 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig
+// 「[] POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig」
 type GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Namespace string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
 	Owner     string                 `protobuf:"bytes,2,opt,name=owner,proto3" json:"owner,omitempty"`
 	Repo      string                 `protobuf:"bytes,3,opt,name=repo,proto3" json:"repo,omitempty"`
-	// The name of the new runner.
+	// 「[Fable 5.2, Opus 5.5] The name of the new runner.」
 	Name string `protobuf:"bytes,4,opt,name=name,proto3" json:"name,omitempty"`
-	// The ID of the runner group to register the runner to.
+	// 「[Fable 5.2, Opus 5.5] The ID of the runner group to register the runner to.」
 	RunnerGroupId int64 `protobuf:"varint,5,opt,name=runner_group_id,json=runnerGroupId,proto3" json:"runner_group_id,omitempty"`
-	// The names of the custom labels to add to the runner. Minimum items: 1. Maximum items: 100.
+	// 「[Fable 5.2, Opus 5.5] The names of the custom labels to add to the runner. Minimum items: 1. Maximum items: 100.」
 	Labels []string `protobuf:"bytes,6,rep,name=labels,proto3" json:"labels,omitempty"`
-	// The working directory to be used for job execution, relative to the runner install directory.
+	// 「[Fable 5.2, Opus 5.5] The working directory to be used for job execution, relative to the runner install directory.」
 	WorkFolder    string `protobuf:"bytes,7,opt,name=work_folder,json=workFolder,proto3" json:"work_folder,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -123,7 +123,7 @@ type GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse struct 
 	Success bool                                             `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
 	Error   string                                           `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	Runner  *GitHubActionsSelfHostedRunnersSelfHostedRunners `protobuf:"bytes,3,opt,name=runner,proto3" json:"runner,omitempty"`
-	// The base64 encoded runner configuration.
+	// 「[Fable 5.2, Opus 5.5] The base64 encoded runner configuration.」
 	EncodedJitConfig string `protobuf:"bytes,4,opt,name=encoded_jit_config,json=encodedJitConfig,proto3" json:"encoded_jit_config,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -187,23 +187,23 @@ func (x *GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse) Ge
 	return ""
 }
 
-// Self hosted runners
+// 「[Fable 5.2, Opus 5.5] Self hosted runners」
 type GitHubActionsSelfHostedRunnersSelfHostedRunners struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The ID of the runner.
+	// 「[Fable 5.2, Opus 5.5] The ID of the runner.」
 	Id int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The ID of the runner group.
+	// 「[Fable 5.2, Opus 5.5] The ID of the runner group.」
 	RunnerGroupId int64 `protobuf:"varint,2,opt,name=runner_group_id,json=runnerGroupId,proto3" json:"runner_group_id,omitempty"`
-	// The name of the runner.
+	// 「[Fable 5.2, Opus 5.5] The name of the runner.」
 	Name string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	// The Operating System of the runner.
+	// 「[Fable 5.2, Opus 5.5] The Operating System of the runner.」
 	Os string `protobuf:"bytes,4,opt,name=os,proto3" json:"os,omitempty"`
-	// The status of the runner.
+	// 「[Fable 5.2, Opus 5.5] The status of the runner.」
 	Status    string                                                 `protobuf:"bytes,5,opt,name=status,proto3" json:"status,omitempty"`
 	Busy      bool                                                   `protobuf:"varint,6,opt,name=busy,proto3" json:"busy,omitempty"`
 	Labels    []*GitHubActionsSelfHostedRunnersSelfHostedRunnerLabel `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty"`
 	Ephemeral bool                                                   `protobuf:"varint,8,opt,name=ephemeral,proto3" json:"ephemeral,omitempty"`
-	// The version of the GitHub Actions Runner software. This is only set if the runner has connected to the service at least once.
+	// 「[Fable 5.2, Opus 5.5] The version of the GitHub Actions Runner software. This is only set if the runner has connected to the service at least once.」
 	Version       string `protobuf:"bytes,9,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -302,14 +302,14 @@ func (x *GitHubActionsSelfHostedRunnersSelfHostedRunners) GetVersion() string {
 	return ""
 }
 
-// Self hosted runner label
+// 「[Fable 5.2, Opus 5.5] Self hosted runner label」
 type GitHubActionsSelfHostedRunnersSelfHostedRunnerLabel struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Unique identifier of the label.
+	// 「[Fable 5.2, Opus 5.5] Unique identifier of the label.」
 	Id int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	// Name of the label.
+	// 「[Fable 5.2, Opus 5.5] Name of the label.」
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// The type of label. Read-only labels are applied automatically when the runner is configured.
+	// 「[Fable 5.2, Opus 5.5] The type of label. Read-only labels are applied automatically when the runner is configured.」
 	Type          string `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

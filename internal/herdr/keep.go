@@ -25,6 +25,10 @@ type Core struct {
 	// 「[Fable 5.2] in a unit of the node's (phase 2), and for a turn said before the」
 	// 「[Fable 5.2] node reached its own core through hc: it is dialed.」
 	Socket string
+	// 「[Opus 5.5] Session is the herdr-core session hc reaches, HC_SESSION: a version's own」
+	// 「[Opus 5.5] core is one. Empty is the core hc reaches by itself.」
+	// "switch onlt for new sessions"
+	Session string
 }
 
 // 「[Opus 5.5] keepWait is how long a core the node started is given to listen.」

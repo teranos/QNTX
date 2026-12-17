@@ -195,6 +195,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		respond(w, g.host.log(), http.StatusOK, map[string][]string{"taking": taking})
 		return
 	}
+	if err := g.host.jobRan(r.Context(), event, body); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if event != "push" {
 		// "--> work get's placed into etcd"
 		// 「[] A job that waits for a machine is placed before the rest of the delivery」

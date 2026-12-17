@@ -69,21 +69,6 @@ type backlogKeeper interface {
 	Waiting() (map[string][]byte, error)
 }
 
-// 「[Fable 5.2] TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.」
-// 「[Fable 5.2] gitHubWorkflowJob is the part of a workflow_job delivery the backlog reads.」
-type gitHubWorkflowJob struct {
-	Action      string `json:"action"`
-	WorkflowJob struct {
-		ID           int64    `json:"id"`
-		HTMLURL      string   `json:"html_url"`
-		Name         string   `json:"name"`
-		WorkflowName string   `json:"workflow_name"`
-		HeadSHA      string   `json:"head_sha"`
-		Labels       []string `json:"labels"`
-		Conclusion   string   `json:"conclusion"`
-	} `json:"workflow_job"`
-}
-
 // 「[Fable 5.2] waitingJob is the item: where the job is on GitHub, what it asks of a machine,」
 // 「[Fable 5.2] and which work it is, by GitHub's own names for each.」
 type waitingJob struct {
