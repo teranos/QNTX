@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -246,7 +247,7 @@ func TestTheCeilingOfEveryRepositoryIsSaid(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
 	for _, body := range []string{`{"repo":"abcd-nl/garden"}`, `{"repo":"abcd-nl/nowhere","give":true}`,
-		`{"repo":"abcd-nl/shed","paused":true}`, `{"repo":"abcd-nl/garden","give":true,"paused":true}`} {
+		`{"repo":"abcd-nl/shed","each":0}`, `{"repo":"abcd-nl/shed","each":1001}`, `{"repo":"abcd-nl/garden","give":true,"paused":true}`} {
 		code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, body)
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
@@ -286,6 +287,79 @@ func TestWhatDrivesTheBillIsKeptAsEachJobEnds(t *testing.T) {
 	assert.InDelta(t, 0.12, garden.Jobs[0].Billed, 1e-9)
 	assert.InDelta(t, 0.12, garden.PerDay, 1e-9)
 	assert.Equal(t, 20, garden.Hours[usageHoursDrawn-1])
+}
+
+// "i want the pause to be there as well"
+// 「[Fable 5.2] Far from its ceiling a repository is paused too: it starts no new runs until it is resumed, given more,」
+// 「[Fable 5.2] or it is Monday.」
+func TestARepositoryIsPausedWheneverROOTSays(t *testing.T) {
+	ctx := context.Background()
+	for _, on := range []string{`{"repo":"abcd-nl/garden","paused":false}`, `{"repo":"abcd-nl/garden","give":true}`, "monday"} {
+		gh := newBilled("2026-12-17")
+		gh.garden = 0.40
+		s := usageServer(t, gh)
+		require.NoError(t, s.readUsage(ctx, gh, aThursday))
+		code, said := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, []string{"off garden 1"}, gh.took())
+		assert.True(t, said.Owners[0].Repos[0].Paused)
+		assert.False(t, said.Owners[0].Repos[0].Hit)
+		require.NoError(t, s.readUsage(ctx, gh, aThursday.Add(time.Hour)))
+		assert.Empty(t, gh.took())
+		assert.True(t, repoNow(t, s, "garden", aThursday).Paused, "a reading leaves it paused")
+		if on == "monday" {
+			require.NoError(t, s.readUsage(ctx, gh, time.Date(2026, 12, 21, 0, 1, 0, 0, time.UTC)))
+		} else {
+			code, said = pressUsage(t, s.HandleUsageRepo, usageRepoPath, on)
+			require.Equal(t, http.StatusOK, code)
+			assert.False(t, said.Owners[0].Repos[0].Paused)
+		}
+		assert.Equal(t, []string{"on garden 1"}, gh.took(), on)
+	}
+}
+
+// 「[Fable 5.2] Resumed at its ceiling it is held still, and red again.」
+func TestResumedAtItsCeilingARepositoryIsHeldStill(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	gh.garden = 3.40
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
+	gh.took()
+	for _, paused := range []bool{true, false} {
+		code, said := pressUsage(t, s.HandleUsageRepo, usageRepoPath, fmt.Sprintf(`{"repo":"abcd-nl/garden","paused":%t}`, paused))
+		require.Equal(t, http.StatusOK, code)
+		assert.True(t, said.Owners[0].Repos[0].Hit)
+		assert.Equal(t, paused, said.Owners[0].Repos[0].Paused)
+	}
+	assert.Empty(t, gh.took())
+}
+
+// "just like the sentry one, i want to be able to edit the 3.00"
+// 「[Fable 5.2] A repository's own ceiling is its alone, stands week after week, and what is given comes on top of it.」
+func TestARepositoryHasACeilingOfItsOwn(t *testing.T) {
+	ctx := context.Background()
+	gh := newBilled("2026-12-17")
+	gh.garden, gh.shed = 3.40, 0.45
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	assert.Equal(t, []string{"off garden 1"}, gh.took())
+
+	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","each":5}`)
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, []string{"on garden 1"}, gh.took())
+	code, _ = pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+	require.Equal(t, http.StatusOK, code)
+	code, _ = pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"each":2}`)
+	require.Equal(t, http.StatusOK, code)
+	garden, shed := repoNow(t, s, "garden", aThursday), repoNow(t, s, "shed", aThursday)
+	assert.Equal(t, []float64{5, 5.5}, []float64{garden.Each, garden.Ceiling})
+	assert.Equal(t, []float64{2, 2}, []float64{shed.Each, shed.Ceiling})
+
+	gh.day, gh.garden = "2026-12-21", 0.10
+	monday := time.Date(2026, 12, 21, 1, 0, 0, 0, time.UTC)
+	require.NoError(t, s.readUsage(ctx, gh, monday))
+	assert.Equal(t, 5.0, repoNow(t, s, "garden", monday).Ceiling)
+	assert.Empty(t, gh.took())
 }
 
 // 「[Fable 5.2] The budget is shown and decides nothing: not read, a repository is held all the same.」
