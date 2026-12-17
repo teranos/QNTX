@@ -137,6 +137,41 @@ func TestAFeedHoldsWhatTheCoreSaysAsItSaysIt(t *testing.T) {
 	heldUntil(t, g, func(ts []Terminal, err error) bool { return err == nil && len(ts) == 0 })
 }
 
+// "oh, btw on my phone i cant seem to be able to do anything anymore with agents currently."
+//
+// 「[Fable 5.2] The events are herdr-core 0.1.23's own, as it said them of a program that」
+// 「[Fable 5.2] ended one turn done and the next blocked: the terminal is live throughout, and」
+// 「[Fable 5.2] blocked is still shown to a person.」
+func TestASessionIsLiveAfterItsTurnEnded(t *testing.T) {
+	saying := func(upTo int) *Feed {
+		lines := []string{
+			`{"id":1,"jsonrpc":"2.0","result":{"channel":null,"seq":3,"terminals":[{"address":"t1","name":"qntx-s1","state":"live","status":{"state":"working"},"status_ms":1797509808430,"turn":0}]}}`,
+			`{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{},"reported":true,"status":{"state":"done"},"status_ms":1797509810389},"seq":7,"terminal":"t1","type":"status"}}`,
+			`{"jsonrpc":"2.0","method":"event","params":{"data":{"state":"done","turn":1},"seq":8,"terminal":"t1","type":"turn"}}`,
+			`{"jsonrpc":"2.0","method":"event","params":{"data":{"records":{},"reported":true,"status":{"kind":"permission","state":"blocked"},"status_ms":1797509812295},"seq":11,"terminal":"t1","type":"status"}}`,
+			`{"jsonrpc":"2.0","method":"event","params":{"data":{"state":"blocked","turn":2},"seq":12,"terminal":"t1","type":"turn"}}`,
+		}[:upTo]
+		// 「[Fable 5.2] The last line marks that every line before it was taken.」
+		lines = append(lines, `{"jsonrpc":"2.0","method":"event","params":{"data":{"address":"t9","name":"last","state":"live"},"seq":99,"terminal":"t9","type":"created"}}`)
+		ctx, stop := context.WithCancel(context.Background())
+		t.Cleanup(stop)
+		f := Follow(ctx, Core{Socket: coreSaying(t, func(int) []string { return lines })})
+		heldUntil(t, f, func(ts []Terminal, err error) bool { _, last := named(ts, "t9"); return err == nil && last })
+		return f
+	}
+
+	done, held, err := saying(3).Terminal("qntx-s1")
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.Equal(t, "live", done.State, "the session is open after its turn ended")
+	assert.Equal(t, "done", done.Status.State)
+
+	blocked, held, err := saying(5).Terminal("qntx-s1")
+	require.NoError(t, err)
+	require.True(t, held)
+	assert.True(t, blocked.Blocked(), "a session that waits on a person is shown to them")
+}
+
 // 「[Opus 5.5] A feed that fell behind is told it missed events, and starts again from a」
 // 「[Opus 5.5] fresh snapshot of the core.」
 func TestAFeedThatMissedEventsStartsFromTheCoreWhole(t *testing.T) {
