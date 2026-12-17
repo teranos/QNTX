@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"io"
 	"net"
-	"os/exec"
 	"sort"
 	"sync"
 	"time"
@@ -359,7 +358,7 @@ func (c Core) stream(ctx context.Context, method string, params any) (lines *buf
 		}
 		return bufio.NewReaderSize(conn, 1<<20), func() { stopped(); _ = conn.Close() }, nil
 	case c.HC != "":
-		cmd := exec.CommandContext(ctx, c.HC, "connect")
+		cmd := c.connect(ctx)
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			return nil, nil, errors.Wrapf(err, "%s connect has no stdin to say %s on", c.HC, method)

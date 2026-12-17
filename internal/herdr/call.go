@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ func (c Core) Call(ctx context.Context, method string, params any, result any) e
 	case c.Socket != "":
 		line, err = dialed(ctx, c.Socket, method, body)
 	case c.HC != "":
-		line, err = throughHC(ctx, c.HC, method, body)
+		line, err = c.throughHC(ctx, method, body)
 	default:
 		return errors.Newf("no herdr-core is held to ask %s of", method)
 	}
@@ -74,8 +75,9 @@ func (c Core) Call(ctx context.Context, method string, params any, result any) e
 
 // 「[Fable 5.2] throughHC asks through `hc connect`, herdr-core's API over stdin and」
 // 「[Fable 5.2] stdout: one line in, one line out, and hc ends when its stdin does.」
-func throughHC(ctx context.Context, hc, method string, body []byte) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, hc, "connect")
+func (c Core) throughHC(ctx context.Context, method string, body []byte) ([]byte, error) {
+	hc := c.HC
+	cmd := c.connect(ctx)
 	cmd.Stdin = bytes.NewReader(append(body, '\n'))
 	var out, said bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &said
@@ -87,6 +89,15 @@ func throughHC(ctx context.Context, hc, method string, body []byte) ([]byte, err
 		return nil, errors.Newf("%s connect answered %s with nothing: %s", hc, method, strings.TrimSpace(said.String()))
 	}
 	return line, nil
+}
+
+// 「[Opus 5.5] connect is `hc connect` to the core's session.」
+func (c Core) connect(ctx context.Context) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, c.HC, "connect")
+	if c.Session != "" {
+		cmd.Env = append(os.Environ(), "HC_SESSION="+c.Session)
+	}
+	return cmd
 }
 
 // 「[Opus 5.5, Fable 5.2] dialed asks over the core's socket.」

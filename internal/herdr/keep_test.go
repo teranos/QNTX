@@ -141,3 +141,23 @@ func TestHerdrCoreTypesNothingIntoAnAgentOnItsOwn(t *testing.T) {
 		t.Errorf("a new config is %q", held)
 	}
 }
+
+// "switch onlt for new sessions"
+// 「[Opus 5.5] A version's core is a herdr-core session of its own: hc reaches it by HC_SESSION.」
+func TestACoreOfAVersionIsReachedByItsSession(t *testing.T) {
+	dir := t.TempDir()
+	hc, seen := filepath.Join(dir, "hc"), filepath.Join(dir, "session")
+	script := "#!/bin/sh\nread -r line\nprintf '%s' \"${HC_SESSION-unset}\" > '" + seen + "'\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}'\n"
+	if err := os.WriteFile(hc, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HC_SESSION", "")
+	for session, want := range map[string]string{"0.1.23-teranos.1": "0.1.23-teranos.1", "": ""} {
+		if err := (Core{HC: hc, Session: session}).Call(context.Background(), "server.status", map[string]any{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(seen); string(got) != want {
+			t.Errorf("session %q: hc ran with HC_SESSION %q", session, got)
+		}
+	}
+}
