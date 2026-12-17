@@ -212,7 +212,9 @@ func (f *Feed) follow(ctx context.Context) error {
 			if err := json.Unmarshal(said.Params, &e); err != nil {
 				return errors.Wrapf(err, "the core said an event that did not read: %s", said.Params)
 			}
-			f.apply(e)
+			if err := f.apply(e); err != nil {
+				return err
+			}
 		case "missed":
 			return errMissed
 		}
@@ -257,52 +259,81 @@ func (f *Feed) snapshot(line []byte) error {
 	return nil
 }
 
-// 「[Opus 5.5] apply takes one change into the terminals: a terminal created whole, one」
-// 「[Opus 5.5] removed, and any other change as the fields it names, each in place of」
-// 「[Opus 5.5] what it was. One the snapshot already held is not taken twice.」
-func (f *Feed) apply(e event) {
+// 「[Fable 5.2] errUnread is a change this feed does not know: it subscribes again, and starts」
+// 「[Fable 5.2] from the core whole, so what it holds is what the core said of the terminal.」
+var errUnread = errors.New("the core said a change the feed does not read")
+
+// 「[Opus 5.5, Fable 5.2] apply takes one change into the terminals. One the snapshot already」
+// 「[Opus 5.5, Fable 5.2] held is not taken twice.」
+//
+// 「[Fable 5.2] Each change says one thing, and only that is taken from it: whether a terminal is」
+// 「[Fable 5.2] live is said by created, finished and removed alone. Taking every field of every」
+// 「[Fable 5.2] change, a foreground change named the terminal "sleep" (CI, 2026-12-13), and a turn」
+// 「[Fable 5.2] that was done made its session one that had ended, its answer thrown away (q,」
+// 「[Fable 5.2] 2026-12-17 07:58:05).」
+func (f *Feed) apply(e event) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if e.Seq <= f.seq {
-		return
+		return nil
 	}
-	f.seq = e.Seq
+	unread := func(err error) error { return errors.Wrapf(err, "a %s of %s: %s", e.Type, e.Terminal, e.Data) }
+	t, held := f.terminals[e.Terminal]
 	switch e.Type {
 	case "created":
-		var t Terminal
-		if json.Unmarshal(e.Data, &t) == nil {
-			if t.Address == "" {
-				t.Address = e.Terminal
-			}
-			f.terminals[e.Terminal] = t
+		t = Terminal{}
+		if err := json.Unmarshal(e.Data, &t); err != nil {
+			return unread(err)
+		}
+		if t.Address == "" {
+			t.Address = e.Terminal
 		}
 	case "removed":
+		f.seq = e.Seq
 		delete(f.terminals, e.Terminal)
-	case "foreground", "doc":
-		// 「[Opus 5.5] What runs in front in a terminal, and a document, are no field of the」
-		// 「[Opus 5.5] terminal: a foreground change names the program and its pid, and taken」
-		// 「[Opus 5.5] in, it named the terminal "sleep" (CI, 2026-12-13).」
-		return
-	default:
-		t, held := f.terminals[e.Terminal]
+		f.tell()
+		return nil
+	case "finished":
 		if !held {
-			return
+			return unread(errUnread)
 		}
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(e.Data, &fields) != nil {
-			return
+		// 「[Fable 5.2] Null once its program exited, as terminal.get says it.」
+		t.State, t.Status = "finished", nil
+	case "status":
+		if !held {
+			return unread(errUnread)
+		}
+		var said struct {
+			Status   *Status `json:"status"`
+			StatusMS int64   `json:"status_ms"`
+		}
+		if err := json.Unmarshal(e.Data, &said); err != nil {
+			return unread(err)
+		}
+		t.Status, t.StatusMS = said.Status, said.StatusMS
+	case "labels":
+		if !held {
+			return unread(errUnread)
 		}
 		// 「[Opus 5.5] Labels come whole: one taken off is not in them.」
-		if _, said := fields["labels"]; said {
-			t.Labels = nil
+		var said struct {
+			Labels map[string]string `json:"labels"`
 		}
-		_ = json.Unmarshal(e.Data, &t)
-		if e.Type == "finished" {
-			t.State = "finished"
+		if err := json.Unmarshal(e.Data, &said); err != nil {
+			return unread(err)
 		}
-		f.terminals[e.Terminal] = t
+		t.Labels = said.Labels
+	case "turn", "title", "size", "keep", "foreground", "doc":
+		// 「[Fable 5.2] Nothing the node holds of a terminal.」
+		f.seq = e.Seq
+		return nil
+	default:
+		return unread(errUnread)
 	}
+	f.seq = e.Seq
+	f.terminals[e.Terminal] = t
 	f.tell()
+	return nil
 }
 
 // 「[Opus 5.5] stream asks the core one thing and keeps the connection, each line after」
