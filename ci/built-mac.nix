@@ -44,7 +44,10 @@ in
     cancel-in-progress = false;
   };
 
-  permissions.contents = "write";
+  permissions = {
+    contents = "write";
+    actions = "read";
+  };
 
   jobs.asked = {
     name = "the commit a Mac has no tree of";
@@ -62,6 +65,16 @@ in
         run = ''
           COMMIT=$(gh release download "$RELEASE" --pattern head --output -)
           HELD=$(gh release view "$RELEASE" --json assets --jq '.assets[].name')
+          # "mac should not run faster than once per hour"
+          # 「[Fable 5.2] A Mac GitHub gave late began its build late: the hour is counted from then.」
+          AGO=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          for run in $(gh api "repos/$GH_REPO/actions/workflows/built-mac.yml/runs?per_page=4" --jq '.workflow_runs[].id'); do
+            BEGAN=$(gh api "repos/$GH_REPO/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "QNTX, as a tree a Mac is put" and .runner_id > 0) | .started_at')
+            if [[ "$BEGAN" > "$AGO" ]]; then
+              echo "a Mac began building at $BEGAN, within the hour"
+              exit 0
+            fi
+          done
           case "$HELD" in
             *"QNTX-aarch64-macos-$COMMIT.tar.gz"*) echo "a Mac has its tree of $COMMIT" ;;
             *) echo "commit=$COMMIT" >> "$GITHUB_OUTPUT" ;;
