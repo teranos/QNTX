@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -293,4 +294,24 @@ func TestATerminalByItsNameIsTheLiveOneOrTheLast(t *testing.T) {
 	_, held, err = f.Terminal("qntx-never")
 	require.NoError(t, err)
 	assert.False(t, held)
+}
+
+// 「[Opus 5.5] What hc says when it cannot follow a core is the feed's error, in hc's own words.」
+func TestWhatHCSaysWhenItLosesTheCoreIsTheFeedsError(t *testing.T) {
+	hc := filepath.Join(t.TempDir(), "hc")
+	require.NoError(t, os.WriteFile(hc, []byte("#!/bin/sh\nread -r line\necho 'hc: no core listens at /x/default.sock' >&2\nexit 1\n"), 0o700))
+	ctx, stop := context.WithCancel(context.Background())
+	t.Cleanup(stop)
+	f := Follow(ctx, Core{HC: hc})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, err := f.Terminals()
+		if err != nil && strings.Contains(err.Error(), "hc: no core listens at /x/default.sock") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the feed says %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

@@ -9,11 +9,12 @@ package herdr
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -170,7 +171,7 @@ type event struct {
 func (f *Feed) follow(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	lines, closeIt, err := f.core.stream(ctx, "events.subscribe", map[string]any{})
+	lines, closeIt, said, err := f.core.stream(ctx, "events.subscribe", map[string]any{})
 	if err != nil {
 		return err
 	}
@@ -187,6 +188,9 @@ func (f *Feed) follow(ctx context.Context) error {
 			}
 			if ctx.Err() != nil {
 				return errors.Newf("the core said nothing for %s, not even its heartbeat", heardWithin)
+			}
+			if hc := said(); hc != "" {
+				return errors.Wrapf(err, "the core's events ended, and hc said: %s", hc)
 			}
 			return errors.Wrap(err, "the core's events ended")
 		}
@@ -336,11 +340,12 @@ func (f *Feed) apply(e event) error {
 }
 
 // 「[Opus 5.5] stream asks the core one thing and keeps the connection, each line after」
-// 「[Opus 5.5] the answer read from it, until ctx ends or closeIt is called.」
-func (c Core) stream(ctx context.Context, method string, params any) (lines *bufio.Reader, closeIt func(), err error) {
+// 「[Opus 5.5] the answer read from it, until ctx ends or closeIt is called. said is what」
+// 「[Opus 5.5] hc said on its stderr by then.」
+func (c Core) stream(ctx context.Context, method string, params any) (lines *bufio.Reader, closeIt func(), said func() string, err error) {
 	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "what %s takes did not marshal", method)
+		return nil, nil, nil, errors.Wrapf(err, "what %s takes did not marshal", method)
 	}
 	body = append(body, '\n')
 	switch {
@@ -348,28 +353,29 @@ func (c Core) stream(ctx context.Context, method string, params any) (lines *buf
 		var dialer net.Dialer
 		conn, err := dialer.DialContext(ctx, "unix", c.Socket)
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "herdr-core at %s was not reached to %s", c.Socket, method)
+			return nil, nil, nil, errors.Wrapf(err, "herdr-core at %s was not reached to %s", c.Socket, method)
 		}
 		stopped := context.AfterFunc(ctx, func() { _ = conn.Close() })
 		if _, err := conn.Write(body); err != nil {
 			stopped()
 			_ = conn.Close()
-			return nil, nil, errors.Wrapf(err, "%s was not said to herdr-core", method)
+			return nil, nil, nil, errors.Wrapf(err, "%s was not said to herdr-core", method)
 		}
-		return bufio.NewReaderSize(conn, 1<<20), func() { stopped(); _ = conn.Close() }, nil
+		return bufio.NewReaderSize(conn, 1<<20), func() { stopped(); _ = conn.Close() }, func() string { return "" }, nil
 	case c.HC != "":
 		cmd := c.connect(ctx)
 		in, err := cmd.StdinPipe()
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "%s connect has no stdin to say %s on", c.HC, method)
+			return nil, nil, nil, errors.Wrapf(err, "%s connect has no stdin to say %s on", c.HC, method)
 		}
 		out, err := cmd.StdoutPipe()
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "%s connect has no stdout to read %s from", c.HC, method)
+			return nil, nil, nil, errors.Wrapf(err, "%s connect has no stdout to read %s from", c.HC, method)
 		}
-		cmd.Stderr = io.Discard
+		stderr := &lockedBuffer{}
+		cmd.Stderr = stderr
 		if err := cmd.Start(); err != nil {
-			return nil, nil, errors.Wrapf(err, "%s connect did not start to %s", c.HC, method)
+			return nil, nil, nil, errors.Wrapf(err, "%s connect did not start to %s", c.HC, method)
 		}
 		closeIt := func() {
 			_ = in.Close()
@@ -380,10 +386,28 @@ func (c Core) stream(ctx context.Context, method string, params any) (lines *buf
 		}
 		if _, err := in.Write(body); err != nil {
 			closeIt()
-			return nil, nil, errors.Wrapf(err, "%s was not said to %s connect", method, c.HC)
+			return nil, nil, nil, errors.Wrapf(err, "%s was not said to %s connect", method, c.HC)
 		}
-		return bufio.NewReaderSize(out, 1<<20), closeIt, nil
+		return bufio.NewReaderSize(out, 1<<20), closeIt, func() string { closeIt(); return stderr.said() }, nil
 	default:
-		return nil, nil, errors.Newf("no herdr-core is held to ask %s of", method)
+		return nil, nil, nil, errors.Newf("no herdr-core is held to ask %s of", method)
 	}
+}
+
+// 「[Opus 5.5] lockedBuffer keeps what hc says on stderr while the feed reads its stdout.」
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) said() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return strings.TrimSpace(b.buf.String())
 }
