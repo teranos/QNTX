@@ -238,3 +238,25 @@ func TestEnsureAllPutsEveryVersionAndPointsAtTheOneForNewSessions(t *testing.T) 
 		t.Fatalf("failed %v", failed)
 	}
 }
+
+// "switch onlt for new sessions"
+// "old ones unaffectd"
+func TestANewSessionStartsInTheChosenVersionsCore(t *testing.T) {
+	dir := "/n/herdr-core"
+	byItself := Core{HC: dir + "/current/herdr-core"}
+	chosen, held := ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23"}, dir)
+	if chosen != byItself || len(held) != 0 {
+		t.Errorf("the core serving the chosen version: new sessions in %+v, held %+v", chosen, held)
+	}
+	chosen, held = ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23-teranos.1"}, dir)
+	if want := (Core{HC: dir + "/0.1.23-teranos.1/herdr-core", Session: "0.1.23-teranos.1"}); chosen != want {
+		t.Errorf("new sessions in %+v, want %+v", chosen, want)
+	}
+	if len(held) != 1 || held[0] != byItself {
+		t.Errorf("the core before is not held for its sessions: %+v", held)
+	}
+	chosen, held = ChooseCore(byItself, "", Pin{Version: "0.1.23"}, dir)
+	if chosen != byItself || len(held) != 0 {
+		t.Errorf("no core served yet: new sessions in %+v, held %+v", chosen, held)
+	}
+}

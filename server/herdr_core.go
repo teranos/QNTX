@@ -49,7 +49,8 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			held.err = errors.Wrap(err, "whose herdr-core the node's agents live in did not read")
 		} else if held.err = herdr.Quiet(home); held.err == nil {
 			var served herdr.Served
-			if served, held.err = (herdr.Core{HC: hc}).Serves(ctx); held.err == nil {
+			byItself := herdr.Core{HC: hc}
+			if served, held.err = byItself.Serves(ctx); held.err == nil {
 				held.path = hc
 				// 「[Opus 5.5] A core that cannot tell, as root's run in a system unit, says null: logged」
 				// 「[Opus 5.5] as "unknown", where the pointer was "<unknown type 23>" (q, 2026-12-13 04:44).」
@@ -59,14 +60,28 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 				}
 				logger.Infow("herdr-core serves this node", "hc", hc, "version", served.Version, "pid", served.Pid,
 					"keeps_running_after_logout", keeps, "linger_user", served.LingerUser)
-				if served.Version != pin.Version {
-					logger.Errorw("the herdr-core that serves is not the one this node pins", "serves", served.Version, "pinned", pin.Version)
+				// 「[Opus 5.5] A core serving another version keeps its sessions; new ones start in」
+				// 「[Opus 5.5] the pinned version's own core.」
+				held.core, held.cores = herdr.ChooseCore(byItself, served.Version, pin, dir)
+				if held.core != byItself {
+					// "i need to not get locked out ever"
+					// 「[Opus 5.5] One that does not serve is not chosen: the core before stays the one.」
+					if chosen, err := held.core.Serves(ctx); err != nil {
+						logger.Errorw("herdr-core of the pinned version does not serve, so new sessions start in the core before", "version", pin.Version,
+							"session", held.core.Session, "before", served.Version, "error", err)
+						held.core, held.cores = byItself, nil
+					} else {
+						logger.Infow("new sessions start in their version's own herdr-core", "version", chosen.Version, "session", held.core.Session, "pid", chosen.Pid,
+							"held", served.Version)
+					}
 				}
 				if served.KeepsRunningAfterLogout != nil && !*served.KeepsRunningAfterLogout {
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
 						"hint", "loginctl enable-linger "+served.LingerUser)
 				}
-				follow(herdr.Core{HC: hc})
+				for _, core := range append([]herdr.Core{held.core}, held.cores...) {
+					follow(core)
+				}
 			}
 		}
 		if held.err != nil {

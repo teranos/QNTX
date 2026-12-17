@@ -160,6 +160,20 @@ func EnsureAll(ctx context.Context, dir string, pins []Pin) (path string, failed
 	return path, failed, err
 }
 
+// ChooseCore is the core a new session starts in, and the cores held for the
+// sessions started before. byItself is the core hc reaches by itself, serving
+// the version serves (empty where it did not answer). One serving the pin is the
+// one; otherwise the pin's version is a core of its own, its herdr-core
+// session named after it, and byItself is held as it is.
+// "switch onlt for new sessions"
+// "old ones unaffectd"
+func ChooseCore(byItself Core, serves string, pin Pin, dir string) (chosen Core, held []Core) {
+	if serves == "" || serves == pin.Version {
+		return byItself, nil
+	}
+	return Core{HC: filepath.Join(dir, pin.Version, "herdr-core"), Session: pin.Version}, []Core{byItself}
+}
+
 // point makes dir/current the pinned version: q's herdr-core.service runs
 // current/herdr-core, so a node that pins a new release is what moves it.
 func point(dir, version string) error {

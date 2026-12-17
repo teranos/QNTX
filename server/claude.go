@@ -457,8 +457,10 @@ func (s *QNTXServer) saidInItsCore(agent *rootAgent, said *claudecode.Said) erro
 		said.Apart, said.Agents = true, true
 	}
 	if said.Apart && s.herdrCore != nil {
-		if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
-			said.Herdr = hc
+		if _, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+			// "switch onlt for new sessions"
+			chosen := s.herdrCore.newSessions()
+			said.Herdr, said.HerdrSession, said.Held = chosen.HC, chosen.Session, s.herdrCore.cores
 		}
 	}
 	return nil

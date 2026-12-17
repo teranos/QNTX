@@ -98,8 +98,11 @@ type blockedSession struct {
 func (s *QNTXServer) coresServing() []coreFeed {
 	cores := []coreFeed{}
 	if s.herdrCore != nil {
-		if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
-			cores = append(cores, coreFeed{core: herdr.Core{HC: hc}})
+		if _, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+			// 「[Opus 5.5] The core new sessions start in, and each held for the sessions before.」
+			for _, core := range append([]herdr.Core{s.herdrCore.newSessions()}, s.herdrCore.cores...) {
+				cores = append(cores, coreFeed{core: core})
+			}
 		}
 	}
 	if s.agentsCore && herdr.AgentsServing() {
