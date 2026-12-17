@@ -89,6 +89,18 @@ func TestEveryPinReadsWithWhereItsArchivesAre(t *testing.T) {
 	if chosen != 1 {
 		t.Fatalf("%d pins are for new sessions", chosen)
 	}
+	// 「[Opus 5.5] Ours is the one new sessions start in; 0.1.23 stays pinned beside it.」
+	byVersion := map[string]Pin{}
+	for _, p := range pins {
+		byVersion[p.Version] = p
+	}
+	if p := byVersion["0.1.23"]; p.NewSessions {
+		t.Errorf("0.1.23 is still for new sessions")
+	}
+	ours := byVersion["0.1.23-teranos.1"]
+	if !ours.NewSessions || ours.Base != "https://github.com/teranos/herdr-core/releases/download/v0.1.23-teranos.1" {
+		t.Errorf("0.1.23-teranos.1: %+v", ours)
+	}
 }
 
 func TestEnsureExtractsTheExecutableAndPassesTheLicences(t *testing.T) {

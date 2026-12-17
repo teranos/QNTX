@@ -1,0 +1,13 @@
+herdr-core (hc), ours
+
+Release: https://github.com/teranos/herdr-core/releases/tag/v0.1.23-teranos.1
+Git tag: v0.1.23-teranos.1 of https://github.com/teranos/herdr-core
+Commit: 57f37d57767f9ca19c632ee9219e715ac89784e4
+
+v0.1.23 with herdrdev/herdr-core#681 fixed (pull request herdrdev/herdr-core#682).
+
+manifest.json records the release archives and their SHA-256 digests as the
+release's SHA256SUMS gives them; each was checked against the archive
+downloaded from the release. These are checksums of compressed archives, not
+of extracted binaries. Each archive holds herdr-core, LICENSE and
+THIRD-PARTY-NOTICES, and a Mac's also Herdr Core.app.

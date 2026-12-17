@@ -1,0 +1,25 @@
+{
+  "version": "0.1.23-teranos.1",
+  "tag": "v0.1.23-teranos.1",
+  "commit": "57f37d57767f9ca19c632ee9219e715ac89784e4",
+  "base": "https://github.com/teranos/herdr-core/releases/download/v0.1.23-teranos.1",
+  "new_sessions": true,
+  "artifacts": {
+    "linux-x86_64": {
+      "file": "herdr-core-linux-x86_64.tar.gz",
+      "sha256": "9beba9158563f1fda1e8edcf7c44a7bed8fc63e67774ad6f656386e34e23bcd1"
+    },
+    "linux-aarch64": {
+      "file": "herdr-core-linux-aarch64.tar.gz",
+      "sha256": "f30a8b08412204460e56237051fa1814a3881cc3b651ad118071d2efece3ca63"
+    },
+    "macos-x86_64": {
+      "file": "herdr-core-macos-x86_64.tar.gz",
+      "sha256": "1930efbd0a7efb784b90367b9e438f1f84e2d2856ea996da0b367f6915abf62a"
+    },
+    "macos-aarch64": {
+      "file": "herdr-core-macos-aarch64.tar.gz",
+      "sha256": "ec79c6e4d1b72383b7f4a7664dfe50b6577099de77f93458f52faee275570cfd"
+    }
+  }
+}
