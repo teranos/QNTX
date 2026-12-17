@@ -326,16 +326,19 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 	assert.Equal(t, "http://127.0.0.1:42259/mcp https://mcp.example/mcp", doors)
 	heard := &herdr.Status{State: "idle"}
 	for _, c := range []struct {
-		why   string
-		term  hcTerminal
-		ended bool
+		why       string
+		term      hcTerminal
+		unreached bool
+		ended     bool
 	}{
-		{"its doors are where they were", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, false},
-		{"a door it was given moved", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: "http://127.0.0.1:34859/mcp https://mcp.example/mcp"}}, true},
-		{"it was started before doors were kept on it", hcTerminal{CreatedMS: 1000, Status: heard}, true},
-		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false},
-		{"herdr-core never heard from it", hcTerminal{CreatedMS: 3000, Labels: map[string]string{DoorsLabel: doors}}, true},
+		{"its doors are where they were", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, false, false},
+		{"a door it was given moved", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: "http://127.0.0.1:34859/mcp https://mcp.example/mcp"}}, false, true},
+		{"it was started before doors were kept on it", hcTerminal{CreatedMS: 1000, Status: heard}, false, true},
+		{"it gave up on the node while it was away", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, true, true},
+		{"it was started by this node, and has not asked it anything", hcTerminal{CreatedMS: 3000, Status: heard}, true, false},
+		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false, false},
+		{"herdr-core never heard from it", hcTerminal{CreatedMS: 3000, Labels: map[string]string{DoorsLabel: doors}}, false, true},
 	} {
-		assert.Equal(t, c.ended, endedToResume(c.term, doors, started), c.why)
+		assert.Equal(t, c.ended, endedToResume(c.term, doors, started, !c.unreached), c.why)
 	}
 }
