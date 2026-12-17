@@ -4,10 +4,10 @@ package protocol;
 
 option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
 
-// ADR-043
-// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10
+// 「[Fable 5.2] ADR-043」
+// 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10」
 
-// GET /organizations/{org}/settings/billing/usage
+// 「[Fable 5.2] GET /organizations/{org}/settings/billing/usage」
 message GitHubGetBillingUsageReportForAnOrganizationRequest {
   string namespace = 1;
   string org = 2;
@@ -37,7 +37,7 @@ message GitHubGetBillingUsageReportForAnOrganizationResponse {
   repeated UsageItem usage_items = 3;
 }
 
-// GET /users/{username}/settings/billing/usage
+// 「[Fable 5.2] GET /users/{username}/settings/billing/usage」
 message GitHubGetBillingUsageReportForAUserRequest {
   string namespace = 1;
   string username = 2;
