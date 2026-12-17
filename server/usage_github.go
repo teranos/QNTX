@@ -16,7 +16,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -68,6 +70,16 @@ type githubUsage struct {
 	notDone map[string]string
 	// 「[Fable 5.2] settling holds one settling at a time: a press and a reading switch no workflow against each other.」
 	settling sync.Mutex
+	// 「[Fable 5.2] clock is the time a press is at, where a test says it.」
+	clock func() time.Time
+}
+
+// 「[Fable 5.2] usageTime is the time a press and what it is answered are at.」
+func (s *QNTXServer) usageTime() time.Time {
+	if s.usage.clock != nil {
+		return s.usage.clock()
+	}
+	return time.Now()
 }
 
 // 「[Fable 5.2] ownerBill is what one organization or person is billed for Actions this month.」
@@ -216,16 +228,22 @@ func readBill(ctx context.Context, gh usageAsker, installation int64, name strin
 	if err != nil {
 		return ownerBill{}, err
 	}
-	budgets, err := gh.GetAllBudgetsForAnOrganization(as, &protocol.GitHubGetAllBudgetsForAnOrganizationRequest{Org: name, PerPage: usagePage})
-	if err := saidNo(err, budgets); err != nil {
-		return ownerBill{}, errors.Wrapf(err, "the budgets of %s were not read", name)
-	}
-	for _, budget := range budgets.GetBudgets() {
-		if budget.GetBudgetProductSku() == "actions" && budget.GetBudgetScope() == "organization" {
-			bill.max, bill.hasMax = float64(budget.GetBudgetAmount()), true
+	// 「[Fable 5.2] The budget is shown and decides nothing: not read, the bill stands and its ceilings hold.」
+	for page := int64(1); ; page++ {
+		budgets, err := gh.GetAllBudgetsForAnOrganization(as, &protocol.GitHubGetAllBudgetsForAnOrganizationRequest{Org: name, PerPage: usagePage, Page: page})
+		if err := saidNo(err, budgets); err != nil {
+			bill.why = errors.Wrapf(err, "the budgets of %s were not read", name).Error()
+			return bill, nil
+		}
+		for _, budget := range budgets.GetBudgets() {
+			if budget.GetBudgetProductSku() == "actions" && budget.GetBudgetScope() == "organization" {
+				bill.max, bill.hasMax = float64(budget.GetBudgetAmount()), true
+			}
+		}
+		if !budgets.GetHasNextPage() {
+			return bill, nil
 		}
 	}
-	return bill, nil
 }
 
 // 「[Fable 5.2] saidNo is why GitHubService did not do what it was asked: the call's own error, or GitHub's words.」
@@ -240,6 +258,21 @@ func saidNo(err error, said interface {
 		return errors.New(said.GetError())
 	}
 	return nil
+}
+
+// 「[Fable 5.2] switchAnswered is the status GitHub itself answered a switch of a workflow with; 0 where GitHub was not」
+// 「[Fable 5.2] asked, or did not answer. The App not being where the repository is says a 404 too, of another question.」
+func switchAnswered(said interface{ GetError() string }) int {
+	of, rest, answered := strings.Cut(said.GetError(), " answered ")
+	if !answered || !strings.HasPrefix(of, "GitHub PUT ") {
+		return 0
+	}
+	number, _, _ := strings.Cut(rest, ":")
+	status, err := strconv.Atoi(number)
+	if err != nil {
+		return 0
+	}
+	return status
 }
 
 // 「[Fable 5.2] usageGitHub is whom the ceilings ask, and whether this node is the one that asks.」
@@ -282,9 +315,16 @@ func (s *QNTXServer) keepUsage() {
 
 // 「[Fable 5.2] readUsage reads the bill of every account the App is installed at, and holds each repository to it.」
 func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time) error {
-	installed, err := gh.ListInstallationsForTheAuthenticatedApp(ctx, &protocol.GitHubListInstallationsForTheAuthenticatedAppRequest{PerPage: usagePage})
-	if err := saidNo(err, installed); err != nil {
-		return errors.Wrap(err, "where the App is installed was not read, so no bill was")
+	installed := []*protocol.GitHubAppsAppsInstallation{}
+	for page := int64(1); ; page++ {
+		listed, err := gh.ListInstallationsForTheAuthenticatedApp(ctx, &protocol.GitHubListInstallationsForTheAuthenticatedAppRequest{PerPage: usagePage, Page: page})
+		if err := saidNo(err, listed); err != nil {
+			return errors.Wrap(err, "where the App is installed was not read, so no bill was")
+		}
+		installed = append(installed, listed.GetItems()...)
+		if len(listed.GetItems()) < usagePage {
+			break
+		}
 	}
 	s.usage.mu.Lock()
 	before := map[string]ownerBill{}
@@ -294,7 +334,7 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 	s.usage.mu.Unlock()
 	failed := []string{}
 	owners := []ownerBill{}
-	for _, one := range installed.GetItems() {
+	for _, one := range installed {
 		name := one.GetAccount().GetFields()["login"].GetStringValue()
 		if name == "" || one.GetSuspendedAt() != "" {
 			continue
@@ -307,6 +347,10 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 			bill.why = err.Error()
 		} else {
 			bill.readAt = now
+			if bill.why != "" {
+				failed = append(failed, bill.why)
+				bill.max, bill.hasMax = before[name].max, before[name].hasMax
+			}
 		}
 		bill.name, bill.person = name, person
 		owners = append(owners, bill)
@@ -355,14 +399,19 @@ func (s *QNTXServer) readJobs(ctx context.Context, gh usageAsker, owner ownerBil
 				return errors.Wrapf(err, "the runs of %s were not listed", repo)
 			}
 			for _, run := range runs.GetWorkflowRuns() {
-				jobs, err := gh.ListJobsForAWorkflowRun(as, &protocol.GitHubListJobsForAWorkflowRunRequest{
-					Owner: owner.name, Repo: name, RunId: run.GetId(), Filter: "all", PerPage: usagePage})
-				if err := saidNo(err, jobs); err != nil {
-					return errors.Wrapf(err, "the jobs of run %d of %s were not listed", run.GetId(), repo)
-				}
-				for _, job := range jobs.GetJobs() {
-					if err := s.keepJob(ctx, repo, job.GetId(), job.GetRunnerId(), job.GetName(), job.GetLabels(), job.GetStartedAt(), job.GetCompletedAt()); err != nil {
-						return err
+				for of := int64(1); ; of++ {
+					jobs, err := gh.ListJobsForAWorkflowRun(as, &protocol.GitHubListJobsForAWorkflowRunRequest{
+						Owner: owner.name, Repo: name, RunId: run.GetId(), Filter: "all", PerPage: usagePage, Page: of})
+					if err := saidNo(err, jobs); err != nil {
+						return errors.Wrapf(err, "the jobs of run %d of %s were not listed", run.GetId(), repo)
+					}
+					for _, job := range jobs.GetJobs() {
+						if err := s.keepJob(ctx, repo, job.GetId(), job.GetRunnerId(), job.GetName(), job.GetLabels(), job.GetStartedAt(), job.GetCompletedAt()); err != nil {
+							return err
+						}
+					}
+					if len(jobs.GetJobs()) < usagePage {
+						break
 					}
 				}
 			}
@@ -620,6 +669,12 @@ func (s *QNTXServer) holdRepo(ctx context.Context, gh usageAsker, owner, name, w
 			}
 			off, err := gh.DisableAWorkflow(as, &protocol.GitHubDisableAWorkflowRequest{Owner: owner, Repo: name, WorkflowId: fmt.Sprint(one.GetId())})
 			if err := saidNo(err, off); err != nil {
+				// 「[Fable 5.2] GitHub said no, so it is not off by the node: switched off by a person later, it stays off.」
+				if status := switchAnswered(off); status >= 400 && status < 500 {
+					if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM usage_held WHERE repo = ? AND workflow = ?`, repo, one.GetId()); err != nil {
+						return errors.Wrapf(err, "%s of %s was not switched off, and that was not kept", one.GetPath(), repo)
+					}
+				}
 				return errors.Wrapf(err, "%s of %s was not switched off", one.GetPath(), repo)
 			}
 			s.logger.Named("usage").Infow("A workflow is switched off: its repository is at its ceiling", "repo", repo, "workflow", one.GetPath())
@@ -638,7 +693,7 @@ func (s *QNTXServer) letRepoGo(ctx context.Context, gh usageAsker, owner, name s
 	failed := []string{}
 	for id, path := range workflows {
 		on, err := gh.EnableAWorkflow(as, &protocol.GitHubEnableAWorkflowRequest{Owner: owner, Repo: name, WorkflowId: fmt.Sprint(id)})
-		if err := saidNo(err, on); err != nil && !strings.Contains(err.Error(), " answered 404: ") {
+		if err := saidNo(err, on); err != nil && switchAnswered(on) != http.StatusNotFound {
 			failed = append(failed, errors.Wrapf(err, "%s of %s was not switched on again", path, repo).Error())
 			continue
 		}

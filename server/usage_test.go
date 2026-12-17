@@ -24,6 +24,9 @@ type billed struct {
 	garden  float64
 	shed    float64
 	refuses string
+	noMax   string
+	noOff   string
+	noOn    string
 	states  map[int64]string
 	asked   []string
 }
@@ -51,6 +54,9 @@ func (b *billed) GetBillingUsageReportForAnOrganization(context.Context, *protoc
 }
 
 func (b *billed) GetAllBudgetsForAnOrganization(context.Context, *protocol.GitHubGetAllBudgetsForAnOrganizationRequest) (*protocol.GitHubGetAllBudgetsForAnOrganizationResponse, error) {
+	if b.noMax != "" {
+		return &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{Error: b.noMax}, nil
+	}
 	return &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{Success: true, Budgets: []*protocol.GitHubBillingBudgetsBudget{
 		{BudgetProductSku: "packages", BudgetScope: "organization"}, {BudgetProductSku: "actions", BudgetScope: "organization", BudgetAmount: 20}}}, nil
 }
@@ -73,6 +79,9 @@ func (b *billed) ListRepositoryWorkflows(_ context.Context, asked *protocol.GitH
 
 func (b *billed) DisableAWorkflow(_ context.Context, asked *protocol.GitHubDisableAWorkflowRequest) (*protocol.GitHubDisableAWorkflowResponse, error) {
 	b.asked = append(b.asked, "off "+asked.Repo+" "+asked.WorkflowId)
+	if b.noOff != "" {
+		return &protocol.GitHubDisableAWorkflowResponse{Error: b.noOff}, nil
+	}
 	if asked.WorkflowId == "1" {
 		b.states[1] = "disabled_manually"
 	}
@@ -81,6 +90,9 @@ func (b *billed) DisableAWorkflow(_ context.Context, asked *protocol.GitHubDisab
 
 func (b *billed) EnableAWorkflow(_ context.Context, asked *protocol.GitHubEnableAWorkflowRequest) (*protocol.GitHubEnableAWorkflowResponse, error) {
 	b.asked = append(b.asked, "on "+asked.Repo+" "+asked.WorkflowId)
+	if b.noOn != "" {
+		return &protocol.GitHubEnableAWorkflowResponse{Error: b.noOn}, nil
+	}
 	if asked.WorkflowId == "1" {
 		b.states[1] = "active"
 	}
@@ -93,9 +105,13 @@ func (b *billed) took() []string {
 	return asked
 }
 
+// 「[Fable 5.2] aThursday is when a test is that asks for no other time.」
+var aThursday = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+
 func usageServer(t *testing.T, gh *billed) *QNTXServer {
 	s := keptServer(t, time.Now)
 	s.usageAsks = gh
+	s.usage.clock = func() time.Time { return aThursday }
 	return s
 }
 
@@ -122,7 +138,7 @@ func pressUsage(t *testing.T, handle http.HandlerFunc, path, body string) (int, 
 // "and when you press pause, it stays yellow until its limit reset."
 // "and when i press +0.50, that project limit for that week becomes 3.50, and it becomes the normal operational color and when it's ceiling hit's again, the story starts over"
 func TestARepositoryIsHeldAtItsCeilingUntilItIsGivenMore(t *testing.T) {
-	now, ctx := time.Now().UTC(), context.Background()
+	now, ctx := aThursday, context.Background()
 	gh := newBilled(now.Format(time.DateOnly))
 	gh.garden, gh.shed = 2.99, 0.45
 	s := usageServer(t, gh)
@@ -213,7 +229,7 @@ func TestABillNotReadSwitchesNothing(t *testing.T) {
 // "like 3.00 per week ?"
 // 「[Fable 5.2] The ceiling of every repository is said in one place, and holds what is over it from then on.」
 func TestTheCeilingOfEveryRepositoryIsSaid(t *testing.T) {
-	now := time.Now().UTC()
+	now := aThursday
 	gh := newBilled(now.Format(time.DateOnly))
 	gh.garden = 2.00
 	s := usageServer(t, gh)
@@ -270,6 +286,88 @@ func TestWhatDrivesTheBillIsKeptAsEachJobEnds(t *testing.T) {
 	assert.InDelta(t, 0.12, garden.Jobs[0].Billed, 1e-9)
 	assert.InDelta(t, 0.12, garden.PerDay, 1e-9)
 	assert.Equal(t, 20, garden.Hours[usageHoursDrawn-1])
+}
+
+// 「[Fable 5.2] The budget is shown and decides nothing: not read, a repository is held all the same.」
+func TestABudgetNotReadHoldsARepositoryAllTheSame(t *testing.T) {
+	ctx := context.Background()
+	gh := newBilled("2026-12-17")
+	gh.garden, gh.noMax = 3.10, "GitHub GET /organizations/abcd-nl/settings/billing/budgets answered 403: no"
+	s := usageServer(t, gh)
+	require.ErrorContains(t, s.readUsage(ctx, gh, aThursday), gh.noMax)
+	assert.Equal(t, []string{"off garden 1"}, gh.took())
+	said, err := s.usageGitHubNow(ctx, aThursday)
+	require.NoError(t, err)
+	assert.Contains(t, said.Owners[0].Why, gh.noMax)
+	assert.Nil(t, said.Owners[0].Max)
+}
+
+// 「[Fable 5.2] What GitHub would not switch off is not the node's to switch on; where it is not known, it is.」
+func TestOnlyWhatTheNodeSwitchedOffIsSwitchedOn(t *testing.T) {
+	for noOff, on := range map[string][]string{
+		"GitHub PUT /repos/abcd-nl/garden/actions/workflows/1/disable answered 403: no":  nil,
+		"GitHub PUT /repos/abcd-nl/garden/actions/workflows/1/disable answered 502: bad": {"on garden 1"},
+	} {
+		ctx := context.Background()
+		gh := newBilled("2026-12-17")
+		gh.garden, gh.noOff = 3.10, noOff
+		s := usageServer(t, gh)
+		require.ErrorContains(t, s.readUsage(ctx, gh, aThursday), noOff)
+		assert.Contains(t, repoNow(t, s, "garden", aThursday).NotDone, noOff)
+		gh.took()
+		code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, on, gh.took(), noOff)
+	}
+}
+
+// 「[Fable 5.2] The App away from a repository for a while is no workflow gone: it is switched on once the App is back,」
+// 「[Fable 5.2] and until then the repository is there to be seen, though this week it is billed nothing.」
+func TestAWorkflowNotSwitchedOnIsSeenAndTriedAgain(t *testing.T) {
+	ctx, monday := context.Background(), time.Date(2026, 12, 21, 0, 10, 0, 0, time.UTC)
+	gh := newBilled("2026-12-17")
+	gh.garden = 3.10
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	assert.Equal(t, []string{"off garden 1"}, gh.took())
+
+	said, err := s.usageGitHubNow(ctx, monday)
+	require.NoError(t, err)
+	assert.Empty(t, said.Owners[0].Repos, "last week's bill puts nothing at this week's ceiling")
+	assert.Contains(t, said.Owners[0].Why, "of this week is not read yet")
+	s.usage.clock = func() time.Time { return monday }
+	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
+	assert.Equal(t, http.StatusBadRequest, code)
+
+	gh.noOn = "no installation of the App was found for abcd-nl/garden: GitHub GET /repos/abcd-nl/garden/installation answered 404: Not Found"
+	require.ErrorContains(t, s.readUsage(ctx, gh, monday), gh.noOn)
+	assert.Contains(t, repoNow(t, s, "garden", monday).NotDone, gh.noOn)
+	gh.took()
+	gh.noOn = ""
+	require.NoError(t, s.readUsage(ctx, gh, monday))
+	assert.Equal(t, []string{"on garden 1"}, gh.took())
+
+	_, err = s.nodeDB.Exec(`INSERT INTO usage_held (repo, workflow, name, at) VALUES ('abcd-nl/garden', 1, '.github/workflows/ci.yml', '')`)
+	require.NoError(t, err)
+	gh.noOn = "GitHub PUT /repos/abcd-nl/garden/actions/workflows/1/enable answered 404: Not Found"
+	require.NoError(t, s.readUsage(ctx, gh, monday), "one GitHub no longer has is forgotten")
+	held, err := s.usageHeldNow(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, held)
+}
+
+// 「[Fable 5.2] Given more and no longer paused are kept together or not at all, so pressed again it is given once.」
+func TestAPressNotKeptGivesNothing(t *testing.T) {
+	ctx := context.Background()
+	gh := newBilled("2026-12-17")
+	gh.garden = 3.10
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	_, err := s.nodeDB.Exec(`CREATE TRIGGER no_press BEFORE UPDATE ON usage_hits BEGIN SELECT RAISE(ABORT, 'not now'); END`)
+	require.NoError(t, err)
+	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+	assert.Equal(t, http.StatusInternalServerError, code)
+	assert.Equal(t, 3.0, repoNow(t, s, "garden", aThursday).Ceiling)
 }
 
 func TestAWeekBeginsOnMonday(t *testing.T) {
