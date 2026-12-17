@@ -60,8 +60,12 @@ func TestThePinReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Version != "0.1.23" || PinnedVersion != "0.1.23" {
+	if p.Version != "0.1.23-teranos.1" || PinnedVersion != "0.1.23-teranos.1" {
 		t.Fatalf("pinned %q, %q", p.Version, PinnedVersion)
+	}
+	// "fork it, we will be maintaining our own"
+	if p.Base != "https://github.com/teranos/herdr-core/releases/download/v0.1.23-teranos.1" {
+		t.Fatalf("the pinned archives are fetched from %q", p.Base)
 	}
 	for _, platform := range []string{"linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64"} {
 		if a := p.Artifacts[platform]; len(a.SHA256) != 64 || a.File != "herdr-core-"+platform+".tar.gz" {
@@ -142,5 +146,23 @@ func TestEnsureRefusesAWrongDigest(t *testing.T) {
 	}
 	if _, err := p.Ensure(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("an archive that is not the pinned one was installed")
+	}
+}
+
+// "fork it, we will be maintaining our own"
+// A release of the fork keeps its archives under its tag: the pin's base is where they are.
+func TestEnsureFetchesTheArchiveFromThePinsBase(t *testing.T) {
+	body := archive(t, map[string]string{"herdr-core": "#!/bin/sh\n", "LICENSE": "apache", "THIRD-PARTY-NOTICES": "notices"})
+	p := pinFor(t, body)
+	var asked string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = r.URL.Path; w.Write(body) }))
+	t.Cleanup(srv.Close)
+	p.Base = srv.URL + "/releases/download/v9.9.9"
+	if _, err := p.Ensure(context.Background(), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	platform, _ := Platform()
+	if want := "/releases/download/v9.9.9/herdr-core-" + platform + ".tar.gz"; asked != want {
+		t.Fatalf("asked %q, want %q", asked, want)
 	}
 }
