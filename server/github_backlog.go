@@ -8,7 +8,7 @@ package server
 // 「[Fable 5.2] ROOT turned the backlog on, the node places that job in etcd as a key,」
 // 「[Fable 5.2] /backlog/github-job/<the job's id>, its value the job on one line: what mycelia」
 // 「[Fable 5.2] picks up (Ground-Institute/mycelia backlog.d). A key that stands is not written」
-// 「[Fable 5.2] over.」
+// 「[] over.」
 //
 // "does Mycelia also say like, hey, I'm trying this, and i will update the key once the outcome is known ?"
 // "we say it's GitHub's conclusion"
