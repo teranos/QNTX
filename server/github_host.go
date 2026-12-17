@@ -52,8 +52,8 @@ func (s *QNTXServer) dbFile() string { return s.dbPath }
 
 func (s *QNTXServer) serves(namespace string) (string, error) { return s.held.Serves(namespace) }
 
-// 「[Fable 5.2] backlogKeys is where work waits in etcd, opened by the first that asks; a」
-// 「[Fable 5.2] test's stand-in when one was set.」
+// 「[] backlogKeys is where work waits in etcd, opened by the first that asks; a」
+// 「[] test's stand-in when one was set.」
 func (s *QNTXServer) backlogKeys() backlogKeeper {
 	s.backlogOnce.Do(func() {
 		if s.backlogKept == nil {

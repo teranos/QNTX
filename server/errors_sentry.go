@@ -189,7 +189,8 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 				continue
 			}
 		}
-		if today.full() {
+		// 「[Opus 5.5] A project ROOT paused is sent nothing; what is held back is kept, as past its cap.」
+		if today.full() || today.Paused {
 			dayOf[project] = today
 			continue
 		}

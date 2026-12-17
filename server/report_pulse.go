@@ -89,8 +89,8 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 	return sent, nil
 }
 
-// sayReportInNodeRoom says the report in the Node Room of the one plugin that holds rooms. While rooms are off
-// the report is mailed and said nowhere else.
+// 「[Opus 5.5] sayReportInNodeRoom says the report in the Node Room of the one plugin that holds rooms. While rooms are off」
+// 「[Opus 5.5] the report is mailed and said nowhere else.」
 func (s *QNTXServer) sayReportInNodeRoom(ctx context.Context, mail services.NodeMail) error {
 	if !s.roomsOn() {
 		return nil

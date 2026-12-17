@@ -311,32 +311,32 @@ func randomHex(n int) (string, error) {
 // POST, ROOT inviting someone.
 func (h *Handler) invitationsCollection(w http.ResponseWriter, r *http.Request, p Presented) {
 	if h.invitations == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "this node keeps no invitations", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, "this node keeps no invitations", nil)
 		return
 	}
 	switch r.Method {
 	case http.MethodGet:
 		held, err := h.invitations.list()
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+			h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 			return
 		}
 		h.writeJSON(w, http.StatusOK, held)
 	case http.MethodPost:
 		h.invite(w, r, p)
 	default:
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 	}
 }
 
 func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 	route, _ := p.Admitted()
 	if h.levelOf(route) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, "an invitation is sent by ROOT", nil)
+		h.writeError(w, r, http.StatusForbidden, "an invitation is sent by ROOT", nil)
 		return
 	}
 	if h.inviteMailer == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "this node sends no mail, so an invitation cannot reach anybody", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, "this node sends no mail, so an invitation cannot reach anybody", nil)
 		return
 	}
 	var body struct {
@@ -348,25 +348,25 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		Page string `json:"page"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not a JSON object of display_name, email and accounts", err)
+		h.writeError(w, r, http.StatusBadRequest, "the body is not a JSON object of display_name, email and accounts", err)
 		return
 	}
 	name := strings.TrimSpace(body.DisplayName)
 	email := strings.TrimSpace(body.Email)
 	if email == "" || !strings.Contains(email, "@") || strings.ContainsFunc(email, unicode.IsSpace) {
-		h.writeError(w, http.StatusBadRequest, "email is the invitee's e-mail address", nil)
+		h.writeError(w, r, http.StatusBadRequest, "email is the invitee's e-mail address", nil)
 		return
 	}
 	if strings.ContainsFunc(name, unicode.IsControl) {
-		h.writeError(w, http.StatusBadRequest, "display_name is one line of text", nil)
+		h.writeError(w, r, http.StatusBadRequest, "display_name is one line of text", nil)
 		return
 	}
 	if refusal, bad := refuseName(User{}, name); bad {
-		h.writeError(w, http.StatusBadRequest, refusal, nil)
+		h.writeError(w, r, http.StatusBadRequest, refusal, nil)
 		return
 	}
 	if len(body.Accounts) == 0 {
-		h.writeError(w, http.StatusBadRequest, "accounts names at least one provider the invitee signs in with", nil)
+		h.writeError(w, r, http.StatusBadRequest, "accounts names at least one provider the invitee signs in with", nil)
 		return
 	}
 	accounts := make([]InvitationAccount, 0, len(body.Accounts))
@@ -375,13 +375,13 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		a.Provider, a.Account = strings.TrimSpace(a.Provider), strings.TrimSpace(a.Account)
 		switch {
 		case a.Provider == "":
-			h.writeError(w, http.StatusBadRequest, "every account names its provider", nil)
+			h.writeError(w, r, http.StatusBadRequest, "every account names its provider", nil)
 			return
 		case a.Account == "" || strings.ContainsFunc(a.Account, unicode.IsControl):
-			h.writeError(w, http.StatusBadRequest, "the account at "+a.Provider+" is the invitee's address or username there", nil)
+			h.writeError(w, r, http.StatusBadRequest, "the account at "+a.Provider+" is the invitee's address or username there", nil)
 			return
 		case seen[a.Provider]:
-			h.writeError(w, http.StatusBadRequest, a.Provider+" is named twice", nil)
+			h.writeError(w, r, http.StatusBadRequest, a.Provider+" is named twice", nil)
 			return
 		}
 		seen[a.Provider] = true
@@ -392,29 +392,29 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		kept, err := h.kept(namespace)
 		var refused NamespaceRefused
 		if errors.As(err, &refused) {
-			h.writeError(w, http.StatusBadRequest, refused.Said, nil)
+			h.writeError(w, r, http.StatusBadRequest, refused.Said, nil)
 			return
 		}
 		if err != nil {
-			h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+			h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 			return
 		}
 		namespace = kept
 	}
 	page, ok := h.ownPage(body.Page)
 	if !ok {
-		h.writeError(w, http.StatusBadRequest, "page "+body.Page+" is not on an origin in auth.rp_origins", nil)
+		h.writeError(w, r, http.StatusBadRequest, "page "+body.Page+" is not on an origin in auth.rp_origins", nil)
 		return
 	}
 
 	token, err := randomHex(32)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no invitation token was made", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, "no invitation token was made", shown{err})
 		return
 	}
 	id, err := randomHex(16)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "no invitation id was made", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, "no invitation id was made", shown{err})
 		return
 	}
 	inv := Invitation{
@@ -422,7 +422,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		InvitedBy: p.UserID, CreatedAt: time.Now().UTC().UnixMilli(), State: invitationOpen,
 	}
 	if err := h.invitations.put(inv, token); err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+		h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	h.attest(PredicateInvited, route, map[string]any{
@@ -456,7 +456,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		},
 	}); err != nil {
 		h.logger.Errorw("invitation written, invitee's mail not sent", "invitation", id, "email", email, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation "+id+" was written and the mail to "+email+" was not sent", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, "the invitation "+id+" was written and the mail to "+email+" was not sent", shown{err})
 		return
 	}
 
@@ -471,7 +471,7 @@ func (h *Handler) invite(w http.ResponseWriter, r *http.Request, p Presented) {
 		},
 	}); err != nil {
 		h.logger.Errorw("invitation sent to the invitee, ROOT's copy not sent", "invitation", id, "user", p.UserID, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and your copy with the cancel was not sent", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, "the invitation went to "+email+" and your copy with the cancel was not sent", shown{err})
 		return
 	}
 
@@ -503,64 +503,64 @@ func (h *Handler) ownPage(asked string) (string, bool) {
 // anyone holding the link, POST /auth/invitations/{id}/cancel to ROOT.
 func (h *Handler) handleInvitation(w http.ResponseWriter, r *http.Request) {
 	if h.invitations == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "this node keeps no invitations", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, "this node keeps no invitations", nil)
 		return
 	}
 	rest := strings.TrimPrefix(r.URL.Path, "/auth/invitations/")
 	key, verb, _ := strings.Cut(rest, "/")
 	switch {
 	case key == "":
-		h.writeError(w, http.StatusBadRequest, "no invitation in "+r.URL.Path, nil)
+		h.writeError(w, r, http.StatusBadRequest, "no invitation in "+r.URL.Path, nil)
 	case verb == "" && r.Method == http.MethodGet:
-		h.invitationSeen(w, key)
+		h.invitationSeen(w, r, key)
 	case verb == "cancel" && r.Method == http.MethodPost:
-		h.sessionOnly(func(w http.ResponseWriter, r *http.Request, p Presented) { h.cancelInvitation(w, p, key) })(w, r)
+		h.sessionOnly(func(w http.ResponseWriter, r *http.Request, p Presented) { h.cancelInvitation(w, r, p, key) })(w, r)
 	default:
-		h.writeError(w, http.StatusNotFound, "no such route on an invitation: "+r.Method+" "+r.URL.Path, nil)
+		h.writeError(w, r, http.StatusNotFound, "no such route on an invitation: "+r.Method+" "+r.URL.Path, nil)
 	}
 }
 
 // invitationSeen is what the link shows the invitee: the providers and the
 // account ROOT named at each.
-func (h *Handler) invitationSeen(w http.ResponseWriter, token string) {
+func (h *Handler) invitationSeen(w http.ResponseWriter, r *http.Request, token string) {
 	inv, found, err := h.invitations.byToken(token)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+		h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "no such invitation", nil)
+		h.writeError(w, r, http.StatusNotFound, "no such invitation", nil)
 		return
 	}
 	if !inv.open() {
-		h.writeError(w, http.StatusGone, "this invitation was cancelled or already used", nil)
+		h.writeError(w, r, http.StatusGone, "this invitation was cancelled or already used", nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{"accounts": inv.Accounts})
 }
 
-func (h *Handler) cancelInvitation(w http.ResponseWriter, p Presented, id string) {
+func (h *Handler) cancelInvitation(w http.ResponseWriter, r *http.Request, p Presented, id string) {
 	route, _ := p.Admitted()
 	if h.levelOf(route) != LevelRoot {
-		h.writeError(w, http.StatusForbidden, "an invitation is cancelled by ROOT", nil)
+		h.writeError(w, r, http.StatusForbidden, "an invitation is cancelled by ROOT", nil)
 		return
 	}
 	inv, found, err := h.invitations.byID(id)
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+		h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "no invitation "+id, nil)
+		h.writeError(w, r, http.StatusNotFound, "no invitation "+id, nil)
 		return
 	}
 	closed, err := h.invitations.cancel(id, time.Now().UTC().UnixMilli())
 	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error(), nil)
+		h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	if !closed {
-		h.writeError(w, http.StatusConflict, "the invitation to "+inv.Email+" was already cancelled or used", nil)
+		h.writeError(w, r, http.StatusConflict, "the invitation to "+inv.Email+" was already cancelled or used", nil)
 		return
 	}
 	h.logger.Infow("invitation cancelled", "invitation", id, "email", inv.Email, "by", p.UserID)

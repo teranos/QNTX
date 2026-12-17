@@ -298,7 +298,7 @@
     merge_action                                                                                        100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.merge_action
     merge_method                                                                                        100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.merge_method
     sha                                                                                                 100  protocol.GitHubMergeAPullRequestAsynchronouslyRequest.sha
-  403 at 100 not shown, all shows them
+  407 at 100 not shown, all shows them
 
   out of spec
     protocol.GitHubApproveAWorkflowRunForAForkPullRequestRequest follows no column with namespace
@@ -346,6 +346,8 @@
     protocol.GitHubCreateAnOrganizationInvitationResponse follows no column with error, success
     protocol.GitHubCreateAnOrganizationRepositoryRequest follows no column with namespace
     protocol.GitHubCreateAnOrganizationRepositoryResponse follows no column with error, success
+    protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest follows no column with namespace
+    protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse follows no column with error, success
     protocol.GitHubCreateOrUpdateFileContentsRequest follows no column with namespace
     protocol.GitHubCreateOrUpdateFileContentsResponse follows no column with error, success
     protocol.GitHubDeleteACommitCommentRequest follows no column with namespace

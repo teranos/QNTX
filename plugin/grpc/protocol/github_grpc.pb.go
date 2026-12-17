@@ -78,6 +78,7 @@ const (
 	GitHubService_DownloadJobLogsForAWorkflowRun_FullMethodName                                 = "/protocol.GitHubService/DownloadJobLogsForAWorkflowRun"
 	GitHubService_ListJobsForAWorkflowRunAttempt_FullMethodName                                 = "/protocol.GitHubService/ListJobsForAWorkflowRunAttempt"
 	GitHubService_ListJobsForAWorkflowRun_FullMethodName                                        = "/protocol.GitHubService/ListJobsForAWorkflowRun"
+	GitHubService_CreateConfigurationForAJustInTimeRunnerForARepository_FullMethodName          = "/protocol.GitHubService/CreateConfigurationForAJustInTimeRunnerForARepository"
 	GitHubService_ListArtifactsForARepository_FullMethodName                                    = "/protocol.GitHubService/ListArtifactsForARepository"
 	GitHubService_GetAnArtifact_FullMethodName                                                  = "/protocol.GitHubService/GetAnArtifact"
 	GitHubService_DeleteAnArtifact_FullMethodName                                               = "/protocol.GitHubService/DeleteAnArtifact"
@@ -337,6 +338,8 @@ type GitHubServiceClient interface {
 	ListJobsForAWorkflowRunAttempt(ctx context.Context, in *GitHubListJobsForAWorkflowRunAttemptRequest, opts ...grpc.CallOption) (*GitHubListJobsForAWorkflowRunAttemptResponse, error)
 	// https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2026-03-10#list-jobs-for-a-workflow-run
 	ListJobsForAWorkflowRun(ctx context.Context, in *GitHubListJobsForAWorkflowRunRequest, opts ...grpc.CallOption) (*GitHubListJobsForAWorkflowRunAttemptResponse, error)
+	// https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10#create-configuration-for-a-just-in-time-runner-for-a-repository
+	CreateConfigurationForAJustInTimeRunnerForARepository(ctx context.Context, in *GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest, opts ...grpc.CallOption) (*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error)
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#list-artifacts-for-a-repository
 	ListArtifactsForARepository(ctx context.Context, in *GitHubListArtifactsForARepositoryRequest, opts ...grpc.CallOption) (*GitHubListArtifactsForARepositoryResponse, error)
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#get-an-artifact
@@ -1197,6 +1200,16 @@ func (c *gitHubServiceClient) ListJobsForAWorkflowRun(ctx context.Context, in *G
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GitHubListJobsForAWorkflowRunAttemptResponse)
 	err := c.cc.Invoke(ctx, GitHubService_ListJobsForAWorkflowRun_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gitHubServiceClient) CreateConfigurationForAJustInTimeRunnerForARepository(ctx context.Context, in *GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest, opts ...grpc.CallOption) (*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse)
+	err := c.cc.Invoke(ctx, GitHubService_CreateConfigurationForAJustInTimeRunnerForARepository_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2657,6 +2670,8 @@ type GitHubServiceServer interface {
 	ListJobsForAWorkflowRunAttempt(context.Context, *GitHubListJobsForAWorkflowRunAttemptRequest) (*GitHubListJobsForAWorkflowRunAttemptResponse, error)
 	// https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2026-03-10#list-jobs-for-a-workflow-run
 	ListJobsForAWorkflowRun(context.Context, *GitHubListJobsForAWorkflowRunRequest) (*GitHubListJobsForAWorkflowRunAttemptResponse, error)
+	// https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10#create-configuration-for-a-just-in-time-runner-for-a-repository
+	CreateConfigurationForAJustInTimeRunnerForARepository(context.Context, *GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest) (*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error)
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#list-artifacts-for-a-repository
 	ListArtifactsForARepository(context.Context, *GitHubListArtifactsForARepositoryRequest) (*GitHubListArtifactsForARepositoryResponse, error)
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#get-an-artifact
@@ -3109,6 +3124,9 @@ func (UnimplementedGitHubServiceServer) ListJobsForAWorkflowRunAttempt(context.C
 }
 func (UnimplementedGitHubServiceServer) ListJobsForAWorkflowRun(context.Context, *GitHubListJobsForAWorkflowRunRequest) (*GitHubListJobsForAWorkflowRunAttemptResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListJobsForAWorkflowRun not implemented")
+}
+func (UnimplementedGitHubServiceServer) CreateConfigurationForAJustInTimeRunnerForARepository(context.Context, *GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest) (*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateConfigurationForAJustInTimeRunnerForARepository not implemented")
 }
 func (UnimplementedGitHubServiceServer) ListArtifactsForARepository(context.Context, *GitHubListArtifactsForARepositoryRequest) (*GitHubListArtifactsForARepositoryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListArtifactsForARepository not implemented")
@@ -4588,6 +4606,24 @@ func _GitHubService_ListJobsForAWorkflowRun_Handler(srv interface{}, ctx context
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(GitHubServiceServer).ListJobsForAWorkflowRun(ctx, req.(*GitHubListJobsForAWorkflowRunRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GitHubService_CreateConfigurationForAJustInTimeRunnerForARepository_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).CreateConfigurationForAJustInTimeRunnerForARepository(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_CreateConfigurationForAJustInTimeRunnerForARepository_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).CreateConfigurationForAJustInTimeRunnerForARepository(ctx, req.(*GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -7228,6 +7264,10 @@ var GitHubService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListJobsForAWorkflowRun",
 			Handler:    _GitHubService_ListJobsForAWorkflowRun_Handler,
+		},
+		{
+			MethodName: "CreateConfigurationForAJustInTimeRunnerForARepository",
+			Handler:    _GitHubService_CreateConfigurationForAJustInTimeRunnerForARepository_Handler,
 		},
 		{
 			MethodName: "ListArtifactsForARepository",

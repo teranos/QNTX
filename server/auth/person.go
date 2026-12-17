@@ -77,7 +77,7 @@ const (
 // stranger never arrives here at all — the table refuses them at the gate.
 func (h *Handler) HandleTheUser(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
 		return
 	}
 
@@ -85,7 +85,7 @@ func (h *Handler) HandleTheUser(w http.ResponseWriter, r *http.Request) {
 	// arrives here. The person is at the root of it and nowhere else — a route
 	// that answers whatever is asked of it is a surface nobody described.
 	if r.URL.Path != "/i/" && r.URL.Path != "/i" {
-		h.writeError(w, http.StatusNotFound, "no such route", nil)
+		h.writeError(w, r, http.StatusNotFound, "no such route", nil)
 		return
 	}
 
@@ -94,7 +94,7 @@ func (h *Handler) HandleTheUser(w http.ResponseWriter, r *http.Request) {
 	// rather than a caller who is not signed in.
 	admitted, gated := AdmissionFrom(r.Context())
 	if !gated {
-		h.writeError(w, http.StatusInternalServerError, "this route was served without a gate", nil)
+		h.writeError(w, r, http.StatusInternalServerError, "this route was served without a gate", nil)
 		return
 	}
 
@@ -104,7 +104,7 @@ func (h *Handler) HandleTheUser(w http.ResponseWriter, r *http.Request) {
 		// person the answer is about.
 		h.logger.Warnw("the User an admission named was not answered for",
 			"user", admitted.UserID, "identity", admitted.Identity, "error", err)
-		h.writeError(w, status, err.Error(), nil)
+		h.writeError(w, r, status, err.Error(), nil)
 		return
 	}
 	who := personOf(u, admitted)

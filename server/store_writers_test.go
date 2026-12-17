@@ -251,6 +251,8 @@ var nodeReaders = map[string]string{
 	"errors_sentry_day.go:nodeSentToday":          "what the node sent each Sentry project today, counted against its cap",
 	"errors_sentry_day.go:perDayOf":               "how much ROOT raised a Sentry project's cap today",
 	"errors_sentry_day.go:raiseDay":               "ROOT's +10 of a Sentry project's day, and the node's held back errors it sends",
+	"errors_sentry_day.go:projectSaid":            "what ROOT said of a Sentry project in the element: its cap a day, and whether it is paused",
+	"errors_sentry_day.go:sayOfProject":           "ROOT's pause, resume or cap a day of a Sentry project, kept on the node",
 	"phones_insights.go:alerted":                  "which of the node's own errors the island alerted of, and when",
 	"phones_insights.go:latestErrors":             "the node's own latest errors, shown on the island while Sentry refuses them",
 	"phones_sentry.go:sentryStandingNow":          "the month's shade with Sentry, which the island stands for",

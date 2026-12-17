@@ -2,10 +2,12 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,36 +17,72 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// 「[Fable 5.2] backlogHeld is the keys work waits at, held in a map: what etcd would hold.」
+// 「[Fable 5.2] backlogHeld is the keys work waits at, held in a map: what etcd would hold, the」
+// 「[Fable 5.2] revision each was last put at, and after how long etcd would delete it.」
 type backlogHeld struct {
-	held    map[string]string
-	refuses error
+	held      map[string]string
+	revision  map[string]int64
+	goesAfter map[string]time.Duration
+	puts      int64
+	refuses   error
+	// 「[Fable 5.2] between is run once, after a key was read and before it is put: another writer.」
+	between func()
 }
 
-func (b *backlogHeld) Place(key string, item []byte) (bool, error) {
+func (b *backlogHeld) Held(key string) ([]byte, int64, error) {
+	if b.refuses != nil {
+		return nil, 0, b.refuses
+	}
+	return []byte(b.held[key]), b.revision[key], nil
+}
+
+func (b *backlogHeld) Put(key string, revision int64, value []byte, goesAfter time.Duration) (bool, error) {
 	if b.refuses != nil {
 		return false, b.refuses
 	}
-	if _, stands := b.held[key]; stands {
+	if between := b.between; between != nil {
+		b.between = nil
+		between()
+	}
+	if b.revision[key] != revision {
 		return false, nil
 	}
-	b.held[key] = string(item)
+	b.write(key, string(value), goesAfter)
 	return true, nil
 }
 
-func (b *backlogHeld) Take(key string) error {
+func (b *backlogHeld) Waiting() (map[string][]byte, error) {
 	if b.refuses != nil {
-		return b.refuses
+		return nil, b.refuses
 	}
-	delete(b.held, key)
-	return nil
+	waiting := make(map[string][]byte, len(b.held))
+	for key, value := range b.held {
+		waiting[key] = []byte(value)
+	}
+	return waiting, nil
+}
+
+func (b *backlogHeld) write(key, value string, goesAfter time.Duration) {
+	b.puts++
+	b.held[key] = value
+	b.revision[key] = b.puts
+	b.goesAfter[key] = goesAfter
 }
 
 // 「[Fable 5.2] A workflow_job delivery, with the fields GitHub's job carries that the backlog reads.」
 func workflowJob(action string, id int64, labels ...string) []byte {
+	return workflowJobConcluded(action, "", id, labels...)
+}
+
+func workflowJobConcluded(action, conclusion string, id int64, labels ...string) []byte {
+	var concluded any
+	if conclusion != "" {
+		concluded = conclusion
+	}
 	body, _ := json.Marshal(map[string]any{
 		"action": action,
 		"workflow_job": map[string]any{
+			"conclusion":    concluded,
 			"id":            id,
 			"run_id":        9,
 			"html_url":      "https://github.com/teranos/pyre/actions/runs/9/job/" + jsonNumber(id),
@@ -70,12 +108,16 @@ func backlogNode(t *testing.T) (*gitHub, *backlogHeld, func(event string, body [
 	s := githubKnowingServer(t)
 	secret, err := s.authHandler.NewGitHubWebhook(rootAccount)
 	require.NoError(t, err)
-	keys := &backlogHeld{held: map[string]string{}}
+	keys := &backlogHeld{held: map[string]string{}, revision: map[string]int64{}, goesAfter: map[string]time.Duration{}}
 	s.backlogKept = keys
 	g := &gitHub{host: commentsHost{QNTXServer: s}}
+	// 「[Opus 5.5] Each delivery its own id: the webhook answers one it took already without」
+	// 「[Opus 5.5] handling it again.」
+	sent := 0
 	deliver := func(event string, body []byte) (int, map[string]any) {
+		sent++
 		w := httptest.NewRecorder()
-		g.HandleGitHubWebhook(w, signedDelivery(t, secret, event, "delivery", body))
+		g.HandleGitHubWebhook(w, signedDelivery(t, secret, event, fmt.Sprintf("delivery-%d", sent), body))
 		var answered map[string]any
 		if w.Code == http.StatusOK {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &answered), w.Body.String())
@@ -116,6 +158,8 @@ func TestAJobThatWaitsForAMachineIsPlacedInEtcd(t *testing.T) {
 	// 「[Fable 5.2] One line, as mycelia takes an item (its itemOf).」
 	assert.NotContains(t, item, "\n")
 	assert.LessOrEqual(t, len(item), backlogItemBytes)
+	// "and/or also evict if it's key value hasn't been changed since like three hours?"
+	assert.Equal(t, 3*time.Hour, keys.goesAfter["/backlog/github-job/7001"])
 }
 
 // 「[Fable 5.2] GitHub sends a delivery again, and another node may be forwarded the same one:」
@@ -123,7 +167,7 @@ func TestAJobThatWaitsForAMachineIsPlacedInEtcd(t *testing.T) {
 func TestAJobPlacedOnceIsNotWrittenOver(t *testing.T) {
 	g, keys, deliver := backlogNode(t)
 	backlogOn(t, g, "true")
-	keys.held["/backlog/github-job/7"] = "as it was placed"
+	keys.write("/backlog/github-job/7", "as it was placed", backlogUnchangedFor)
 
 	code, answered := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
 	require.Equal(t, http.StatusOK, code)
@@ -131,19 +175,82 @@ func TestAJobPlacedOnceIsNotWrittenOver(t *testing.T) {
 	assert.Equal(t, "as it was placed", keys.held["/backlog/github-job/7"])
 }
 
-// 「[Fable 5.2] In progress, a machine has it; completed, nobody will: it waits no more.」
-func TestAJobThatNoLongerWaitsIsTakenOut(t *testing.T) {
-	for _, action := range []string{"in_progress", "completed"} {
-		g, keys, deliver := backlogNode(t)
-		backlogOn(t, g, "true")
-		code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted", "linux"))
-		require.Equal(t, http.StatusOK, code)
-		require.Len(t, keys.held, 1)
+// "we say it's GitHub's conclusion"
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// 「[Fable 5.2] Completed, the key says done and GitHub's conclusion after what it held, and goes」
+// 「[Fable 5.2] an hour later. In progress is no outcome, and leaves the key as it is.」
+func TestAJobThatCompletedSaysGitHubsConclusionOnItsKey(t *testing.T) {
+	g, keys, deliver := backlogNode(t)
+	backlogOn(t, g, "true")
+	const key = "/backlog/github-job/7"
+	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted", "linux"))
+	require.Equal(t, http.StatusOK, code)
+	placed := keys.held[key]
+	require.NotEmpty(t, placed)
 
-		code, answered := deliver("workflow_job", workflowJob(action, 7, "self-hosted", "linux"))
-		require.Equal(t, http.StatusOK, code)
-		assert.Equal(t, "taken out /backlog/github-job/7", answered["backlog"], action)
-		assert.Empty(t, keys.held, action)
+	code, answered := deliver("workflow_job", workflowJob("in_progress", 7, "self-hosted", "linux"))
+	require.Equal(t, http.StatusOK, code)
+	assert.NotContains(t, answered, "backlog")
+	assert.Equal(t, placed, keys.held[key])
+	assert.Equal(t, 3*time.Hour, keys.goesAfter[key])
+
+	// 「[Fable 5.2] A machine said it tries it, as mycelia does: its line stays under the outcome.」
+	tried := placed + "\ntrying a-machine 1800000000"
+	keys.write(key, tried, backlogUnchangedFor)
+
+	code, answered = deliver("workflow_job", workflowJobConcluded("completed", "failure", 7, "self-hosted", "linux"))
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "concluded "+key, answered["backlog"])
+	assert.Equal(t, tried+"\ndone failure", keys.held[key])
+	assert.Equal(t, time.Hour, keys.goesAfter[key])
+
+	// 「[Fable 5.2] GitHub sends a delivery again: the outcome that stands is not said twice.」
+	code, answered = deliver("workflow_job", workflowJobConcluded("completed", "success", 7, "self-hosted", "linux"))
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "stands "+key, answered["backlog"])
+	assert.Equal(t, tried+"\ndone failure", keys.held[key])
+}
+
+// 「[Fable 5.2] A machine says it tries the job between the node's reading of the key and its」
+// 「[Fable 5.2] put: the node reads again, and neither line is lost.」
+func TestAConclusionKeepsWhatAMachineWroteMeanwhile(t *testing.T) {
+	g, keys, deliver := backlogNode(t)
+	backlogOn(t, g, "true")
+	const key = "/backlog/github-job/7"
+	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
+	require.Equal(t, http.StatusOK, code)
+	placed := keys.held[key]
+	keys.between = func() { keys.write(key, placed+"\ntrying a-machine 1800000000", backlogUnchangedFor) }
+
+	code, answered := deliver("workflow_job", workflowJobConcluded("completed", "success", 7, "self-hosted"))
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "concluded "+key, answered["backlog"])
+	assert.Equal(t, placed+"\ntrying a-machine 1800000000\ndone success", keys.held[key])
+}
+
+// 「[Fable 5.2] A job that completed with no key, which etcd deleted or nobody placed, makes none.」
+func TestAJobThatCompletedWithNoKeyMakesNone(t *testing.T) {
+	g, keys, deliver := backlogNode(t)
+	backlogOn(t, g, "true")
+	code, answered := deliver("workflow_job", workflowJobConcluded("completed", "success", 7, "self-hosted"))
+	require.Equal(t, http.StatusOK, code)
+	assert.Equal(t, "gone /backlog/github-job/7", answered["backlog"])
+	assert.Empty(t, keys.held)
+}
+
+// 「[Fable 5.2] A conclusion that is no word of GitHub's kind goes on no key: said, and taken.」
+func TestAConclusionThatIsNoWordIsSaidAndNotPut(t *testing.T) {
+	g, keys, deliver := backlogNode(t)
+	backlogOn(t, g, "true")
+	const key = "/backlog/github-job/7"
+	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
+	require.Equal(t, http.StatusOK, code)
+	placed := keys.held[key]
+	for _, conclusion := range []string{"", "two\nlines", "Success"} {
+		code, answered := deliver("workflow_job", workflowJobConcluded("completed", conclusion, 7, "self-hosted"))
+		require.Equal(t, http.StatusOK, code, conclusion)
+		assert.Contains(t, answered["backlog"], "error: the job completed with the conclusion", conclusion)
+		assert.Equal(t, placed, keys.held[key], conclusion)
 	}
 }
 
@@ -207,7 +314,7 @@ func TestAJobEtcdDidNotTakeIsADeliveryNotAnswered(t *testing.T) {
 	backlogOn(t, g, "true")
 	keys.refuses = errors.New("etcd is down")
 	for _, action := range []string{"queued", "completed"} {
-		code, _ := deliver("workflow_job", workflowJob(action, 7, "self-hosted"))
+		code, _ := deliver("workflow_job", workflowJobConcluded(action, "success", 7, "self-hosted"))
 		assert.Equal(t, http.StatusServiceUnavailable, code, action)
 		assert.True(t, unanswered(int64(code)), action)
 	}
