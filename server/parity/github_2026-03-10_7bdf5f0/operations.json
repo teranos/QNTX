@@ -28,6 +28,10 @@
     "path": "/organizations"
   },
   {
+    "method": "get",
+    "path": "/organizations/{org}/settings/billing/usage"
+  },
+  {
     "method": "delete",
     "path": "/orgs/{org}"
   },

@@ -25,6 +25,7 @@ import "plugin/grpc/protocol/github_repos_contents.proto";
 import "plugin/grpc/protocol/github_apps_webhooks.proto";
 import "plugin/grpc/protocol/github_apps_apps.proto";
 import "plugin/grpc/protocol/github_git_refs.proto";
+import "plugin/grpc/protocol/github_billing_usage.proto";
 
 option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
 
@@ -423,6 +424,9 @@ service GitHubService {
 
   // https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
   rpc CreateAReference(GitHubCreateAReferenceRequest) returns (GitHubCreateAReferenceResponse);
+
+  // https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization
+  rpc GetBillingUsageReportForAnOrganization(GitHubGetBillingUsageReportForAnOrganizationRequest) returns (GitHubGetBillingUsageReportForAnOrganizationResponse);
 
   // https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
   rpc ListDeliveriesForAnAppWebhook(GitHubListDeliveriesForAnAppWebhookRequest) returns (GitHubListDeliveriesForAnAppWebhookResponse);
