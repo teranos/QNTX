@@ -384,11 +384,11 @@ var githubRoutes = map[string]githubRoute{
 
 	// https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
 	"CreateAReference": {method: http.MethodPost, path: "/repos/{owner}/{repo}/git/refs", body: jsonBody{"ref", "sha"}},
-	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization」
 	"GetBillingUsageReportForAnOrganization": {method: http.MethodGet, path: "/organizations/{org}/settings/billing/usage", query: []string{"year", "month", "day"}, body: noBody{}},
-	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user」
 	"GetBillingUsageReportForAUser": {method: http.MethodGet, path: "/users/{username}/settings/billing/usage", query: []string{"year", "month", "day"}, body: noBody{}},
-	// https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
 	"GetAllBudgetsForAnOrganization": {method: http.MethodGet, path: "/organizations/{org}/settings/billing/budgets", query: []string{"page", "per_page", "scope"}, body: noBody{}},
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	"ListDeliveriesForAnAppWebhook": {method: http.MethodGet, path: "/app/hook/deliveries", query: []string{"per_page", "cursor", "status"}, asApp: true, body: noBody{}},
