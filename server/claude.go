@@ -145,9 +145,14 @@ func theAgent(node ed25519.PrivateKey, purpose, home string) (*rootAgent, error)
 	if err != nil {
 		return nil, err
 	}
+	return agentOf(key, purpose, home)
+}
+
+// 「[Fable 5.2] agentOf is the agent whose key this is, working in home.」
+func agentOf(key ed25519.PrivateKey, purpose, home string) (*rootAgent, error) {
 	public, isEd25519 := key.Public().(ed25519.PublicKey)
 	if !isEd25519 {
-		return nil, errors.Newf("the key derived for %s has no ed25519 public half, so the agent has no DID", purpose)
+		return nil, errors.Newf("the key of %s has no ed25519 public half, so the agent has no DID", purpose)
 	}
 	did := access.EncodeDIDKey(public)
 	return &rootAgent{did: did, signer: signing.NewSigner(key, did), home: home}, nil

@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"net/http"
@@ -250,18 +251,32 @@ func (s *QNTXServer) keyValue(namespace, name string) (string, error) {
 	return s.unsealKey(namespace, sealed)
 }
 
-// sealerOf is the AEAD what is sealed for the purpose in a namespace is sealed
-// with: AES-256-GCM under a key derived from the node's own for both.
+// 「[Fable 5.2] sealerOf is the AEAD what is sealed for the purpose in a namespace is sealed with:」
+// 「[Fable 5.2] AES-256-GCM under the cluster's key for both, so it opens at every node of it.」
 func (s *QNTXServer) sealerOf(purpose, namespace string) (cipher.AEAD, error) {
+	own, err := s.nodesKeyFor(purpose, namespace)
+	if err != nil {
+		return nil, err
+	}
+	key, err := s.clustersKey(namespace, purpose+":"+slug.Of(namespace), own)
+	if err != nil {
+		return nil, errors.Wrapf(err, "no key to seal the %s of %s under", purpose, namespace)
+	}
+	return sealerUnder(key, purpose, namespace)
+}
+
+// nodesKeyFor is the key derived from the node's own for the purpose in the namespace.
+func (s *QNTXServer) nodesKeyFor(purpose, namespace string) (ed25519.PrivateKey, error) {
 	node, err := named.Pointed("this node's key, which the "+purpose+" of "+namespace+" are sealed under,", s.nodeDID)
 	if err != nil {
 		return nil, err
 	}
 	derived, err := access.DeriveKey(node.PrivateKey, purpose+":"+slug.Of(namespace))
-	if err != nil {
-		return nil, errors.Wrapf(err, "no key to seal the %s of %s under", purpose, namespace)
-	}
-	block, err := aes.NewCipher(derived.Seed())
+	return derived, errors.Wrapf(err, "no key to seal the %s of %s under", purpose, namespace)
+}
+
+func sealerUnder(key ed25519.PrivateKey, purpose, namespace string) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key.Seed())
 	if err != nil {
 		return nil, errors.Wrapf(err, "the %s of %s have no cipher", purpose, namespace)
 	}
@@ -296,22 +311,36 @@ func (s *QNTXServer) sealFor(purpose, namespace, value string) (string, error) {
 	return base64.StdEncoding.EncodeToString(aead.Seal(nonce, nonce, []byte(value), []byte(namespace))), nil
 }
 
-// unsealFor is what sealFor sealed for the purpose in the namespace.
+// 「[Fable 5.2] unsealFor is what sealFor sealed for the purpose in the namespace. What this node」
+// 「[Fable 5.2] sealed under its own key, before the cluster's reached it, opens under that one.」
 func (s *QNTXServer) unsealFor(purpose, namespace, sealed string) (string, error) {
-	aead, err := s.sealerOf(purpose, namespace)
-	if err != nil {
-		return "", err
-	}
 	raw, err := base64.StdEncoding.DecodeString(sealed)
 	if err != nil {
 		return "", errors.Wrapf(err, "the %s of %s are not sealed as the node seals them", purpose, namespace)
 	}
+	own, err := s.nodesKeyFor(purpose, namespace)
+	if err != nil {
+		return "", err
+	}
+	aead, err := sealerUnder(own, purpose, namespace)
+	if err != nil {
+		return "", err
+	}
 	if len(raw) < aead.NonceSize() {
 		return "", errors.Newf("what was sealed of the %s of %s is %d bytes, shorter than its nonce", purpose, namespace, len(raw))
 	}
-	opened, err := aead.Open(nil, raw[:aead.NonceSize()], raw[aead.NonceSize():], []byte(namespace))
-	if err != nil {
-		return "", errors.Wrapf(err, "what was sealed of the %s of %s does not open under the node's key for them", purpose, namespace)
+	nonce, body := raw[:aead.NonceSize()], raw[aead.NonceSize():]
+	opened, err := aead.Open(nil, nonce, body, []byte(namespace))
+	if err == nil {
+		return string(opened), nil
 	}
-	return string(opened), nil
+	if s.cluster != nil {
+		if aead, err = s.sealerOf(purpose, namespace); err != nil {
+			return "", err
+		}
+		if opened, err = aead.Open(nil, nonce, body, []byte(namespace)); err == nil {
+			return string(opened), nil
+		}
+	}
+	return "", errors.Wrapf(err, "what was sealed of the %s of %s opens under neither this node's key for them nor its cluster's", purpose, namespace)
 }
