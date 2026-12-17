@@ -1,5 +1,5 @@
 # 「[Fable 5.2] The Built for a Mac workflow. .github/workflows/built-mac.yml is emitted from this」
-# 「[] and is never edited by hand:」
+# 「[Fable 5.2] and is never edited by hand:」
 #
 #   「[Fable 5.2] nix eval --json --file ci/built-mac.nix | jq . > .github/workflows/built-mac.yml」
 #
