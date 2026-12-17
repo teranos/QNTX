@@ -7,6 +7,7 @@ import (
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
+	"github.com/teranos/QNTX/server/auth"
 )
 
 // "The $20.00 is shown, but you can't change it there. lame"
@@ -35,9 +36,10 @@ func actionsBudget(as context.Context, gh usageAsker, org string) (*protocol.Git
 }
 
 // 「[Opus 5.5] setMonthMax is GitHub stopping an organization's Actions at dollars a month from now on: the budget is」
-// 「[Opus 5.5] changed where it stands, or not at all. As the App, GitHub answered sbvh-nl's (2026-12-17) PATCH and POST」
-// 「[Opus 5.5] of a budget with 404 Not found, and its DELETE with 200: the App takes a budget away and makes none, so it」
-// 「[Opus 5.5] never takes one away.」
+// 「[Opus 5.5] changed where it stands, or not at all. As the App's installation, GitHub answered sbvh-nl's (2026-12-17)」
+// 「[Opus 5.5] PATCH and POST of a budget with 404 Not found, and its DELETE with 200, so it is never taken away; the」
+// 「[Opus 5.5] owner's own login changed it where it stands. It is changed with the GitHub login of the system namespace.」
+// "Should Usage change the $20 with your GitHub login instead of the App?" "go ahead"
 func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org string, dollars int64) (string, error) {
 	as := services.AsInstallationOf(ctx, installation)
 	old, err := actionsBudget(as, gh, org)
@@ -50,7 +52,7 @@ func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org str
 	if old.GetBudgetAmount() == dollars {
 		return "it stood at that", nil
 	}
-	changed, err := gh.UpdateABudgetForAnOrganization(as, &protocol.GitHubUpdateABudgetForAnOrganizationRequest{Org: org, BudgetId: old.GetId(), BudgetAmount: dollars})
+	changed, err := gh.UpdateABudgetForAnOrganization(ctx, &protocol.GitHubUpdateABudgetForAnOrganizationRequest{Namespace: auth.NamespaceSystem, Org: org, BudgetId: old.GetId(), BudgetAmount: dollars})
 	if err := saidNo(err, changed); err != nil {
 		return "", errors.Wrapf(err, "GitHub did not change the Actions budget of %s; the one of $%d stands", org, old.GetBudgetAmount())
 	}

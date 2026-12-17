@@ -71,7 +71,7 @@ func (b *billed) GetAllBudgetsForAnOrganization(context.Context, *protocol.GitHu
 }
 
 func (b *billed) UpdateABudgetForAnOrganization(_ context.Context, asked *protocol.GitHubUpdateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error) {
-	b.asked = append(b.asked, fmt.Sprintf("change %s %d", asked.BudgetId, asked.BudgetAmount))
+	b.asked = append(b.asked, fmt.Sprintf("change %s %d as %s", asked.BudgetId, asked.BudgetAmount, asked.Namespace))
 	if b.noChange != "" {
 		return &protocol.GitHubCreateABudgetForAnOrganizationResponse{Error: b.noChange}, nil
 	}
@@ -520,7 +520,7 @@ func TestAnOrganizationsMonthIsChangedWhereItStands(t *testing.T) {
 
 	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 25}`)
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []string{"change a 25"}, gh.took())
+	assert.Equal(t, []string{"change a 25 as system"}, gh.took())
 	assert.Equal(t, 25.0, *said.Owners[0].Max)
 }
 
@@ -536,7 +536,7 @@ func TestAMonthGitHubRefusesIsNotMadeAnew(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
-	assert.Equal(t, []string{"change a 25"}, gh.took())
+	assert.Equal(t, []string{"change a 25 as system"}, gh.took())
 }
 
 // 「[Opus 5.5] GitHub keeps a budget in whole dollars: anything else is refused before GitHub is asked.」
@@ -565,7 +565,7 @@ func TestAMonthGitHubRefusesIsNotMadeAnewNorTakenAway(t *testing.T) {
 	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 21}`)))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
 	assert.Contains(t, w.Body.String(), "the one of $20 stands")
-	assert.Equal(t, []string{"change a 21"}, gh.took())
+	assert.Equal(t, []string{"change a 21 as system"}, gh.took())
 	require.NoError(t, s.readUsage(ctx, gh, aThursday))
 	said, err := s.usageGitHubNow(ctx, aThursday)
 	require.NoError(t, err)
