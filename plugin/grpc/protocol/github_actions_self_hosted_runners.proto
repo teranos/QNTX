@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
+
+// ADR-043
+// https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10
+
+// POST /repos/{owner}/{repo}/actions/runners/generate-jitconfig
+message GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest {
+  string namespace = 1;
+  string owner = 2;
+  string repo = 3;
+  // The name of the new runner.
+  string name = 4;
+  // The ID of the runner group to register the runner to.
+  int64 runner_group_id = 5;
+  // The names of the custom labels to add to the runner. Minimum items: 1. Maximum items: 100.
+  repeated string labels = 6;
+  // The working directory to be used for job execution, relative to the runner install directory.
+  string work_folder = 7;
+}
+
+message GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse {
+  bool success = 1;
+  string error = 2;
+  GitHubActionsSelfHostedRunnersSelfHostedRunners runner = 3;
+  // The base64 encoded runner configuration.
+  string encoded_jit_config = 4;
+}
+
+// Self hosted runners
+message GitHubActionsSelfHostedRunnersSelfHostedRunners {
+  // The ID of the runner.
+  int64 id = 1;
+  // The ID of the runner group.
+  int64 runner_group_id = 2;
+  // The name of the runner.
+  string name = 3;
+  // The Operating System of the runner.
+  string os = 4;
+  // The status of the runner.
+  string status = 5;
+  bool busy = 6;
+  repeated GitHubActionsSelfHostedRunnersSelfHostedRunnerLabel labels = 7;
+  bool ephemeral = 8;
+  // The version of the GitHub Actions Runner software. This is only set if the runner has connected to the service at least once.
+  string version = 9;
+}
+
+// Self hosted runner label
+message GitHubActionsSelfHostedRunnersSelfHostedRunnerLabel {
+  // Unique identifier of the label.
+  int64 id = 1;
+  // Name of the label.
+  string name = 2;
+  // The type of label. Read-only labels are applied automatically when the runner is configured.
+  string type = 3;
+}

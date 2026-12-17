@@ -344,8 +344,17 @@
     "sites": [
       "server/errors_sentry.go",
       "server/errors_sentry_day.go",
-      "server/phones_sentry.go",
       "server/sentry_refusal_kept.go"
+    ]
+  },
+  {
+    "name": "github_forwards",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/github_forward.go"
     ]
   },
   {
@@ -481,6 +490,16 @@
   },
   {
     "name": "sentry_day_raised",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry_day.go"
+    ]
+  },
+  {
+    "name": "sentry_project_said",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,

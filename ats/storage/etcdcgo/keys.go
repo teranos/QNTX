@@ -231,6 +231,15 @@ func (k *Keys) Absent(lease int64) error {
 // 「[Opus 5.5] revision named, 0 for a key etcd does not hold; each a whole key. False when
 // 「[Opus 5.5] one moved, and then nothing was written.」」
 func (k *Keys) Swap(unchanged map[string]int64, put map[string][]byte, del []string) (bool, error) {
+	return k.SwapFor(unchanged, put, del, 0)
+}
+
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+//
+// 「[Fable 5.2] SwapFor is a Swap whose puts etcd itself deletes ttlSeconds after it, unless one」
+// 「[Fable 5.2] is put again before then: its time starts over with each put. 0 is kept until deleted.」
+func (k *Keys) SwapFor(unchanged map[string]int64, put map[string][]byte, del []string, ttlSeconds int64) (bool, error) {
 	asText := make(map[string]string, len(put))
 	for key, value := range put {
 		if !utf8.Valid(value) {
@@ -238,7 +247,7 @@ func (k *Keys) Swap(unchanged map[string]int64, put map[string][]byte, del []str
 		}
 		asText[key] = string(value)
 	}
-	body, err := json.Marshal(map[string]any{"unchanged": unchanged, "put": asText, "delete": del})
+	body, err := json.Marshal(map[string]any{"unchanged": unchanged, "put": asText, "delete": del, "ttl": ttlSeconds})
 	if err != nil {
 		return false, errors.Wrap(err, "the swap did not marshal")
 	}

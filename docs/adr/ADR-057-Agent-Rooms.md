@@ -19,7 +19,7 @@ pre-0.999.0-polish-blocker
 
 "i also think Rooms was essentially an exploration into the idea before i went deep on laye's collected messages via etcd"
 
-- Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).
+- 「[Opus 5.5] Rooms are off on a node until ROOT switches them on in the am element: `am rooms_set`, written as the node's `ROOMS on` line ([server/rooms_on.go](https://github.com/teranos/QNTX/blob/main/server/rooms_on.go)). The plugin that holds rooms is a plugin like any other, on the node through its record ([ADR-002](ADR-002-plugin-configuration.md)).」
 
 In a QNTX Cluster, only one Node is ever responsible for Rooms Services cluster-wide, and Rooms continue to exist when no Agent session is running.
 

@@ -14,8 +14,8 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// keepRoomComment keeps a PR comment to be said into the Node Room. While rooms
-// are off there is no room to say it into, and it is not kept.
+// 「[Opus 5.5] keepRoomComment keeps a PR comment to be said into the Node Room. While rooms」
+// 「[Opus 5.5] are off there is no room to say it into, and it is not kept.」
 func (s *QNTXServer) keepRoomComment(ctx context.Context, c *roomcomments.Comment) error {
 	if !s.roomsOn() {
 		return nil

@@ -18,28 +18,28 @@ import (
 //
 // "like, if i want to use a bigger box in the future, i could do so, and enable rooms again"
 //
-// Rooms (ADR-057) are off until ROOT switches them on, in the am element. Off,
-// the node offers no rooms: the rooms signum is in no document, no tool and no
-// i reaches, and its paths refuse. Nothing is said into or out of the Node
-// Room, and no PR comment is kept for it.
+// 「[Opus 5.5] Rooms (ADR-057) are off until ROOT switches them on, in the am element. Off,」
+// 「[Opus 5.5] the node offers no rooms: the rooms signum is in no document, no tool and no」
+// 「[Opus 5.5] i reaches, and its paths refuse. Nothing is said into or out of the Node」
+// 「[Opus 5.5] Room, and no PR comment is kept for it.」
 
-// A ROOMS line says whether the node offers rooms; the newest holds.
+// 「[Opus 5.5] A ROOMS line says whether the node offers rooms; the newest holds.」
 const (
 	roomsSubject = "ROOMS"
 	roomsOnLine  = "on"
 )
 
-// roomsSwitch is whether rooms are on, held once the ROOMS line was read,
-// since what is offered asks it on every request.
+// 「[Opus 5.5] roomsSwitch is whether rooms are on, held once the ROOMS line was read,」
+// 「[Opus 5.5] since what is offered asks it on every request.」
 type roomsSwitch struct {
 	mu    sync.Mutex
 	known bool
 	on    bool
 }
 
-// roomsOn is whether the node offers rooms. Until the ROOMS line reads, as
-// before the node holds its store, they are off and the line is read again at
-// the next asking; am rooms says why it did not read.
+// 「[Opus 5.5] roomsOn is whether the node offers rooms. Until the ROOMS line reads, as」
+// 「[Opus 5.5] before the node holds its store, they are off and the line is read again at」
+// 「[Opus 5.5] the next asking; am rooms says why it did not read.」
 func (s *QNTXServer) roomsOn() bool {
 	s.rooms.mu.Lock()
 	defer s.rooms.mu.Unlock()
@@ -54,7 +54,7 @@ func (s *QNTXServer) roomsOn() bool {
 	return on
 }
 
-// Rooms is whether ROOT switched rooms on. Never switched, they are off.
+// 「[Opus 5.5] Rooms is whether ROOT switched rooms on. Never switched, they are off.」
 func (r NodeRecords) Rooms() (bool, error) {
 	newest, err := r.newest(roomsSubject)
 	if err != nil {
@@ -68,17 +68,17 @@ func (r NodeRecords) Rooms() (bool, error) {
 	return on, nil
 }
 
-// SetRooms writes whether rooms are on.
+// 「[Opus 5.5] SetRooms writes whether rooms are on.」
 func (r NodeRecords) SetRooms(actor string, on bool) error {
 	return r.nodeRecord(actor, roomsSubject, roomsOnLine, "_", map[string]any{"enabled": on})
 }
 
-// roomsOff is what a rooms path answers while rooms are off.
+// 「[Opus 5.5] roomsOff is what a rooms path answers while rooms are off.」
 var roomsOff = &protocol.Refusal{Why: sigil.NotFound, Says: "rooms are off on this node; ROOT switches them on in the am element"}
 
-// roomsWithheld is the rooms paths while rooms are off. The mux still holds
-// them (answeredFromSigils), and a path no sigil offers is ROOT's alone, so
-// without this ROOT would be told it reaches rooms that refuse it.
+// 「[Opus 5.5] roomsWithheld is the rooms paths while rooms are off. The mux still holds」
+// 「[Opus 5.5] them (answeredFromSigils), and a path no sigil offers is ROOT's alone, so」
+// 「[Opus 5.5] without this ROOT would be told it reaches rooms that refuse it.」
 func (s *QNTXServer) roomsWithheld() map[string]bool {
 	if s.roomsOn() {
 		return nil
@@ -90,7 +90,7 @@ func (s *QNTXServer) roomsWithheld() map[string]bool {
 	return withheld
 }
 
-// offeringRooms is answer, or roomsOff while rooms are off.
+// 「[Opus 5.5] offeringRooms is answer, or roomsOff while rooms are off.」
 func (s *QNTXServer) offeringRooms(answer sigil.Answer) sigil.Answer {
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		if !s.roomsOn() {
@@ -100,7 +100,7 @@ func (s *QNTXServer) offeringRooms(answer sigil.Answer) sigil.Answer {
 	}
 }
 
-// amRooms is what am rooms answers: whether rooms are on.
+// 「[Opus 5.5] amRooms is what am rooms answers: whether rooms are on.」
 type amRooms struct {
 	Enabled bool `json:"enabled"`
 }
