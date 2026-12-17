@@ -47,9 +47,11 @@ type usageJob struct {
 
 // 「[Fable 5.2] usageRepo is one repository: what it is billed this week, of what, and the last hours in minutes.」
 type usageRepo struct {
-	Repo    string               `json:"repo"`
-	Name    string               `json:"name"`
-	Billed  float64              `json:"billed"`
+	Repo   string  `json:"repo"`
+	Name   string  `json:"name"`
+	Billed float64 `json:"billed"`
+	// 「[Fable 5.2] Each is its ceiling a week from now on, Ceiling that with what was given on top this week.」
+	Each    float64              `json:"each"`
 	Ceiling float64              `json:"ceiling"`
 	Hit     bool                 `json:"hit"`
 	Paused  bool                 `json:"paused"`
@@ -138,15 +140,11 @@ func (s *QNTXServer) usageGitHubNow(ctx context.Context, now time.Time) (usageGi
 		said.Why = "this node does not sign as the GitHub App, so it reads no bill and holds no repository"
 		return said, nil
 	}
-	each, err := s.eachCeiling(ctx)
+	ceilings, err := s.ceilings(ctx, week)
 	if err != nil {
 		return said, err
 	}
-	said.Each = float64(each) / 100
-	given, err := s.usageGivenTo(ctx, week)
-	if err != nil {
-		return said, err
-	}
+	said.Each = float64(ceilings.each) / 100
 	paused, err := s.usagePaused(ctx, week)
 	if err != nil {
 		return said, err
@@ -173,8 +171,13 @@ func (s *QNTXServer) usageGitHubNow(ctx context.Context, now time.Time) (usageGi
 			}
 		}
 	}
-	// 「[Fable 5.2] One not switched as its ceiling says is there to be seen, billed this week or not.」
+	// 「[Fable 5.2] One paused, or not switched as it should be, is there to be seen, billed this week or not.」
 	for repo := range notDone {
+		if repos[repo] == nil {
+			repos[repo] = &usageRepo{}
+		}
+	}
+	for repo := range paused {
 		if repos[repo] == nil {
 			repos[repo] = &usageRepo{}
 		}
@@ -198,11 +201,11 @@ func (s *QNTXServer) usageGitHubNow(ctx context.Context, now time.Time) (usageGi
 				continue
 			}
 			one.Repo, one.Name = repo, name
-			one.Ceiling = float64(each+given[repo]) / 100
-			one.Hit = !bill.person && atCeiling(one.Billed, each+given[repo])
-			one.Paused = one.Hit && paused[repo]
+			one.Each, one.Ceiling = float64(ceilings.base(repo))/100, float64(ceilings.of(repo))/100
+			one.Hit = !bill.person && atCeiling(one.Billed, ceilings.of(repo))
+			one.Paused = paused[repo]
 			one.NotDone = notDone[repo]
-			if !one.Hit {
+			if !one.Hit && !one.Paused {
 				owner.PerDay += one.PerDay
 			}
 			owner.Repos = append(owner.Repos, *one)
@@ -303,7 +306,7 @@ func (s *QNTXServer) usageJobsInto(ctx context.Context, repos map[string]*usageR
 	return nil
 }
 
-// 「[Fable 5.2] usagePaused is each repository ROOT pressed Pause on at its ceiling this week.」
+// 「[Fable 5.2] usagePaused is each repository ROOT pressed Pause on this week.」
 func (s *QNTXServer) usagePaused(ctx context.Context, week string) (map[string]bool, error) {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT repo FROM usage_hits WHERE week = ? AND paused = 1`, week)
 	if err != nil {
@@ -478,20 +481,36 @@ func (s *QNTXServer) usagePressed(w http.ResponseWriter, ctx context.Context, gh
 
 // "and when i press +0.50, that project limit for that week becomes 3.50"
 // "when you press pause, it stays yellow until its limit reset."
-// 「[Fable 5.2] HandleUsageRepo is the two presses of a repository: POST {"repo": "owner/name", "give": true} gives it」
-// 「[Fable 5.2] 50 cents more this week, {"repo": "owner/name", "paused": true} says its ceiling may stand till Monday.」
+// "i want the pause to be there as well, and just like the sentry one, i want to be able to edit the 3.00"
+// 「[Fable 5.2] HandleUsageRepo is the presses of a repository: POST {"repo": "owner/name", "give": true} gives it 50」
+// 「[Fable 5.2] cents more this week, {"paused": true} stops it until Monday or resumed, {"each": 4.00} is its own ceiling.」
 func (s *QNTXServer) HandleUsageRepo(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var asked struct {
-		Repo   string `json:"repo"`
-		Give   bool   `json:"give"`
-		Paused *bool  `json:"paused"`
+		Repo   string   `json:"repo"`
+		Give   bool     `json:"give"`
+		Paused *bool    `json:"paused"`
+		Each   *float64 `json:"each"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || (asked.Give == (asked.Paused != nil)) {
-		s.usageRefused(w, "A press on a repository says either give or paused", err)
+	err := json.NewDecoder(r.Body).Decode(&asked)
+	says := 0
+	for _, one := range []bool{asked.Give, asked.Paused != nil, asked.Each != nil} {
+		if one {
+			says++
+		}
+	}
+	if err != nil || says != 1 {
+		s.usageRefused(w, "A press on a repository says one of give, paused and each", err)
 		return
+	}
+	press := repoPress{paused: asked.Paused}
+	if asked.Each != nil {
+		if press.cents = usageCents(*asked.Each); press.cents == 0 {
+			s.usageRefused(w, usageNoCeiling, *asked.Each)
+			return
+		}
 	}
 	gh, asks := s.usageGitHub()
 	if !asks {
@@ -500,14 +519,30 @@ func (s *QNTXServer) HandleUsageRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	// 「[Fable 5.2] A press that reached the node is carried through, waited for or not.」
 	ctx := context.WithoutCancel(r.Context())
-	if s.keepRepoPress(w, ctx, asked.Repo, asked.Paused) {
+	if s.keepRepoPress(w, ctx, asked.Repo, press) {
 		s.usagePressed(w, ctx, gh)
 	}
 }
 
+// 「[Fable 5.2] repoPress is one press on a repository: its own ceiling in cents, paused or not, or else given more.」
+type repoPress struct {
+	cents  int
+	paused *bool
+}
+
+const usageNoCeiling = "A ceiling is from $0.01 to $1000.00 a week"
+
+// 「[Fable 5.2] usageCents is a ceiling said in dollars, or 0 where it is none.」
+func usageCents(dollars float64) int {
+	if cents := math.Round(dollars * 100); cents >= 1 && cents <= usageMostCents {
+		return int(cents)
+	}
+	return 0
+}
+
 // 「[Fable 5.2] keepRepoPress writes a press on a repository down, as it stands at that moment: no reading settles it」
-// 「[Fable 5.2] in between. paused nil is a press that gives. False is a press not kept, and answered so.」
-func (s *QNTXServer) keepRepoPress(w http.ResponseWriter, ctx context.Context, repo string, paused *bool) bool {
+// 「[Fable 5.2] in between. False is a press not kept, and answered so.」
+func (s *QNTXServer) keepRepoPress(w http.ResponseWriter, ctx context.Context, repo string, press repoPress) bool {
 	s.usage.settling.Lock()
 	defer s.usage.settling.Unlock()
 	now := s.usageTime()
@@ -516,37 +551,36 @@ func (s *QNTXServer) keepRepoPress(w http.ResponseWriter, ctx context.Context, r
 		writeWrappedError(w, s.logger, err, "what "+repo+" is billed was not read, so nothing was pressed", http.StatusInternalServerError)
 		return false
 	}
-	var pressed *usageRepo
-	for _, owner := range stands.Owners {
-		for i := range owner.Repos {
-			if owner.Repos[i].Repo == repo {
-				pressed = &owner.Repos[i]
-			}
-		}
-	}
-	if pressed == nil {
+	known := slices.ContainsFunc(stands.Owners, func(owner usageOwner) bool {
+		return slices.ContainsFunc(owner.Repos, func(one usageRepo) bool { return one.Repo == repo })
+	})
+	if !known {
 		s.usageRefused(w, "GitHub bills no such repository", repo)
 		return false
 	}
 	monday, _ := usageWeek(now)
 	week := monday.Format(time.DateOnly)
-	if paused == nil {
+	switch {
+	case press.cents > 0:
+		if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_limits (name, cents, at) VALUES (?, ?, ?)
+			ON CONFLICT (name) DO UPDATE SET cents = excluded.cents, at = excluded.at`, repo, press.cents, now.UTC().Format(time.RFC3339)); err != nil {
+			writeWrappedError(w, s.logger, err, "the ceiling of "+repo+" was not kept", http.StatusInternalServerError)
+			return false
+		}
+		s.logger.Named("usage").Infow("The ceiling of a repository was said", "repo", repo, "cents", press.cents)
+	case press.paused == nil:
 		if err := s.giveRepo(ctx, repo, week); err != nil {
 			writeWrappedError(w, s.logger, err, "nothing was given "+repo, http.StatusInternalServerError)
 			return false
 		}
 		s.logger.Named("usage").Infow("A repository was given more this week", "repo", repo, "cents", usageGives, "week", week)
-	} else {
-		if !pressed.Hit {
-			s.usageRefused(w, repo+" is not at its ceiling, so there is nothing to pause", "Pause says its ceiling may stand")
-			return false
-		}
+	default:
 		if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_hits (repo, week, at, paused) VALUES (?, ?, ?, ?)
-			ON CONFLICT (repo, week) DO UPDATE SET paused = excluded.paused`, repo, week, now.UTC().Format(time.RFC3339), *paused); err != nil {
-			writeWrappedError(w, s.logger, err, "that "+repo+" is paused was not kept", http.StatusInternalServerError)
+			ON CONFLICT (repo, week) DO UPDATE SET paused = excluded.paused`, repo, week, now.UTC().Format(time.RFC3339), *press.paused); err != nil {
+			writeWrappedError(w, s.logger, err, "that "+repo+" is paused or resumed was not kept", http.StatusInternalServerError)
 			return false
 		}
-		s.logger.Named("usage").Infow("A repository at its ceiling was paused", "repo", repo, "paused", *paused, "week", week)
+		s.logger.Named("usage").Infow("A repository was paused or resumed", "repo", repo, "paused", *press.paused, "week", week)
 	}
 	return true
 }
@@ -580,9 +614,9 @@ func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 		s.usageRefused(w, "A ceiling names no dollars", err)
 		return
 	}
-	cents := math.Round(*asked.Each * 100)
-	if cents < 1 || cents > usageMostCents {
-		s.usageRefused(w, "A ceiling is from $0.01 to $1000.00 a week", *asked.Each)
+	cents := usageCents(*asked.Each)
+	if cents == 0 {
+		s.usageRefused(w, usageNoCeiling, *asked.Each)
 		return
 	}
 	gh, asks := s.usageGitHub()
@@ -592,10 +626,10 @@ func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithoutCancel(r.Context())
 	if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_limits (name, cents, at) VALUES (?, ?, ?)
-		ON CONFLICT (name) DO UPDATE SET cents = excluded.cents, at = excluded.at`, usageEach, int(cents), time.Now().UTC().Format(time.RFC3339)); err != nil {
+		ON CONFLICT (name) DO UPDATE SET cents = excluded.cents, at = excluded.at`, usageEach, cents, time.Now().UTC().Format(time.RFC3339)); err != nil {
 		writeWrappedError(w, s.logger, err, "the ceiling of each repository was not kept", http.StatusInternalServerError)
 		return
 	}
-	s.logger.Named("usage").Infow("The ceiling of each repository was said", "cents", int(cents))
+	s.logger.Named("usage").Infow("The ceiling of each repository was said", "cents", cents)
 	s.usagePressed(w, ctx, gh)
 }

@@ -6,13 +6,12 @@ package server
 // "so i have good control over where i allocate spend to, given a week."
 //
 // 「[Fable 5.2] What GitHub bills each repository, as GitHub's own bill says it, against a ceiling a week. At its」
-// 「[Fable 5.2] ceiling a repository starts no new runs: the node switches its workflows off, and on again when it is」
-// 「[Fable 5.2] given more or its week is over. Runs already going finish. A week begins on Monday, 00:00 UTC, as the」
+// 「[Fable 5.2] ceiling, or paused, a repository starts no new runs: the node switches its workflows off, and on again」
+// 「[Fable 5.2] when it is given more, resumed, or its week is over. Runs already going finish. A week begins on Monday, 00:00 UTC, as the」
 // 「[Fable 5.2] bill's days do. Only the node that signs as the GitHub App does any of it: one node holds a repository.」
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -490,14 +489,50 @@ func (s *QNTXServer) keepJob(ctx context.Context, repo string, id, runner int64,
 	return errors.Wrapf(err, "job %d of %s was not kept", id, repo)
 }
 
-// 「[Fable 5.2] eachCeiling is what every repository may be billed a week, in cents.」
-func (s *QNTXServer) eachCeiling(ctx context.Context) (int, error) {
-	cents := usageEachCents
-	err := s.nodeDB.QueryRowContext(ctx, `SELECT cents FROM usage_limits WHERE name = ?`, usageEach).Scan(&cents)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, errors.Wrap(err, "the ceiling of each repository was not read")
+// "just like the sentry one, i want to be able to edit the 3.00"
+// 「[Fable 5.2] usageCeilings is what each repository may be billed a week, in cents: every one the same, one where」
+// 「[Fable 5.2] ROOT said its own, and what was given on top this week.」
+type usageCeilings struct {
+	each       int
+	own, given map[string]int
+}
+
+// 「[Fable 5.2] base is a repository's ceiling before what was given on top; of is with it.」
+func (c usageCeilings) base(repo string) int {
+	if cents, said := c.own[repo]; said {
+		return cents
 	}
-	return cents, nil
+	return c.each
+}
+
+func (c usageCeilings) of(repo string) int { return c.base(repo) + c.given[repo] }
+
+// 「[Fable 5.2] ceilings reads them as they stand in week. A repository's own has its owner/name for a name.」
+func (s *QNTXServer) ceilings(ctx context.Context, week string) (usageCeilings, error) {
+	stands := usageCeilings{each: usageEachCents, own: map[string]int{}}
+	given, err := s.usageGivenTo(ctx, week)
+	if err != nil {
+		return stands, err
+	}
+	stands.given = given
+	rows, err := s.nodeDB.QueryContext(ctx, `SELECT name, cents FROM usage_limits`)
+	if err != nil {
+		return stands, errors.Wrap(err, "the ceilings were not read")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var cents int
+		if err := rows.Scan(&name, &cents); err != nil {
+			return stands, errors.Wrap(err, "a ceiling did not read")
+		}
+		if name == usageEach {
+			stands.each = cents
+		} else {
+			stands.own[name] = cents
+		}
+	}
+	return stands, errors.Wrap(rows.Err(), "not every ceiling was read")
 }
 
 // 「[Fable 5.2] usageGivenTo is what each repository was given on top this week, in cents.」
@@ -547,18 +582,18 @@ func (s *QNTXServer) usageHeldNow(ctx context.Context) (map[string]map[int64]str
 	return held, errors.Wrap(rows.Err(), "not every workflow the node holds was read")
 }
 
-// 「[Fable 5.2] settleUsage holds each repository at its ceiling, and lets go each that is not. A repository of an」
-// 「[Fable 5.2] account whose bill was not read now stays as it is: nothing is decided on what is not known.」
+// 「[Fable 5.2] settleUsage holds each repository at its ceiling or paused, and lets go each that is neither. One of an」
+// 「[Fable 5.2] account whose bill of this week was not read is let go by none: what it was billed is not known.」
 func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Time) error {
 	s.usage.settling.Lock()
 	defer s.usage.settling.Unlock()
 	monday, _ := usageWeek(now)
 	week := monday.Format(time.DateOnly)
-	each, err := s.eachCeiling(ctx)
+	ceilings, err := s.ceilings(ctx, week)
 	if err != nil {
 		return err
 	}
-	given, err := s.usageGivenTo(ctx, week)
+	paused, err := s.usagePaused(ctx, week)
 	if err != nil {
 		return err
 	}
@@ -571,30 +606,37 @@ func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Ti
 	s.usage.mu.Unlock()
 	notDone := map[string]string{}
 	for _, owner := range owners {
-		if owner.person || owner.readAt.IsZero() || owner.readAt.Before(monday) {
-			continue
+		ofThisWeek := !owner.readAt.Before(monday)
+		stopped := map[string]bool{}
+		for repo := range paused {
+			if strings.HasPrefix(repo, owner.name+"/") {
+				stopped[repo] = true
+			}
 		}
-		hit := map[string]bool{}
 		for name, bill := range owner.repos {
 			repo := owner.name + "/" + name
-			if !atCeiling(bill.week, each+given[repo]) {
-				continue
+			if ofThisWeek && !owner.person && atCeiling(bill.week, ceilings.of(repo)) {
+				stopped[repo] = true
 			}
-			hit[repo] = true
-			if err := s.holdRepo(ctx, gh, owner.name, name, week, now); err != nil {
+		}
+		for repo := range stopped {
+			if err := s.holdRepo(ctx, gh, owner.name, strings.TrimPrefix(repo, owner.name+"/"), week, now); err != nil {
 				notDone[repo] = err.Error()
 			}
 		}
+		if !ofThisWeek {
+			continue
+		}
 		for repo, workflows := range held {
 			of, name, _ := strings.Cut(repo, "/")
-			if of != owner.name || hit[repo] {
+			if of != owner.name || stopped[repo] {
 				continue
 			}
 			if err := s.letRepoGo(ctx, gh, of, name, workflows); err != nil {
 				notDone[repo] = err.Error()
 			}
 		}
-		if err := s.forgetHits(ctx, owner.name, week, hit); err != nil {
+		if err := s.forgetHits(ctx, owner.name, week, stopped); err != nil {
 			return err
 		}
 	}
@@ -612,9 +654,9 @@ func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Ti
 	return nil
 }
 
-// 「[Fable 5.2] forgetHits takes away that a repository of owner stood at its ceiling this week where it no longer」
-// 「[Fable 5.2] does: given more, the story starts over, and Pause with it.」
-func (s *QNTXServer) forgetHits(ctx context.Context, owner, week string, hit map[string]bool) error {
+// 「[Fable 5.2] forgetHits takes away that a repository of owner was stopped this week where it no longer is: given」
+// 「[Fable 5.2] more or resumed, the story starts over.」
+func (s *QNTXServer) forgetHits(ctx context.Context, owner, week string, stopped map[string]bool) error {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT repo FROM usage_hits WHERE week = ?`, week)
 	if err != nil {
 		return errors.Wrap(err, "which repositories stood at their ceiling was not read")
@@ -626,7 +668,7 @@ func (s *QNTXServer) forgetHits(ctx context.Context, owner, week string, hit map
 		if err := rows.Scan(&repo); err != nil {
 			return errors.Wrap(err, "a repository at its ceiling did not read")
 		}
-		if strings.HasPrefix(repo, owner+"/") && !hit[repo] {
+		if strings.HasPrefix(repo, owner+"/") && !stopped[repo] {
 			over = append(over, repo)
 		}
 	}
@@ -677,7 +719,7 @@ func (s *QNTXServer) holdRepo(ctx context.Context, gh usageAsker, owner, name, w
 				}
 				return errors.Wrapf(err, "%s of %s was not switched off", one.GetPath(), repo)
 			}
-			s.logger.Named("usage").Infow("A workflow is switched off: its repository is at its ceiling", "repo", repo, "workflow", one.GetPath())
+			s.logger.Named("usage").Infow("A workflow is switched off: its repository starts no new runs", "repo", repo, "workflow", one.GetPath())
 		}
 		if len(listed.GetWorkflows()) < usagePage {
 			return nil
@@ -701,7 +743,7 @@ func (s *QNTXServer) letRepoGo(ctx context.Context, gh usageAsker, owner, name s
 			failed = append(failed, errors.Wrapf(err, "that %s of %s is on again was not kept", path, repo).Error())
 			continue
 		}
-		s.logger.Named("usage").Infow("A workflow is switched on again: its repository is under its ceiling", "repo", repo, "workflow", path)
+		s.logger.Named("usage").Infow("A workflow is switched on again: its repository runs again", "repo", repo, "workflow", path)
 	}
 	if len(failed) > 0 {
 		slices.Sort(failed)
