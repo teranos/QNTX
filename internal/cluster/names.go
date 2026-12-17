@@ -36,7 +36,7 @@ func readNames(value []byte) (names, error) {
 
 // 「[Fable 5.2] whoIsIn is who is in the cluster: as this node names it, or as the node whose word」
 // 「[Fable 5.2] it takes said last. Each node keeps its own copy, and gives it back to a store that」
-// 「[Fable 5.2] lost it.」
+// 「[] lost it.」
 func (c *Cluster) whoIsIn(there Kept) (names, error) {
 	var own, said names
 	copied, is, err := c.kept("names")
