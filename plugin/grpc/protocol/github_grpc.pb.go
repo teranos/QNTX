@@ -205,6 +205,9 @@ const (
 	GitHubService_CreateOrUpdateFileContents_FullMethodName                                     = "/protocol.GitHubService/CreateOrUpdateFileContents"
 	GitHubService_DeleteAFile_FullMethodName                                                    = "/protocol.GitHubService/DeleteAFile"
 	GitHubService_CreateAReference_FullMethodName                                               = "/protocol.GitHubService/CreateAReference"
+	GitHubService_GetBillingUsageReportForAnOrganization_FullMethodName                         = "/protocol.GitHubService/GetBillingUsageReportForAnOrganization"
+	GitHubService_GetBillingUsageReportForAUser_FullMethodName                                  = "/protocol.GitHubService/GetBillingUsageReportForAUser"
+	GitHubService_GetAllBudgetsForAnOrganization_FullMethodName                                 = "/protocol.GitHubService/GetAllBudgetsForAnOrganization"
 	GitHubService_ListDeliveriesForAnAppWebhook_FullMethodName                                  = "/protocol.GitHubService/ListDeliveriesForAnAppWebhook"
 	GitHubService_RedeliverADeliveryForAnAppWebhook_FullMethodName                              = "/protocol.GitHubService/RedeliverADeliveryForAnAppWebhook"
 	GitHubService_GetARepositoryInstallationForTheAuthenticatedApp_FullMethodName               = "/protocol.GitHubService/GetARepositoryInstallationForTheAuthenticatedApp"
@@ -591,6 +594,12 @@ type GitHubServiceClient interface {
 	DeleteAFile(ctx context.Context, in *GitHubDeleteAFileRequest, opts ...grpc.CallOption) (*GitHubDeleteAFileResponse, error)
 	// https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
 	CreateAReference(ctx context.Context, in *GitHubCreateAReferenceRequest, opts ...grpc.CallOption) (*GitHubCreateAReferenceResponse, error)
+	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization
+	GetBillingUsageReportForAnOrganization(ctx context.Context, in *GitHubGetBillingUsageReportForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubGetBillingUsageReportForAnOrganizationResponse, error)
+	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user
+	GetBillingUsageReportForAUser(ctx context.Context, in *GitHubGetBillingUsageReportForAUserRequest, opts ...grpc.CallOption) (*GitHubGetBillingUsageReportForAUserResponse, error)
+	// https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization
+	GetAllBudgetsForAnOrganization(ctx context.Context, in *GitHubGetAllBudgetsForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubGetAllBudgetsForAnOrganizationResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	ListDeliveriesForAnAppWebhook(ctx context.Context, in *GitHubListDeliveriesForAnAppWebhookRequest, opts ...grpc.CallOption) (*GitHubListDeliveriesForAnAppWebhookResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#redeliver-a-delivery-for-an-app-webhook
@@ -2473,6 +2482,36 @@ func (c *gitHubServiceClient) CreateAReference(ctx context.Context, in *GitHubCr
 	return out, nil
 }
 
+func (c *gitHubServiceClient) GetBillingUsageReportForAnOrganization(ctx context.Context, in *GitHubGetBillingUsageReportForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubGetBillingUsageReportForAnOrganizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubGetBillingUsageReportForAnOrganizationResponse)
+	err := c.cc.Invoke(ctx, GitHubService_GetBillingUsageReportForAnOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gitHubServiceClient) GetBillingUsageReportForAUser(ctx context.Context, in *GitHubGetBillingUsageReportForAUserRequest, opts ...grpc.CallOption) (*GitHubGetBillingUsageReportForAUserResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubGetBillingUsageReportForAUserResponse)
+	err := c.cc.Invoke(ctx, GitHubService_GetBillingUsageReportForAUser_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gitHubServiceClient) GetAllBudgetsForAnOrganization(ctx context.Context, in *GitHubGetAllBudgetsForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubGetAllBudgetsForAnOrganizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubGetAllBudgetsForAnOrganizationResponse)
+	err := c.cc.Invoke(ctx, GitHubService_GetAllBudgetsForAnOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *gitHubServiceClient) ListDeliveriesForAnAppWebhook(ctx context.Context, in *GitHubListDeliveriesForAnAppWebhookRequest, opts ...grpc.CallOption) (*GitHubListDeliveriesForAnAppWebhookResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GitHubListDeliveriesForAnAppWebhookResponse)
@@ -2911,6 +2950,12 @@ type GitHubServiceServer interface {
 	DeleteAFile(context.Context, *GitHubDeleteAFileRequest) (*GitHubDeleteAFileResponse, error)
 	// https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
 	CreateAReference(context.Context, *GitHubCreateAReferenceRequest) (*GitHubCreateAReferenceResponse, error)
+	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization
+	GetBillingUsageReportForAnOrganization(context.Context, *GitHubGetBillingUsageReportForAnOrganizationRequest) (*GitHubGetBillingUsageReportForAnOrganizationResponse, error)
+	// https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user
+	GetBillingUsageReportForAUser(context.Context, *GitHubGetBillingUsageReportForAUserRequest) (*GitHubGetBillingUsageReportForAUserResponse, error)
+	// https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization
+	GetAllBudgetsForAnOrganization(context.Context, *GitHubGetAllBudgetsForAnOrganizationRequest) (*GitHubGetAllBudgetsForAnOrganizationResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	ListDeliveriesForAnAppWebhook(context.Context, *GitHubListDeliveriesForAnAppWebhookRequest) (*GitHubListDeliveriesForAnAppWebhookResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#redeliver-a-delivery-for-an-app-webhook
@@ -3490,6 +3535,15 @@ func (UnimplementedGitHubServiceServer) DeleteAFile(context.Context, *GitHubDele
 }
 func (UnimplementedGitHubServiceServer) CreateAReference(context.Context, *GitHubCreateAReferenceRequest) (*GitHubCreateAReferenceResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateAReference not implemented")
+}
+func (UnimplementedGitHubServiceServer) GetBillingUsageReportForAnOrganization(context.Context, *GitHubGetBillingUsageReportForAnOrganizationRequest) (*GitHubGetBillingUsageReportForAnOrganizationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBillingUsageReportForAnOrganization not implemented")
+}
+func (UnimplementedGitHubServiceServer) GetBillingUsageReportForAUser(context.Context, *GitHubGetBillingUsageReportForAUserRequest) (*GitHubGetBillingUsageReportForAUserResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBillingUsageReportForAUser not implemented")
+}
+func (UnimplementedGitHubServiceServer) GetAllBudgetsForAnOrganization(context.Context, *GitHubGetAllBudgetsForAnOrganizationRequest) (*GitHubGetAllBudgetsForAnOrganizationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAllBudgetsForAnOrganization not implemented")
 }
 func (UnimplementedGitHubServiceServer) ListDeliveriesForAnAppWebhook(context.Context, *GitHubListDeliveriesForAnAppWebhookRequest) (*GitHubListDeliveriesForAnAppWebhookResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDeliveriesForAnAppWebhook not implemented")
@@ -6878,6 +6932,60 @@ func _GitHubService_CreateAReference_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GitHubService_GetBillingUsageReportForAnOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubGetBillingUsageReportForAnOrganizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).GetBillingUsageReportForAnOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_GetBillingUsageReportForAnOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).GetBillingUsageReportForAnOrganization(ctx, req.(*GitHubGetBillingUsageReportForAnOrganizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GitHubService_GetBillingUsageReportForAUser_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubGetBillingUsageReportForAUserRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).GetBillingUsageReportForAUser(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_GetBillingUsageReportForAUser_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).GetBillingUsageReportForAUser(ctx, req.(*GitHubGetBillingUsageReportForAUserRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GitHubService_GetAllBudgetsForAnOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubGetAllBudgetsForAnOrganizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).GetAllBudgetsForAnOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_GetAllBudgetsForAnOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).GetAllBudgetsForAnOrganization(ctx, req.(*GitHubGetAllBudgetsForAnOrganizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _GitHubService_ListDeliveriesForAnAppWebhook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GitHubListDeliveriesForAnAppWebhookRequest)
 	if err := dec(in); err != nil {
@@ -7736,6 +7844,18 @@ var GitHubService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateAReference",
 			Handler:    _GitHubService_CreateAReference_Handler,
+		},
+		{
+			MethodName: "GetBillingUsageReportForAnOrganization",
+			Handler:    _GitHubService_GetBillingUsageReportForAnOrganization_Handler,
+		},
+		{
+			MethodName: "GetBillingUsageReportForAUser",
+			Handler:    _GitHubService_GetBillingUsageReportForAUser_Handler,
+		},
+		{
+			MethodName: "GetAllBudgetsForAnOrganization",
+			Handler:    _GitHubService_GetAllBudgetsForAnOrganization_Handler,
 		},
 		{
 			MethodName: "ListDeliveriesForAnAppWebhook",
