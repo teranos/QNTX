@@ -41,7 +41,7 @@ func (c *coreFeeds) told() chan struct{} {
 // 「[Opus 5.5] followCore follows core on a feed of its own, from now until the node」
 // 「[Opus 5.5] stops, and tells what waits on ROOT whenever who waits on a person changes.」
 func (s *QNTXServer) followCore(core herdr.Core) {
-	// 「[Opus 5.5] The node's one feed of the core: Room and Relieve read the same.」
+	// 「[Opus 5.5] The node's one feed of the core: Room reads the same.」
 	feed := herdr.FeedOf(core)
 	s.coreFeeds.Lock()
 	s.coreFeeds.held = append(s.coreFeeds.held, coreFeed{core: core, feed: feed})

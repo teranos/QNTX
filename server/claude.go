@@ -387,6 +387,13 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			// Pi may have started the session: Claude Code resumes only what it holds.
 			return kept && claudecode.Holds(agent.home, session), nil
 		},
+		goesOn: func(ctx context.Context, session string) (string, error) {
+			said := claudecode.Said{Home: agent.home, Session: session, Apart: s.nodeAgentApart && agent.namespace == auth.NamespaceSystem}
+			if err := s.saidInItsCore(agent, &said); err != nil {
+				return "", err
+			}
+			return said.GoesOnIn(ctx)
+		},
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
 				Binary: binary, Home: agent.home, Own: agent.sessionDir, Session: t.session, Resumes: t.resumes,
@@ -395,23 +402,10 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
-				Started: t.started, Waits: t.waits,
+				Started: t.started, Waits: t.waits, Reached: s.agentReached(agent.did),
 			}
-			// "Kill all other agents, they are disposable. Do Phase Three now"
-			//
-			// 「[Opus 5.5] Where the node keeps an agents' core, every agent but the Node Agent」
-			// 「[Opus 5.5] is said there, as qntx-agents, and nowhere else: a core that does not」
-			// 「[Opus 5.5] serve refuses the turn, and no claude -p runs it as root instead.」
-			if s.agentsCore && agent != s.nodeAgent {
-				if !strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
-					return nil, errors.Newf("%s lives in %s, where qntx-agents cannot enter, so it is not said in the agents' core", agent.called, agent.home)
-				}
-				said.Apart, said.Agents = true, true
-			}
-			if said.Apart && s.herdrCore != nil {
-				if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
-					said.Herdr = hc
-				}
+			if err := s.saidInItsCore(agent, &said); err != nil {
+				return nil, err
 			}
 			if reach := s.reachOf(agent); reach != "" {
 				said.MCP = []claudecode.MCPServer{{Name: nodeAgentMCP, URL: reach + "/mcp"}}
@@ -436,6 +430,9 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				t.write(t.writes.rowsOf(claudecode.Message{Type: "result", Subtype: "no_result", IsError: true, Result: err.Error()}, t.now()))
 				return nil, err
 			}
+			if answer.WentOn != "" {
+				t.wentOn(answer.WentOn)
+			}
 			return &protocol.ClaudeSaid{
 				Answer: answer.Text, IsError: answer.IsError, Subtype: answer.Subtype,
 				Session: t.session, Model: answer.Model, ClaudeCode: answer.Version,
@@ -444,6 +441,27 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}, nil
 		},
 	}, nil
+}
+
+// 「[Fable 5.2] saidInItsCore says in which herdr-core what is said to agent is said.」
+func (s *QNTXServer) saidInItsCore(agent *rootAgent, said *claudecode.Said) error {
+	// "Kill all other agents, they are disposable. Do Phase Three now"
+	//
+	// 「[Opus 5.5] Where the node keeps an agents' core, every agent but the Node Agent」
+	// 「[Opus 5.5] is said there, as qntx-agents, and nowhere else: a core that does not」
+	// 「[Opus 5.5] serve refuses the turn, and no claude -p runs it as root instead.」
+	if s.agentsCore && agent != s.nodeAgent {
+		if !strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+			return errors.Newf("%s lives in %s, where qntx-agents cannot enter, so it is not said in the agents' core", agent.called, agent.home)
+		}
+		said.Apart, said.Agents = true, true
+	}
+	if said.Apart && s.herdrCore != nil {
+		if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+			said.Herdr = hc
+		}
+	}
+	return nil
 }
 
 // 「[Opus 5.5] readAgentSession reads the session in keeps, or the one a turn going is in:」
