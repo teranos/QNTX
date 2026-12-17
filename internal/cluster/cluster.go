@@ -397,6 +397,11 @@ func (c *Cluster) KeyOf(purpose string, own ed25519.PrivateKey) (ed25519.Private
 	at := ownsAt + url.PathEscape(purpose)
 	held, err := c.Store.Read(at)
 	if err != nil {
+		// 「[Fable 5.2] A node that was never in the cluster is who it was while the store does not」
+		// 「[Fable 5.2] answer it; one that was does not run what is the cluster's as its own.」
+		if _, was, notRead := c.kept("names"); noKey != nil && notRead == nil && !was {
+			return own, nil
+		}
 		return nil, errors.Wrapf(err, "whether the cluster owns %s was not read", purpose)
 	}
 	kept, is := held[at]

@@ -54,3 +54,21 @@ func TestWhoIsInTheClusterIsOneNodesWord(t *testing.T) {
 	require.Error(t, k.Join())
 	assert.Equal(t, before, idOf(k.key), "k keeps the key it has")
 }
+
+// 「[Fable 5.2] A store that answers nothing takes no agent from a node that was never in the」
+// 「[Fable 5.2] cluster. One that was told it is in it, and has no key yet, waits.」
+func TestANodeNotYetInTheClusterRunsWhatItRan(t *testing.T) {
+	store := &inMemory{held: map[string]Kept{}, down: true}
+	q, k, _ := theNodes(t, store)
+	atK := derived(t, k, anAgent)
+	alone, err := k.KeyOf(anAgent, atK)
+	require.NoError(t, err)
+	assert.Equal(t, atK, alone)
+
+	store.down = false
+	require.NoError(t, q.Join())
+	require.ErrorIs(t, k.Join(), ErrNoKey)
+	store.down = true
+	_, err = k.KeyOf(anAgent, atK)
+	require.Error(t, err)
+}
