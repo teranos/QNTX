@@ -18,8 +18,11 @@ import (
 
 type Artifact struct{ File, SHA256 string }
 type Pin struct {
+	// Base is where the release's archives are.
 	Base, Version string
-	Artifacts     map[string]Artifact
+	// 「[Opus 5.5] NewSessions marks the one a new session starts in.」
+	NewSessions bool
+	Artifacts   map[string]Artifact
 }
 
 // member is the executable every herdr-core archive holds; the others are
@@ -30,25 +33,49 @@ const member = "herdr-core"
 // 「[Fable 5.2] refused as an unexpected member. The executable beside it reaches the same core.」
 var beside = []string{"LICENSE", "THIRD-PARTY-NOTICES", "Herdr Core.app/"}
 
-// PinnedVersion is the herdr-core Parity pins.
+// PinnedVersion is the herdr-core a new session starts in.
 var PinnedVersion = func() string {
-	version, _, err := parity.HerdrCore()
+	p, err := Pinned()
 	if err != nil {
 		return ""
 	}
-	return version
+	return p.Version
 }()
 
+// Pins is every herdr-core Parity pins.
+// "but make it so we can support multiple versions of it though and that we can roll back easily"
+func Pins() ([]Pin, error) {
+	pinned, err := parity.HerdrCores()
+	if err != nil {
+		return nil, err
+	}
+	pins := make([]Pin, 0, len(pinned))
+	for _, at := range pinned {
+		base := at.Base
+		if base == "" {
+			base = "https://releases.herdr.dev/core/" + at.Version
+		}
+		p := Pin{Base: base, Version: at.Version, NewSessions: at.NewSessions, Artifacts: map[string]Artifact{}}
+		for platform, a := range at.Artifacts {
+			p.Artifacts[platform] = Artifact(a)
+		}
+		pins = append(pins, p)
+	}
+	return pins, nil
+}
+
+// Pinned is the herdr-core a new session starts in.
 func Pinned() (Pin, error) {
-	version, artifacts, err := parity.HerdrCore()
+	pins, err := Pins()
 	if err != nil {
 		return Pin{}, err
 	}
-	p := Pin{Base: "https://releases.herdr.dev/core", Version: version, Artifacts: map[string]Artifact{}}
-	for platform, a := range artifacts {
-		p.Artifacts[platform] = Artifact(a)
+	for _, p := range pins {
+		if p.NewSessions {
+			return p, nil
+		}
 	}
-	return p, nil
+	return Pin{}, errors.New("no pinned herdr-core is the one new sessions start in")
 }
 
 // Platform names this machine as herdr's release manifest does.
@@ -61,9 +88,23 @@ func Platform() (string, error) {
 	return osName + "-" + arch, nil
 }
 
-// Ensure verifies the archive on every call and extracts a fresh executable:
-// the pin authenticates the archive, and a cached executable has no pinned hash.
+// Ensure fetches the pin and makes it current.
 func (p Pin) Ensure(ctx context.Context, dir string) (string, error) {
+	target, err := p.Fetch(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	if err := point(dir, p.Version); err != nil {
+		return "", err
+	}
+	return target, nil
+}
+
+// Fetch verifies the archive on every call and extracts a fresh executable
+// into dir/<version>: the pin authenticates the archive, and a cached
+// executable has no pinned hash. It leaves current where it was.
+// "old ones unaffectd"
+func (p Pin) Fetch(ctx context.Context, dir string) (string, error) {
 	platform, err := Platform()
 	if err != nil {
 		return "", err
@@ -84,7 +125,7 @@ func (p Pin) Ensure(ctx context.Context, dir string) (string, error) {
 		return "", errors.Wrapf(err, "could not create %s", dest)
 	}
 	cached := filepath.Join(dest, a.File)
-	f, err := pinned.Open(ctx, "herdr-core", p.Base+"/"+p.Version+"/"+a.File, cached, a.SHA256)
+	f, err := pinned.Open(ctx, "herdr-core", p.Base+"/"+a.File, cached, a.SHA256)
 	if err != nil {
 		return "", err
 	}
@@ -92,9 +133,6 @@ func (p Pin) Ensure(ctx context.Context, dir string) (string, error) {
 	target := filepath.Join(dest, "herdr-core")
 	if err := pinned.ExtractBeside(f, "herdr-core", member, target, beside...); err != nil {
 		return "", errors.Wrapf(err, "could not install herdr-core %s from %s", p.Version, cached)
-	}
-	if err := point(dir, p.Version); err != nil {
-		return "", err
 	}
 	return target, nil
 }

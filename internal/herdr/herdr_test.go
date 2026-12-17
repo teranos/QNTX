@@ -60,17 +60,34 @@ func TestThePinReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Version != "0.1.23-teranos.1" || PinnedVersion != "0.1.23-teranos.1" {
-		t.Fatalf("pinned %q, %q", p.Version, PinnedVersion)
-	}
-	// "fork it, we will be maintaining our own"
-	if p.Base != "https://github.com/teranos/herdr-core/releases/download/v0.1.23-teranos.1" {
-		t.Fatalf("the pinned archives are fetched from %q", p.Base)
+	if p.Version == "" || PinnedVersion != p.Version || !p.NewSessions {
+		t.Fatalf("pinned %+v, %q", p, PinnedVersion)
 	}
 	for _, platform := range []string{"linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64"} {
 		if a := p.Artifacts[platform]; len(a.SHA256) != 64 || a.File != "herdr-core-"+platform+".tar.gz" {
 			t.Fatalf("%s: %+v", platform, a)
 		}
+	}
+}
+
+// "but make it so we can support multiple versions of it though and that we can roll back easily"
+// 「[Opus 5.5] herdr's own releases keep a version's archives under the version.」
+func TestEveryPinReadsWithWhereItsArchivesAre(t *testing.T) {
+	pins, err := Pins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	chosen := 0
+	for _, p := range pins {
+		if p.NewSessions {
+			chosen++
+		}
+		if p.Version == "0.1.23" && p.Base != "https://releases.herdr.dev/core/0.1.23" {
+			t.Fatalf("0.1.23 is fetched from %q", p.Base)
+		}
+	}
+	if chosen != 1 {
+		t.Fatalf("%d pins are for new sessions", chosen)
 	}
 }
 
@@ -164,5 +181,28 @@ func TestEnsureFetchesTheArchiveFromThePinsBase(t *testing.T) {
 	platform, _ := Platform()
 	if want := "/releases/download/v9.9.9/herdr-core-" + platform + ".tar.gz"; asked != want {
 		t.Fatalf("asked %q, want %q", asked, want)
+	}
+}
+
+// "old ones unaffectd"
+// 「[Opus 5.5] A version fetched beside the one new sessions start in moves nothing.」
+func TestFetchLeavesCurrentWhereItWas(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "0.0.1"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("0.0.1", filepath.Join(dir, "current")); err != nil {
+		t.Fatal(err)
+	}
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "beside"}))
+	path, err := p.Fetch(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "beside" || path != filepath.Join(dir, "9.9.9", "herdr-core") {
+		t.Fatalf("%s holds %q", path, got)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "0.0.1" {
+		t.Fatalf("current moved to %q", held)
 	}
 }
