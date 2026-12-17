@@ -4,10 +4,10 @@ package protocol;
 
 option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
 
-// ADR-043
-// https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10
+// 「[Fable 5.2] ADR-043」
+// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10」
 
-// GET /organizations/{org}/settings/billing/budgets
+// 「[Fable 5.2] GET /organizations/{org}/settings/billing/budgets」
 message GitHubGetAllBudgetsForAnOrganizationRequest {
   string namespace = 1;
   string org = 2;
@@ -24,7 +24,7 @@ message GitHubGetAllBudgetsForAnOrganizationResponse {
   int64 total_count = 5;
 }
 
-// budget
+// 「[Fable 5.2] budget」
 message GitHubBillingBudgetsBudget {
   message BudgetAlerting {
     bool will_alert = 1;
