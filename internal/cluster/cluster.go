@@ -1,4 +1,4 @@
-// Package cluster holds the key every node of a cluster shares.
+// 「[Fable 5.2] Package cluster holds the key every node of a cluster shares.」
 //
 // "The node should cease to be the primary unit that a human or Agent thinks in."
 //
