@@ -23,7 +23,17 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		if err != nil {
 			held.err = errors.Wrap(err, "the herdr-core this build pins did not read")
 		} else {
-			held.path, held.err = pin.Ensure(ctx, dir)
+			// 「[Opus 5.5] Every pinned version is put beside the one new sessions start in.」
+			pins, err := herdr.Pins()
+			if err != nil {
+				held.err = errors.Wrap(err, "the herdr-cores this build pins did not read")
+			} else {
+				var failed map[string]error
+				held.path, failed, held.err = herdr.EnsureAll(ctx, dir, pins)
+				for version, err := range failed {
+					logger.Errorw("a pinned herdr-core was not fetched", "version", version, "dir", dir, "error", err)
+				}
+			}
 		}
 		if held.err != nil {
 			logger.Errorw("herdr-core was not fetched", "dir", dir, "error", held.err)

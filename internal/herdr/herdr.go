@@ -137,6 +137,29 @@ func (p Pin) Fetch(ctx context.Context, dir string) (string, error) {
 	return target, nil
 }
 
+// EnsureAll fetches every pin into dir and makes the one for new sessions
+// current. A pin that does not fetch is said in failed and stops no other;
+// only the one for new sessions failing is an error.
+// "i need to not get locked out ever"
+func EnsureAll(ctx context.Context, dir string, pins []Pin) (path string, failed map[string]error, err error) {
+	failed = map[string]error{}
+	var chosen *Pin
+	for i := range pins {
+		if pins[i].NewSessions {
+			chosen = &pins[i]
+			continue
+		}
+		if _, err := pins[i].Fetch(ctx, dir); err != nil {
+			failed[pins[i].Version] = err
+		}
+	}
+	if chosen == nil {
+		return "", failed, errors.New("no pinned herdr-core is the one new sessions start in")
+	}
+	path, err = chosen.Ensure(ctx, dir)
+	return path, failed, err
+}
+
 // point makes dir/current the pinned version: q's herdr-core.service runs
 // current/herdr-core, so a node that pins a new release is what moves it.
 func point(dir, version string) error {

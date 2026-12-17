@@ -206,3 +206,35 @@ func TestFetchLeavesCurrentWhereItWas(t *testing.T) {
 		t.Fatalf("current moved to %q", held)
 	}
 }
+
+// "i need to not get locked out ever"
+// 「[Opus 5.5] Every pinned version is on disk; one that did not fetch keeps none from serving.」
+func TestEnsureAllPutsEveryVersionAndPointsAtTheOneForNewSessions(t *testing.T) {
+	chosen := pinFor(t, archive(t, map[string]string{"herdr-core": "new"}))
+	chosen.NewSessions = true
+	before := pinFor(t, archive(t, map[string]string{"herdr-core": "before"}))
+	before.Version = "9.9.8"
+	broken := pinFor(t, archive(t, map[string]string{"herdr-core": "broken"}))
+	broken.Version = "9.9.7"
+	for k, a := range broken.Artifacts {
+		a.SHA256 = hex.EncodeToString(make([]byte, 32))
+		broken.Artifacts[k] = a
+	}
+	dir := t.TempDir()
+	path, failed, err := EnsureAll(context.Background(), dir, []Pin{before, broken, chosen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != filepath.Join(dir, "9.9.9", "herdr-core") {
+		t.Fatalf("path %s", path)
+	}
+	if held, _ := os.Readlink(filepath.Join(dir, "current")); held != "9.9.9" {
+		t.Fatalf("current is %q", held)
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, "9.9.8", "herdr-core")); string(got) != "before" {
+		t.Fatalf("9.9.8 holds %q", got)
+	}
+	if len(failed) != 1 || failed["9.9.7"] == nil {
+		t.Fatalf("failed %v", failed)
+	}
+}
