@@ -278,6 +278,13 @@ func (f *Feed) apply(e event) {
 		}
 	case "removed":
 		delete(f.terminals, e.Terminal)
+	case "turn":
+		// 「[Fable 5.2] A turn's state is the word it ended on, done or blocked, not the」
+		// 「[Fable 5.2] terminal's, live or finished. Taken in, a session was no longer live」
+		// 「[Fable 5.2] once its turn ended, and its answer was thrown away as the answer of a」
+		// 「[Fable 5.2] session that ended (q, 2026-12-17 07:58:05). The status event before it」
+		// 「[Fable 5.2] says the same word.」
+		return
 	case "foreground", "doc":
 		// 「[Opus 5.5] What runs in front in a terminal, and a document, are no field of the」
 		// 「[Opus 5.5] terminal: a foreground change names the program and its pid, and taken」
