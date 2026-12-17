@@ -342,3 +342,42 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 		assert.Equal(t, c.ended, endedToResume(c.term, doors, started, !c.unreached), c.why)
 	}
 }
+
+// "old ones unaffectd"
+// 「[Opus 5.5] A session goes on in the core that holds it; one no core holds starts in」
+// 「[Opus 5.5] the core of the version new sessions start in.」
+func TestASessionGoesOnInTheCoreThatHoldsIt(t *testing.T) {
+	held := terminalName("held-session")
+	hc := filepath.Join(t.TempDir(), "hc")
+	script := "#!/bin/sh\nread -r line\n" +
+		"case \"$line\" in *events.subscribe*) exit 1;; esac\n" +
+		"if [ -z \"$HC_SESSION\" ] && echo \"$line\" | grep -q '\"" + held + "\"'; then\n" +
+		"  printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"address\":\"t1\",\"name\":\"" + held + "\",\"state\":\"live\"}}'\n" +
+		"elif echo \"$line\" | grep -q terminal.list; then\n" +
+		"  printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"terminals\":[]}}'\n" +
+		"else\n" +
+		"  printf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"data\":{\"kind\":\"not_found\"},\"message\":\"no terminal\"}}'\n" +
+		"fi\n"
+	if err := os.WriteFile(hc, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HC_SESSION", "")
+	said := Said{Apart: true, Herdr: hc, HerdrSession: "9.9.9", Held: []herdr.Core{{HC: hc}}}
+
+	said.Session = "held-session"
+	core, err := said.coreOf(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if core != (herdr.Core{HC: hc}) {
+		t.Errorf("a session the core before holds goes on in %+v", core)
+	}
+
+	said.Session = "new-session"
+	if core, err = said.coreOf(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if core != (herdr.Core{HC: hc, Session: "9.9.9"}) {
+		t.Errorf("a new session starts in %+v", core)
+	}
+}

@@ -127,12 +127,34 @@ func labelSession(ctx context.Context, core herdr.Core, terminal, session string
 // 「[Fable 5.2] through hc, which wakes one that stopped.」
 func (s Said) sessionCore() (herdr.Core, error) {
 	if !s.Agents {
-		return herdr.Core{HC: s.Herdr}, nil
+		return herdr.Core{HC: s.Herdr, Session: s.HerdrSession}, nil
 	}
 	if !herdr.AgentsServing() {
 		return herdr.Core{}, errors.Newf("the agents' herdr-core does not listen at %s", herdr.AgentsSocket())
 	}
 	return herdr.AgentsCore(), nil
+}
+
+// 「[Opus 5.5] coreOf is the core the session is in: the first that holds it live, of the」
+// 「[Opus 5.5] one new sessions start in and those held before it; the one new sessions start」
+// 「[Opus 5.5] in where none does. A core held before that is not heard is an error: the」
+// 「[Opus 5.5] session may be in it, and a second one is not started beside it.」
+// "old ones unaffectd"
+func (s Said) coreOf(ctx context.Context) (herdr.Core, error) {
+	chosen, err := s.sessionCore()
+	if err != nil {
+		return herdr.Core{}, err
+	}
+	for _, core := range append([]herdr.Core{chosen}, s.Held...) {
+		_, _, live, err := terminalOf(ctx, core, s.Session)
+		if err != nil {
+			return herdr.Core{}, errors.Wrapf(err, "whether the session %s is in herdr-core %+v did not read", s.Session, core)
+		}
+		if live {
+			return core, nil
+		}
+	}
+	return chosen, nil
 }
 
 // 「[Fable 5.2] GoesOnIn is the session a turn said in s.Session is in by now: the same, or」
@@ -142,7 +164,7 @@ func (s Said) GoesOnIn(ctx context.Context) (string, error) {
 	if !s.Apart || (s.Herdr == "" && !s.Agents) {
 		return s.Session, nil
 	}
-	core, err := s.sessionCore()
+	core, err := s.coreOf(ctx)
 	if err != nil {
 		return "", err
 	}

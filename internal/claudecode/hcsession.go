@@ -158,7 +158,7 @@ func hcGet(ctx context.Context, core herdr.Core, terminal string) (hcTerminal, b
 // when none is open, and writes the turn's first line to the stream. sent is
 // whether it was said: one that was not runs as before, and err says why.
 func (s Said) sayInSession(ctx context.Context, config, at string, env []string, stream string) (sent bool, err error) {
-	core, err := s.sessionCore()
+	core, err := s.coreOf(ctx)
 	if err != nil {
 		return false, err
 	}
