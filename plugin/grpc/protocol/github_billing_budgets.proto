@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
+
+// ADR-043
+// https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10
+
+// GET /organizations/{org}/settings/billing/budgets
+message GitHubGetAllBudgetsForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  int64 page = 3;
+  int64 per_page = 4;
+  string scope = 5;
+}
+
+message GitHubGetAllBudgetsForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+  repeated GitHubBillingBudgetsBudget budgets = 3;
+  bool has_next_page = 4;
+  int64 total_count = 5;
+}
+
+// budget
+message GitHubBillingBudgetsBudget {
+  string id = 1;
+  string budget_type = 2;
+  string budget_product_sku = 3;
+  string budget_scope = 4;
+  // 「[Fable 5.2] Whole dollars.」
+  int64 budget_amount = 5;
+  bool prevent_further_usage = 6;
+  string budget_entity_name = 7;
+}

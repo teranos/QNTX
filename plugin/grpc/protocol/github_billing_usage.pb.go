@@ -158,6 +158,143 @@ func (x *GitHubGetBillingUsageReportForAnOrganizationResponse) GetUsageItems() [
 	return nil
 }
 
+// GET /users/{username}/settings/billing/usage
+type GitHubGetBillingUsageReportForAUserRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	Year          int64                  `protobuf:"varint,3,opt,name=year,proto3" json:"year,omitempty"`
+	Month         int64                  `protobuf:"varint,4,opt,name=month,proto3" json:"month,omitempty"`
+	Day           int64                  `protobuf:"varint,5,opt,name=day,proto3" json:"day,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) Reset() {
+	*x = GitHubGetBillingUsageReportForAUserRequest{}
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubGetBillingUsageReportForAUserRequest) ProtoMessage() {}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubGetBillingUsageReportForAUserRequest.ProtoReflect.Descriptor instead.
+func (*GitHubGetBillingUsageReportForAUserRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_usage_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) GetYear() int64 {
+	if x != nil {
+		return x.Year
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) GetMonth() int64 {
+	if x != nil {
+		return x.Month
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserRequest) GetDay() int64 {
+	if x != nil {
+		return x.Day
+	}
+	return 0
+}
+
+type GitHubGetBillingUsageReportForAUserResponse struct {
+	state         protoimpl.MessageState                                   `protogen:"open.v1"`
+	Success       bool                                                     `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                                                   `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	UsageItems    []*GitHubGetBillingUsageReportForAUserResponse_UsageItem `protobuf:"bytes,3,rep,name=usage_items,json=usageItems,proto3" json:"usage_items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) Reset() {
+	*x = GitHubGetBillingUsageReportForAUserResponse{}
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubGetBillingUsageReportForAUserResponse) ProtoMessage() {}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubGetBillingUsageReportForAUserResponse.ProtoReflect.Descriptor instead.
+func (*GitHubGetBillingUsageReportForAUserResponse) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_usage_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse) GetUsageItems() []*GitHubGetBillingUsageReportForAUserResponse_UsageItem {
+	if x != nil {
+		return x.UsageItems
+	}
+	return nil
+}
+
 type GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Date    string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"`
@@ -178,7 +315,7 @@ type GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem struct {
 
 func (x *GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem) Reset() {
 	*x = GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem{}
-	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[2]
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +327,7 @@ func (x *GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem) String(
 func (*GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem) ProtoMessage() {}
 
 func (x *GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[2]
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -283,6 +420,122 @@ func (x *GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem) GetRepo
 	return ""
 }
 
+type GitHubGetBillingUsageReportForAUserResponse_UsageItem struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Date           string                 `protobuf:"bytes,1,opt,name=date,proto3" json:"date,omitempty"`
+	Product        string                 `protobuf:"bytes,2,opt,name=product,proto3" json:"product,omitempty"`
+	Sku            string                 `protobuf:"bytes,3,opt,name=sku,proto3" json:"sku,omitempty"`
+	Quantity       float64                `protobuf:"fixed64,4,opt,name=quantity,proto3" json:"quantity,omitempty"`
+	UnitType       string                 `protobuf:"bytes,5,opt,name=unit_type,json=unitType,proto3" json:"unit_type,omitempty"`
+	PricePerUnit   float64                `protobuf:"fixed64,6,opt,name=price_per_unit,json=pricePerUnit,proto3" json:"price_per_unit,omitempty"`
+	GrossAmount    float64                `protobuf:"fixed64,7,opt,name=gross_amount,json=grossAmount,proto3" json:"gross_amount,omitempty"`
+	DiscountAmount float64                `protobuf:"fixed64,8,opt,name=discount_amount,json=discountAmount,proto3" json:"discount_amount,omitempty"`
+	NetAmount      float64                `protobuf:"fixed64,9,opt,name=net_amount,json=netAmount,proto3" json:"net_amount,omitempty"`
+	RepositoryName string                 `protobuf:"bytes,10,opt,name=repository_name,json=repositoryName,proto3" json:"repository_name,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) Reset() {
+	*x = GitHubGetBillingUsageReportForAUserResponse_UsageItem{}
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubGetBillingUsageReportForAUserResponse_UsageItem) ProtoMessage() {}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubGetBillingUsageReportForAUserResponse_UsageItem.ProtoReflect.Descriptor instead.
+func (*GitHubGetBillingUsageReportForAUserResponse_UsageItem) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_usage_proto_rawDescGZIP(), []int{3, 0}
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetDate() string {
+	if x != nil {
+		return x.Date
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetProduct() string {
+	if x != nil {
+		return x.Product
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetSku() string {
+	if x != nil {
+		return x.Sku
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetQuantity() float64 {
+	if x != nil {
+		return x.Quantity
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetUnitType() string {
+	if x != nil {
+		return x.UnitType
+	}
+	return ""
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetPricePerUnit() float64 {
+	if x != nil {
+		return x.PricePerUnit
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetGrossAmount() float64 {
+	if x != nil {
+		return x.GrossAmount
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetDiscountAmount() float64 {
+	if x != nil {
+		return x.DiscountAmount
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetNetAmount() float64 {
+	if x != nil {
+		return x.NetAmount
+	}
+	return 0
+}
+
+func (x *GitHubGetBillingUsageReportForAUserResponse_UsageItem) GetRepositoryName() string {
+	if x != nil {
+		return x.RepositoryName
+	}
+	return ""
+}
+
 var File_plugin_grpc_protocol_github_billing_usage_proto protoreflect.FileDescriptor
 
 const file_plugin_grpc_protocol_github_billing_usage_proto_rawDesc = "" +
@@ -312,7 +565,31 @@ const file_plugin_grpc_protocol_github_billing_usage_proto_rawDesc = "" +
 	"net_amount\x18\t \x01(\x01R\tnetAmount\x12+\n" +
 	"\x11organization_name\x18\n" +
 	" \x01(\tR\x10organizationName\x12'\n" +
-	"\x0frepository_name\x18\v \x01(\tR\x0erepositoryNameB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
+	"\x0frepository_name\x18\v \x01(\tR\x0erepositoryName\"\xa2\x01\n" +
+	"*GitHubGetBillingUsageReportForAUserRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12\x12\n" +
+	"\x04year\x18\x03 \x01(\x03R\x04year\x12\x14\n" +
+	"\x05month\x18\x04 \x01(\x03R\x05month\x12\x10\n" +
+	"\x03day\x18\x05 \x01(\x03R\x03day\"\x80\x04\n" +
+	"+GitHubGetBillingUsageReportForAUserResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12`\n" +
+	"\vusage_items\x18\x03 \x03(\v2?.protocol.GitHubGetBillingUsageReportForAUserResponse.UsageItemR\n" +
+	"usageItems\x1a\xbe\x02\n" +
+	"\tUsageItem\x12\x12\n" +
+	"\x04date\x18\x01 \x01(\tR\x04date\x12\x18\n" +
+	"\aproduct\x18\x02 \x01(\tR\aproduct\x12\x10\n" +
+	"\x03sku\x18\x03 \x01(\tR\x03sku\x12\x1a\n" +
+	"\bquantity\x18\x04 \x01(\x01R\bquantity\x12\x1b\n" +
+	"\tunit_type\x18\x05 \x01(\tR\bunitType\x12$\n" +
+	"\x0eprice_per_unit\x18\x06 \x01(\x01R\fpricePerUnit\x12!\n" +
+	"\fgross_amount\x18\a \x01(\x01R\vgrossAmount\x12'\n" +
+	"\x0fdiscount_amount\x18\b \x01(\x01R\x0ediscountAmount\x12\x1d\n" +
+	"\n" +
+	"net_amount\x18\t \x01(\x01R\tnetAmount\x12'\n" +
+	"\x0frepository_name\x18\n" +
+	" \x01(\tR\x0erepositoryNameB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
 
 var (
 	file_plugin_grpc_protocol_github_billing_usage_proto_rawDescOnce sync.Once
@@ -326,19 +603,23 @@ func file_plugin_grpc_protocol_github_billing_usage_proto_rawDescGZIP() []byte {
 	return file_plugin_grpc_protocol_github_billing_usage_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_plugin_grpc_protocol_github_billing_usage_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_plugin_grpc_protocol_github_billing_usage_proto_goTypes = []any{
 	(*GitHubGetBillingUsageReportForAnOrganizationRequest)(nil),            // 0: protocol.GitHubGetBillingUsageReportForAnOrganizationRequest
 	(*GitHubGetBillingUsageReportForAnOrganizationResponse)(nil),           // 1: protocol.GitHubGetBillingUsageReportForAnOrganizationResponse
-	(*GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem)(nil), // 2: protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.UsageItem
+	(*GitHubGetBillingUsageReportForAUserRequest)(nil),                     // 2: protocol.GitHubGetBillingUsageReportForAUserRequest
+	(*GitHubGetBillingUsageReportForAUserResponse)(nil),                    // 3: protocol.GitHubGetBillingUsageReportForAUserResponse
+	(*GitHubGetBillingUsageReportForAnOrganizationResponse_UsageItem)(nil), // 4: protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.UsageItem
+	(*GitHubGetBillingUsageReportForAUserResponse_UsageItem)(nil),          // 5: protocol.GitHubGetBillingUsageReportForAUserResponse.UsageItem
 }
 var file_plugin_grpc_protocol_github_billing_usage_proto_depIdxs = []int32{
-	2, // 0: protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.usage_items:type_name -> protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.UsageItem
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	4, // 0: protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.usage_items:type_name -> protocol.GitHubGetBillingUsageReportForAnOrganizationResponse.UsageItem
+	5, // 1: protocol.GitHubGetBillingUsageReportForAUserResponse.usage_items:type_name -> protocol.GitHubGetBillingUsageReportForAUserResponse.UsageItem
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_github_billing_usage_proto_init() }
@@ -352,7 +633,7 @@ func file_plugin_grpc_protocol_github_billing_usage_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_github_billing_usage_proto_rawDesc), len(file_plugin_grpc_protocol_github_billing_usage_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

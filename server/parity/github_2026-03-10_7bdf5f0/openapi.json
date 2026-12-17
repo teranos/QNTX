@@ -462,6 +462,70 @@
         },
         "type": "object"
       },
+      "billing-usage-report-user": {
+        "properties": {
+          "usageItems": {
+            "items": {
+              "properties": {
+                "date": {
+                  "description": "Date of the usage line item.",
+                  "type": "string"
+                },
+                "discountAmount": {
+                  "description": "Discount amount of the usage line item.",
+                  "type": "number"
+                },
+                "grossAmount": {
+                  "description": "Gross amount of the usage line item.",
+                  "type": "number"
+                },
+                "netAmount": {
+                  "description": "Net amount of the usage line item.",
+                  "type": "number"
+                },
+                "pricePerUnit": {
+                  "description": "Price per unit of the usage line item.",
+                  "type": "number"
+                },
+                "product": {
+                  "description": "Product name.",
+                  "type": "string"
+                },
+                "quantity": {
+                  "description": "Quantity of the usage line item.",
+                  "type": "integer"
+                },
+                "repositoryName": {
+                  "description": "Name of the repository.",
+                  "type": "string"
+                },
+                "sku": {
+                  "description": "SKU name.",
+                  "type": "string"
+                },
+                "unitType": {
+                  "description": "Unit type of the usage line item.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "date",
+                "product",
+                "sku",
+                "quantity",
+                "unitType",
+                "pricePerUnit",
+                "grossAmount",
+                "discountAmount",
+                "netAmount"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "branch-protection": {
         "description": "Branch Protection",
         "properties": {
@@ -885,6 +949,87 @@
           "protection_url"
         ],
         "title": "Branch With Protection",
+        "type": "object"
+      },
+      "budget": {
+        "properties": {
+          "budget_alerting": {
+            "properties": {
+              "alert_recipients": {
+                "description": "Array of user login names who will receive alerts. Ignored for user-scope as alerting is disabled for them.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "will_alert": {
+                "description": "Whether alerts are enabled for this budget. Ignored for user-scope as alerting is disabled for them.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "will_alert",
+              "alert_recipients"
+            ],
+            "type": "object"
+          },
+          "budget_amount": {
+            "description": "The budget amount limit in whole dollars. For license-based products, this represents the number of licenses.",
+            "type": "integer"
+          },
+          "budget_entity_name": {
+            "description": "The name of the entity for the budget (enterprise does not require a name).",
+            "type": "string"
+          },
+          "budget_product_sku": {
+            "description": "A single product or sku to apply the budget to.",
+            "type": "string"
+          },
+          "budget_scope": {
+            "description": "The scope of the budget",
+            "type": "string"
+          },
+          "budget_type": {
+            "description": "The type of pricing for the budget",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "consumed_amount": {
+            "description": "The amount consumed for a user-scoped budget, or for a multi-user budget when filtering by user.",
+            "type": "number"
+          },
+          "expires_at": {
+            "description": "The date the budget will expire in `YYYY-MM-DD` format. Only dates in the future are accepted.\nIf not provided, the budget will not expire.\n\nOnly supported for budgets with `budget_scope` of `user`",
+            "type": "string"
+          },
+          "id": {
+            "description": "The unique identifier for the budget",
+            "type": "string"
+          },
+          "prevent_further_usage": {
+            "description": "The type of limit enforcement for the budget",
+            "type": "boolean"
+          },
+          "user": {
+            "description": "The user login when the budget is scoped to a single user (`user` scope).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "budget_type",
+          "budget_product_sku",
+          "budget_scope",
+          "budget_amount",
+          "prevent_further_usage",
+          "budget_alerting"
+        ],
         "type": "object"
       },
       "check-annotation": {
@@ -2975,6 +3120,56 @@
           "subscribers_count"
         ],
         "title": "Full Repository",
+        "type": "object"
+      },
+      "get_all_budgets": {
+        "properties": {
+          "budgets": {
+            "description": "Array of budget objects for the enterprise",
+            "items": {
+              "$ref": "#/components/schemas/budget"
+            },
+            "type": "array"
+          },
+          "effective_budget": {
+            "description": "Effective user-level budget details returned when the response is scoped with the `user` query parameter.",
+            "properties": {
+              "budget_amount": {
+                "description": "The budget amount for the effective budget.",
+                "type": "integer"
+              },
+              "consumed_amount": {
+                "description": "The consumed amount for the specified user within the effective budget.",
+                "type": "number"
+              },
+              "id": {
+                "description": "The unique identifier of the effective budget.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "budget_amount",
+              "consumed_amount"
+            ],
+            "type": "object"
+          },
+          "has_next_page": {
+            "description": "Indicates if there are more pages of results available",
+            "type": "boolean"
+          },
+          "total_count": {
+            "description": "Total number of budgets matching the query",
+            "type": "integer"
+          },
+          "user": {
+            "description": "User login included when the response is scoped with the `user` query parameter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "budgets"
+        ],
         "type": "object"
       },
       "git-ref": {
@@ -9645,6 +9840,72 @@
           }
         },
         "summary": "List organizations"
+      }
+    },
+    "/organizations/{org}/settings/billing/budgets": {
+      "get": {
+        "description": "Gets all budgets for an organization. The authenticated user must be an organization admin or billing manager.\nEach page returns up to 100 budgets.",
+        "operationId": "billing/get-all-budgets-org",
+        "parameters": [
+          {
+            "description": "The organization name. The name is not case sensitive.",
+            "in": "path",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The page number of the results to fetch.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The number of results per page (max 100).",
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filter budgets by scope type.\n\n- `organization`: Budgets scoped to the organization.\n- `repository`: Budgets scoped to a repository.\n- `multi_user_customer`: Universal budgets that apply to all users in the organization.\n- `user`: Budgets scoped to an individual user.",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter consumed amount details for budgets by the specified user login.",
+            "in": "query",
+            "name": "user",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/get_all_budgets"
+                }
+              }
+            },
+            "description": "Response when getting all budgets"
+          }
+        },
+        "summary": "Get all budgets for an organization"
       }
     },
     "/organizations/{org}/settings/billing/usage": {
@@ -22195,6 +22456,63 @@
           }
         },
         "summary": "List repositories for a user"
+      }
+    },
+    "/users/{username}/settings/billing/usage": {
+      "get": {
+        "description": "Gets a report of the total usage for a user.\n\n**Note:** This endpoint is only available to users with access to the enhanced billing platform.",
+        "operationId": "billing/get-github-billing-usage-report-user",
+        "parameters": [
+          {
+            "description": "The handle for the GitHub user account.",
+            "in": "path",
+            "name": "username",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "If specified, only return results for a single year. The value of `year` is an integer with four digits representing a year. For example, `2025`. Default value is the current year.",
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "If specified, only return results for a single month. The value of `month` is an integer between `1` and `12`. If no year is specified the default `year` is used.",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "If specified, only return results for a single day. The value of `day` is an integer between `1` and `31`. If no `year` or `month` is specified, the default `year` and `month` are used.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/billing-usage-report-user"
+                }
+              }
+            },
+            "description": "Response when getting a billing usage report"
+          }
+        },
+        "summary": "Get billing usage report for a user"
       }
     }
   }

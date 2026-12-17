@@ -36,3 +36,31 @@ message GitHubGetBillingUsageReportForAnOrganizationResponse {
   string error = 2;
   repeated UsageItem usage_items = 3;
 }
+
+// GET /users/{username}/settings/billing/usage
+message GitHubGetBillingUsageReportForAUserRequest {
+  string namespace = 1;
+  string username = 2;
+  int64 year = 3;
+  int64 month = 4;
+  int64 day = 5;
+}
+
+message GitHubGetBillingUsageReportForAUserResponse {
+  message UsageItem {
+    string date = 1;
+    string product = 2;
+    string sku = 3;
+    double quantity = 4;
+    string unit_type = 5;
+    double price_per_unit = 6;
+    double gross_amount = 7;
+    double discount_amount = 8;
+    double net_amount = 9;
+    string repository_name = 10;
+  }
+
+  bool success = 1;
+  string error = 2;
+  repeated UsageItem usage_items = 3;
+}

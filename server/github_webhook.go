@@ -195,6 +195,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		respond(w, g.host.log(), http.StatusOK, map[string][]string{"taking": taking})
 		return
 	}
+	if err := g.host.jobRan(r.Context(), event, body); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if event != "push" {
 		// A pull request, its checks and main's CI are what approvals read
 		// (ADR-052). Every other event is taken and nothing is done with it.

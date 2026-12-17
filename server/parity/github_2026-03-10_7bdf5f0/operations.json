@@ -29,6 +29,10 @@
   },
   {
     "method": "get",
+    "path": "/organizations/{org}/settings/billing/budgets"
+  },
+  {
+    "method": "get",
     "path": "/organizations/{org}/settings/billing/usage"
   },
   {
@@ -766,5 +770,9 @@
   {
     "method": "get",
     "path": "/users/{username}/repos"
+  },
+  {
+    "method": "get",
+    "path": "/users/{username}/settings/billing/usage"
   }
 ]
