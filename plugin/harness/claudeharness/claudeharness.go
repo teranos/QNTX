@@ -15,6 +15,7 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/plugin/harness"
 	errors "github.com/teranos/sacred-error"
 )
@@ -39,9 +40,13 @@ type Run struct {
 	Env    []string
 	Apart  bool
 	// Herdr is the herdr-core the node holds, which a turn apart runs in.
-	Herdr  string
-	Agents bool
-	Own    string
+	Herdr string
+	// 「[Opus 5.5] HerdrSession is the herdr-core session of the version a new session starts in,」
+	// 「[Opus 5.5] and Held every other core the node holds, where a session before goes on.」
+	HerdrSession string
+	Held         []herdr.Core
+	Agents       bool
+	Own          string
 	// 「[Fable 5.2] Reached is whether the agent's Claude Code reached the node since it started.」
 	Reached bool
 }
@@ -51,7 +56,8 @@ func RunOf(s claudecode.Said) Run {
 	return Run{
 		Home: s.Home, Session: s.Session, Resumes: s.Resumes, Model: s.Model, Effort: s.Effort,
 		Token: s.Token, System: s.System, MCP: s.MCP, Mode: s.Mode, Allow: s.Allow, In: s.In,
-		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, Agents: s.Agents, Own: s.Own, Reached: s.Reached,
+		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, HerdrSession: s.HerdrSession, Held: s.Held,
+		Agents: s.Agents, Own: s.Own, Reached: s.Reached,
 	}
 }
 
@@ -105,7 +111,7 @@ func (r Run) said(binary, says string, started, waits func(string)) claudecode.S
 		Binary: binary, Home: r.Home, Session: r.Session, Resumes: r.Resumes, Says: says,
 		Model: r.Model, Effort: r.Effort, Token: r.Token, System: r.System, MCP: r.MCP,
 		Mode: r.Mode, Allow: r.Allow, In: r.In, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr,
-		Agents: r.Agents, Own: r.Own, Reached: r.Reached, Started: started, Waits: waits,
+		HerdrSession: r.HerdrSession, Held: r.Held, Agents: r.Agents, Own: r.Own, Reached: r.Reached, Started: started, Waits: waits,
 	}
 }
 
