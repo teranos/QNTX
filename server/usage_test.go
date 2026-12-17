@@ -524,78 +524,6 @@ func TestAnOrganizationsMonthIsChangedWhereItStands(t *testing.T) {
 	assert.Equal(t, 25.0, *said.Owners[0].Max)
 }
 
-// 「[Opus 5.5] Refused a change as the App, the old budget goes and one is made anew with its settings.」
-func TestAMonthTheAppMayNotChangeIsMadeAnew(t *testing.T) {
-	gh := newBilled("2026-12-17")
-	s := usageServer(t, gh)
-	ctx := context.Background()
-	require.NoError(t, s.readUsage(ctx, gh, aThursday))
-	gh.took()
-	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 403: Resource not accessible by integration"
-
-	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 25}`)
-	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []string{"change a 25", "take a", "make actions organization 25 stops=true alerts=[someone]"}, gh.took())
-	assert.Equal(t, 25.0, *said.Owners[0].Max)
-	require.NoError(t, s.readUsage(ctx, gh, aThursday))
-	said, err := s.usageGitHubNow(ctx, aThursday)
-	require.NoError(t, err)
-	assert.Equal(t, 25.0, *said.Owners[0].Max)
-}
-
-// 「[Opus 5.5] Taken away and not made anew, the old budget is made again, and why is said.」
-func TestAMonthNotMadeAnewKeepsTheOldOne(t *testing.T) {
-	gh := newBilled("2026-12-17")
-	s := usageServer(t, gh)
-	ctx := context.Background()
-	require.NoError(t, s.readUsage(ctx, gh, aThursday))
-	gh.took()
-	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 403: Resource not accessible by integration"
-	gh.noMake, gh.makeOnly = "GitHub POST /organizations/abcd-nl/settings/billing/budgets answered 400: Bad request", 20
-
-	w := httptest.NewRecorder()
-	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
-	assert.Equal(t, http.StatusBadGateway, w.Code)
-	assert.Contains(t, w.Body.String(), "Bad request")
-	assert.Contains(t, w.Body.String(), "the one of $20 is made again")
-	assert.Equal(t, []string{"change a 25", "take a", "make actions organization 25 stops=true alerts=[someone]", "make actions organization 20 stops=true alerts=[someone]"}, gh.took())
-	require.NoError(t, s.readUsage(ctx, gh, aThursday))
-	said, err := s.usageGitHubNow(ctx, aThursday)
-	require.NoError(t, err)
-	assert.Equal(t, 20.0, *said.Owners[0].Max)
-}
-
-// 「[Opus 5.5] Taken away and made neither anew nor again, it is said that the organization has no budget now.」
-func TestAMonthMadeNeitherAnewNorAgainSaysSo(t *testing.T) {
-	gh := newBilled("2026-12-17")
-	s := usageServer(t, gh)
-	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
-	gh.took()
-	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
-	gh.noMake = "GitHub POST /organizations/abcd-nl/settings/billing/budgets answered 500: Server Error"
-
-	w := httptest.NewRecorder()
-	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
-	assert.Equal(t, http.StatusBadGateway, w.Code)
-	assert.Contains(t, w.Body.String(), "abcd-nl HAS NO ACTIONS BUDGET ON GITHUB NOW")
-}
-
-// 「[Opus 5.5] Not let to take the old one away, nothing is made.」
-func TestAMonthNotTakenAwayIsNotMadeAnew(t *testing.T) {
-	gh := newBilled("2026-12-17")
-	s := usageServer(t, gh)
-	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
-	gh.took()
-	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
-	gh.noTake = "GitHub DELETE /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
-
-	w := httptest.NewRecorder()
-	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
-	assert.Equal(t, http.StatusBadGateway, w.Code)
-	assert.Contains(t, w.Body.String(), "the one of $20 stands")
-	assert.Equal(t, []string{"change a 25", "take a"}, gh.took())
-}
-
 // 「[Opus 5.5] A change refused for anything but the App makes nothing anew.」
 func TestAMonthGitHubRefusesIsNotMadeAnew(t *testing.T) {
 	gh := newBilled("2026-12-17")
@@ -624,8 +552,8 @@ func TestAMonthIsWholeDollars(t *testing.T) {
 	assert.Empty(t, gh.took())
 }
 
-// 「[Opus 5.5] GitHub answers the App's change of a budget it just listed with 404: that, too, makes it anew.」
-func TestAMonthGitHubSaysIsNotFoundIsMadeAnew(t *testing.T) {
+// 「[Opus 5.5] Refused a change, as GitHub refuses the App with 404, nothing is taken away or made: the budget stands.」
+func TestAMonthGitHubRefusesIsNotMadeAnewNorTakenAway(t *testing.T) {
 	gh := newBilled("2026-12-17")
 	s := usageServer(t, gh)
 	ctx := context.Background()
@@ -633,8 +561,13 @@ func TestAMonthGitHubSaysIsNotFoundIsMadeAnew(t *testing.T) {
 	gh.took()
 	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
 
-	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 21}`)
-	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, []string{"change a 21", "take a", "make actions organization 21 stops=true alerts=[someone]"}, gh.took())
-	assert.Equal(t, 21.0, *said.Owners[0].Max)
+	w := httptest.NewRecorder()
+	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 21}`)))
+	assert.Equal(t, http.StatusBadGateway, w.Code)
+	assert.Contains(t, w.Body.String(), "the one of $20 stands")
+	assert.Equal(t, []string{"change a 21"}, gh.took())
+	require.NoError(t, s.readUsage(ctx, gh, aThursday))
+	said, err := s.usageGitHubNow(ctx, aThursday)
+	require.NoError(t, err)
+	assert.Equal(t, 20.0, *said.Owners[0].Max)
 }

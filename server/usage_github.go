@@ -93,7 +93,7 @@ type ownerBill struct {
 	// 「[Opus 5.5] installation is the App's installation at this account: what a budget is changed as.」
 	installation int64
 	billed       float64
-	gross  float64
+	gross        float64
 	// 「[Fable 5.2] max is the budget GitHub itself stops Actions at, in dollars. hasMax is whether it has one.」
 	max    float64
 	hasMax bool
