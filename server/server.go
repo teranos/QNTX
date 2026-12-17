@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/sacred"
 
@@ -57,6 +58,7 @@ type QNTXServer struct {
 	authHandler           *auth.Handler       // nil when auth.enabled = false
 	authEnabled           bool                // resolved at init, never changes
 	nodeDID               *nodedid.Handler    // node's decentralized identity
+	cluster               *cluster.Cluster    // 「[Fable 5.2] The cluster's key as this node holds it; nil on a node that shares no etcd (cluster_key.go)」
 	harnessBinaries       harnessesHeld       // Each harness the Node Agent runs in, as this node holds its binary, by the harness's name (ADR-048)
 	nodeAgent             *rootAgent          // The Node Agent this node runs; nil when am.toml names none (ADR-048)
 	taskEnds              sync.Mutex          // A Task of the Node Agent ends once: by its turn, a restart or a cancel, whichever is first
