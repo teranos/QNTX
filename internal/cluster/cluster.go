@@ -3,8 +3,9 @@
 // "The node should cease to be the primary unit that a human or Agent thinks in."
 //
 // 「[Fable 5.2] What was derived from a node's key could be read at that node alone. The」
-// 「[Fable 5.2] cluster's key is made once, by the node that names the others, and handed to each」
-// 「[Fable 5.2] of them sealed for it: etcd carries it and cannot read it.」
+// 「[Fable 5.2] cluster's key is made once, and handed to each node of the cluster sealed for it:」
+// 「[Fable 5.2] etcd carries it and cannot read it. One node names the others; from then on any node」
+// 「[Fable 5.2] that holds the key hands it on, so none has to be there for another to join.」
 package cluster
 
 import (
@@ -29,10 +30,11 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// 「[Fable 5.2] What the cluster keeps in etcd: which key was made, the key sealed for each」
-// 「[Fable 5.2] node, what each node asks to have it sealed to, and the keys of what the cluster owns.」
+// 「[Fable 5.2] What the cluster keeps in etcd: which key was made, who is in it, the key」
+// 「[Fable 5.2] sealed for each node, what each node asks to have it sealed to, and the keys of what the cluster owns.」
 const (
 	madeAt    = "/cluster/made"
+	namesAt   = "/cluster/names"
 	sealedFor = "/cluster/key/"
 	asksAt    = "/cluster/asks/"
 	ownsAt    = "/cluster/owns/"
@@ -60,10 +62,10 @@ type Cluster struct {
 	DID  string
 	Node ed25519.PrivateKey
 	// 「[Fable 5.2] Names are the nodes this one names as the cluster's. A node that names any」
-	// 「[Fable 5.2] makes the key and seals it for them; it takes it from nobody.」
+	// 「[Fable 5.2] says who is in it, signed, and makes the key where none was made.」
 	Names []string
-	// 「[Fable 5.2] From is whether this node takes the key from did. Asked only of a node that」
-	// 「[Fable 5.2] names none.」
+	// 「[Fable 5.2] From is whether did may say to this node who is in the cluster. Asked only of a」
+	// 「[Fable 5.2] node that names none, and once: after that it knows whose word it took.」
 	From  func(did string) bool
 	Store Store
 	// 「[Fable 5.2] Dir is where this node keeps its own sealed copies: etcd lost, the key is not.」
@@ -104,16 +106,16 @@ func (c *Cluster) Join() error {
 			return err
 		}
 	}
-	read := []string{madeAt, sealedFor + c.DID, asksAt + c.DID}
-	for _, did := range c.Names {
-		read = append(read, asksAt+did, sealedFor+did)
-	}
-	held, err := c.Store.Read(read...)
+	held, err := c.Store.Read(madeAt, namesAt, sealedFor+c.DID, asksAt+c.DID)
 	if err != nil {
 		return errors.Wrap(err, "the cluster's key was not read")
 	}
+	in, err := c.whoIsIn(held[namesAt])
+	if err != nil {
+		return err
+	}
 	if c.key == nil {
-		if err := c.take(held); err != nil {
+		if err := c.take(held, in); err != nil {
 			return err
 		}
 	}
@@ -123,7 +125,7 @@ func (c *Cluster) Join() error {
 	if err := c.ownsStand(); err != nil {
 		return err
 	}
-	return c.handOn(held)
+	return c.handOn(in)
 }
 
 // 「[Fable 5.2] ownsStand gives the store back each key this node kept and the store no longer holds.」
@@ -164,9 +166,9 @@ func (c *Cluster) ownsStand() error {
 
 // 「[Fable 5.2] take gets the key: the one sealed for this node, or a new one where none was」
 // 「[Fable 5.2] ever made and this node names the cluster. Otherwise it asks, and has none yet.」
-func (c *Cluster) take(held map[string]Kept) error {
+func (c *Cluster) take(held map[string]Kept, in names) error {
 	if kept, is := held[sealedFor+c.DID]; is {
-		key, err := c.open(kept.Value)
+		key, err := c.open(kept.Value, in.has)
 		if err != nil {
 			return err
 		}
@@ -218,33 +220,6 @@ func (c *Cluster) stands(held map[string]Kept) error {
 	}
 	if said.ID != idOf(c.key) {
 		return errors.Newf("this node holds the cluster's key %s, and %s says it is %s", idOf(c.key), madeAt, said.ID)
-	}
-	return nil
-}
-
-// 「[Fable 5.2] handOn seals the key for each node this one names that asked for it.」
-func (c *Cluster) handOn(held map[string]Kept) error {
-	for _, did := range c.Names {
-		asked, is := held[asksAt+did]
-		if !is {
-			continue
-		}
-		had := held[sealedFor+did]
-		var before sealed
-		if had.Revision != 0 && json.Unmarshal(had.Value, &before) == nil && before.ID == idOf(c.key) {
-			continue
-		}
-		to, err := askedKey(did, asked.Value)
-		if err != nil {
-			return err
-		}
-		value, err := c.sealTo(did, to, c.key)
-		if err != nil {
-			return err
-		}
-		if _, err := c.Store.Swap(map[string]int64{sealedFor + did: had.Revision, asksAt + did: asked.Revision}, map[string][]byte{sealedFor + did: value}); err != nil {
-			return errors.Wrapf(err, "the cluster's key was not handed to %s", did)
-		}
 	}
 	return nil
 }
@@ -325,13 +300,13 @@ func (c *Cluster) sealTo(did string, to hpke.PublicKey, key []byte) ([]byte, err
 }
 
 // 「[Fable 5.2] open is the key sealed for this node, by itself or by a node it takes it from.」
-func (c *Cluster) open(value []byte) ([]byte, error) {
+func (c *Cluster) open(value []byte, from func(did string) bool) ([]byte, error) {
 	var said sealed
 	if err := json.Unmarshal(value, &said); err != nil {
 		return nil, errors.Wrap(err, "the key sealed for this node did not read")
 	}
-	if said.By != c.DID && (len(c.Names) > 0 || c.From == nil || !c.From(said.By)) {
-		return nil, errors.Newf("%s sealed a key for this node, which takes the cluster's from no such node", said.By)
+	if said.By != c.DID && !from(said.By) {
+		return nil, errors.Newf("%s sealed a key for this node, and is not in the cluster", said.By)
 	}
 	if err := signedBy(said.By, said.Sig, "cluster-key", c.DID, said.ID, said.Sealed); err != nil {
 		return nil, errors.Wrapf(err, "the key sealed for this node is not %s's", said.By)
@@ -370,8 +345,7 @@ func (c *Cluster) readOwnCopy() error {
 	}
 	// 「[Fable 5.2] The copy was held to who sealed it when it was taken, and that node may not」
 	// 「[Fable 5.2] answer now: what this node kept is not asked about again.」
-	own := &Cluster{DID: c.DID, Node: c.Node, From: func(string) bool { return true }}
-	key, err := own.open(value)
+	key, err := c.open(value, func(string) bool { return true })
 	if err != nil {
 		return errors.Wrapf(err, "this node's own copy of the cluster's key, in %s", c.Dir)
 	}
