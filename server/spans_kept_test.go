@@ -108,3 +108,23 @@ func TestASpanGoesSevenDaysAfterItEndedAndDeleteEmptiesThem(t *testing.T) {
 	assert.JSONEq(t, `{"deleted": 1}`, emptied.Body.String())
 	assert.Empty(t, readSpans(t, s, ""))
 }
+
+// "no, nothing matters in comparison to healhy k, to k up"
+// 「[Opus 5.5] Each span is a save of its own: what was written before a span the store refuses stays written,」
+// 「[Opus 5.5] as it would not in one transaction, and the error says which and after how many.」
+func TestEachSpanIsASaveOfItsOwn(t *testing.T) {
+	s := spansServer(t)
+	_, err := s.nodeDB.Exec(`CREATE TRIGGER refuses BEFORE INSERT ON spans_kept WHEN NEW.name = 'refused' BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`)
+	require.NoError(t, err)
+	at := time.Date(2026, 12, 19, 0, 18, 50, 0, time.UTC)
+	span := func(id, name string) otlp.Ended {
+		return otlp.Ended{TraceID: "t", SpanID: id, Name: name, Started: at, Ended: at.Add(time.Second)}
+	}
+
+	err = writeSpans(context.Background(), s.nodeDB, []otlp.Ended{span("1", "first"), span("2", "refused")})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "after 1 of 2 were written")
+	left := readSpans(t, s, "")
+	require.Len(t, left, 1)
+	assert.Equal(t, "first", left[0].Name)
+}
