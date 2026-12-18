@@ -41,8 +41,9 @@
 - 「[Opus 5.5] QNTX pins every herdr-core it may run. One of them is the one a new session starts in.」
 - 「[Opus 5.5] Each version runs as a core of its own: herdr-core's sessions (`HC_SESSION`) keep cores apart on one machine, each with its own socket and terminals.」
 - 「[Opus 5.5] A session stays in the core it started in until it ends. Choosing another version moves no session.」
-- 「[Opus 5.5] The version for new sessions is chosen while the node runs; choosing the one before is the roll back.」
-- 「[Opus 5.5] The node never stops a core that holds a session. A core no session is in, of a version not chosen, ends.」
+- 「[Opus 5.5] The version for new sessions is chosen while the node runs (`herdr use`); choosing the one before is the roll back.」
+- 「[Opus 5.5] The node keeps the choice, and a node started again starts new sessions in the version chosen.」
+- 「[Opus 5.5] The node stops no core. The core of every pinned version is held, since hc cannot ask a core whether it runs without starting it.」
 - 「[Opus 5.5] A version whose core does not start, or does not answer, is not chosen; the one before it stays chosen.」
 
 "its like Phase 6"

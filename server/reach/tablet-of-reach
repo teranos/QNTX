@@ -97,6 +97,8 @@ REACH is '/api/anthropic'                                                 of ROO
 REACH is '/api/anthropic/order'                                           of ROOT
 REACH is '/api/anthropic/cap'                                             of ROOT
 REACH is '/api/google'                                                    of ROOT
+# 「[Opus 5.5] The herdr-core versions this build pins, and the one new sessions start in, ROOT's.」
+REACH is '/api/herdr' '/api/herdr/use'                                    of ROOT
 # The A2A agent card (ADR-039): how an agent that has never seen this node
 # finds what it is and what it serves.
 REACH is '/.well-known/agent-card.json'                                   of ANYONE

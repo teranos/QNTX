@@ -27,19 +27,26 @@ type harnessHeld struct {
 	fetched chan struct{}
 	path    string
 	err     error
-	// 「[Opus 5.5] herdr-core alone: core is where a new session starts, cores those held」
-	// 「[Opus 5.5] for the sessions started before.」
-	core  herdr.Core
-	cores []herdr.Core
+	// 「[Opus 5.5] herdr-core alone: where a new session starts, and the cores held for the」
+	// 「[Opus 5.5] sessions started before. Set before fetched is closed.」
+	herdr *herdrHeld
 }
 
 // 「[Opus 5.5] newSessions is the herdr-core core a new session starts in: the one chosen, or」
 // 「[Opus 5.5] the core hc at path reaches by itself where none was.」
 func (h *harnessHeld) newSessions() herdr.Core {
-	if h.core.HC == "" {
+	if h.herdr == nil {
 		return herdr.Core{HC: h.path}
 	}
-	return h.core
+	return h.herdr.newSessions()
+}
+
+// 「[Opus 5.5] heldCores is every herdr-core core held for the sessions started before.」
+func (h *harnessHeld) heldCores() []herdr.Core {
+	if h.herdr == nil {
+		return nil
+	}
+	return h.herdr.heldCores()
 }
 
 // called is the harness's name, for a sentence about it.
@@ -163,7 +170,10 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	}
 	// Every node with a Node Agent holds herdr-core, the terminal runtime its
 	// agents are to live in, at the release Parity pins.
-	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger, s.followCore)
+	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger, s.followCore, func() (string, error) {
+		kept, err := s.herdrChosen()
+		return kept.version, err
+	})
 	// "Kill all other agents, they are disposable. Do Phase Three now"
 	//
 	// 「[Opus 5.5] Where this node keeps an agents' core, every agent but the Node Agent」

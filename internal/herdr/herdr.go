@@ -20,6 +20,8 @@ type Artifact struct{ File, SHA256 string }
 type Pin struct {
 	// Base is where the release's archives are.
 	Base, Version string
+	// 「[Opus 5.5] Commit is the commit the release was built from.」
+	Commit string
 	// 「[Opus 5.5] NewSessions marks the one a new session starts in.」
 	NewSessions bool
 	Artifacts   map[string]Artifact
@@ -55,7 +57,7 @@ func Pins() ([]Pin, error) {
 		if base == "" {
 			base = "https://releases.herdr.dev/core/" + at.Version
 		}
-		p := Pin{Base: base, Version: at.Version, NewSessions: at.NewSessions, Artifacts: map[string]Artifact{}}
+		p := Pin{Base: base, Version: at.Version, Commit: at.Commit, NewSessions: at.NewSessions, Artifacts: map[string]Artifact{}}
 		for platform, a := range at.Artifacts {
 			p.Artifacts[platform] = Artifact(a)
 		}
@@ -160,18 +162,33 @@ func EnsureAll(ctx context.Context, dir string, pins []Pin) (path string, failed
 	return path, failed, err
 }
 
-// ChooseCore is the core a new session starts in, and the cores held for the
-// sessions started before. byItself is the core hc reaches by itself, serving
-// the version serves (empty where it did not answer). One serving the pin is the
-// one; otherwise the pin's version is a core of its own, its herdr-core
-// session named after it, and byItself is held as it is.
+// ChooseCore is the core a new session starts in, the version chosen, and those
+// held for the sessions started before: every other pinned version's. byItself
+// is the core hc reaches by itself, serving the version serves (empty where it
+// did not answer), and the core of that version; every other version is a core
+// of its own, its herdr-core session named after it.
 // "switch onlt for new sessions"
 // "old ones unaffectd"
-func ChooseCore(byItself Core, serves string, pin Pin, dir string) (chosen Core, held []Core) {
-	if serves == "" || serves == pin.Version {
+func ChooseCore(byItself Core, serves, chosen string, pinned []string, dir string) (Core, []Core) {
+	if serves == "" {
 		return byItself, nil
 	}
-	return Core{HC: filepath.Join(dir, pin.Version, "herdr-core"), Session: pin.Version}, []Core{byItself}
+	coreOf := func(version string) Core {
+		if version == serves {
+			return byItself
+		}
+		return Core{HC: filepath.Join(dir, version, "herdr-core"), Session: version}
+	}
+	var held []Core
+	if chosen != serves {
+		held = append(held, byItself)
+	}
+	for _, version := range pinned {
+		if version != chosen && version != serves {
+			held = append(held, coreOf(version))
+		}
+	}
+	return coreOf(chosen), held
 }
 
 // point makes dir/current the pinned version: q's herdr-core.service runs
