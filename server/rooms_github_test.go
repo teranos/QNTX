@@ -53,9 +53,6 @@ func (h commentsHost) keepRoomComment(ctx context.Context, c *roomcomments.Comme
 	return h.QNTXServer.keepRoomComment(ctx, c)
 }
 
-func (commentsHost) fixturesFromGitHub(context.Context, string, []byte) ([]string, error) {
-	return nil, nil
-}
 func (commentsHost) deliveries(context.Context, string, []byte) map[string]any { return nil }
 
 // "When a PR comment lands on QNTX, QNTX-Web, QNTX-App"
