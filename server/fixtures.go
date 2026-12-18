@@ -67,8 +67,25 @@ func (s *QNTXServer) groundScrub(ctx context.Context, text string) (string, stri
 	if len(text) > 0 && out.Len() == 0 {
 		return "", "", errors.Newf("%s scrub answered nothing, so it is a ground from before scrub: the agent's ground has to be built again", ground)
 	}
-	found := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(said.String()), "ground scrub:"))
-	return out.String(), found, nil
+	return out.String(), scrubFound(said.String()), nil
+}
+
+// scrubFound is what ground scrub found, from its stderr: the lines it starts
+// with "ground scrub:" (Ground-Code source/scrubcmd.d). Anything else ground
+// says there is not a finding.
+// 「[Claude] A ground whose sand did not load says so on stderr and goes on with the floor: "ground: …」
+// 「[Claude] the sand did not load: Dynamic loading not supported. held: the floor". Read as found, it」
+// 「[Claude] failed every push the node saw from 17 December 2026 on.」
+func scrubFound(said string) string {
+	var found []string
+	for _, line := range strings.Split(said, "\n") {
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "ground scrub:"); ok {
+			if rest = strings.TrimSpace(rest); rest != "" {
+				found = append(found, rest)
+			}
+		}
+	}
+	return strings.Join(found, "; ")
 }
 
 // rootsAgent is whether the caller is one of ROOT's agents, by its token's
