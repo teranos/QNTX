@@ -200,6 +200,10 @@ REACH is '/am/oasf'                                                       of ROO
 # sigil is what an Agent should deal with through MCP".
 REACH is '/api/parity/hold' '/api/parity/storage' '/api/parity/follows'   of ROOT
 
+# "i want the skill as a proper abstraction": the node's skills, one per signum
+# it serves, and a SKILL.md read as the same thing (the skills signum).
+REACH is '/api/skills' '/api/skills/file' '/api/skills/read'              of ROOT
+
 # What was said and done in each agent session Ground recorded (transcripts).
 REACH is '/api/transcripts'                                               of ROOT SUPER
 
