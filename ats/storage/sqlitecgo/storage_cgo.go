@@ -97,7 +97,7 @@ type RustStore struct {
 	store    *C.SqliteStore
 	closed   bool             // set by Close under muWrite, when store is freed
 	dbPath   string           // filesystem path (empty for in-memory)
-	readConn *C.ReadConn      // primary read conn (kept for driver/backward compat)
+	readConn *C.ReadConn      // primary read conn: the driver's Reserve reads through it, nothing else
 	readPool []*readConnEntry // pooled read connections for concurrent reads
 	readNext atomic.Uint64    // round-robin index into readPool
 
@@ -302,6 +302,20 @@ func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
 		logReadWait(rs.dbPath, caller, waited, heldBy)
 	}
 	return entry
+}
+
+// AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this
+// store reads through the pool, as everything else does. Nil for a store
+// without one.
+func (rs *RustStore) AcquireRead(caller string) (unsafe.Pointer, func()) {
+	if caller == "" {
+		caller = "sql"
+	}
+	entry := rs.acquireReadConn(caller)
+	if entry == nil {
+		return nil, nil
+	}
+	return unsafe.Pointer(entry.conn), func() { rs.releaseReadConn(entry) }
 }
 
 // releaseReadConn unlocks a previously acquired pooled connection.
