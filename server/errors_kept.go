@@ -45,11 +45,17 @@ const (
 // 「[Opus 5.5] keptTime sorts as time does, so last_seen compares as text.」
 const keptTime = "2006-01-02T15:04:05.000000000Z"
 
+// 「[Opus 5.5] errorDay is a UTC day as errors_kept_days keys it, the same as errors_to_sentry's day.」
+const errorDay = "2006-01-02"
+
 // 「[Opus 5.5] errorSeen is one different error since the last write.」
 type errorSeen struct {
 	made        errors.Error
 	count       int
 	first, last time.Time
+	// "With rows of most frequently firing errors"
+	// 「[Opus 5.5] days is count by the UTC day each was seen on, so a write that spans midnight splits it truly.」
+	days map[string]int
 }
 
 // 「[Opus 5.5] errorLedger is what was seen since the last write.」
@@ -93,12 +99,16 @@ func (l *errorLedger) count(made errors.Error, where string) {
 			l.missed++
 			return
 		}
-		seen = &errorSeen{first: now}
+		seen = &errorSeen{first: now, days: map[string]int{}}
 		l.seen[key] = seen
 		l.held[made.Source()]++
 	}
 	seen.made, seen.last = made, now
 	seen.count++
+	if seen.days == nil {
+		seen.days = map[string]int{}
+	}
+	seen.days[now.UTC().Format(errorDay)]++
 }
 
 // 「[Opus 5.5] take hands over what was seen, and how many were missed, since the last take.」
@@ -142,6 +152,9 @@ func (l *errorLedger) giveBack(taken map[string]*errorSeen) {
 		}
 		since.count += back.count
 		since.first = back.first
+		for day, n := range back.days {
+			since.days[day] += n
+		}
 	}
 }
 
@@ -201,9 +214,14 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 	if logger.SentryRunning() {
 		s.offerToSentry(ctx, taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
 	}
-	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC().Format(keptTime)
-	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone); err != nil {
-		s.logger.Named("errors").Warnw("Errors last seen before "+gone+" were not taken away", "error", err)
+	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC()
+	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone.Format(keptTime)); err != nil {
+		s.logger.Named("errors").Warnw("Errors last seen before "+gone.Format(keptTime)+" were not taken away", "error", err)
+	}
+	// 「[Opus 5.5] A day goes with its error, and a day older than errorsKeptFor goes on its own.」
+	if _, err := s.nodeDB.ExecContext(ctx,
+		`DELETE FROM errors_kept_days WHERE day < ? OR key NOT IN (SELECT key FROM errors_kept)`, gone.Format(errorDay)); err != nil {
+		s.logger.Named("errors").Warnw("Days of errors before "+gone.Format(errorDay)+" were not taken away", "error", err)
 	}
 }
 
@@ -229,6 +247,13 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 		return errors.Wrap(err, "failed to prepare the errors_kept upsert")
 	}
 	defer stmt.Close()
+	daily, err := tx.PrepareContext(ctx, `
+		INSERT INTO errors_kept_days (key, day, count) VALUES (?, ?, ?)
+		ON CONFLICT (key, day) DO UPDATE SET count = errors_kept_days.count + excluded.count`)
+	if err != nil {
+		return errors.Wrap(err, "failed to prepare the errors_kept_days upsert")
+	}
+	defer daily.Close()
 	for key, seen := range taken {
 		said, err := json.Marshal(seen.made)
 		if err != nil {
@@ -238,17 +263,27 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 			seen.first.UTC().Format(keptTime), seen.last.UTC().Format(keptTime)); err != nil {
 			return errors.Wrapf(err, "failed to write error %s to errors_kept", seen.made.ID())
 		}
+		for day, n := range seen.days {
+			if _, err := daily.ExecContext(ctx, key, day, n); err != nil {
+				return errors.Wrapf(err, "failed to write error %s's %s to errors_kept_days", seen.made.ID(), day)
+			}
+		}
 	}
 	return errors.Wrapf(tx.Commit(), "failed to commit %d errors to errors_kept", len(taken))
 }
 
 // 「[Opus 5.5] errorKept is one row as it is read.」
 type errorKept struct {
-	Key       string          `json:"key"`
-	Count     int             `json:"count"`
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+	// "With rows of most frequently firing errors"
+	// 「[Opus 5.5] Today is how often it fired on the UTC day the read was made, as written: up to a minute behind.」
+	Today     int             `json:"today"`
 	FirstSeen string          `json:"first_seen"`
 	LastSeen  string          `json:"last_seen"`
 	Error     json.RawMessage `json:"error"`
+	// 「[Fable 5.2] Project is the Sentry project an error of its source goes to; none where the node does not know it.」
+	Project string `json:"project,omitempty"`
 }
 
 // 「[Opus 5.5] HandleErrors answers /api/errors: GET reads the rows, the latest first;」
@@ -270,8 +305,15 @@ func (s *QNTXServer) HandleErrors(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.nodeDB.QueryContext(r.Context(),
-		`SELECT key, count, first_seen, last_seen, error FROM errors_kept ORDER BY last_seen DESC LIMIT ?`, errorsListed)
+	now := time.Now
+	if s.errorsSeen != nil {
+		now = s.errorsSeen.now
+	}
+	today := now().UTC().Format(errorDay)
+	rows, err := s.nodeDB.QueryContext(r.Context(), `
+		SELECT k.key, k.count, COALESCE(d.count, 0), k.first_seen, k.last_seen, k.error
+		FROM errors_kept k LEFT JOIN errors_kept_days d ON d.key = k.key AND d.day = ?
+		ORDER BY k.last_seen DESC LIMIT ?`, today, errorsListed)
 	if err != nil {
 		writeWrappedError(w, s.logger, err, "failed to read errors_kept", http.StatusInternalServerError)
 		return
@@ -281,11 +323,17 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var row errorKept
 		var said string
-		if err := rows.Scan(&row.Key, &row.Count, &row.FirstSeen, &row.LastSeen, &said); err != nil {
+		if err := rows.Scan(&row.Key, &row.Count, &row.Today, &row.FirstSeen, &row.LastSeen, &said); err != nil {
 			writeWrappedError(w, s.logger, err, "failed to read a row of errors_kept", http.StatusInternalServerError)
 			return
 		}
 		row.Error = json.RawMessage(said)
+		var from struct {
+			Source string `json:"source"`
+		}
+		if err := json.Unmarshal(row.Error, &from); err == nil {
+			row.Project = s.projectOf(from.Source)
+		}
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -297,31 +345,45 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 		writeWrappedError(w, s.logger, err, "failed to read where the month stands with Sentry", http.StatusInternalServerError)
 		return
 	}
-	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept), "sentry": ladder})
+	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept), "day": today, "sentry": ladder})
 }
 
 func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key string) {
 	// 「[Opus 5.5] Not while a write is taking or committing what was seen: it would put the row back.」
 	s.errorsWrite.Lock()
 	defer s.errorsWrite.Unlock()
-	var gone sql.Result
-	var err error
-	if key == "" {
-		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept`)
-	} else {
-		gone, err = s.nodeDB.ExecContext(r.Context(), `DELETE FROM errors_kept WHERE key = ?`, key)
-	}
+	// 「[Opus 5.5] An error and its days go together or not at all, and what waits to be written is forgotten」
+	// 「[Opus 5.5] only once they went: a delete that fails half way would leave a day counting on a new row.」
+	n, err := func() (int64, error) {
+		tx, err := s.nodeDB.BeginTx(r.Context(), nil)
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to begin deleting from errors_kept")
+		}
+		defer tx.Rollback()
+		kept, days := `DELETE FROM errors_kept`, `DELETE FROM errors_kept_days`
+		var args []any
+		if key != "" {
+			kept, days, args = kept+` WHERE key = ?`, days+` WHERE key = ?`, []any{key}
+		}
+		gone, err := tx.ExecContext(r.Context(), kept, args...)
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to delete from errors_kept")
+		}
+		if _, err := tx.ExecContext(r.Context(), days, args...); err != nil {
+			return 0, errors.Wrap(err, "failed to delete from errors_kept_days")
+		}
+		n, err := gone.RowsAffected()
+		if err != nil {
+			return 0, errors.Wrap(err, "failed to count what was deleted from errors_kept")
+		}
+		return n, errors.Wrap(tx.Commit(), "failed to commit what was deleted from errors_kept")
+	}()
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to delete from errors_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, "the errors were not deleted", http.StatusInternalServerError)
 		return
 	}
 	if s.errorsSeen != nil {
 		s.errorsSeen.forget(key)
-	}
-	n, err := gone.RowsAffected()
-	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to count what was deleted from errors_kept", http.StatusInternalServerError)
-		return
 	}
 	if key != "" && n == 0 {
 		writeError(w, http.StatusNotFound, "no error is kept under "+key)

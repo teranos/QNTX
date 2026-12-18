@@ -243,6 +243,27 @@ func TestSpikeAGroundThatAnswersNothingIsNoScanner(t *testing.T) {
 	assert.Equal(t, "1 mail address", found)
 }
 
+// 「[Claude] A ground whose sand did not load warns on stderr and scrubs with the floor: the warning names no」
+// 「[Claude] one, and a finding beside it is still found.」
+func TestASandThatDidNotLoadIsNoFinding(t *testing.T) {
+	s, _ := fixturesServer(t)
+	s.scrubWith = nil
+	home := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "bin"), 0o700))
+	warns := "echo 'ground: /root/.local/share/ground/sand/libground_sand.so: the sand did not load: Dynamic loading not supported. held: the floor' >&2\n"
+	require.NoError(t, os.WriteFile(filepath.Join(home, "bin", "ground"), []byte("#!/bin/sh\n"+warns+"cat\n"), 0o700))
+	s.underGround.add(home)
+	scrubbed, found, err := s.scrub(context.Background(), "a line")
+	require.NoError(t, err)
+	assert.Equal(t, "a line", scrubbed)
+	assert.Equal(t, "", found)
+
+	require.NoError(t, os.WriteFile(filepath.Join(home, "bin", "ground"), []byte("#!/bin/sh\n"+warns+"cat\necho 'ground scrub: 1 mail address' >&2\n"), 0o700))
+	_, found, err = s.scrub(context.Background(), "a line")
+	require.NoError(t, err)
+	assert.Equal(t, "1 mail address", found)
+}
+
 func TestTimAPullRequestsBodyIsWrittenBackAsFixtures(t *testing.T) {
 	s, written := fixturesServer(t)
 	body := `{"action":"opened","number":72,"pull_request":{"title":"A table on a phone","body":"rows for someone` + "@" + `gmail.com"},"repository":{"full_name":"teranos/elements"}}`
@@ -254,7 +275,7 @@ func TestTimAPullRequestsBodyIsWrittenBackAsFixtures(t *testing.T) {
 	assert.Contains(t, (*written)[0], "rows for tim@example.com")
 	assert.NotContains(t, (*written)[0], "gmail")
 
-	where := auth.NamespaceDefault
+	where := auth.NamespaceDefault()
 	if s.held.KeepsSystem() {
 		where = auth.NamespaceSystem
 	}

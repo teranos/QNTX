@@ -154,6 +154,7 @@ type Activity struct {
 	// State is what it shows now, in the shape of the type's ContentState.
 	State any
 	// Title and Body are what the phone says as it begins: Apple starts none unannounced.
+	// 「[Opus 5.5] On a move they are an alert: the island is lit with what it says now. A move without is silent.」
 	Title, Body string
 	// Stale is when what it shows is no longer so, were nothing said after this.
 	Stale time.Time
@@ -208,9 +209,11 @@ func (a Activity) body(at int64) ([]byte, error) {
 	aps := map[string]any{"timestamp": at, "event": a.Event, "content-state": a.State}
 	if a.Event == ActivityStarts {
 		aps["attributes-type"], aps["attributes"] = a.Type, a.Attributes
-		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
 		// iOS 18 hands the app the started activity's own token only when asked: it is what moves and ends it.
 		aps["input-push-token"] = 1
+	}
+	if a.Event != ActivityEnds && a.Title != "" {
+		aps["alert"] = map[string]string{"title": a.Title, "body": a.Body}
 	}
 	if !a.Stale.IsZero() {
 		aps["stale-date"] = a.Stale.Unix()

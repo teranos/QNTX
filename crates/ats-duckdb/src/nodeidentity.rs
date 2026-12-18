@@ -14,6 +14,12 @@ pub struct IdentityRecord {
     pub private_key_hex: String,
     pub public_key_hex: String,
     pub did: String,
+    /// 「[Opus 5.5] What the node was named, once. Absent on a record written before it was kept.」
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// 「[Opus 5.5] What the node's default namespace is called, once.」
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_namespace: Option<String>,
 }
 
 /// Named for the row it stands in for: `node_identity` keyed `'self'`.
@@ -119,6 +125,8 @@ mod tests {
             private_key_hex: "aa".repeat(64),
             public_key_hex: "bb".repeat(32),
             did: "did:key:ztest".to_string(),
+            name: None,
+            default_namespace: None,
         }
     }
 

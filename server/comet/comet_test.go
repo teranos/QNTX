@@ -465,6 +465,9 @@ func TestAnEngineIsBuiltNoCometWhereNoneIsKept(t *testing.T) {
 	h.ServeHTTP(none, httptest.NewRequest(http.MethodGet, "/comet/abcd-nl/other/x86_64-linux/8?digest&ground=23a58f7", nil))
 	assert.Equal(t, http.StatusNotFound, none.Code)
 	assert.Contains(t, none.Body.String(), "POST /comet/abcd-nl/other/x86_64-linux builds it")
+	// 「[Opus 5.5] Nothing builds it, so ground is told to ask again in ten minutes, not on its next pass.」
+	assert.Equal(t, "600", none.Header().Get("Retry-After"))
+	assert.Contains(t, none.Body.String(), `"retry_after":"600"`)
 
 	for _, rev := range []string{"-x", "a b", "../main", strings.Repeat("a", 65)} {
 		bad := httptest.NewRecorder()
@@ -477,6 +480,30 @@ func TestAnEngineIsBuiltNoCometWhereNoneIsKept(t *testing.T) {
 		t.Fatalf("a build asked for %v", asked)
 	default:
 	}
+}
+
+// 「[Opus 5.5] A comet that is building is asked for again soon; one that failed or never started, in ten minutes.」
+func TestACometNotKeptIsAskedForAgainSoonOnlyWhileItBuilds(t *testing.T) {
+	n, err := Of("/comet/abcd-nl/waits/x86_64-linux/8")
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		builds.Delete(n.Base())
+		engineBuilds.Delete(n.Key() + "@23a58f7")
+	})
+
+	assert.Equal(t, askWhileNone, askAgain(n, ""))
+
+	builds.Store(n.Base(), buildingSince+"2026-12-11T11:00:00Z")
+	assert.Equal(t, askWhileBuilding, askAgain(n, ""))
+	builds.Store(n.Base(), "its last build failed: no GitHub in a test")
+	assert.Equal(t, askWhileNone, askAgain(n, ""))
+	builds.Delete(n.Base())
+
+	engineBuilds.Store(n.Key()+"@23a58f7", engineBuildingSince+"2026-12-11T11:00:00Z")
+	assert.Equal(t, askWhileBuilding, askAgain(n, "23a58f7"))
+	assert.Equal(t, askWhileNone, askAgain(n, "feedbee"))
+	engineBuilds.Store(n.Key()+"@23a58f7", "did not build: no GitHub in a test")
+	assert.Equal(t, askWhileNone, askAgain(n, "23a58f7"))
 }
 
 // builtNode is a node on which every build of ground's sand succeeds, for the engine ABI abi.

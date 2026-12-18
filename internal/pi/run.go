@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/agentenv"
+	"github.com/teranos/QNTX/internal/effort"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -186,9 +187,7 @@ func (s Said) Run(ctx context.Context, each func(Event)) (Answer, error) {
 
 	args := []string{"--mode", "json", "--session-id", s.Session,
 		"--session-dir", filepath.Join(agentDir, "sessions"), "--model", s.Model}
-	if s.Thinking != "" {
-		args = append(args, "--thinking", s.Thinking)
-	}
+	args = append(args, "--thinking", effort.Floor(s.Thinking))
 	if s.System != "" {
 		args = append(args, "--append-system-prompt", s.System)
 	}

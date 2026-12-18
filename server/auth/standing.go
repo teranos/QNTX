@@ -29,7 +29,7 @@ func StandingIn(admitted Admission, standing string) (string, bool) {
 		if standing != "" {
 			return standing, true
 		}
-		return NamespaceDefault, true
+		return NamespaceDefault(), true
 	}
 	if admitted.MayActIn(standing) {
 		return standing, true

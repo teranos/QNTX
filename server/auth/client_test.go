@@ -121,7 +121,7 @@ func TestAClientIsNotABearer(t *testing.T) {
 
 	client, _, err := store.Create(NewToken{
 		Label: "app", MintedBy: mastodonAccount, Level: LevelOAuth,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: "https://app.example/callback",
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: "https://app.example/callback",
 	})
 	require.NoError(t, err)
 

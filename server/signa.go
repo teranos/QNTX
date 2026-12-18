@@ -28,14 +28,23 @@ import (
 // its paths to the mux, its sigils to MCP as tools and its operations to the
 // served document, all three read from the same values.
 
-// signa is every signum the node holds: its own, every linked subsystem's
-// (ADR-056), and every ready plugin's.
+// 「[Opus 5.5] signa is every signum the node offers: its own, every linked subsystem's」
+// 「[Opus 5.5] (ADR-056), and every ready plugin's. Rooms are among its own while they are」
+// 「[Opus 5.5] on (roomsOn).」
 func (s *QNTXServer) signa() []sigil.Signum {
-	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.roomsSignum(), s.memorySignum(), s.collectedSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum(), s.skillsSignum()}
+	return s.signaWith(s.roomsOn())
+}
+
+// 「[Opus 5.5] signaWith is the node's signa, with the rooms signum or without it.」
+func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
+	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.humansSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.memorySignum(), s.collectedSignum(), s.deploysSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum(), s.skillsSignum()}
 	if a2a, err := s.a2aClientSignum(); err != nil {
 		s.logger.Errorw("a signum is not served", "signum", "a2a", "error", err)
 	} else {
 		own = append(own, a2a)
+	}
+	if rooms {
+		own = append(own, s.roomsSignum())
 	}
 	own = append(own, s.linkedSigna()...)
 	return append(own, s.pluginSigna()...)
@@ -45,8 +54,13 @@ func (s *QNTXServer) signa() []sigil.Signum {
 // in the log and served nowhere: a sigil that defines half a thing is not
 // something to offer.
 func (s *QNTXServer) checkedSigna() []sigil.Signum {
+	return s.checked(s.signa())
+}
+
+// 「[Opus 5.5] checked is the signa of declared that say what they hold.」
+func (s *QNTXServer) checked(declared []sigil.Signum) []sigil.Signum {
 	var kept []sigil.Signum
-	for _, declared := range s.signa() {
+	for _, declared := range declared {
 		signum, err := answeredOf(declared)
 		if err == nil {
 			err = signum.Check()
@@ -76,9 +90,13 @@ func carriesBody(method string) bool {
 // answeredFromSigils is one handler per path a sigil is bound to. The method
 // picks the sigil, what was sent is read against what it takes, and only what
 // the sigil does not refuse reaches the function that answers.
+//
+// 「[Opus 5.5] The mux is built once, so it holds the rooms paths whether rooms are on or」
+// 「[Opus 5.5] not: switched on, they answer without a restart; off, they refuse」
+// 「[Opus 5.5] (offeringRooms).」
 func (s *QNTXServer) answeredFromSigils() map[string]http.HandlerFunc {
 	bound := map[string][]heldBy{}
-	for _, signum := range s.checkedSigna() {
+	for _, signum := range s.checked(s.signaWith(true)) {
 		if signum.Declared {
 			continue
 		}

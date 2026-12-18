@@ -68,7 +68,7 @@ func TestStandingIsReadWhereTheStepLeftIt(t *testing.T) {
 
 	before, _, err := h.Standing(admitted)
 	require.NoError(t, err)
-	assert.Equal(t, NamespaceDefault, before, "a person who has not stepped stands in default")
+	assert.Equal(t, NamespaceDefault(), before, "a person who has not stepped stands in default")
 
 	_, _, err = h.Step(admitted, "pond")
 	require.NoError(t, err)
@@ -157,7 +157,7 @@ func TestWhereAPersonIsStanding(t *testing.T) {
 			what:     "having stepped nowhere, in the default project",
 			admitted: Admitted(LevelSuper),
 			stepped:  "",
-			want:     NamespaceDefault,
+			want:     NamespaceDefault(),
 			stands:   true,
 		},
 		{
@@ -209,7 +209,7 @@ func TestThePersonAlwaysStandsSomewhere(t *testing.T) {
 	if p.Standing == "" {
 		t.Fatal("a person who has not stepped stands nowhere at all")
 	}
-	if p.Standing != NamespaceDefault {
+	if p.Standing != NamespaceDefault() {
 		t.Fatalf("a person who has not stepped stands in %q", p.Standing)
 	}
 }

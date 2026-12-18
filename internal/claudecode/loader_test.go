@@ -72,6 +72,55 @@ func TestAnELFWhoseLoaderIsNotHereRunsThroughTheNodesOwn(t *testing.T) {
 // On k the loader an ELF names is there, NixOS's stub-ld, which only says it cannot run it.
 // A file there that names itself no shared object is no loader: the ELF runs through the node's own.
 func TestAnELFWhoseLoaderIsAStubRunsThroughTheNodesOwn(t *testing.T) {
+	withNixLD(t, filepath.Join(t.TempDir(), "no-nix-ld", "ld.so"))
+	claude, own := claudeNamingAStub(t)
+
+	run, argv, err := Invocation(claude, []string{"--version"})
+	if err != nil {
+		t.Fatalf("Invocation: %v", err)
+	}
+	want := []string{"--library-path", filepath.Dir(own), claude, "--version"}
+	if run != own || !slices.Equal(argv, want) {
+		t.Errorf("ran as %s %v, not %s %v", run, argv, own, want)
+	}
+}
+
+// 「[Opus 5.5] On T the loader an ELF names is nix-ld, no shared object, and T's QNTX names」
+// 「[Opus 5.5] that same loader: the ELF runs through the loader nix-ld runs it through.」
+func TestAnELFWhoseLoaderIsNixLDRunsThroughTheLoaderNixLDKeeps(t *testing.T) {
+	claude, own := claudeNamingAStub(t)
+	kept := filepath.Join(t.TempDir(), "nix-ld", "lib", "ld.so")
+	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(own, kept); err != nil {
+		t.Fatal(err)
+	}
+	withNixLD(t, kept)
+
+	run, argv, err := Invocation(claude, []string{"--version"})
+	if err != nil {
+		t.Fatalf("Invocation: %v", err)
+	}
+	want := []string{"--library-path", filepath.Dir(kept), claude, "--version"}
+	if run != kept || !slices.Equal(argv, want) {
+		t.Errorf("ran as %s %v, not %s %v", run, argv, kept, want)
+	}
+}
+
+// 「[Opus 5.5] withNixLD stands path in for the loader nix-ld keeps, for one test.」
+func withNixLD(t *testing.T, path string) {
+	t.Helper()
+	was := nixLD
+	nixLD = path
+	t.Cleanup(func() { nixLD = was })
+}
+
+// 「[Opus 5.5] claudeNamingAStub is this test's own binary, naming as its loader a stub」
+// 「[Opus 5.5] that is no shared object, as NixOS's stub-ld and nix-ld are not, and the」
+// 「[Opus 5.5] loader this node runs on.」
+func claudeNamingAStub(t *testing.T) (claude, own string) {
+	t.Helper()
 	self := ownELF(t)
 	own, _, err := interpreterOf(self)
 	if err != nil {
@@ -101,19 +150,11 @@ func TestAnELFWhoseLoaderIsAStubRunsThroughTheNodesOwn(t *testing.T) {
 		t.Fatalf("%s does not hold its own loader %s", self, own)
 	}
 	copy(raw[at:], stub)
-	claude := filepath.Join(t.TempDir(), "claude")
+	claude = filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(claude, raw, 0o755); err != nil {
 		t.Fatal(err)
 	}
-
-	run, argv, err := Invocation(claude, []string{"--version"})
-	if err != nil {
-		t.Fatalf("Invocation: %v", err)
-	}
-	want := []string{"--library-path", filepath.Dir(own), claude, "--version"}
-	if run != own || !slices.Equal(argv, want) {
-		t.Errorf("ran as %s %v, not %s %v", run, argv, own, want)
-	}
+	return claude, own
 }
 
 // ownELF is this test's own binary, when it is a Linux ELF that names a loader.

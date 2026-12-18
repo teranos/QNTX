@@ -1,0 +1,2444 @@
+subjects=0 predicates=0 contexts=0 actors=0 source=0 start=0 end=0
+subjects=0 predicates=0 contexts=0 actors=0 source=1 start=0 end=0
+    SCAN att USING INDEX idx_attestations_created
+
+subjects=2 predicates=1 contexts=1 actors=1 source=0 start=0 end=0
+subjects=2 predicates=1 contexts=1 actors=2 source=0 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=1 source=0 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=2 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=1 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=2 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=1 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 10
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-4)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-4)
+    UNION ALL
+    CO-ROUTINE (subquery-9)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 7
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 8
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-9)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=1 actors=1 source=1 start=0 end=0
+subjects=2 predicates=1 contexts=1 actors=2 source=1 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=1 source=1 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=2 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=1 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=2 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=1 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 10
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-4)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-4)
+    UNION ALL
+    CO-ROUTINE (subquery-9)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 7
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 8
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-9)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 2
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=0 start=0 end=0
+subjects=0 predicates=0 contexts=1 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=1 start=0 end=0
+subjects=0 predicates=0 contexts=1 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=0 start=0 end=0
+subjects=0 predicates=1 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=0 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=1 start=0 end=0
+subjects=0 predicates=1 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=1 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=0 start=0 end=0
+subjects=1 predicates=0 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=0 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=1 start=0 end=0
+subjects=1 predicates=0 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=1 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 3
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_actor_created (actor=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-1)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-1)
+    UNION ALL
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    SCAN (subquery-3)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=0 start=0 end=0
+subjects=0 predicates=1 contexts=1 actors=2 source=0 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=1 source=0 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=1 start=0 end=0
+subjects=0 predicates=1 contexts=1 actors=2 source=1 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=1 source=1 start=0 end=0
+subjects=0 predicates=1 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=0 start=0 end=0
+subjects=1 predicates=0 contexts=1 actors=2 source=0 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=1 source=0 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=0 start=0 end=0
+subjects=1 predicates=1 contexts=0 actors=2 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=1 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=0 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=0 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=0 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=1 start=0 end=0
+subjects=1 predicates=0 contexts=1 actors=2 source=1 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=1 source=1 start=0 end=0
+subjects=1 predicates=0 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=1 start=0 end=0
+subjects=1 predicates=1 contexts=0 actors=2 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=1 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=1 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=0 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=0 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 4
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=0 start=0 end=0
+subjects=1 predicates=1 contexts=1 actors=2 source=0 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=1 source=0 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=2 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=1 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=2 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=1 source=0 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 5
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=1 start=0 end=0
+subjects=1 predicates=1 contexts=1 actors=2 source=1 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=1 source=1 start=0 end=0
+subjects=1 predicates=1 contexts=2 actors=2 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=1 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=1 actors=2 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=1 source=1 start=0 end=0
+subjects=1 predicates=2 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 5
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=2 actors=1 source=0 start=0 end=0
+subjects=0 predicates=0 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=2 actors=1 source=1 start=0 end=0
+subjects=0 predicates=0 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_context_created (context=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=0 actors=1 source=0 start=0 end=0
+subjects=0 predicates=2 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=1 actors=0 source=0 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=0 actors=1 source=1 start=0 end=0
+subjects=0 predicates=2 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=1 actors=0 source=1 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=0 actors=1 source=0 start=0 end=0
+subjects=2 predicates=0 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=1 actors=0 source=0 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=0 actors=0 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=0 actors=1 source=1 start=0 end=0
+subjects=2 predicates=0 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=1 actors=0 source=1 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=0 actors=0 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 6
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-2)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    SCAN (subquery-2)
+    UNION ALL
+    CO-ROUTINE (subquery-5)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    SCAN (subquery-5)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=1 actors=1 source=0 start=0 end=0
+subjects=0 predicates=2 contexts=1 actors=2 source=0 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=1 source=0 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=2 contexts=1 actors=1 source=1 start=0 end=0
+subjects=0 predicates=2 contexts=1 actors=2 source=1 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=1 source=1 start=0 end=0
+subjects=0 predicates=2 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_predicate_created (predicate=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=1 actors=1 source=0 start=0 end=0
+subjects=2 predicates=0 contexts=1 actors=2 source=0 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=1 source=0 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=0 actors=1 source=0 start=0 end=0
+subjects=2 predicates=1 contexts=0 actors=2 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=1 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=2 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=1 actors=0 source=0 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=0 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=0 source=0 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=0 source=0 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING COVERING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=0 contexts=1 actors=1 source=1 start=0 end=0
+subjects=2 predicates=0 contexts=1 actors=2 source=1 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=1 source=1 start=0 end=0
+subjects=2 predicates=0 contexts=2 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=0 actors=1 source=1 start=0 end=0
+subjects=2 predicates=1 contexts=0 actors=2 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=1 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=0 actors=2 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=2 predicates=1 contexts=1 actors=0 source=1 start=0 end=0
+subjects=2 predicates=1 contexts=2 actors=0 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=1 actors=0 source=1 start=0 end=0
+subjects=2 predicates=2 contexts=2 actors=0 source=1 start=0 end=0
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    LIST SUBQUERY 8
+    COMPOUND QUERY
+    LEFT-MOST SUBQUERY
+    CO-ROUTINE (subquery-3)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-3)
+    UNION ALL
+    CO-ROUTINE (subquery-7)
+    SEARCH j USING INDEX idx_junc_subject_created (subject=?)
+    SEARCH att USING INDEX sqlite_autoindex_attestations_1 (id=?)
+    CORRELATED SCALAR SUBQUERY 5
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 6
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    SCAN (subquery-7)
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 1
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=0 start=0 end=1
+subjects=0 predicates=0 contexts=0 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=0 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=0 start=1 end=1
+subjects=0 predicates=0 contexts=0 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=0 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=0 start=1 end=0
+subjects=0 predicates=0 contexts=0 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=0 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=1 start=0 end=1
+subjects=0 predicates=0 contexts=0 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=1 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=1 start=1 end=1
+subjects=0 predicates=0 contexts=0 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=1 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=0 actors=1 source=1 start=1 end=0
+subjects=0 predicates=0 contexts=0 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=0 source=1 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=0 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=0 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 2
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=0 start=0 end=1
+subjects=0 predicates=0 contexts=1 actors=2 source=0 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=1 source=0 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=0 start=0 end=1
+subjects=0 predicates=1 contexts=0 actors=2 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=1 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=0 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=0 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=0 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=0 start=0 end=1
+subjects=1 predicates=0 contexts=0 actors=2 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=1 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=0 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=0 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=0 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=0 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=0 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=0 start=1 end=1
+subjects=0 predicates=0 contexts=1 actors=2 source=0 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=1 source=0 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=0 start=1 end=1
+subjects=0 predicates=1 contexts=0 actors=2 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=1 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=0 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=0 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=0 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=0 start=1 end=1
+subjects=1 predicates=0 contexts=0 actors=2 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=1 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=0 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=0 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=0 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=0 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=0 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=0 start=1 end=0
+subjects=0 predicates=0 contexts=1 actors=2 source=0 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=1 source=0 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=0 start=1 end=0
+subjects=0 predicates=1 contexts=0 actors=2 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=1 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=0 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=0 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=0 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=0 start=1 end=0
+subjects=1 predicates=0 contexts=0 actors=2 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=1 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=0 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=0 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=0 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=0 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=0 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=1 start=0 end=1
+subjects=0 predicates=0 contexts=1 actors=2 source=1 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=1 source=1 start=0 end=1
+subjects=0 predicates=0 contexts=2 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=1 start=0 end=1
+subjects=0 predicates=1 contexts=0 actors=2 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=1 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=0 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=1 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=0 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=0 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=1 start=0 end=1
+subjects=1 predicates=0 contexts=0 actors=2 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=1 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=0 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=1 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=0 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=0 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=0 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=0 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=1 start=1 end=1
+subjects=0 predicates=0 contexts=1 actors=2 source=1 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=1 source=1 start=1 end=1
+subjects=0 predicates=0 contexts=2 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=1 start=1 end=1
+subjects=0 predicates=1 contexts=0 actors=2 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=1 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=0 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=1 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=0 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=0 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=1 start=1 end=1
+subjects=1 predicates=0 contexts=0 actors=2 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=1 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=0 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=1 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=0 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=0 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=0 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=0 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=0 contexts=1 actors=1 source=1 start=1 end=0
+subjects=0 predicates=0 contexts=1 actors=2 source=1 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=1 source=1 start=1 end=0
+subjects=0 predicates=0 contexts=2 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=0 actors=1 source=1 start=1 end=0
+subjects=0 predicates=1 contexts=0 actors=2 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=1 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=0 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=0 source=1 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=0 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=0 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=0 actors=1 source=1 start=1 end=0
+subjects=1 predicates=0 contexts=0 actors=2 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=1 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=0 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=0 source=1 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=0 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=0 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=0 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=0 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=0 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 3
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=0 start=0 end=1
+subjects=0 predicates=1 contexts=1 actors=2 source=0 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=1 source=0 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=2 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=1 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=2 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=1 source=0 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=0 start=0 end=1
+subjects=1 predicates=0 contexts=1 actors=2 source=0 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=1 source=0 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=2 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=1 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=2 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=1 source=0 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=0 start=0 end=1
+subjects=1 predicates=1 contexts=0 actors=2 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=1 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=2 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=1 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=2 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=1 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=0 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=0 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=0 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=0 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=0 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=0 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=0 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=0 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=0 start=1 end=1
+subjects=0 predicates=1 contexts=1 actors=2 source=0 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=1 source=0 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=2 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=1 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=2 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=1 source=0 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=0 start=1 end=1
+subjects=1 predicates=0 contexts=1 actors=2 source=0 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=1 source=0 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=2 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=1 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=2 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=1 source=0 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=0 start=1 end=1
+subjects=1 predicates=1 contexts=0 actors=2 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=1 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=2 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=1 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=2 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=1 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=0 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=0 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=0 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=0 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=0 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=0 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=0 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=0 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=0 start=1 end=0
+subjects=0 predicates=1 contexts=1 actors=2 source=0 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=1 source=0 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=2 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=1 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=2 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=1 source=0 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=0 start=1 end=0
+subjects=1 predicates=0 contexts=1 actors=2 source=0 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=1 source=0 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=2 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=1 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=2 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=1 source=0 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=0 start=1 end=0
+subjects=1 predicates=1 contexts=0 actors=2 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=1 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=2 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=1 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=2 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=1 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=0 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=0 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=0 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=0 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=0 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=0 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=0 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=0 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=1 start=0 end=1
+subjects=0 predicates=1 contexts=1 actors=2 source=1 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=1 source=1 start=0 end=1
+subjects=0 predicates=1 contexts=2 actors=2 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=1 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=1 actors=2 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=1 source=1 start=0 end=1
+subjects=0 predicates=2 contexts=2 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=1 start=0 end=1
+subjects=1 predicates=0 contexts=1 actors=2 source=1 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=1 source=1 start=0 end=1
+subjects=1 predicates=0 contexts=2 actors=2 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=1 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=1 actors=2 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=1 source=1 start=0 end=1
+subjects=2 predicates=0 contexts=2 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=1 start=0 end=1
+subjects=1 predicates=1 contexts=0 actors=2 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=1 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=0 actors=2 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=1 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=0 actors=2 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=1 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=0 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=1 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=0 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=0 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=0 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=0 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=0 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=0 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=0 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=1 start=1 end=1
+subjects=0 predicates=1 contexts=1 actors=2 source=1 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=1 source=1 start=1 end=1
+subjects=0 predicates=1 contexts=2 actors=2 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=1 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=1 actors=2 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=1 source=1 start=1 end=1
+subjects=0 predicates=2 contexts=2 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=1 start=1 end=1
+subjects=1 predicates=0 contexts=1 actors=2 source=1 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=1 source=1 start=1 end=1
+subjects=1 predicates=0 contexts=2 actors=2 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=1 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=1 actors=2 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=1 source=1 start=1 end=1
+subjects=2 predicates=0 contexts=2 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=1 start=1 end=1
+subjects=1 predicates=1 contexts=0 actors=2 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=1 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=0 actors=2 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=1 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=0 actors=2 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=1 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=0 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=1 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=0 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=0 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=0 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=0 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=0 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=0 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=0 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=0 predicates=1 contexts=1 actors=1 source=1 start=1 end=0
+subjects=0 predicates=1 contexts=1 actors=2 source=1 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=1 source=1 start=1 end=0
+subjects=0 predicates=1 contexts=2 actors=2 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=1 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=1 actors=2 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=1 source=1 start=1 end=0
+subjects=0 predicates=2 contexts=2 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=0 contexts=1 actors=1 source=1 start=1 end=0
+subjects=1 predicates=0 contexts=1 actors=2 source=1 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=1 source=1 start=1 end=0
+subjects=1 predicates=0 contexts=2 actors=2 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=1 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=1 actors=2 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=1 source=1 start=1 end=0
+subjects=2 predicates=0 contexts=2 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=0 actors=1 source=1 start=1 end=0
+subjects=1 predicates=1 contexts=0 actors=2 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=1 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=0 actors=2 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=1 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=0 actors=2 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=1 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=0 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=0 source=1 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=0 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=0 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=0 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=0 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=0 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=0 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=0 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 4
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=0 start=0 end=1
+subjects=1 predicates=1 contexts=1 actors=2 source=0 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=1 source=0 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=2 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=1 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=2 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=1 source=0 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=2 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=1 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=2 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=1 source=0 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=2 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=1 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=2 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=1 source=0 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=2 source=0 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=0 start=1 end=1
+subjects=1 predicates=1 contexts=1 actors=2 source=0 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=1 source=0 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=2 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=1 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=2 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=1 source=0 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=2 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=1 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=2 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=1 source=0 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=2 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=1 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=2 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=1 source=0 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=2 source=0 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=0 start=1 end=0
+subjects=1 predicates=1 contexts=1 actors=2 source=0 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=1 source=0 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=2 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=1 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=2 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=1 source=0 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=2 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=1 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=2 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=1 source=0 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=2 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=1 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=2 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=1 source=0 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=2 source=0 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING COVERING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=1 start=0 end=1
+subjects=1 predicates=1 contexts=1 actors=2 source=1 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=1 source=1 start=0 end=1
+subjects=1 predicates=1 contexts=2 actors=2 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=1 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=1 actors=2 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=1 source=1 start=0 end=1
+subjects=1 predicates=2 contexts=2 actors=2 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=1 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=1 actors=2 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=1 source=1 start=0 end=1
+subjects=2 predicates=1 contexts=2 actors=2 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=1 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=1 actors=2 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=1 source=1 start=0 end=1
+subjects=2 predicates=2 contexts=2 actors=2 source=1 start=0 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING INDEX idx_attestations_window (timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=1 start=1 end=1
+subjects=1 predicates=1 contexts=1 actors=2 source=1 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=1 source=1 start=1 end=1
+subjects=1 predicates=1 contexts=2 actors=2 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=1 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=1 actors=2 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=1 source=1 start=1 end=1
+subjects=1 predicates=2 contexts=2 actors=2 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=1 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=1 actors=2 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=1 source=1 start=1 end=1
+subjects=2 predicates=1 contexts=2 actors=2 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=1 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=1 actors=2 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=1 source=1 start=1 end=1
+subjects=2 predicates=2 contexts=2 actors=2 source=1 start=1 end=1
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING INDEX idx_attestations_window (timestamp>? AND timestamp<?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+
+subjects=1 predicates=1 contexts=1 actors=1 source=1 start=1 end=0
+subjects=1 predicates=1 contexts=1 actors=2 source=1 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=1 source=1 start=1 end=0
+subjects=1 predicates=1 contexts=2 actors=2 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=1 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=1 actors=2 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=1 source=1 start=1 end=0
+subjects=1 predicates=2 contexts=2 actors=2 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=1 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=1 actors=2 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=1 source=1 start=1 end=0
+subjects=2 predicates=1 contexts=2 actors=2 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=1 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=1 actors=2 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=1 source=1 start=1 end=0
+subjects=2 predicates=2 contexts=2 actors=2 source=1 start=1 end=0
+    SEARCH att USING INTEGER PRIMARY KEY (rowid=?)
+    LIST SUBQUERY 5
+    SEARCH att USING INDEX idx_attestations_window (timestamp>?)
+    CORRELATED SCALAR SUBQUERY 1
+    SEARCH attestation_subjects USING INDEX idx_junc_subject_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 2
+    SEARCH attestation_predicates USING INDEX idx_junc_predicate_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 3
+    SEARCH attestation_contexts USING INDEX idx_junc_context_id (attestation_id=?)
+    CORRELATED SCALAR SUBQUERY 4
+    SEARCH attestation_actors USING INDEX idx_junc_actor_id (attestation_id=?)
+    USE TEMP B-TREE FOR ORDER BY
+    USE TEMP B-TREE FOR ORDER BY
+

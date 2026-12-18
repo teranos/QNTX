@@ -53,6 +53,8 @@ func (s *QNTXServer) amSignum() sigil.Signum {
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/am/node"},
 				},
 				amOASFSigil(),
+				amRoomsSigils()[0],
+				amRoomsSigils()[1],
 				{
 					Name:   "syscap",
 					Does:   "What this build can do: the storage backend and the parser it was built against. What the connect frame pushes, asked for.",
@@ -90,6 +92,8 @@ func (s *QNTXServer) amSignum() sigil.Signum {
 				return capabilities(syscap.Get(s.store)), nil
 			},
 			"ground": s.amGround,
+			"rooms":     s.amRooms,
+			"rooms_set": s.amRoomsSet,
 			"item": func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 				return s.statusLineHandler.Item(ctx, sent["name"])
 			},

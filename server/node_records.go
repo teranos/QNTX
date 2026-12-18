@@ -101,7 +101,7 @@ func linesOf(s *QNTXServer, subject, kept string) ([]*types.As, error) {
 		return nil, errors.Newf("this node holds no store to keep its %s in", kept)
 	}
 	// Read where nodeRecord writes: system, or default on a backend with none.
-	where := auth.NamespaceDefault
+	where := auth.NamespaceDefault()
 	if s.held.KeepsSystem() {
 		where = auth.NamespaceSystem
 	}

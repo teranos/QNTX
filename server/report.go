@@ -198,7 +198,7 @@ func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceC
 	if s.held == nil {
 		return nil, "this node holds no stores"
 	}
-	names := []string{auth.NamespaceDefault}
+	names := []string{auth.NamespaceDefault()}
 	if known := s.held.Known(); known != nil {
 		listed, err := known.List()
 		if err != nil {
