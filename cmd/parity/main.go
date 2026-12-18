@@ -259,7 +259,7 @@ func SQLiteSchema() (_ map[string]bool, rebuilt map[string]bool, version string,
 	defer func() { err = sqlclose.With(err, store.Close(), "the node's store at "+path) }()
 
 	driver := fmt.Sprintf("rustsqlite-parity-%d", replay)
-	rustdriver.RegisterNamed(driver, "parity", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead())
+	rustdriver.RegisterNamed(driver, "parity", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store)
 	db, err := sql.Open(driver, path)
 	if err != nil {
 		return nil, nil, "", errors.Wrapf(err, "failed to open %s through %s", path, driver)

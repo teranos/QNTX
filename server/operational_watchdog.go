@@ -184,6 +184,16 @@ func (s *QNTXServer) watchConnection() *storeConnection {
 			"error", err, "pool", s.operationalPool().String())
 		return nil
 	}
+	// 「[Opus 5.5] A connection of the pool's is not one of the store's: the driver reads every one through」
+	// 「[Opus 5.5] the store's read connections. This one reads through the one nothing else does.」
+	if err := own.Raw(func(c any) error {
+		if r, ok := c.(interface{ Reserve() }); ok {
+			r.Reserve()
+		}
+		return nil
+	}); err != nil {
+		s.logger.Errorw("The watch's connection to the operational store was not reserved, and waits behind every read", "error", err)
+	}
 	return &storeConnection{conn: own, asked: make(chan struct{}, 1)}
 }
 
