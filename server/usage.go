@@ -603,15 +603,22 @@ func (s *QNTXServer) giveRepo(ctx context.Context, repo, week string) error {
 }
 
 // 「[Fable 5.2] HandleUsageLimit says what every repository may be billed a week, from now on: POST {"each": 3.00}.」
+// 「[Opus 5.5] Or what an organization's Actions may be billed a month, GitHub's own budget: POST {"owner": "abcd-nl", "max": 25}.」
 func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var asked struct {
-		Each *float64 `json:"each"`
+		Each  *float64 `json:"each"`
+		Owner string   `json:"owner"`
+		Max   *float64 `json:"max"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || asked.Each == nil {
-		s.usageRefused(w, "A ceiling names no dollars", err)
+	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || (asked.Each == nil) == (asked.Max == nil) {
+		s.usageRefused(w, "A limit names dollars a week for each repository, or dollars a month for an organization", err)
+		return
+	}
+	if asked.Max != nil {
+		s.usageMonthMax(w, r, asked.Owner, *asked.Max)
 		return
 	}
 	cents := usageCents(*asked.Each)
@@ -631,5 +638,29 @@ func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logger.Named("usage").Infow("The ceiling of each repository was said", "cents", cents)
+	s.usagePressed(w, ctx, gh)
+}
+
+// 「[Opus 5.5] usageMonthMaxMost is the most a month's max is said at, in dollars.」
+const usageMonthMaxMost = 100000
+
+// 「[Opus 5.5] usageMonthMax says an organization's Actions budget on GitHub, which keeps it in whole dollars.」
+func (s *QNTXServer) usageMonthMax(w http.ResponseWriter, r *http.Request, owner string, dollars float64) {
+	if dollars != math.Trunc(dollars) || dollars < 1 || dollars > usageMonthMaxMost {
+		s.usageRefused(w, "GitHub keeps a month's max in whole dollars, from $1 to $100000", dollars)
+		return
+	}
+	gh, asks := s.usageGitHub()
+	if !asks {
+		s.usageRefused(w, "This node does not sign as the GitHub App, so it holds no budget", "say it on the node that does")
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.sayMonthMax(ctx, gh, owner, int64(dollars)); err != nil {
+		s.answerWhole(w, http.StatusBadGateway, node.Make(errors.What{
+			Severity: errors.Warn, Context: errors.Context{Surface: "usage", Region: "github"}, Title: "The month's max was not changed", Why: err.Error(),
+		}))
+		return
+	}
 	s.usagePressed(w, ctx, gh)
 }
