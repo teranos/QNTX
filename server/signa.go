@@ -37,7 +37,7 @@ func (s *QNTXServer) signa() []sigil.Signum {
 
 // 「[Opus 5.5] signaWith is the node's signa, with the rooms signum or without it.」
 func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
-	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.humansSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.memorySignum(), s.collectedSignum(), s.deploysSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum()}
+	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.humansSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.memorySignum(), s.collectedSignum(), s.deploysSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum(), s.skillsSignum()}
 	if a2a, err := s.a2aClientSignum(); err != nil {
 		s.logger.Errorw("a signum is not served", "signum", "a2a", "error", err)
 	} else {
