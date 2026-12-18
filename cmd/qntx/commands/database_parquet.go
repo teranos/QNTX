@@ -604,8 +604,8 @@ func (h *parquetHandles) CloseNamespace(name string) {
 		return
 	}
 	was.stop()
-	// The last send, and the compaction it may start, finish before anything
-	// closes, so a delete that follows drains what they wrote.
+	// The last send finishes before anything closes, so a delete that follows
+	// drains what it wrote.
 	<-was.flushed
 	sqlclose.Log(was.watchers.Close(), logger.Logger, "the watchers of "+name)
 	sqlclose.Log(was.closeRecord(), logger.Logger, was.recordIs+" of "+name)
@@ -629,6 +629,11 @@ func (h *parquetHandles) EndNamespace(name string) error {
 // The last send is on the way out. A namespace being switched off or deleted
 // is not a namespace being told to lose writes, and a deleted one takes its
 // landing file with it.
+//
+// 「[Fable 5.2] The last send is not followed by compaction. On k, 2026-12-18, the node asked」
+// 「[Fable 5.2] to end had stopped serving and then compacted Ground's record for 23 minutes」
+// 「[Fable 5.2] before it would exit (k-down-h006). What a send leaves to compact is compacted」
+// 「[Fable 5.2] after the next send, by a node that serves while it does.」
 func sendEvery(ctx context.Context, landing *landed, record record, name string, done chan<- struct{}) {
 	if done != nil {
 		defer close(done)
@@ -658,7 +663,12 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	for {
 		select {
 		case <-ctx.Done():
-			sendOnce()
+			defer sacred.Said("parquet.send." + name)
+			if _, err := sendOut(landing, record); err != nil {
+				logger.Logger.Errorw("The last send to the record failed; the rows wait in the landing file for the next start",
+					"store", name, "error", err)
+			}
+			sayUnsent()
 			return
 		case <-send.C:
 			sendOnce()
@@ -671,6 +681,16 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 // sendAndCompact sends what the landing file holds past its send mark, then
 // lets the record do what it does after a send: Parquet compacts (ADR-024).
 func sendAndCompact(landing *landed, record record) error {
+	sent, err := sendOut(landing, record)
+	if err != nil || sent == 0 {
+		return err
+	}
+	return record.afterSend(landing.name)
+}
+
+// sendOut sends what the landing file holds past its send mark, and says how
+// many rows that was.
+func sendOut(landing *landed, record record) (int, error) {
 	name := landing.name
 	store := measure.String(measure.AttrStore, name)
 
@@ -678,16 +698,16 @@ func sendAndCompact(landing *landed, record record) error {
 	sent, err := storage.SendOut(landing, record, landing.sent)
 	landing.unsent.Add(-int64(sent))
 	if err != nil {
-		return errors.Wrapf(err, "sent %d attestations of %s before the send failed", sent, name)
+		return sent, errors.Wrapf(err, "sent %d attestations of %s before the send failed", sent, name)
 	}
 	if sent == 0 {
-		return nil
+		return 0, nil
 	}
 	took := time.Since(started)
 	logger.Logger.Infow("Sent to the record", "store", name, "record", record.what(), "rows", sent, "took", took)
 	measure.Took(measure.StoreSent, took, store)
 	measure.Sized(measure.StoreSentRows, sent, store)
-	return record.afterSend(name)
+	return sent, nil
 }
 
 // parquetRecord is Parquet at the node's location.
