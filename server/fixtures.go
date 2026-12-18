@@ -70,9 +70,9 @@ func (s *QNTXServer) groundScrub(ctx context.Context, text string) (string, stri
 	return out.String(), scrubFound(said.String()), nil
 }
 
-// scrubFound is what ground scrub found, from its stderr: the lines it starts
-// with "ground scrub:" (Ground-Code source/scrubcmd.d). Anything else ground
-// says there is not a finding.
+// 「[Opus 5.5] scrubFound is what ground scrub found, from its stderr: the lines it starts」
+// 「[Opus 5.5] with "ground scrub:" (Ground-Code source/scrubcmd.d). Anything else ground」
+// 「[Opus 5.5] says there is not a finding.」
 // 「[Claude] A ground whose sand did not load says so on stderr and goes on with the floor: "ground: …」
 // 「[Claude] the sand did not load: Dynamic loading not supported. held: the floor". Read as found, it」
 // 「[Claude] failed every push the node saw from 17 December 2026 on.」
