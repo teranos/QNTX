@@ -7996,6 +7996,80 @@
         ],
         "type": "object"
       },
+      "runner": {
+        "description": "A self hosted runner",
+        "properties": {
+          "busy": {
+            "type": "boolean"
+          },
+          "ephemeral": {
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The ID of the runner.",
+            "type": "integer"
+          },
+          "labels": {
+            "items": {
+              "$ref": "#/components/schemas/runner-label"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The name of the runner.",
+            "type": "string"
+          },
+          "os": {
+            "description": "The Operating System of the runner.",
+            "type": "string"
+          },
+          "runner_group_id": {
+            "description": "The ID of the runner group.",
+            "type": "integer"
+          },
+          "status": {
+            "description": "The status of the runner.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version of the GitHub Actions Runner software. This is only set if the runner has connected to the service at least once.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "os",
+          "status",
+          "busy",
+          "labels"
+        ],
+        "title": "Self hosted runners",
+        "type": "object"
+      },
+      "runner-label": {
+        "description": "A label for a self hosted runner",
+        "properties": {
+          "id": {
+            "description": "Unique identifier of the label.",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Name of the label.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The type of label. Read-only labels are applied automatically when the runner is configured.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Self hosted runner label",
+        "type": "object"
+      },
       "security-and-analysis": {
         "nullable": true,
         "properties": {
@@ -11869,6 +11943,93 @@
           }
         },
         "summary": "Re-run a job from a workflow run"
+      }
+    },
+    "/repos/{owner}/{repo}/actions/runners/generate-jitconfig": {
+      "post": {
+        "description": "Generates a configuration that can be passed to the runner application at startup.\n\nThe authenticated user must have admin access to the repository.\n\nOAuth tokens and personal access tokens (classic) need the`repo` scope to use this endpoint.",
+        "operationId": "actions/generate-runner-jitconfig-for-repo",
+        "parameters": [
+          {
+            "description": "The account owner of the repository. The name is not case sensitive.",
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The name of the repository without the `.git` extension. The name is not case sensitive.",
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "labels": {
+                    "description": "The names of the custom labels to add to the runner. **Minimum items**: 1. **Maximum items**: 100.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "name": {
+                    "description": "The name of the new runner.",
+                    "type": "string"
+                  },
+                  "runner_group_id": {
+                    "description": "The ID of the runner group to register the runner to.",
+                    "type": "integer"
+                  },
+                  "work_folder": {
+                    "description": "The working directory to be used for job execution, relative to the runner install directory.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "runner_group_id",
+                  "labels"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "encoded_jit_config": {
+                      "description": "The base64 encoded runner configuration.",
+                      "type": "string"
+                    },
+                    "runner": {
+                      "$ref": "#/components/schemas/runner"
+                    }
+                  },
+                  "required": [
+                    "runner",
+                    "encoded_jit_config"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Response"
+          }
+        },
+        "summary": "Create configuration for a just-in-time runner for a repository"
       }
     },
     "/repos/{owner}/{repo}/actions/runs": {

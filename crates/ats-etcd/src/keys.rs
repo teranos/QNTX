@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use etcd_client::{Client, Compare, CompareOp, ConnectOptions, GetOptions, Txn, TxnOp};
+use etcd_client::{Client, Compare, CompareOp, ConnectOptions, GetOptions, PutOptions, Txn, TxnOp};
 use tokio::runtime::Runtime;
 
 use crate::error::{EtcdError, Result};
@@ -329,6 +329,24 @@ impl EtcdKeys {
         put: &BTreeMap<String, Vec<u8>>,
         delete: &[String],
     ) -> Result<bool> {
+        self.swap_for(unchanged, put, delete, 0)
+    }
+
+    // "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+    // "and/or also evict if it's key value hasn't been changed since like three hours?"
+    //
+    /// 「[Fable 5.2] A swap whose puts etcd itself deletes `ttl` seconds after it, unless one」
+    /// 「[Fable 5.2] is put again before then: a lease of `ttl` seconds is granted for this swap」
+    /// 「[Fable 5.2] and each put is under it. A key put again leaves the lease it was under, so」
+    /// 「[Fable 5.2] its time starts over with the put. A `ttl` of 0 is a swap as before, kept」
+    /// 「[Fable 5.2] until deleted. A swap that was not taken ends its lease.」
+    pub fn swap_for(
+        &self,
+        unchanged: &BTreeMap<String, i64>,
+        put: &BTreeMap<String, Vec<u8>>,
+        delete: &[String],
+        ttl: i64,
+    ) -> Result<bool> {
         for key in unchanged.keys().chain(put.keys()).chain(delete) {
             whole(key)?;
         }
@@ -341,14 +359,28 @@ impl EtcdKeys {
                     Compare::mod_revision(key.as_str(), CompareOp::Equal, *revision)
                 })
                 .collect();
-            let ops: Vec<TxnOp> = put
-                .iter()
-                .map(|(key, value)| TxnOp::put(key.as_str(), value.clone(), None))
-                .chain(delete.iter().map(|key| TxnOp::delete(key.as_str(), None)))
-                .collect();
             let mut client = self.client();
             self.runtime.block_on(async {
+                let lease = if ttl > 0 && !put.is_empty() {
+                    Some(client.lease_grant(ttl, None).await?.id())
+                } else {
+                    None
+                };
+                let ops: Vec<TxnOp> = put
+                    .iter()
+                    .map(|(key, value)| {
+                        TxnOp::put(
+                            key.as_str(),
+                            value.clone(),
+                            lease.map(|id| PutOptions::new().with_lease(id)),
+                        )
+                    })
+                    .chain(delete.iter().map(|key| TxnOp::delete(key.as_str(), None)))
+                    .collect();
                 let done = client.txn(Txn::new().when(compares).and_then(ops)).await?;
+                if let (false, Some(id)) = (done.succeeded(), lease) {
+                    client.lease_revoke(id).await?;
+                }
                 Ok(done.succeeded())
             })
         })

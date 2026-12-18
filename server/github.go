@@ -43,6 +43,19 @@ type gitHub struct {
 	runner     *grpcplugin.Runner
 	runnerStop context.CancelFunc
 	runnerErr  string
+	// 「[Opus 5.5] The runners of one job each the node starts (github_runs.go), looking from the」
+	// 「[Opus 5.5] first time they are asked for until the node ends.」
+	runsOnce sync.Once
+	runs     *oneJobRuns
+}
+
+// 「[Opus 5.5] oneJobs is the node's runners of one job each, looking for jobs from here on.」
+func (g *gitHub) oneJobs() *oneJobRuns {
+	g.runsOnce.Do(func() {
+		g.runs = newOneJobRuns(g.host, g.gitHubService)
+		go g.runs.run(g.host.lifetime())
+	})
+	return g.runs
 }
 
 // gitHubHost is everything GitHub asks of the node: its login, its records,
@@ -68,6 +81,8 @@ type gitHubHost interface {
 	cometsMovedBy(forge.Push) []string
 	enqueueForward(*async.Job) error
 	keepRoomComment(context.Context, *roomcomments.Comment) error
+	// 「[] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
+	backlogKeys() backlogKeeper
 }
 
 // TODO(forge): Credentials per forge host (see GitHubKeeper).
@@ -183,6 +198,8 @@ func (g *gitHub) signum() sigil.Signum {
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/runner"},
 				},
 				githubFollowSigil(),
+				githubBacklogSigil(),
+				githubRunsSigil(),
 				githubForwardSigil(),
 				githubRelaySigil(),
 				githubAskSigils()[0],
@@ -197,6 +214,8 @@ func (g *gitHub) signum() sigil.Signum {
 			"webhook":      g.githubWebhook,
 			"webhook_path": g.githubWebhookPath,
 			"follow":       g.githubFollow,
+			"backlog":      g.githubBacklog,
+			"runs":         g.githubRuns,
 			"forward":      g.githubForward,
 			"relay":        g.githubRelay,
 			"ask":          g.githubAsk,
@@ -218,6 +237,7 @@ func (g *gitHub) githubStatus(ctx context.Context, _ sigil.Sent) (any, *protocol
 	g.host.fillBuilds(status)
 	_, status.Webhook = g.gitHubWebhook()
 	status.WebhookPath, status.WebhookUrl = settings.WebhookPath, g.webhookURL(settings.WebhookPath)
+	status.Backlog = settings.Backlog
 	follows, err := g.host.nodeRecords().Follows()
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
@@ -439,6 +459,7 @@ func takenBuilds(builds []grpcplugin.TakenBuild) []*protocol.TakenBuild {
 // StartRunner watches the runner the node's settings name, or stops watching
 // when they name none. Called at start and whenever the settings change.
 func (g *gitHub) StartRunner() {
+	g.oneJobs().kick()
 	g.stopRunner()
 	settings, err := g.host.nodeRecords().GitHub()
 	if err != nil {
