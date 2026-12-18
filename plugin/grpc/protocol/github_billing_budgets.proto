@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
+
+// 「[Fable 5.2] ADR-043」
+// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10」
+
+// 「[Fable 5.2] GET /organizations/{org}/settings/billing/budgets」
+message GitHubGetAllBudgetsForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  int64 page = 3;
+  int64 per_page = 4;
+  string scope = 5;
+}
+
+message GitHubGetAllBudgetsForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+  repeated GitHubBillingBudgetsBudget budgets = 3;
+  bool has_next_page = 4;
+  int64 total_count = 5;
+}
+
+// 「[Fable 5.2] budget」
+message GitHubBillingBudgetsBudget {
+  message BudgetAlerting {
+    bool will_alert = 1;
+    repeated string alert_recipients = 2;
+  }
+
+  string id = 1;
+  string budget_type = 2;
+  string budget_product_sku = 3;
+  string budget_scope = 4;
+  // 「[Fable 5.2] Whole dollars.」
+  int64 budget_amount = 5;
+  bool prevent_further_usage = 6;
+  string budget_entity_name = 7;
+  BudgetAlerting budget_alerting = 8;
+}
+
+// 「[Opus 5.5] POST /organizations/{org}/settings/billing/budgets」
+message GitHubCreateABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  int64 budget_amount = 3;
+  optional bool prevent_further_usage = 4;
+  GitHubBillingBudgetsBudget.BudgetAlerting budget_alerting = 5;
+  string budget_scope = 6;
+  string budget_entity_name = 7;
+  string budget_type = 8;
+  string budget_product_sku = 9;
+}
+
+message GitHubCreateABudgetForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+  string message = 3;
+  GitHubBillingBudgetsBudget budget = 4;
+}
+
+// 「[Opus 5.5] PATCH /organizations/{org}/settings/billing/budgets/{budget_id}」
+message GitHubUpdateABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  string budget_id = 3;
+  int64 budget_amount = 4;
+}
+
+// 「[Opus 5.5] DELETE /organizations/{org}/settings/billing/budgets/{budget_id}」
+message GitHubDeleteABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  string budget_id = 3;
+}
+
+message GitHubDeleteABudgetForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+}

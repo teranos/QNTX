@@ -142,9 +142,9 @@ func TestAJobThatWaitsForAMachineIsPlacedInEtcd(t *testing.T) {
 
 	code, answered := deliver("workflow_job", workflowJob("queued", 7001, "self-hosted", "linux"))
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, "placed /backlog/github-job/7001", answered["backlog"])
+	assert.Equal(t, "placed /jobs/github-job/7001", answered["backlog"])
 
-	item, placed := keys.held["/backlog/github-job/7001"]
+	item, placed := keys.held["/jobs/github-job/7001"]
 	require.True(t, placed, "the job is at no key: %v", keys.held)
 	var job waitingJob
 	require.NoError(t, json.Unmarshal([]byte(item), &job))
@@ -159,7 +159,7 @@ func TestAJobThatWaitsForAMachineIsPlacedInEtcd(t *testing.T) {
 	assert.NotContains(t, item, "\n")
 	assert.LessOrEqual(t, len(item), backlogItemBytes)
 	// "and/or also evict if it's key value hasn't been changed since like three hours?"
-	assert.Equal(t, 3*time.Hour, keys.goesAfter["/backlog/github-job/7001"])
+	assert.Equal(t, 3*time.Hour, keys.goesAfter["/jobs/github-job/7001"])
 }
 
 // 「[Fable 5.2] GitHub sends a delivery again, and another node may be forwarded the same one:」
@@ -167,12 +167,12 @@ func TestAJobThatWaitsForAMachineIsPlacedInEtcd(t *testing.T) {
 func TestAJobPlacedOnceIsNotWrittenOver(t *testing.T) {
 	g, keys, deliver := backlogNode(t)
 	backlogOn(t, g, "true")
-	keys.write("/backlog/github-job/7", "as it was placed", backlogUnchangedFor)
+	keys.write("/jobs/github-job/7", "as it was placed", backlogUnchangedFor)
 
 	code, answered := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, "stands /backlog/github-job/7", answered["backlog"])
-	assert.Equal(t, "as it was placed", keys.held["/backlog/github-job/7"])
+	assert.Equal(t, "stands /jobs/github-job/7", answered["backlog"])
+	assert.Equal(t, "as it was placed", keys.held["/jobs/github-job/7"])
 }
 
 // "we say it's GitHub's conclusion"
@@ -182,7 +182,7 @@ func TestAJobPlacedOnceIsNotWrittenOver(t *testing.T) {
 func TestAJobThatCompletedSaysGitHubsConclusionOnItsKey(t *testing.T) {
 	g, keys, deliver := backlogNode(t)
 	backlogOn(t, g, "true")
-	const key = "/backlog/github-job/7"
+	const key = "/jobs/github-job/7"
 	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted", "linux"))
 	require.Equal(t, http.StatusOK, code)
 	placed := keys.held[key]
@@ -216,7 +216,7 @@ func TestAJobThatCompletedSaysGitHubsConclusionOnItsKey(t *testing.T) {
 func TestAConclusionKeepsWhatAMachineWroteMeanwhile(t *testing.T) {
 	g, keys, deliver := backlogNode(t)
 	backlogOn(t, g, "true")
-	const key = "/backlog/github-job/7"
+	const key = "/jobs/github-job/7"
 	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
 	require.Equal(t, http.StatusOK, code)
 	placed := keys.held[key]
@@ -234,7 +234,7 @@ func TestAJobThatCompletedWithNoKeyMakesNone(t *testing.T) {
 	backlogOn(t, g, "true")
 	code, answered := deliver("workflow_job", workflowJobConcluded("completed", "success", 7, "self-hosted"))
 	require.Equal(t, http.StatusOK, code)
-	assert.Equal(t, "gone /backlog/github-job/7", answered["backlog"])
+	assert.Equal(t, "gone /jobs/github-job/7", answered["backlog"])
 	assert.Empty(t, keys.held)
 }
 
@@ -242,7 +242,7 @@ func TestAJobThatCompletedWithNoKeyMakesNone(t *testing.T) {
 func TestAConclusionThatIsNoWordIsSaidAndNotPut(t *testing.T) {
 	g, keys, deliver := backlogNode(t)
 	backlogOn(t, g, "true")
-	const key = "/backlog/github-job/7"
+	const key = "/jobs/github-job/7"
 	code, _ := deliver("workflow_job", workflowJob("queued", 7, "self-hosted"))
 	require.Equal(t, http.StatusOK, code)
 	placed := keys.held[key]
@@ -331,7 +331,7 @@ func TestAJobThatIsNoItemIsSaidAndNotPlaced(t *testing.T) {
 	assert.Contains(t, answered["backlog"], "error: job 7 is")
 	assert.Empty(t, keys.held)
 
-	_, err := backlogItem(gitHubWorkflowJob{})
+	_, err := backlogItem(jobDelivered{})
 	assert.Error(t, err, "a delivery naming no job made an item")
 }
 

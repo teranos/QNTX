@@ -57,6 +57,7 @@ func (s *QNTXServer) startBackgroundServices() {
 	s.wg.Go("passkeys.kept", s.keepLayesPasskeys)
 	// On its own: a phone Apple is slow to reach holds up nothing that is delivered.
 	s.wg.Go("waits.shown", s.keepShowingWhatWaits)
+	s.wg.Go("usage.github", s.keepUsage)
 	// Pulse runs because the node runs. It is not separate enough from the node
 	// to be worth turning on and off, so there is no state to consult here and
 	// nothing that can leave a node up with its scheduled work silently dead.

@@ -282,6 +282,8 @@ type errorKept struct {
 	FirstSeen string          `json:"first_seen"`
 	LastSeen  string          `json:"last_seen"`
 	Error     json.RawMessage `json:"error"`
+	// 「[Fable 5.2] Project is the Sentry project an error of its source goes to; none where the node does not know it.」
+	Project string `json:"project,omitempty"`
 }
 
 // 「[Opus 5.5] HandleErrors answers /api/errors: GET reads the rows, the latest first;」
@@ -326,6 +328,12 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row.Error = json.RawMessage(said)
+		var from struct {
+			Source string `json:"source"`
+		}
+		if err := json.Unmarshal(row.Error, &from); err == nil {
+			row.Project = s.projectOf(from.Source)
+		}
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {

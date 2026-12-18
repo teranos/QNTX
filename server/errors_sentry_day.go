@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,17 +44,22 @@ const (
 
 // "QNTX can distribute error sentry projects because everything gets sent there anyways"
 // 「[Opus 5.5] sentryProjectOfSource is the project of a source's errors once [sentry.projects] gives it a DSN.」
-var sentryProjectOfSource = map[string]string{"island": "qntx-island", "page": "qntx-app", "laye": "laye"}
+// 「[Claude] laye-app is laye's App, kept in laye's project with laye-front; c is C's Worker, in its own.」
+var sentryProjectOfSource = map[string]string{
+	"island": "qntx-island", "page": "qntx-app", "laye": "laye", "laye-app": "laye", "c": "c",
+}
 
 // 「[Opus 5.5] showToSentry sends one held back error: sacred-error's Shown.」
 var showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) }
 
 // 「[Opus 5.5] nodeProject is the project the node's own DSN sends to.」
+// 「[Fable 5.2] By its slug, as a cap and Pause are kept: where am.toml says its id, a number, it is the node's own.」
 func (s *QNTXServer) nodeProject() string {
-	if s.sentryConfig.Project != "" {
-		return s.sentryConfig.Project
+	named := s.sentryConfig.Project
+	if _, err := strconv.ParseUint(named, 10, 64); named == "" || err == nil {
+		return nodeSentryProject
 	}
-	return nodeSentryProject
+	return named
 }
 
 // 「[Opus 5.5] projectOf is the project an error of source goes to: its own where [sentry.projects] gives it one,」

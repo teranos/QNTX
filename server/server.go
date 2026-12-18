@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/sacred"
 
@@ -57,6 +58,7 @@ type QNTXServer struct {
 	authHandler           *auth.Handler       // nil when auth.enabled = false
 	authEnabled           bool                // resolved at init, never changes
 	nodeDID               *nodedid.Handler    // node's decentralized identity
+	cluster               *cluster.Cluster    // 「[Fable 5.2] The cluster's key as this node holds it; nil on a node that shares no etcd (cluster_key.go)」
 	harnessBinaries       harnessesHeld       // Each harness the Node Agent runs in, as this node holds its binary, by the harness's name (ADR-048)
 	nodeAgent             *rootAgent          // The Node Agent this node runs; nil when am.toml names none (ADR-048)
 	taskEnds              sync.Mutex          // A Task of the Node Agent ends once: by its turn, a restart or a cancel, whichever is first
@@ -86,7 +88,6 @@ type QNTXServer struct {
 	backlogOnce           sync.Once
 	shows                 shower                        // How this node reaches a phone (phones.go); Apple's once asked for, a stand-in in a test
 	underGround           groundHomes                   // The homes of the agents that run under ground, built once the node knows its own URL (ADR-050)
-	scrubWith             scrubber                      // A test's scanner in place of ground's (fixtures.go); nil is ground's
 	daemon                *async.WorkerPool             // Background job processor (daemon)
 	scheduleStore         *schedule.Store               // Schedule persistence (shared with ticker)
 	tickerCfg             schedule.TickerConfig         // Ticker configuration (resolved at init)
@@ -132,6 +133,10 @@ type QNTXServer struct {
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
+	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
+	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
+	usage     githubUsage
+	usageAsks usageAsker
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer

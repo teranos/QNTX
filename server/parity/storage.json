@@ -532,6 +532,60 @@
     ]
   },
   {
+    "name": "usage_given",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_held",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_hits",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_jobs",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_limits",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
     "name": "users",
     "sqlite": true,
     "duckdb": true,

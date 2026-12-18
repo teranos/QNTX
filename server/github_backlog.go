@@ -6,7 +6,11 @@ package server
 //
 // 「[Fable 5.2] GitHub says a job waits for a machine in a workflow_job delivery, queued. Where」
 // 「[Fable 5.2] ROOT turned the backlog on, the node places that job in etcd as a key,」
-// 「[Fable 5.2] /backlog/github-job/<the job's id>, its value the job on one line: what mycelia」
+// 「[Opus 5.5] /jobs/github-job/<the job's id>, its value the job on one line. Not under /backlog/,」
+// 「[Opus 5.5] from which a machine's mycelia takes work for its ramen: a job is for a runner, and the」
+// 「[Opus 5.5] runner is the node's.」
+//
+// "QNTX is supposed to direct the runner"
 // 「[Fable 5.2] picks up (Ground-Institute/mycelia backlog.d). A key that stands is not written」
 // 「[] over.」
 //
@@ -38,7 +42,7 @@ import (
 
 const (
 	// 「[Fable 5.2] backlogPrefix is where work waits in etcd, as mycelia reads it (its PREFIX).」
-	backlogPrefix = "/backlog/"
+	backlogPrefix = "/jobs/"
 	// 「[Fable 5.2] backlogKind is the kind a job of GitHub's waits under: the backlog of ramen's」
 	// 「[Fable 5.2] it is placed in, by the name mycelia and ramen take for a kind.」
 	backlogKind = "github-job"
@@ -70,8 +74,8 @@ type backlogKeeper interface {
 }
 
 // 「[Fable 5.2] TODO(forge): GitHub's workflow_job payload. A forge whose jobs wait for a machine says so its own way, in its adapter.」
-// 「[Fable 5.2] gitHubWorkflowJob is the part of a workflow_job delivery the backlog reads.」
-type gitHubWorkflowJob struct {
+// 「[Fable 5.2] jobDelivered is the part of a workflow_job delivery the backlog reads.」
+type jobDelivered struct {
 	Action      string `json:"action"`
 	WorkflowJob struct {
 		ID           int64    `json:"id"`
@@ -95,13 +99,13 @@ type waitingJob struct {
 }
 
 // 「[Fable 5.2] backlogKey is the key a job waits at.」
-func backlogKey(job gitHubWorkflowJob) string {
+func backlogKey(job jobDelivered) string {
 	return backlogPrefix + backlogKind + "/" + strconv.FormatInt(job.WorkflowJob.ID, 10)
 }
 
 // 「[Fable 5.2] backlogItem is the job as its key holds it: one line mycelia takes, so no」
 // 「[Fable 5.2] longer than it holds and with nothing in it that ends a line.」
-func backlogItem(job gitHubWorkflowJob) ([]byte, error) {
+func backlogItem(job jobDelivered) ([]byte, error) {
 	j := job.WorkflowJob
 	if j.ID <= 0 || j.HTMLURL == "" {
 		return nil, errors.Newf("the workflow_job names no job: id %d, html_url %q", j.ID, j.HTMLURL)
@@ -136,7 +140,7 @@ func (g *gitHub) backlogOf(event string, body []byte) (string, int, error) {
 	if !settings.Backlog {
 		return "", 0, nil
 	}
-	var job gitHubWorkflowJob
+	var job jobDelivered
 	if err := json.Unmarshal(body, &job); err != nil {
 		return "", http.StatusBadRequest, errors.Wrap(err, "the workflow_job is not readable JSON")
 	}

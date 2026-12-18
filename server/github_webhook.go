@@ -195,6 +195,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		respond(w, g.host.log(), http.StatusOK, map[string][]string{"taking": taking})
 		return
 	}
+	if err := g.host.jobRan(r.Context(), event, body); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if event != "push" {
 		// "--> work get's placed into etcd"
 		// 「[] A job that waits for a machine is placed before the rest of the delivery」
@@ -220,8 +224,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		fixed := g.fixturesOf(r.Context(), event, body)
-		answer := map[string]any{"approvals": touched, "plugins": followed, "fixtures": fixed}
+		answer := map[string]any{"approvals": touched, "plugins": followed}
 		if waiting != "" {
 			answer["backlog"] = waiting
 		}
@@ -241,8 +244,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	names := g.host.buildsMovedBy(landed)
 	dispatching := g.followsMovedBy(landed)
 	rebuilding := g.host.cometsMovedBy(landed)
-	fixed := g.fixturesOf(r.Context(), event, body)
-	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
+	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding}
 	g.deliveredInto(answer, r.Context(), event, body)
 	respond(w, g.host.log(), http.StatusOK, answer)
 }
@@ -259,16 +261,4 @@ func (g *gitHub) deliveredInto(answer map[string]any, ctx context.Context, event
 		}
 		answer[name] = said
 	}
-}
-
-// fixturesOf is what the node put fixtures in for one delivery, asked after the
-// rest of the delivery was taken. A scanner that did not run is said in the log
-// and in the answer, not as a failed delivery GitHub would hand in again.
-func (g *gitHub) fixturesOf(ctx context.Context, event string, body []byte) []string {
-	fixed, err := g.host.fixturesFromGitHub(ctx, event, body)
-	if err != nil {
-		g.host.log().Errorw("A delivery's words were not checked for what names a person", "event", event, "error", err)
-		return []string{"error: " + err.Error()}
-	}
-	return fixed
 }
