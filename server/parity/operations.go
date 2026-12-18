@@ -31,6 +31,11 @@ var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 
 // operationOf is the operation a comment begins by naming, if it names one.
 func operationOf(says string) (Operation, bool) {
+	// 「[Fable 5.2] Standing in an agent's own quotation, it names the operation as well.」
+	if quoted, ok := strings.CutPrefix(says, "「["); ok {
+		_, quoted, _ = strings.Cut(quoted, "] ")
+		says, _, _ = strings.Cut(quoted, "」")
+	}
 	words := strings.Fields(says)
 	if len(words) < 2 || !slices.Contains(methods, words[0]) || !strings.HasPrefix(words[1], "/") {
 		return Operation{}, false

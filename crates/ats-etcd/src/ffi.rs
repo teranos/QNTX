@@ -426,10 +426,12 @@ struct Swap {
     unchanged: BTreeMap<String, i64>,
     put: BTreeMap<String, String>,
     delete: Vec<String>,
+    ttl: i64,
 }
 
 /// 「[Opus 5.5] {"unchanged": {key: revision}, "put": {key: value}, "delete": [key]}, each
 /// 「[Opus 5.5] part left out when empty.」」
+/// 「[Fable 5.2] "ttl": seconds after which etcd deletes what was put, left out for never.」
 fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
     let mut asked: BTreeMap<String, serde_json::Value> = serde_json::from_str(json)?;
     let mut swap = Swap::default();
@@ -441,6 +443,9 @@ fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
     }
     if let Some(v) = asked.remove("delete").filter(|v| !v.is_null()) {
         swap.delete = serde_json::from_value(v)?;
+    }
+    if let Some(v) = asked.remove("ttl").filter(|v| !v.is_null()) {
+        swap.ttl = serde_json::from_value(v)?;
     }
     Ok(swap)
 }
@@ -475,7 +480,7 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
             .map(|(key, value)| (key, value.into_bytes()))
             .collect();
         let keys = unsafe { &*keys };
-        match keys.swap(&swap.unchanged, &put, &swap.delete) {
+        match keys.swap_for(&swap.unchanged, &put, &swap.delete, swap.ttl) {
             Ok(swapped) => HeldResultC {
                 success: true,
                 error_msg: ptr::null_mut(),

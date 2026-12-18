@@ -72,6 +72,9 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	poolConfig.Workers = deps.cfg.Pulse.Workers
 	registry := async.NewHandlerRegistry()
 	daemon := async.NewWorkerPoolWithRegistry(ctx, db, deps.cfg, poolConfig, serverLogger, registry, nil)
+	if cfg.Etcd.Endpoint != "" {
+		daemon.AskMachine(machineHoldsJobs(machineName(), machineSaysOfNode(), serverLogger))
+	}
 
 	// The schedules of the namespace this node serves, which is what the ticker
 	// ticks. A namespace has its schedules the way it has its attestations.
