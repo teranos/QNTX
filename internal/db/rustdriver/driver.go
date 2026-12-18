@@ -36,27 +36,42 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
+// Readers is a store's read connections, each with a lock of its own. Acquire
+// answers one that is free, or waits for one, and how it is given back; nil
+// where the store has none.
+//
+// "K can be healthy and stable and i know it"
+//
+// 「[Opus 5.5] Every read of a *sql.DB went through the one connection handed to the driver, behind one」
+// 「[Opus 5.5] lock, however many the *sql.DB was given. On 2026-12-18 one slow read on k held every other,」
+// 「[Opus 5.5] the node's question whether its store answers among them, and the node ended itself.」
+type Readers interface {
+	AcquireRead(caller string) (conn unsafe.Pointer, release func())
+}
+
 // Register registers the "rustsqlite" driver with database/sql.
 // storePtr is the write store, readConnPtr is the read-only connection (may be nil).
 // muWrite serializes write operations, muRead serializes read operations.
-func Register(storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex) {
+func Register(storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex, readers Readers) {
 	sql.Register("rustsqlite", &RustDriver{
 		store:    (*C.SqliteStore)(storePtr),
 		readConn: (*C.ReadConn)(readConnPtr),
 		muWrite:  muWrite,
 		muRead:   muRead,
+		readers:  readers,
 	})
 }
 
 // RegisterNamed registers an additional named driver that tags all operations
 // with the given caller in the flight recorder. Use for components that open
 // their own sql.DB (db stats, watcher handlers, etc).
-func RegisterNamed(name, caller string, storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex) {
+func RegisterNamed(name, caller string, storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex, readers Readers) {
 	sql.Register(name, &RustDriver{
 		store:    (*C.SqliteStore)(storePtr),
 		readConn: (*C.ReadConn)(readConnPtr),
 		muWrite:  muWrite,
 		muRead:   muRead,
+		readers:  readers,
 		caller:   caller,
 	})
 }
@@ -64,12 +79,13 @@ func RegisterNamed(name, caller string, storePtr, readConnPtr unsafe.Pointer, mu
 // Connector is the driver for one store, handed to sql.OpenDB. A namespace's
 // file opens and closes more than once in a process, and sql.Register panics
 // on a name it already holds.
-func Connector(caller string, storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex) driver.Connector {
+func Connector(caller string, storePtr, readConnPtr unsafe.Pointer, muWrite, muRead *sync.Mutex, readers Readers) driver.Connector {
 	return &rustConnector{driver: &RustDriver{
 		store:    (*C.SqliteStore)(storePtr),
 		readConn: (*C.ReadConn)(readConnPtr),
 		muWrite:  muWrite,
 		muRead:   muRead,
+		readers:  readers,
 		caller:   caller,
 	}}
 }
@@ -105,11 +121,12 @@ type RustDriver struct {
 	readConn *C.ReadConn
 	muWrite  *sync.Mutex
 	muRead   *sync.Mutex
+	readers  Readers
 	caller   string // flight recorder caller tag (empty = unattributed)
 }
 
 func (d *RustDriver) Open(_ string) (driver.Conn, error) {
-	return &RustConn{store: d.store, readConn: d.readConn, muWrite: d.muWrite, muRead: d.muRead, caller: d.caller}, nil
+	return &RustConn{store: d.store, readConn: d.readConn, muWrite: d.muWrite, muRead: d.muRead, readers: d.readers, caller: d.caller}, nil
 }
 
 // RustConn implements driver.Conn.
@@ -118,10 +135,17 @@ type RustConn struct {
 	readConn *C.ReadConn
 	muWrite  *sync.Mutex
 	muRead   *sync.Mutex
+	readers  Readers
+	reserved bool    // reads go through the primary read connection, see Reserve
 	inTx     bool    // true while Begin() holds muWrite — Exec/Query skip write lock
 	caller   string  // flight recorder caller tag
 	tx       *txHold // the transaction running, while inTx
 }
+
+// Reserve has this connection read through the primary read connection, which
+// nothing else reads through while the store has Readers: what asks here waits
+// behind nobody.
+func (c *RustConn) Reserve() { c.reserved = true }
 
 func (c *RustConn) Prepare(query string) (driver.Stmt, error) {
 	return &RustStmt{store: c.store, readConn: c.readConn, muWrite: c.muWrite, muRead: c.muRead, conn: c, query: query, caller: c.caller}, nil
@@ -311,7 +335,18 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 	// 「[Opus 5.5] it also sees what its own transaction wrote.」
 	onRead := s.readConn != nil && !s.conn.inTx
 	asked := time.Now()
-	if onRead {
+	readConn := s.readConn
+	var pooled unsafe.Pointer
+	if onRead && s.conn.readers != nil && !s.conn.reserved {
+		var release func()
+		if pooled, release = s.conn.readers.AcquireRead(s.caller); pooled != nil {
+			defer release()
+			readConn = (*C.ReadConn)(pooled)
+		}
+	}
+	if pooled != nil {
+		// Its lock is held until release.
+	} else if onRead {
 		s.muRead.Lock()
 		defer s.muRead.Unlock()
 	} else if !s.conn.inTx {
@@ -324,10 +359,8 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 	}
 	var result C.QueryResultC
 	if onRead {
-		result = C.read_conn_sql_query(s.readConn, cSQL, cParams)
-		done := time.Now()
-		timed("read", s.caller, s.query, asked, held, done)
-		s.conn.insideTx(held, done)
+		result = C.read_conn_sql_query(readConn, cSQL, cParams)
+		timed("read", s.caller, s.query, asked, held, time.Now())
 	} else {
 		result = C.sql_query(s.store, cSQL, cParams)
 		done := time.Now()
