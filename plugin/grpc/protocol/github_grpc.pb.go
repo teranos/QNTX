@@ -209,6 +209,9 @@ const (
 	GitHubService_GetBillingUsageReportForAnOrganization_FullMethodName                         = "/protocol.GitHubService/GetBillingUsageReportForAnOrganization"
 	GitHubService_GetBillingUsageReportForAUser_FullMethodName                                  = "/protocol.GitHubService/GetBillingUsageReportForAUser"
 	GitHubService_GetAllBudgetsForAnOrganization_FullMethodName                                 = "/protocol.GitHubService/GetAllBudgetsForAnOrganization"
+	GitHubService_CreateABudgetForAnOrganization_FullMethodName                                 = "/protocol.GitHubService/CreateABudgetForAnOrganization"
+	GitHubService_UpdateABudgetForAnOrganization_FullMethodName                                 = "/protocol.GitHubService/UpdateABudgetForAnOrganization"
+	GitHubService_DeleteABudgetForAnOrganization_FullMethodName                                 = "/protocol.GitHubService/DeleteABudgetForAnOrganization"
 	GitHubService_ListDeliveriesForAnAppWebhook_FullMethodName                                  = "/protocol.GitHubService/ListDeliveriesForAnAppWebhook"
 	GitHubService_RedeliverADeliveryForAnAppWebhook_FullMethodName                              = "/protocol.GitHubService/RedeliverADeliveryForAnAppWebhook"
 	GitHubService_GetARepositoryInstallationForTheAuthenticatedApp_FullMethodName               = "/protocol.GitHubService/GetARepositoryInstallationForTheAuthenticatedApp"
@@ -603,6 +606,12 @@ type GitHubServiceClient interface {
 	GetBillingUsageReportForAUser(ctx context.Context, in *GitHubGetBillingUsageReportForAUserRequest, opts ...grpc.CallOption) (*GitHubGetBillingUsageReportForAUserResponse, error)
 	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
 	GetAllBudgetsForAnOrganization(ctx context.Context, in *GitHubGetAllBudgetsForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubGetAllBudgetsForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#create-a-budget-for-an-organization」
+	CreateABudgetForAnOrganization(ctx context.Context, in *GitHubCreateABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubCreateABudgetForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#update-a-budget-for-an-organization」
+	UpdateABudgetForAnOrganization(ctx context.Context, in *GitHubUpdateABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubCreateABudgetForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#delete-a-budget-for-an-organization」
+	DeleteABudgetForAnOrganization(ctx context.Context, in *GitHubDeleteABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubDeleteABudgetForAnOrganizationResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	ListDeliveriesForAnAppWebhook(ctx context.Context, in *GitHubListDeliveriesForAnAppWebhookRequest, opts ...grpc.CallOption) (*GitHubListDeliveriesForAnAppWebhookResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#redeliver-a-delivery-for-an-app-webhook
@@ -2525,6 +2534,36 @@ func (c *gitHubServiceClient) GetAllBudgetsForAnOrganization(ctx context.Context
 	return out, nil
 }
 
+func (c *gitHubServiceClient) CreateABudgetForAnOrganization(ctx context.Context, in *GitHubCreateABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubCreateABudgetForAnOrganizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubCreateABudgetForAnOrganizationResponse)
+	err := c.cc.Invoke(ctx, GitHubService_CreateABudgetForAnOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gitHubServiceClient) UpdateABudgetForAnOrganization(ctx context.Context, in *GitHubUpdateABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubCreateABudgetForAnOrganizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubCreateABudgetForAnOrganizationResponse)
+	err := c.cc.Invoke(ctx, GitHubService_UpdateABudgetForAnOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *gitHubServiceClient) DeleteABudgetForAnOrganization(ctx context.Context, in *GitHubDeleteABudgetForAnOrganizationRequest, opts ...grpc.CallOption) (*GitHubDeleteABudgetForAnOrganizationResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GitHubDeleteABudgetForAnOrganizationResponse)
+	err := c.cc.Invoke(ctx, GitHubService_DeleteABudgetForAnOrganization_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *gitHubServiceClient) ListDeliveriesForAnAppWebhook(ctx context.Context, in *GitHubListDeliveriesForAnAppWebhookRequest, opts ...grpc.CallOption) (*GitHubListDeliveriesForAnAppWebhookResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GitHubListDeliveriesForAnAppWebhookResponse)
@@ -2971,6 +3010,12 @@ type GitHubServiceServer interface {
 	GetBillingUsageReportForAUser(context.Context, *GitHubGetBillingUsageReportForAUserRequest) (*GitHubGetBillingUsageReportForAUserResponse, error)
 	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
 	GetAllBudgetsForAnOrganization(context.Context, *GitHubGetAllBudgetsForAnOrganizationRequest) (*GitHubGetAllBudgetsForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#create-a-budget-for-an-organization」
+	CreateABudgetForAnOrganization(context.Context, *GitHubCreateABudgetForAnOrganizationRequest) (*GitHubCreateABudgetForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#update-a-budget-for-an-organization」
+	UpdateABudgetForAnOrganization(context.Context, *GitHubUpdateABudgetForAnOrganizationRequest) (*GitHubCreateABudgetForAnOrganizationResponse, error)
+	// 「[Opus 5.5] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#delete-a-budget-for-an-organization」
+	DeleteABudgetForAnOrganization(context.Context, *GitHubDeleteABudgetForAnOrganizationRequest) (*GitHubDeleteABudgetForAnOrganizationResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	ListDeliveriesForAnAppWebhook(context.Context, *GitHubListDeliveriesForAnAppWebhookRequest) (*GitHubListDeliveriesForAnAppWebhookResponse, error)
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#redeliver-a-delivery-for-an-app-webhook
@@ -3562,6 +3607,15 @@ func (UnimplementedGitHubServiceServer) GetBillingUsageReportForAUser(context.Co
 }
 func (UnimplementedGitHubServiceServer) GetAllBudgetsForAnOrganization(context.Context, *GitHubGetAllBudgetsForAnOrganizationRequest) (*GitHubGetAllBudgetsForAnOrganizationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetAllBudgetsForAnOrganization not implemented")
+}
+func (UnimplementedGitHubServiceServer) CreateABudgetForAnOrganization(context.Context, *GitHubCreateABudgetForAnOrganizationRequest) (*GitHubCreateABudgetForAnOrganizationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateABudgetForAnOrganization not implemented")
+}
+func (UnimplementedGitHubServiceServer) UpdateABudgetForAnOrganization(context.Context, *GitHubUpdateABudgetForAnOrganizationRequest) (*GitHubCreateABudgetForAnOrganizationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateABudgetForAnOrganization not implemented")
+}
+func (UnimplementedGitHubServiceServer) DeleteABudgetForAnOrganization(context.Context, *GitHubDeleteABudgetForAnOrganizationRequest) (*GitHubDeleteABudgetForAnOrganizationResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteABudgetForAnOrganization not implemented")
 }
 func (UnimplementedGitHubServiceServer) ListDeliveriesForAnAppWebhook(context.Context, *GitHubListDeliveriesForAnAppWebhookRequest) (*GitHubListDeliveriesForAnAppWebhookResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDeliveriesForAnAppWebhook not implemented")
@@ -7022,6 +7076,60 @@ func _GitHubService_GetAllBudgetsForAnOrganization_Handler(srv interface{}, ctx 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GitHubService_CreateABudgetForAnOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubCreateABudgetForAnOrganizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).CreateABudgetForAnOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_CreateABudgetForAnOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).CreateABudgetForAnOrganization(ctx, req.(*GitHubCreateABudgetForAnOrganizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GitHubService_UpdateABudgetForAnOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubUpdateABudgetForAnOrganizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).UpdateABudgetForAnOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_UpdateABudgetForAnOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).UpdateABudgetForAnOrganization(ctx, req.(*GitHubUpdateABudgetForAnOrganizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GitHubService_DeleteABudgetForAnOrganization_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GitHubDeleteABudgetForAnOrganizationRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GitHubServiceServer).DeleteABudgetForAnOrganization(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GitHubService_DeleteABudgetForAnOrganization_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GitHubServiceServer).DeleteABudgetForAnOrganization(ctx, req.(*GitHubDeleteABudgetForAnOrganizationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _GitHubService_ListDeliveriesForAnAppWebhook_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GitHubListDeliveriesForAnAppWebhookRequest)
 	if err := dec(in); err != nil {
@@ -7896,6 +8004,18 @@ var GitHubService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetAllBudgetsForAnOrganization",
 			Handler:    _GitHubService_GetAllBudgetsForAnOrganization_Handler,
+		},
+		{
+			MethodName: "CreateABudgetForAnOrganization",
+			Handler:    _GitHubService_CreateABudgetForAnOrganization_Handler,
+		},
+		{
+			MethodName: "UpdateABudgetForAnOrganization",
+			Handler:    _GitHubService_UpdateABudgetForAnOrganization_Handler,
+		},
+		{
+			MethodName: "DeleteABudgetForAnOrganization",
+			Handler:    _GitHubService_DeleteABudgetForAnOrganization_Handler,
 		},
 		{
 			MethodName: "ListDeliveriesForAnAppWebhook",

@@ -67,7 +67,7 @@ func (s *QNTXServer) skillsFile(_ context.Context, sent sigil.Sent) (any, *proto
 			continue
 		}
 		// "we interop": written whether or not Agent Skills would take it, with
-		// how it departs beside it.
+		// 「[Opus 5.5] how it departs beside it.」
 		held := skill.OfSignum(signum.Signum)
 		file, err := skill.File(held)
 		if err != nil {

@@ -41,3 +41,43 @@ message GitHubBillingBudgetsBudget {
   string budget_entity_name = 7;
   BudgetAlerting budget_alerting = 8;
 }
+
+// 「[Opus 5.5] POST /organizations/{org}/settings/billing/budgets」
+message GitHubCreateABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  int64 budget_amount = 3;
+  optional bool prevent_further_usage = 4;
+  GitHubBillingBudgetsBudget.BudgetAlerting budget_alerting = 5;
+  string budget_scope = 6;
+  string budget_entity_name = 7;
+  string budget_type = 8;
+  string budget_product_sku = 9;
+}
+
+message GitHubCreateABudgetForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+  string message = 3;
+  GitHubBillingBudgetsBudget budget = 4;
+}
+
+// 「[Opus 5.5] PATCH /organizations/{org}/settings/billing/budgets/{budget_id}」
+message GitHubUpdateABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  string budget_id = 3;
+  int64 budget_amount = 4;
+}
+
+// 「[Opus 5.5] DELETE /organizations/{org}/settings/billing/budgets/{budget_id}」
+message GitHubDeleteABudgetForAnOrganizationRequest {
+  string namespace = 1;
+  string org = 2;
+  string budget_id = 3;
+}
+
+message GitHubDeleteABudgetForAnOrganizationResponse {
+  bool success = 1;
+  string error = 2;
+}
