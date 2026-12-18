@@ -47,6 +47,9 @@ const (
 // 「[Claude] laye-app is laye's App, kept in laye's project with laye-front; c is C's Worker, in its own.」
 var sentryProjectOfSource = map[string]string{
 	"island": "qntx-island", "page": "qntx-app", "laye": "laye", "laye-app": "laye", "c": "c",
+	// "I want errors centralised"
+	// 「[Opus 5.5] Each sent to Sentry itself, or through the node into the node's project; now each is capped in its own.」
+	"clean": "clean", "cleanapi": "cleanapi", "capy": "capy", "f42d": "f42d", "ground": "ground",
 }
 
 // 「[Opus 5.5] showToSentry sends one held back error: sacred-error's Shown.」

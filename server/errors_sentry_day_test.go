@@ -278,6 +278,19 @@ func TestLayesAppAndCGoToTheirProjectsOnceGivenADSN(t *testing.T) {
 	assert.Equal(t, "c", s.projectOf("c"))
 }
 
+// "I want errors centralised"
+// 「[Opus 5.5] clean, cleanAPI, capy, f42d and ground each go to the project they sent to themselves, capped there,」
+// 「[Opus 5.5] once [sentry.projects] gives them a DSN; cleanAPI by the name ix/sentry keeps it under.」
+func TestEachSenderMovedOntoTheNodeIsCappedInItsOwnProject(t *testing.T) {
+	now := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 0})
+	for _, source := range []string{"clean", "cleanapi", "capy", "f42d", "ground"} {
+		assert.Equal(t, "qntx-go", s.projectOf(source), "%s has no DSN of its own here", source)
+		s.sentryConfig.Projects[source] = "https://o0.ingest.sentry.io/1"
+		assert.Equal(t, source, s.projectOf(source))
+	}
+}
+
 // 「[Opus 5.5] CodeRabbit on #2015: +10 counts each before it sends it. One whose count fails is not sent and stays」
 // 「[Opus 5.5] held; one Sentry does not take has its count taken back. What the answer says was sent, was counted.」
 func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
