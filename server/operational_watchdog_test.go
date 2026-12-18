@@ -464,3 +464,23 @@ func TestTheHeaviestConnectorIsTurnedAwayWhileTheStoreIsSlow(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusOK, send(heavy), "the heaviest connector was still turned away once the store answered in time")
 }
+
+// "K can be healthy and stable and i know it"
+func TestHealthAsksTheStoreWhileEveryConnectionIsHeld(t *testing.T) {
+	s, _ := watchedNode(t)
+	s.nodeDB.SetMaxOpenConns(4)
+	_, stopped := watching(t, s)
+	require.Eventually(t, func() bool { return s.storeOwn.Load() != nil }, 5*time.Second, time.Millisecond)
+
+	for range 4 {
+		held, err := s.nodeDB.Conn(context.Background())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, held.Close()) }()
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	status, state := s.health(ctx)
+	assert.Equal(t, http.StatusOK, status)
+	assert.NotEqual(t, "down", state)
+	assert.Empty(t, stopped)
+}
