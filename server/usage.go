@@ -427,7 +427,7 @@ func (s *QNTXServer) HandleUsageSentry(w http.ResponseWriter, r *http.Request) {
 		}
 	})
 	projects := []usageProject{}
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		projects = append(projects, usageProject{sentryDayOf: sentryDayOf{dayFull: dayFull{Project: project}}})
 	}
 	slices.SortFunc(projects, func(a, b usageProject) int { return strings.Compare(a.Project, b.Project) })

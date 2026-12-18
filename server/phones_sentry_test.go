@@ -215,7 +215,7 @@ func TestAFullDayEndedStandsAgainTheSameDay(t *testing.T) {
 	ctx := context.Background()
 
 	at := time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)
-	full, _ := fullStanding([]dayFull{{Project: "qntx-app", Took: 100, PerDay: 100, CountedBy: "sentry"}}, inProjects(nil), at)
+	full, _ := fullStanding([]dayFull{{Project: "page", Took: 100, PerDay: 100, CountedBy: "sentry"}}, inProjects(nil), at)
 	require.NoError(t, srv.showSentryRefused(ctx, map[string]started{}, full, at, alertsSaid{}))
 	require.Len(t, apple.sent, 1)
 	assert.Equal(t, apns.ActivityStarts, apple.sent[0].Event)
@@ -245,9 +245,9 @@ func TestASecondFullProjectIsPushedToTheIsland(t *testing.T) {
 	ctx := context.Background()
 
 	at := time.Date(2026, 12, 13, 5, 0, 0, 0, time.UTC)
-	one, _ := fullStanding([]dayFull{{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"}}, inProjects(nil), at)
+	one, _ := fullStanding([]dayFull{{Project: "page", Took: 173, PerDay: 100, CountedBy: "sentry"}}, inProjects(nil), at)
 	two, _ := fullStanding([]dayFull{
-		{Project: "qntx-app", Took: 173, PerDay: 100, CountedBy: "sentry"},
+		{Project: "page", Took: 173, PerDay: 100, CountedBy: "sentry"},
 		{Project: "qntx-go", Took: 101, PerDay: 100, CountedBy: "sentry"},
 	}, inProjects(nil), at)
 	now := one
@@ -270,7 +270,7 @@ func TestASecondFullProjectIsPushedToTheIsland(t *testing.T) {
 		Link string   `json:"link"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &state))
-	assert.Equal(t, []string{"qntx-app took 173 of 100 (counted by sentry)", "qntx-go took 101 of 100 (counted by sentry)"}, state.Rows)
+	assert.Equal(t, []string{"page took 173 of 100 (counted by sentry)", "qntx-go took 101 of 100 (counted by sentry)"}, state.Rows)
 	assert.Equal(t, sentryDayLink, state.Link)
 }
 
@@ -342,7 +342,7 @@ func TestTheShadesRowsAreWhatSentryTookByTheHour(t *testing.T) {
 	assert.Equal(t, []string{
 		"Sentry runs out 17 Dec, in 4 days",
 		"qntx-go ▁▇▄▂▁▁·▁··▁▁·▁▁▁▁▂▁▁▁▃▃▁ 7.9/h",
-		"qntx-app ▃█···················▂·· 1.3/h",
+		"page ▃█···················▂·· 1.3/h",
 	}, standing.rows)
 	assert.Equal(t, shadeTitle, standing.failure.Title)
 	assert.Empty(t, standing.failure.Why)
@@ -393,7 +393,7 @@ func TestTheErrorsUnderTheShadeAreOfTheProjectsOnItsRows(t *testing.T) {
 	}
 	sending := []projectSending{{Project: "qntx-go", Hours: [sentryHoursDrawn]int{23: 8}, PerHour: 8.2}}
 	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, 0, sending, nil,
-		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
+		inProjects(map[string]string{"qntx": "qntx-go", "island": "island"}), at, at)
 	shown, _ := sentryShown(latest, standing, at)
 	assert.Equal(t, append([]string{"Sentry runs out 18 Dec, in 4 days"}, sendingRows(sending)...), shown.rows)
 	assert.Equal(t, sentryDayLink, shown.link)
@@ -416,9 +416,9 @@ func TestTheErrorsUnderTheShadeAreOfTheProjectsOnItsRows(t *testing.T) {
 	assert.NotEmpty(t, shown.shows)
 	assert.LessOrEqual(t, len(shown.rows)+len(shown.shows), 4)
 	forget()
-	both := append(slices.Clone(sending), projectSending{Project: "qntx-app", Hours: [sentryHoursDrawn]int{22: 8}, PerHour: 1.3})
+	both := append(slices.Clone(sending), projectSending{Project: "page", Hours: [sentryHoursDrawn]int{22: 8}, PerHour: 1.3})
 	standing, _ = shadeStanding(sentryLadder{Shade: priorityNode}, 1064, 0, both, nil,
-		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
+		inProjects(map[string]string{"qntx": "qntx-go", "island": "island"}), at, at)
 	shown, _ = sentryShown(five, standing, at)
 	assert.Len(t, shown.rows, 3, "when it runs out, and the two projects")
 	assert.Len(t, shown.shows, 1)
@@ -437,7 +437,7 @@ func TestATurnHeldFromBeforeTheShadeKeepsNoOtherError(t *testing.T) {
 	require.Equal(t, "the island could not reach the node", before.Says, "refused, every error is the refusal's")
 
 	standing, _ := shadeStanding(sentryLadder{Shade: priorityNode}, 1064, 0, []projectSending{{Project: "qntx-go", PerHour: 8.2}}, nil,
-		inProjects(map[string]string{"qntx": "qntx-go", "island": "qntx-island"}), at, at)
+		inProjects(map[string]string{"qntx": "qntx-go", "island": "island"}), at, at)
 	shown, _ := sentryShown(island, standing, at.Add(time.Second))
 	assert.Empty(t, shown.shows)
 	assert.Empty(t, shown.Says)
@@ -456,11 +456,11 @@ func TestOnlyAFullProjectsErrorsAreUnderItsDay(t *testing.T) {
 			errorOf("k", "qntx", "error", "K did not answer"),
 		}
 	}
-	standing, stands := fullStanding([]dayFull{{Project: "qntx-island", Took: 100, PerDay: 100, CountedBy: "node"}},
-		inProjects(map[string]string{"island": "qntx-island", "qntx": "qntx-go"}), at)
+	standing, stands := fullStanding([]dayFull{{Project: "island", Took: 100, PerDay: 100, CountedBy: "node"}},
+		inProjects(map[string]string{"island": "island", "qntx": "qntx-go"}), at)
 	require.True(t, stands)
 	shown, _ := sentryShown(latest, standing, at)
-	assert.Equal(t, []string{"qntx-island took 100 of 100 (counted by node)"}, shown.rows)
+	assert.Equal(t, []string{"island took 100 of 100 (counted by node)"}, shown.rows)
 	require.Len(t, shown.shows, 1)
 	assert.Contains(t, string(shown.shows[0]), "the island could not reach the node")
 }
@@ -530,7 +530,7 @@ func TestSlotOneSaysSentrysUsageAndWhenItRunsOut(t *testing.T) {
 func TestTheIslandStandsWhileSentrysOwnCountRunsOut(t *testing.T) {
 	now := time.Date(2026, 12, 13, 13, 57, 0, 0, time.UTC)
 	first := sentryLadder{Shade: priorityPlugin, Sent: 254, PerMonth: 2000}
-	sending := []projectSending{{Project: "qntx-go", PerHour: 7.9}, {Project: "qntx-app", PerHour: 1.3}}
+	sending := []projectSending{{Project: "qntx-go", PerHour: 7.9}, {Project: "page", PerHour: 1.3}}
 
 	standing, stands := shadeStanding(first, 1064, 0, sending, nil, nil, now, now)
 	require.True(t, stands, "1064 of 2000 at 9.2 an hour is out on 17 December, before 11 January")

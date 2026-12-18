@@ -19,11 +19,9 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/teranos/QNTX/internal/logger"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -34,46 +32,38 @@ const (
 	sentryRaisedBy = 10
 	// 「[Opus 5.5] sentryTookFor is how long what Sentry said it took stands before it is asked again.」
 	sentryTookFor = 5 * time.Minute
-	// 「[Opus 5.5] nodeSentryProject is the project of the node's own DSN, where am.toml names none.」
-	nodeSentryProject = "qntx-go"
 	// 「[Opus 5.5] sentryDayPath is each capped project's day, as the Sentry day element reads it.」
 	sentryDayPath = "/api/sentry/day"
 	// 「[Opus 5.5] sentryProjectPath is where a project is paused, resumed or given a cap a day, in the element.」
 	sentryProjectPath = "/api/sentry/project"
 )
 
-// "QNTX can distribute error sentry projects because everything gets sent there anyways"
-// 「[Opus 5.5] sentryProjectOfSource is the project of a source's errors once [sentry.projects] gives it a DSN.」
-// 「[Claude] laye-app is laye's App, kept in laye's project with laye-front; c is C's Worker, in its own.」
-var sentryProjectOfSource = map[string]string{
-	"island": "qntx-island", "page": "qntx-app", "laye": "laye", "laye-app": "laye", "c": "c",
-	// "I want errors centralised"
-	// 「[Opus 5.5] Each sent to Sentry itself, or through the node into the node's project; now each is capped in its own.」
-	"clean": "clean", "cleanapi": "cleanapi", "capy": "capy", "f42d": "f42d", "ground": "ground",
-}
-
 // 「[Opus 5.5] showToSentry sends one held back error: sacred-error's Shown.」
 var showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) }
 
-// 「[Opus 5.5] nodeProject is the project the node's own DSN sends to.」
-// 「[Fable 5.2] By its slug, as a cap and Pause are kept: where am.toml says its id, a number, it is the node's own.」
-func (s *QNTXServer) nodeProject() string {
-	named := s.sentryConfig.Project
-	if _, err := strconv.ParseUint(named, 10, 64); named == "" || err == nil {
-		return nodeSentryProject
-	}
-	return named
+// "Do it, take it all from am.toml"
+// 「[Opus 5.5] projectOf is the project an error of source goes to, by the name am.toml gives it (config.ProjectOf):」
+// 「[Opus 5.5] its own where [sentry.projects] gives it one, the node's otherwise, as sacred-error routes it.」
+func (s *QNTXServer) projectOf(source string) string {
+	return s.sentryConfig.ProjectOf(source)
 }
 
-// 「[Opus 5.5] projectOf is the project an error of source goes to: its own where [sentry.projects] gives it one,」
-// 「[Opus 5.5] the node's otherwise, as sacred-error routes it (Reporting.Projects).」
-// 「[Opus 5.5] CodeRabbit on #2015: a source [sentry.projects] gives a DSN that names no project here goes to a」
-// 「[Opus 5.5] project the node does not know: "", with no cap, counted against no project's day.」
-func (s *QNTXServer) projectOf(source string) string {
-	if s.sentryConfig.Projects[source] == "" {
-		return s.nodeProject()
+// 「[Opus 5.5] sentryIDOf is what Sentry is asked of project by: the id its DSN in am.toml ends in, or project」
+// 「[Opus 5.5] itself where am.toml gives it no DSN.」
+func (s *QNTXServer) sentryIDOf(project string) string {
+	if named, ok := s.sentryConfig.SentryProjectNamed(project); ok && named.ID != "" {
+		return named.ID
 	}
-	return sentryProjectOfSource[source]
+	return project
+}
+
+// 「[Opus 5.5] sentryCapped is every project am.toml gives a cap a day, by name.」
+func (s *QNTXServer) sentryCapped() []string {
+	var names []string
+	for _, project := range s.sentryConfig.SentryProjects() {
+		names = append(names, project.Name)
+	}
+	return names
 }
 
 // 「[Opus 5.5] tookRead is what Sentry said a project took on a day, when it was asked, and what the node had」
@@ -104,7 +94,7 @@ func (s *QNTXServer) sentryTookToday(ctx context.Context, project string, now ti
 		call = s.sentryToolCall
 	}
 	arguments := map[string]any{
-		"dataset": "errors", "projectSlug": project, "interval": "1d",
+		"dataset": "errors", "projectSlug": s.sentryIDOf(project), "interval": "1d",
 		"start": now.Truncate(24 * time.Hour).Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
 	if s.sentryConfig.Organization != "" {
@@ -178,7 +168,8 @@ func (s *QNTXServer) capOf(ctx context.Context, project string) int {
 	if said, _ := s.projectSaid(ctx, project); said > 0 {
 		return said
 	}
-	return logger.SentryPerDayOf(project)
+	named, _ := s.sentryConfig.SentryProjectNamed(project)
+	return named.PerDay
 }
 
 // 「[Opus 5.5] perDayOf is project's cap on day: its cap, raised by every +10 of that day; 0 is no cap.」
@@ -232,7 +223,7 @@ func (s *QNTXServer) projectDay(ctx context.Context, project string, now time.Ti
 // 「[Opus 5.5] daysFull is each project with a cap whose day is full, by project.」
 func (s *QNTXServer) daysFull(ctx context.Context, now time.Time) ([]dayFull, error) {
 	var full []dayFull
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		today, err := s.projectDay(ctx, project, now)
 		if err != nil {
 			return nil, err
@@ -363,7 +354,7 @@ func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	projects := []sentryDayOf{}
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		today, err := s.projectDay(r.Context(), project, now)
 		if err != nil {
 			writeWrappedError(w, s.logger, err, "the day of "+project+" was not read", http.StatusInternalServerError)
@@ -387,7 +378,7 @@ type sentryDayOf struct {
 // 「[Opus 5.5] sayOfProject keeps what ROOT said of project: paused or not, and its cap a day from now on, each」
 // 「[Opus 5.5] only where said. A cap is at least 1: a project sent nothing is paused, not capped at 0.」
 func (s *QNTXServer) sayOfProject(ctx context.Context, project string, paused *bool, perDay *int, now time.Time) (dayFull, error) {
-	if _, capped := logger.SentryPerDay()[project]; !capped {
+	if _, capped := s.sentryConfig.SentryProjectNamed(project); !capped {
 		return dayFull{}, errors.Newf("%s is no project with a cap a day", project)
 	}
 	if perDay != nil && *perDay < 1 {
