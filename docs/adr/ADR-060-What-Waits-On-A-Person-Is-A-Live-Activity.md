@@ -101,6 +101,14 @@ A collection stands for its wait: six hours, or three for an agent on Opus
 Delayed or held, it is dismissed at once and stands again for the wait before
 its new time.
 
+"the turn that follows from releasing, the live activity needs to remain on screen until that turn has actually ended, that is the true end, not me releasing but the full end of it"
+
+"and i see the first sentence of the last message of an agent in the live activity as the last thing"
+
+"and that is the thing to dismiss or be dismissed automatically after 25 minutes"
+
+「[Fable 5.2] Built: laye says it for an agent a node runs (Ground-Institute/laye#127, running on q), and the app leaves its activity standing after such a press from teranos/ios-common v0.4.18. Not yet in laye's app on a phone (Ground-Institute/laye#130), so not seen there.」
+
 One Live Activity stands for one time. No Live Activity stands longer than its
 wait, and the wait is under the eight hours Apple allows.
 
