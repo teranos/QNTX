@@ -542,3 +542,35 @@ func TestCloseEndsTheReadInFlight(t *testing.T) {
 		}
 	}
 }
+
+// A read waiting on all of them gets the first one given back, whichever that
+// is, and not the one it happened to pick.
+func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "landing.db"))
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	defer store.Close()
+
+	for last := range readPoolSize {
+		held := make([]*readConnEntry, 0, readPoolSize)
+		for range readPoolSize {
+			held = append(held, store.acquireReadConn("long"))
+		}
+		got := make(chan *readConnEntry, 1)
+		go func() { got <- store.acquireReadConn("waits") }()
+		time.Sleep(20 * time.Millisecond)
+		store.releaseReadConn(held[last])
+		select {
+		case entry := <-got:
+			store.releaseReadConn(entry)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("connection %d was given back and the waiting read did not take it: %v", last, store.ReadHolders())
+		}
+		for i, entry := range held {
+			if i != last {
+				store.releaseReadConn(entry)
+			}
+		}
+	}
+}
