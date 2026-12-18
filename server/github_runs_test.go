@@ -46,6 +46,7 @@ func runsNode(t *testing.T, steal float64, askErr error, settings func(*GitHubSe
 		machine: func(context.Context) (mycelia.Machine, error) {
 			return mycelia.Machine{At: 1797457747, Steal: steal, Busy: 0.05}, nil
 		},
+		says: func(string) (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
 		ask: func(_ context.Context, owner, repo, name string, labels []string) (string, error) {
 			seen.asked = append(seen.asked, owner+"/"+repo+" "+name)
 			seen.labels = append(seen.labels, labels)
@@ -68,7 +69,7 @@ func runsNode(t *testing.T, steal float64, askErr error, settings func(*GitHubSe
 // 「[Opus 5.5] A job placed as github_backlog.go places it, by id, asking for labels.」
 func placeJob(t *testing.T, keys *backlogHeld, id int64, labels ...string) string {
 	t.Helper()
-	var job gitHubWorkflowJob
+	var job jobDelivered
 	job.WorkflowJob.ID = id
 	job.WorkflowJob.HTMLURL = "https://github.com/teranos/pyre/actions/runs/9/job/" + jsonNumber(id)
 	job.WorkflowJob.Name = "qntx"
@@ -119,6 +120,40 @@ func TestAMachineWithRoomClaimsTheOldestJobItServesAndStartsARunner(t *testing.T
 	// 「[Opus 5.5] One runs on a machine at a time.」
 	assert.Equal(t, "runner q-7001 runs", r.pass(context.Background()))
 	assert.Len(t, seen.started, 1)
+}
+
+// "that decides is th runner gets to do anything at all"
+func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
+	for value, said := range map[string]string{
+		"": "no runner is started: q says nothing of itself",
+		`{"says":"i am working","why":"mycelia asks what to put, and puts it","at":7}`: "no runner is started: q says i am working: mycelia asks what to put, and puts it",
+		`{"says":"i am not ready for work","why":"i am low on battery","at":7}`:        "no runner is started: q says i am not ready for work: i am low on battery",
+		`{"says":"something new","at":7}`:                                              "no runner is started: q says something new",
+	} {
+		r, keys, seen := runsNode(t, 0, nil, nil)
+		key := placeJob(t, keys, 7001, "self-hosted", "linux")
+		r.says = func(machine string) (machineSaid, error) {
+			assert.Equal(t, "q", machine)
+			return machineSaidOf([]byte(value))
+		}
+		assert.Equal(t, said, r.pass(context.Background()))
+		assert.Empty(t, seen.asked)
+		assert.NotContains(t, keys.held[key], "trying")
+
+		// 「[Opus 5.5] The job stands as it waited, and is taken once the machine is ready.」
+		r.says = func(string) (machineSaid, error) {
+			return machineSaidOf([]byte(`{"says":"I am ready for work","at":8,"load":0.2}`))
+		}
+		assert.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
+	}
+}
+
+func TestAMachineWhoseWordsWereNotReadStartsNoRunner(t *testing.T) {
+	r, keys, seen := runsNode(t, 0, nil, nil)
+	placeJob(t, keys, 7001, "self-hosted", "linux")
+	r.says = func(string) (machineSaid, error) { return machineSaid{}, errors.New("etcd is away") }
+	assert.Equal(t, "no runner is started: what the machine says was not read: etcd is away", r.pass(context.Background()))
+	assert.Empty(t, seen.asked)
 }
 
 func TestAJobAskingForWhatTheMachineIsNotWaitsForAnother(t *testing.T) {

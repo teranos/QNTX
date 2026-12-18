@@ -66,6 +66,7 @@ type runsStart func(ctx context.Context, settings GitHubSettings, jitConfig stri
 type oneJobRuns struct {
 	host    gitHubHost
 	machine runsMachine
+	says    func(machine string) (machineSaid, error)
 	ask     runsAsk
 	start   runsStart
 	name    string
@@ -94,6 +95,7 @@ func newOneJobRuns(host gitHubHost, service func() *services.GitHubServer) *oneJ
 			}
 			return mycelia.ReadMachine(ctx, socket)
 		},
+		says:   machineSaysOfNode(),
 		ask:    askOneJobRunner(service),
 		start:  startOneJobRunner,
 		name:   name,
@@ -178,6 +180,15 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	keys := r.host.backlogKeys()
 	if keys == nil {
 		return "no runner is started: this node names no etcd where jobs wait"
+	}
+	// "QNTX is supposed to direct the runner"
+	// "Mycelia owns readings"
+	said, err := r.says(r.name)
+	if err != nil {
+		return "no runner is started: what the machine says was not read: " + err.Error()
+	}
+	if why := said.holds(); why != "" {
+		return "no runner is started: " + r.name + " says " + why
 	}
 	waiting, err := keys.Waiting()
 	if err != nil {
