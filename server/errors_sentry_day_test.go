@@ -263,6 +263,21 @@ func TestASourceSentElsewhereIsNotCountedAgainstTheNodesProject(t *testing.T) {
 	assert.Equal(t, "qntx-go", s.projectOf("qntx"))
 }
 
+// 「[Claude] laye's App sends as laye-app and C as c: each goes to its project once [sentry.projects] gives it a」
+// 「[Claude] DSN, and to the node's own until then.」
+func TestLayesAppAndCGoToTheirProjectsOnceGivenADSN(t *testing.T) {
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 0})
+	assert.Equal(t, "qntx-go", s.projectOf("laye-app"), "laye-app has no DSN of its own here")
+	assert.Equal(t, "qntx-go", s.projectOf("c"), "c has no DSN of its own here")
+	s.sentryConfig.Projects["laye"] = "https://o0.ingest.sentry.io/1"
+	s.sentryConfig.Projects["laye-app"] = "https://o0.ingest.sentry.io/1"
+	s.sentryConfig.Projects["c"] = "https://o0.ingest.sentry.io/2"
+	assert.Equal(t, "laye", s.projectOf("laye"))
+	assert.Equal(t, "laye", s.projectOf("laye-app"))
+	assert.Equal(t, "c", s.projectOf("c"))
+}
+
 // 「[Opus 5.5] CodeRabbit on #2015: +10 counts each before it sends it. One whose count fails is not sent and stays」
 // 「[Opus 5.5] held; one Sentry does not take has its count taken back. What the answer says was sent, was counted.」
 func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {

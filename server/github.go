@@ -64,7 +64,6 @@ type gitHubHost interface {
 	approvalsFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	// 「[Fable 5.2] jobRan keeps a job that is over, for what drives a repository's bill (usage_github.go).」
 	jobRan(ctx context.Context, event string, body []byte) error
-	fixturesFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	pluginsFollowMerge(event string, body []byte) ([]string, error)
 	// What each linked subsystem reading the event answered, by name (ADR-056).
 	deliveries(ctx context.Context, event string, body []byte) map[string]any
