@@ -466,6 +466,16 @@
         "ROOT"
       ]
     },
+    "/api/herdr": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/herdr/use": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/humans/looked": {
       "x-qntx-reach": [
         "ROOT"

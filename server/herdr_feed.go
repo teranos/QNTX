@@ -100,7 +100,7 @@ func (s *QNTXServer) coresServing() []coreFeed {
 	if s.herdrCore != nil {
 		if _, arrived, err := s.herdrCore.Now(); arrived && err == nil {
 			// 「[Opus 5.5] The core new sessions start in, and each held for the sessions before.」
-			for _, core := range append([]herdr.Core{s.herdrCore.newSessions()}, s.herdrCore.cores...) {
+			for _, core := range append([]herdr.Core{s.herdrCore.newSessions()}, s.herdrCore.heldCores()...) {
 				cores = append(cores, coreFeed{core: core})
 			}
 		}

@@ -495,6 +495,39 @@ message GoogleBudget {
   string period = 7;
 }
 
+// 「[Opus 5.5] NodeHerdr is what herdr am and herdr use answer: every herdr-core this build」
+// 「[Opus 5.5] pins, the version new sessions start in, and the core hc reaches by itself.」
+message NodeHerdr {
+  // 「[Opus 5.5] Every herdr-core version this build pins.」
+  repeated HerdrVersion versions = 1;
+  // 「[Opus 5.5] The version a new session starts in.」
+  string new_sessions = 2;
+  // 「[Opus 5.5] The version the core hc reaches by itself serves; empty where it did not answer.」
+  string serves = 3;
+  // 「[Opus 5.5] Who chose the version new sessions start in; empty where it is the build's.」
+  string chosen_by = 4;
+  // 「[Opus 5.5] When it was chosen, as RFC 3339.」
+  string at = 5;
+  // 「[Opus 5.5] Why no herdr-core serves the node, where none does.」
+  string why = 6;
+}
+
+// 「[Opus 5.5] HerdrVersion is one herdr-core version a build pins, and its core on the node.」
+message HerdrVersion {
+  // 「[Opus 5.5] The version, as its release names it.」
+  string version = 1;
+  // 「[Opus 5.5] The commit its release was built from.」
+  string commit = 2;
+  // 「[Opus 5.5] Whether the build starts new sessions in it where nobody chose one.」
+  bool by_the_build = 3;
+  // 「[Opus 5.5] Whether it was fetched onto the node; a version that was not is not chosen.」
+  bool fetched = 4;
+  // 「[Opus 5.5] Why it was not fetched.」
+  string why = 5;
+  // 「[Opus 5.5] The herdr-core session its core is; empty for the core hc reaches by itself.」
+  string session = 6;
+}
+
 // NodeAnthropic is what anthropic am and anthropic set answer: the node's
 // issuer and subject that ROOT registers at Anthropic, the ids of the rule its
 // identity token is traded at, and whether Anthropic accepted it.

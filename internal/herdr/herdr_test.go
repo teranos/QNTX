@@ -256,19 +256,48 @@ func TestEnsureAllPutsEveryVersionAndPointsAtTheOneForNewSessions(t *testing.T) 
 func TestANewSessionStartsInTheChosenVersionsCore(t *testing.T) {
 	dir := "/n/herdr-core"
 	byItself := Core{HC: dir + "/current/herdr-core"}
-	chosen, held := ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23"}, dir)
-	if chosen != byItself || len(held) != 0 {
-		t.Errorf("the core serving the chosen version: new sessions in %+v, held %+v", chosen, held)
+	ours := Core{HC: dir + "/0.1.23-teranos.1/herdr-core", Session: "0.1.23-teranos.1"}
+	pinned := []string{"0.1.23", "0.1.23-teranos.1"}
+
+	chosen, held := ChooseCore(byItself, "0.1.23", "0.1.23", pinned, dir)
+	if chosen != byItself {
+		t.Errorf("the core serving the chosen version: new sessions in %+v", chosen)
 	}
-	chosen, held = ChooseCore(byItself, "0.1.23", Pin{Version: "0.1.23-teranos.1"}, dir)
-	if want := (Core{HC: dir + "/0.1.23-teranos.1/herdr-core", Session: "0.1.23-teranos.1"}); chosen != want {
-		t.Errorf("new sessions in %+v, want %+v", chosen, want)
+	if len(held) != 1 || held[0] != ours {
+		t.Errorf("every other pinned version's core is held for its sessions: %+v", held)
+	}
+
+	chosen, held = ChooseCore(byItself, "0.1.23", "0.1.23-teranos.1", pinned, dir)
+	if chosen != ours {
+		t.Errorf("new sessions in %+v, want %+v", chosen, ours)
 	}
 	if len(held) != 1 || held[0] != byItself {
-		t.Errorf("the core before is not held for its sessions: %+v", held)
+		t.Errorf("the core before is held for its sessions, and the version it serves has no second core: %+v", held)
 	}
-	chosen, held = ChooseCore(byItself, "", Pin{Version: "0.1.23"}, dir)
+
+	chosen, held = ChooseCore(byItself, "", "0.1.23", pinned, dir)
 	if chosen != byItself || len(held) != 0 {
 		t.Errorf("no core served yet: new sessions in %+v, held %+v", chosen, held)
+	}
+}
+
+// 「[Opus 5.5] Choosing again moves new sessions only: every core stays held, so a session goes on」
+// 「[Opus 5.5] where it is, whichever version was chosen after it started.」
+func TestChoosingAnotherVersionKeepsEveryCoreHeld(t *testing.T) {
+	dir := "/n/herdr-core"
+	byItself := Core{HC: dir + "/current/herdr-core"}
+	pinned := []string{"0.1.23", "0.1.23-teranos.1", "0.1.24"}
+	for _, version := range pinned {
+		chosen, held := ChooseCore(byItself, "0.1.23", version, pinned, dir)
+		all := map[Core]bool{chosen: true}
+		for _, core := range held {
+			if all[core] {
+				t.Errorf("choosing %s: %+v twice", version, core)
+			}
+			all[core] = true
+		}
+		if len(all) != len(pinned) {
+			t.Errorf("choosing %s: %d cores, one per pinned version: %+v %+v", version, len(all), chosen, held)
+		}
 	}
 }

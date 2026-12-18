@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 
 	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
@@ -14,25 +15,26 @@ import (
 // holdHerdrCore fetches the herdr-core Parity pins into dir, off the boot's own
 // time, as holdAgy does agy.
 // 「[Opus 5.5] follow is told each core that serves the node once it does: root's, and the」
-// 「[Opus 5.5] agents'.」
-func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core)) *harnessHeld {
+// 「[Opus 5.5] agents'. chosen is the version ROOT chose for new sessions, empty where ROOT chose」
+// 「[Opus 5.5] none and the build's is.」
+func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core), chosen func() (string, error)) *harnessHeld {
 	held := &harnessHeld{name: "herdr-core", fetched: make(chan struct{})}
 	spawn("agent.herdr-core", func() {
 		defer close(held.fetched)
 		pin, err := herdr.Pinned()
+		var (
+			pins   []herdr.Pin
+			failed map[string]error
+		)
 		if err != nil {
 			held.err = errors.Wrap(err, "the herdr-core this build pins did not read")
+		} else if pins, err = herdr.Pins(); err != nil {
+			held.err = errors.Wrap(err, "the herdr-cores this build pins did not read")
 		} else {
 			// 「[Opus 5.5] Every pinned version is put beside the one new sessions start in.」
-			pins, err := herdr.Pins()
-			if err != nil {
-				held.err = errors.Wrap(err, "the herdr-cores this build pins did not read")
-			} else {
-				var failed map[string]error
-				held.path, failed, held.err = herdr.EnsureAll(ctx, dir, pins)
-				for version, err := range failed {
-					logger.Errorw("a pinned herdr-core was not fetched", "version", version, "dir", dir, "error", err)
-				}
+			held.path, failed, held.err = herdr.EnsureAll(ctx, dir, pins)
+			for version, err := range failed {
+				logger.Errorw("a pinned herdr-core was not fetched", "version", version, "dir", dir, "error", err)
 			}
 		}
 		if held.err != nil {
@@ -60,28 +62,26 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 				}
 				logger.Infow("herdr-core serves this node", "hc", hc, "version", served.Version, "pid", served.Pid,
 					"keeps_running_after_logout", keeps, "linger_user", served.LingerUser)
-				// 「[Opus 5.5] A core serving another version keeps its sessions; new ones start in」
-				// 「[Opus 5.5] the pinned version's own core.」
-				held.core, held.cores = herdr.ChooseCore(byItself, served.Version, pin, dir)
-				if held.core != byItself {
-					// "i need to not get locked out ever"
-					// 「[Opus 5.5] One that does not serve is not chosen: the core before stays the one.」
-					if chosen, err := held.core.Serves(ctx); err != nil {
-						logger.Errorw("herdr-core of the pinned version does not serve, so new sessions start in the core before", "version", pin.Version,
-							"session", held.core.Session, "before", served.Version, "error", err)
-						held.core, held.cores = byItself, nil
-					} else {
-						logger.Infow("new sessions start in their version's own herdr-core", "version", chosen.Version, "session", held.core.Session, "pid", chosen.Pid,
-							"held", served.Version)
-					}
-				}
 				if served.KeepsRunningAfterLogout != nil && !*served.KeepsRunningAfterLogout {
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
 						"hint", "loginctl enable-linger "+served.LingerUser)
 				}
-				for _, core := range append([]herdr.Core{held.core}, held.cores...) {
-					follow(core)
+				h := holdingHerdr(ctx, dir, byItself, served.Version, pins, failed, follow)
+				version := pin.Version
+				if kept, err := chosen(); err != nil {
+					logger.Errorw("the herdr-core version ROOT chose for new sessions did not read, so the build's is tried", "version", version, "error", err)
+				} else if kept != "" {
+					version = kept
 				}
+				// "i need to not get locked out ever"
+				// 「[Opus 5.5] A version whose core does not serve is not chosen: new sessions start in the core」
+				// 「[Opus 5.5] hc reaches by itself.」
+				if err := h.choose(ctx, version); err != nil {
+					logger.Errorw("new sessions start in the core hc reaches by itself", "version", version, "serves", served.Version, "error", err)
+				} else {
+					logger.Infow("new sessions start in this herdr-core", "version", version, "session", h.newSessions().Session, "held", len(h.heldCores()))
+				}
+				held.herdr = h
 			}
 		}
 		if held.err != nil {
@@ -102,4 +102,109 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 		}
 	})
 	return held
+}
+
+// 「[Opus 5.5] herdrHeld is what the node holds of herdr-core once a core serves it: the core hc」
+// 「[Opus 5.5] reaches by itself and the version it serves, the pins and those not fetched, every」
+// 「[Opus 5.5] version whose core serves, and the one new sessions start in, chosen again while」
+// 「[Opus 5.5] the node runs.」
+type herdrHeld struct {
+	dir      string
+	byItself herdr.Core
+	serves   string
+	pins     []herdr.Pin
+	failed   map[string]error
+	follow   func(herdr.Core)
+
+	choosing sync.RWMutex
+	up       []string
+	chosen   string
+	core     herdr.Core
+	cores    []herdr.Core
+}
+
+// 「[Opus 5.5] holdingHerdr asks the core of every other pinned version fetched whether it serves:」
+// 「[Opus 5.5] each that does may hold sessions started before, and is followed. New sessions start」
+// 「[Opus 5.5] in byItself until a version is chosen.」
+func holdingHerdr(ctx context.Context, dir string, byItself herdr.Core, serves string, pins []herdr.Pin, failed map[string]error, follow func(herdr.Core)) *herdrHeld {
+	h := &herdrHeld{dir: dir, byItself: byItself, serves: serves, pins: pins, failed: failed, follow: follow,
+		up: []string{serves}, chosen: serves}
+	follow(byItself)
+	for _, pin := range pins {
+		if pin.Version == serves || failed[pin.Version] != nil {
+			continue
+		}
+		core := h.coreOf(pin.Version)
+		if _, err := core.Serves(ctx); err != nil {
+			continue
+		}
+		h.up = append(h.up, pin.Version)
+		follow(core)
+	}
+	h.core, h.cores = herdr.ChooseCore(byItself, serves, serves, h.up, dir)
+	return h
+}
+
+// 「[Opus 5.5] coreOf is the core version runs in.」
+func (h *herdrHeld) coreOf(version string) herdr.Core {
+	core, _ := herdr.ChooseCore(h.byItself, h.serves, version, nil, h.dir)
+	return core
+}
+
+// 「[Opus 5.5] choose has new sessions start in version's core from now on, once that core serves;」
+// 「[Opus 5.5] the sessions started before go on where they are. A version refused leaves new」
+// 「[Opus 5.5] sessions where they started.」
+func (h *herdrHeld) choose(ctx context.Context, version string) error {
+	pinned := version == h.serves
+	for _, pin := range h.pins {
+		pinned = pinned || pin.Version == version
+	}
+	if !pinned {
+		return errors.Newf("%s is not a herdr-core this build pins", version)
+	}
+	if err := h.failed[version]; err != nil {
+		return errors.Wrapf(err, "herdr-core %s was not fetched onto the node", version)
+	}
+	core := h.coreOf(version)
+	served, err := core.Serves(ctx)
+	if err != nil {
+		return errors.Wrapf(err, "herdr-core %s does not serve", version)
+	}
+	if served.Version != version {
+		return errors.Newf("herdr-core %s does not serve: its core says it is %s", version, served.Version)
+	}
+	h.choosing.Lock()
+	defer h.choosing.Unlock()
+	known := false
+	for _, up := range h.up {
+		known = known || up == version
+	}
+	if !known {
+		h.up = append(h.up, version)
+		h.follow(core)
+	}
+	h.chosen = version
+	h.core, h.cores = herdr.ChooseCore(h.byItself, h.serves, version, h.up, h.dir)
+	return nil
+}
+
+// 「[Opus 5.5] newSessions is the core a new session starts in.」
+func (h *herdrHeld) newSessions() herdr.Core {
+	h.choosing.RLock()
+	defer h.choosing.RUnlock()
+	return h.core
+}
+
+// 「[Opus 5.5] heldCores is every core held for the sessions started before.」
+func (h *herdrHeld) heldCores() []herdr.Core {
+	h.choosing.RLock()
+	defer h.choosing.RUnlock()
+	return append([]herdr.Core(nil), h.cores...)
+}
+
+// 「[Opus 5.5] chosenVersion is the version new sessions start in.」
+func (h *herdrHeld) chosenVersion() string {
+	h.choosing.RLock()
+	defer h.choosing.RUnlock()
+	return h.chosen
 }
