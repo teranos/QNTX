@@ -160,6 +160,8 @@ name = "the-node"
 # 「[Opus 5.5] island = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-island>"」
 # 「[Opus 5.5] page   = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-app>"」
 # 「[Opus 5.5] laye   = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"」
+# 「[Claude] "laye-app" = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"」
+# 「[Claude] c      = "https://<key>@<org>.ingest.<region>.sentry.io/<c>"」
 
 # "Set daily limit of 100 errors for the island per day owned by QNTX"
 # "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
