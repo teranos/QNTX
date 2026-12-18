@@ -37,7 +37,10 @@ type QNTXServer struct {
 	// nodeDB is what the node knows about itself: its identity, the passkeys at
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
-	nodeDB                *sql.DB
+	nodeDB *sql.DB
+	// storeOwn is the connection the watch asks the operational store on, and
+	// health with it; nil until the watch runs.
+	storeOwn              atomic.Pointer[storeConnection]
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
