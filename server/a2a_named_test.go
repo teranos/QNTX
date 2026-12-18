@@ -116,7 +116,7 @@ func TestANameIsServedToWhoeverReachesA2AWhereverTheyAct(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, served, "a name nobody holds was served")
 
-	served, err = srv.a2aServed(r, auth.NamespaceDefault)
+	served, err = srv.a2aServed(r, auth.NamespaceDefault())
 	require.NoError(t, err)
 	assert.False(t, served, "a namespace the caller does not act in was served")
 }

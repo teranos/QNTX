@@ -255,7 +255,8 @@ message ClaudeAm {
   string claude_code = 9;
   // Why it cannot be spoken to, when it cannot.
   string not_ready = 10;
-  // Whether Claude Code says it is signed in, by claude login.
+  // 「[Opus 5.5] Whether Claude Code says it is signed in, by claude login. Not asked, and」
+  // 「[Opus 5.5] so false, when am.toml names a plan token: the turn runs on the token.」
   bool signed_in = 11;
   // How it is signed in, as Claude Code names it, or empty when it is not.
   string auth_method = 12;

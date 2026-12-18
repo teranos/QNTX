@@ -303,7 +303,30 @@
     ]
   },
   {
+    "name": "errors_alerted",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/phones_insights.go"
+    ]
+  },
+  {
     "name": "errors_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go",
+      "server/errors_sentry_day.go",
+      "server/phones_insights.go",
+      "server/sentry_refusal_kept.go"
+    ]
+  },
+  {
+    "name": "errors_kept_days",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
@@ -319,7 +342,19 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/errors_sentry.go"
+      "server/errors_sentry.go",
+      "server/errors_sentry_day.go",
+      "server/sentry_refusal_kept.go"
+    ]
+  },
+  {
+    "name": "github_forwards",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/github_forward.go"
     ]
   },
   {
@@ -454,6 +489,36 @@
     ]
   },
   {
+    "name": "sentry_day_raised",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry_day.go"
+    ]
+  },
+  {
+    "name": "sentry_project_said",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_sentry_day.go"
+    ]
+  },
+  {
+    "name": "spans_kept",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/spans_kept.go"
+    ]
+  },
+  {
     "name": "task_logs",
     "sqlite": true,
     "duckdb": false,
@@ -464,6 +529,60 @@
       "pulse/async/worker.go",
       "pulse/schedule/task_log_store.go",
       "server/embeddings/pulse.go"
+    ]
+  },
+  {
+    "name": "usage_given",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_held",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_hits",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_jobs",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
+    ]
+  },
+  {
+    "name": "usage_limits",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage.go",
+      "server/usage_github.go"
     ]
   },
   {

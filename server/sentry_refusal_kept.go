@@ -84,14 +84,35 @@ func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error) bool
 		}
 	}
 	rows.Close()
-	if latest.ID() == "" || !send(latest) {
+	if latest.ID() == "" {
 		return
 	}
+	// 「[Opus 5.5] CodeRabbit on #2015: the ask is a real send, so a project full today is not asked with: it waits for」
+	// 「[Opus 5.5] +10 or the next UTC day, as an ordinary send does (errors_sentry.go, offerToSentry).」
+	s.errorsWrite.Lock()
+	defer s.errorsWrite.Unlock()
 	now := time.Now().UTC()
+	if project := s.projectOf(latest.Source()); project != "" {
+		today, err := s.projectDay(ctx, project, now)
+		if err != nil {
+			s.logger.Named("errors").Warnw("Sentry was not asked whether it refuses: its project's day was not read", "project", project, "error", err)
+			return
+		}
+		if today.full() {
+			s.logger.Named("errors").Infow("Sentry was not asked whether it refuses: its project's day is full", "project", project, "took", today.Took, "per_day", today.PerDay)
+			return
+		}
+	}
+	if !send(latest) {
+		return
+	}
+	// 「[Opus 5.5] CodeRabbit on #2015: the send is counted against its source's project; a row offered earlier that」
+	// 「[Opus 5.5] day keeps the source it was offered with.」
 	if _, err := s.nodeDB.ExecContext(ctx,
-		`INSERT INTO errors_to_sentry (key, day, at, priority, sent) VALUES (?, ?, ?, ?, 1)
-		 ON CONFLICT (key, day) DO UPDATE SET sent = 1`,
-		key, now.Format(time.DateOnly), now.Format(keptTime), s.priorityOf(latest.Source())); err != nil {
+		`INSERT INTO errors_to_sentry (key, day, at, priority, sent, source) VALUES (?, ?, ?, ?, 1, ?)
+		 ON CONFLICT (key, day) DO UPDATE SET sent = 1,
+		 source = CASE WHEN errors_to_sentry.source = '' THEN excluded.source ELSE errors_to_sentry.source END`,
+		key, now.Format(time.DateOnly), now.Format(keptTime), s.priorityOf(latest.Source()), latest.Source()); err != nil {
 		s.logger.Named("errors").Warnw("What Sentry was asked with was not counted against the month", "error", err)
 	}
 }

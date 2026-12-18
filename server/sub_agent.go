@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -119,6 +121,10 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 		s.logger.Warnw("am.toml names Claude Code under [agent.root] itself, the way it was named before [agent.root.claude]: read as [agent.root.claude], move it there",
 			"keys", moved)
 	}
+	if unread := root.UnreadKeys(); len(unread) > 0 {
+		s.logger.Warnw("am.toml names an effort, which the node does not read: the Node Agent runs at effort "+effort.Node+", and nothing on the node runs below "+effort.Least+"; take these keys out of am.toml",
+			"keys", unread)
+	}
 	// 「[Opus 5.5] A Node Agent named in any harness is one: Claude Code no more than the others.」
 	if !root.Named() {
 		return nil
@@ -144,7 +150,14 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	}
 	// Every node with a Node Agent holds herdr-core, the terminal runtime its
 	// agents are to live in, at the release Parity pins.
-	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger)
+	s.herdrCore = holdHerdrCore(s.ctx, filepath.Join(filepath.Dir(dir), "herdr-core"), s.wg.Go, s.logger, s.followCore)
+	// "Kill all other agents, they are disposable. Do Phase Three now"
+	//
+	// 「[Opus 5.5] Where this node keeps an agents' core, every agent but the Node Agent」
+	// 「[Opus 5.5] lives and runs there, as qntx-agents, and nowhere else.」
+	if s.agentsCore, err = herdr.KeepsAgents(); err != nil {
+		return err
+	}
 	// No node holds Pi itself: "disable Pi tmp as a Namespace Agent and as a
 	// Node Agent". Pi is the pi plugin's to run (ADR-059), and an agent runs
 	// in it where that plugin does.
@@ -172,8 +185,7 @@ func (agentSubsystem) Init(s *QNTXServer) (err error) {
 	// the turns the node's last process left are read on.
 	in := agent.in(s.claudeHarness())
 	in.turn <- struct{}{}
-	effort := root.Claude.Effort
-	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, effort, since) })
+	s.wg.Go("agent.follow", func() { s.followLeftTurns(agent, in, effort.Node, since) })
 	return nil
 }
 

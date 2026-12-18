@@ -268,6 +268,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	tokenStore := auth.TokenStore(table)
 	s.keepLastUsed(table)
+	s.dropExpiredTokens(table)
 	s.logger.Infow("Access tokens held in the operational db",
 		"backend", s.deps.cfg.Storage.Backend,
 		"record", hasTokenRecord,
@@ -360,6 +361,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
 		// What laye releases for the Node Agent is its turn (laye_delivered.go).
 		authHandler.SetLayeDelivered(s.layeDelivered)
+		authHandler.SetLayeHandedTo(s.layeHandedTo)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)
@@ -399,6 +401,9 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
 		s.keepPresent(keeper)
 		authHandler.Present = s.peerPresent
+	}
+	if err := s.standInCluster(s.deps.cfg, authHandler.SignsForItsPeople); err != nil {
+		return err
 	}
 	// Every other door am.toml names. The node's own relying party is
 	// already the door onto default; a door that cannot work is refused here
@@ -533,6 +538,40 @@ func (s *QNTXServer) keepLastUsed(table *auth.TokenTable) {
 				return
 			case <-ticker.C:
 				flush()
+			}
+		}
+	})
+}
+
+// 「[Opus 5.5] dropExpiredTokens forgets every access token past its expiry, once the node」
+// 「[Opus 5.5] is up and then every hour, so what every boot reads is what can still be」
+// 「[Opus 5.5] presented.」
+//
+// "22,110 access tokens for 23 users"
+func (s *QNTXServer) dropExpiredTokens(table *auth.TokenTable) {
+	drop := func() {
+		started := time.Now()
+		dropped, err := table.DropExpired(started.UTC().UnixMilli())
+		if err != nil {
+			s.logger.Errorw("Expired access tokens were not all forgotten; the rest go at the next pass",
+				"dropped", dropped, "error", err)
+			return
+		}
+		if dropped > 0 {
+			s.logger.Infow("Expired access tokens forgotten",
+				"dropped", dropped, "took_ms", time.Since(started).Milliseconds())
+		}
+	}
+	s.wg.Go("auth.dropExpired", func() {
+		drop()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+				drop()
 			}
 		}
 	})

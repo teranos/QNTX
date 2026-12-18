@@ -26,7 +26,9 @@ type Pin struct {
 // its licence texts.
 const member = "herdr-core"
 
-var beside = []string{"LICENSE", "THIRD-PARTY-NOTICES"}
+// 「[Fable 5.2] A Mac's archive also holds the executable as Herdr Core.app, which l's node」
+// 「[Fable 5.2] refused as an unexpected member. The executable beside it reaches the same core.」
+var beside = []string{"LICENSE", "THIRD-PARTY-NOTICES", "Herdr Core.app/"}
 
 // PinnedVersion is the herdr-core Parity pins.
 var PinnedVersion = func() string {

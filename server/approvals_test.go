@@ -371,3 +371,15 @@ func TestACheckRunTouchesOnlyThePullRequestsAtItsHead(t *testing.T) {
 	delivered(t, s, "pull_request", pullRequest("closed", 30, "c0ffee1", ""))
 	assert.Empty(t, delivered(t, s, "check_run", checkRun("Browser", "c0ffee1", "completed", "success")))
 }
+
+// "opportunistically implement sure performance optimizations"
+//
+// A check run reads the asks of its own repository, and touches none of
+// another's, even at the same head.
+func TestACheckRunReadsOnlyItsOwnRepository(t *testing.T) {
+	s, _ := approvingServer(t)
+	delivered(t, s, "pull_request", pullRequest("opened", 31, "5ame5ha", ""))
+	delivered(t, s, "pull_request", strings.ReplaceAll(pullRequest("opened", 7, "5ame5ha", ""), "teranos/elements", "teranos/other"))
+
+	assert.Equal(t, []string{"teranos/elements#31"}, delivered(t, s, "check_run", checkRun("TypeScript", "5ame5ha", "completed", "success")))
+}

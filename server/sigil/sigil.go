@@ -231,6 +231,8 @@ func Read(sigil *protocol.Sigil, arrived map[string]any) (Sent, *protocol.Refusa
 			read = strconv.FormatBool(v)
 		case float64:
 			read = strconv.FormatFloat(v, 'f', -1, 64)
+		case json.Number:
+			read = v.String()
 		case int:
 			read = strconv.Itoa(v)
 		default:

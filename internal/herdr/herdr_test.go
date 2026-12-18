@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,12 +20,16 @@ func archive(t *testing.T, members map[string]string) []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	for _, name := range []string{"herdr-core", "LICENSE", "THIRD-PARTY-NOTICES", "extra"} {
+	for _, name := range []string{"herdr-core", "Herdr Core.app/", "Herdr Core.app/Contents/MacOS/herdr-core", "LICENSE", "THIRD-PARTY-NOTICES", "extra"} {
 		body, ok := members[name]
 		if !ok {
 			continue
 		}
-		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+		header := &tar.Header{Name: name, Mode: 0755, Size: int64(len(body)), Typeflag: tar.TypeReg}
+		if strings.HasSuffix(name, "/") {
+			header.Typeflag = tar.TypeDir
+		}
+		if err := tw.WriteHeader(header); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tw.Write([]byte(body)); err != nil {
@@ -86,6 +91,22 @@ func TestEnsureExtractsTheExecutableAndPassesTheLicences(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(dir, "current", "herdr-core")); string(got) != "#!/bin/sh\n" {
 		t.Fatalf("current/herdr-core is %q", got)
+	}
+}
+
+// 「[Opus 5.5, Fable 5.2] A Mac's archive holds the executable twice: alone, and as Herdr Core.app.」
+func TestEnsurePassesTheAppAMacsArchiveHolds(t *testing.T) {
+	p := pinFor(t, archive(t, map[string]string{"herdr-core": "alone", "Herdr Core.app/": "", "Herdr Core.app/Contents/MacOS/herdr-core": "in the app", "LICENSE": "apache"}))
+	dir := t.TempDir()
+	path, err := p.Ensure(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "alone" {
+		t.Fatalf("extracted %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "9.9.9", "Herdr Core.app")); !os.IsNotExist(err) {
+		t.Fatalf("Herdr Core.app was written: %v", err)
 	}
 }
 

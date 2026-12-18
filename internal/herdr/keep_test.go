@@ -2,66 +2,96 @@ package herdr
 
 import (
 	"context"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	errors "github.com/teranos/sacred-error"
 )
 
-func TestACoreThatListensIsKeptAsItIs(t *testing.T) {
-	home, err := os.MkdirTemp("/tmp", "hc")
-	if err != nil {
+// 「[Fable 5.2] standInHC is an hc whose `connect` keeps the line it is asked and answers with answer.」
+func standInHC(t *testing.T, answer string) (hc, asked string) {
+	t.Helper()
+	dir := t.TempDir()
+	hc, asked = filepath.Join(dir, "hc"), filepath.Join(dir, "asked")
+	script := "#!/bin/sh\n[ \"$1\" = connect ] || exit 2\nread -r line\nprintf '%s\\n' \"$line\" > '" + asked + "'\nprintf '%s\\n' '" + answer + "'\n"
+	if err := os.WriteFile(hc, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(home) })
-	t.Setenv("XDG_STATE_HOME", "")
-	socket := Socket(home)
-	if err := os.MkdirAll(filepath.Dir(socket), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	listener, err := net.Listen("unix", socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
+	return hc, asked
+}
 
-	started, err := Keep(context.Background(), filepath.Join(home, "no-such-herdr-core"), home)
-	if err != nil || started {
-		t.Fatalf("a listening core was not kept as it is: started %v, %v", started, err)
+// 「[Fable 5.2] On T and K the node dialed a socket herdr-core did not listen at. The core」
+// 「[Fable 5.2] is asked through hc's own connect, which finds it.」
+func TestTheNodesCoreIsAskedThroughHC(t *testing.T) {
+	hc, asked := standInHC(t, `{"jsonrpc":"2.0","id":1,"result":{"version":"0.1.23","pid":7,"keeps_running_after_logout":false,"logout_linger_user":"qntx"}}`)
+	served, err := Core{HC: hc}.Serves(context.Background())
+	if err != nil {
+		t.Fatalf("Serves: %v", err)
+	}
+	if served.Version != "0.1.23" || served.Pid != 7 || served.KeepsRunningAfterLogout == nil || *served.KeepsRunningAfterLogout || served.LingerUser != "qntx" {
+		t.Errorf("the core said %+v of itself", served)
+	}
+	said, err := os.ReadFile(asked)
+	if err != nil || !strings.Contains(string(said), `"method":"server.status"`) {
+		t.Errorf("hc connect was asked %q: %v", said, err)
+	}
+}
+
+func TestWhatHerdrCoreRefusesIsSaidInItsOwnWords(t *testing.T) {
+	hc, _ := standInHC(t, `{"jsonrpc":"2.0","id":1,"error":{"code":-32000,"data":{"kind":"not_found"},"message":"no terminal nope"}}`)
+	err := Core{HC: hc}.Call(context.Background(), "terminal.get", map[string]any{"terminal": "nope"}, nil)
+	var refused *Refused
+	if !errors.As(err, &refused) || refused.Kind != "not_found" || refused.Message != "no terminal nope" {
+		t.Errorf("the refusal read as %v", err)
+	}
+}
+
+func TestACoreNobodyHoldsIsNotAsked(t *testing.T) {
+	if err := (Core{}).Call(context.Background(), "server.status", map[string]any{}, nil); err == nil {
+		t.Error("a core with no hc and no socket was asked")
 	}
 }
 
 func TestNoCoreListensWhereNoneWasStarted(t *testing.T) {
-	if Serving(filepath.Join(t.TempDir(), "default.sock")) {
+	if listens(filepath.Join(t.TempDir(), "default.sock")) {
 		t.Fatal("a socket nobody listens at was said to serve")
 	}
 }
 
-func TestTheSocketIsWhereHerdrCoreKeepsItsState(t *testing.T) {
-	t.Setenv("XDG_STATE_HOME", "")
-	if got := Socket("/root"); got != "/root/.local/state/herdr-core/default/default.sock" {
-		t.Errorf("the socket is %s", got)
-	}
-	t.Setenv("XDG_STATE_HOME", "/var/state")
-	if got := Socket("/root"); got != "/var/state/herdr-core/default/default.sock" {
-		t.Errorf("the socket is %s", got)
-	}
-}
-
-func TestTheAgentsCoreRunsAsItsOwnUserApartFromTheNode(t *testing.T) {
+func TestTheAgentsCoreRunsAsQntxHcApartFromTheAgents(t *testing.T) {
 	got := strings.Join(agentsArgs(AgentsBinary), " ")
 	for _, want := range []string{
-		"--unit qntx-agents-herdr-core", "--uid=qntx-agents", "--gid=qntx-agents",
-		"--setenv=HOME=/var/lib/qntx-agents", "-p KillMode=process",
+		"--unit qntx-hc-herdr-core", "--uid=qntx-hc", "--gid=qntx-hc",
+		"--setenv=HOME=/var/lib/qntx-hc", "-p KillMode=process",
 		"/usr/local/libexec/qntx/herdr-core serve",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("systemd-run is given %q, without %q", got, want)
 		}
 	}
-	if AgentsSocket() != "/var/lib/qntx-agents/.local/state/herdr-core/default/default.sock" {
+	if strings.Contains(got, "qntx-agents") {
+		t.Errorf("the core is run with the agents' user in %q", got)
+	}
+	if AgentsSocket() != "/var/lib/qntx-hc/.local/state/herdr-core/default/default.sock" {
 		t.Errorf("the agents' socket is %s", AgentsSocket())
+	}
+}
+
+func TestQntxHcMayStartOnlyClaudeAsTheAgents(t *testing.T) {
+	if got := sudoersRule(); got != "qntx-hc ALL=(qntx-agents) CWD=* NOPASSWD:SETENV: /usr/local/libexec/qntx/claude\n" {
+		t.Errorf("the sudoers rule is %q", got)
+	}
+}
+
+// 「[Opus 5.5] The core cannot enter an agent's home, so sudo enters it as qntx-agents.」
+func TestAnAgentIsStartedAsQntxAgentsThroughTheOneRule(t *testing.T) {
+	got := strings.Join(AsAgents("/var/lib/qntx-agents/agents/elements/chat:node", []string{"--model", "m"}), " ")
+	if got != "/usr/bin/sudo -n -E -H -u qntx-agents -D /var/lib/qntx-agents/agents/elements/chat:node "+
+		"XDG_CONFIG_HOME=/var/lib/qntx-agents/.config XDG_STATE_HOME=/var/lib/qntx-agents/.local/state HC_TERMINAL_SOCKET= "+
+		"/usr/local/libexec/qntx/claude --model m" {
+		t.Errorf("an agent is started with %q", got)
 	}
 }
 

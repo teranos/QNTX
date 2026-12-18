@@ -102,7 +102,7 @@ func TestATokenRemembersWhoMintedIt(t *testing.T) {
 	grant, live := store.Lookup(sha256Hex(resp.Token))
 	require.True(t, live)
 	assert.Equal(t, mastodonAccount, grant.MintedBy)
-	assert.Equal(t, []string{NamespaceDefault}, grant.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, grant.Namespaces)
 }
 
 // The node opens a namespace on the first request that names it, so a token

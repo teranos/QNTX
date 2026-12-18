@@ -128,6 +128,8 @@ var githubRoutes = map[string]githubRoute{
 	"ListJobsForAWorkflowRunAttempt": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs", query: []string{"per_page", "page"}, body: noBody{}},
 	// https://docs.github.com/en/rest/actions/workflow-jobs?apiVersion=2026-03-10#list-jobs-for-a-workflow-run
 	"ListJobsForAWorkflowRun": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/runs/{run_id}/jobs", query: []string{"filter", "per_page", "page"}, body: noBody{}},
+	// 「[Fable 5.2] https://docs.github.com/en/rest/actions/self-hosted-runners?apiVersion=2026-03-10#create-configuration-for-a-just-in-time-runner-for-a-repository」
+	"CreateConfigurationForAJustInTimeRunnerForARepository": {method: http.MethodPost, path: "/repos/{owner}/{repo}/actions/runners/generate-jitconfig", body: jsonBody{"name", "runner_group_id", "labels", "work_folder"}},
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#list-artifacts-for-a-repository
 	"ListArtifactsForARepository": {method: http.MethodGet, path: "/repos/{owner}/{repo}/actions/artifacts", query: []string{"per_page", "page", "name"}, body: noBody{}},
 	// https://docs.github.com/en/rest/actions/artifacts?apiVersion=2026-03-10#get-an-artifact
@@ -384,6 +386,15 @@ var githubRoutes = map[string]githubRoute{
 
 	// https://docs.github.com/en/rest/git/refs?apiVersion=2026-03-10#create-a-reference
 	"CreateAReference": {method: http.MethodPost, path: "/repos/{owner}/{repo}/git/refs", body: jsonBody{"ref", "sha"}},
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-an-organization」
+	"GetBillingUsageReportForAnOrganization": {method: http.MethodGet, path: "/organizations/{org}/settings/billing/usage", query: []string{"year", "month", "day"}, body: noBody{}},
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/usage?apiVersion=2026-03-10#get-billing-usage-report-for-a-user」
+	"GetBillingUsageReportForAUser": {method: http.MethodGet, path: "/users/{username}/settings/billing/usage", query: []string{"year", "month", "day"}, body: noBody{}},
+	// 「[Fable 5.2] https://docs.github.com/en/rest/billing/budgets?apiVersion=2026-03-10#get-all-budgets-for-an-organization」
+	"GetAllBudgetsForAnOrganization": {method: http.MethodGet, path: "/organizations/{org}/settings/billing/budgets", query: []string{"page", "per_page", "scope"}, body: noBody{}},
+	"CreateABudgetForAnOrganization": {method: http.MethodPost, path: "/organizations/{org}/settings/billing/budgets", body: jsonBody{"budget_amount", "prevent_further_usage", "budget_alerting", "budget_scope", "budget_entity_name", "budget_type", "budget_product_sku"}},
+	"UpdateABudgetForAnOrganization": {method: http.MethodPatch, path: "/organizations/{org}/settings/billing/budgets/{budget_id}", body: jsonBody{"budget_amount"}},
+	"DeleteABudgetForAnOrganization": {method: http.MethodDelete, path: "/organizations/{org}/settings/billing/budgets/{budget_id}", body: noBody{}},
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#list-deliveries-for-an-app-webhook
 	"ListDeliveriesForAnAppWebhook": {method: http.MethodGet, path: "/app/hook/deliveries", query: []string{"per_page", "cursor", "status"}, asApp: true, body: noBody{}},
 	// https://docs.github.com/en/rest/apps/webhooks?apiVersion=2026-03-10#redeliver-a-delivery-for-an-app-webhook
@@ -630,6 +641,10 @@ func (s *GitHubServer) ListJobsForAWorkflowRunAttempt(ctx context.Context, req *
 
 func (s *GitHubServer) ListJobsForAWorkflowRun(ctx context.Context, req *protocol.GitHubListJobsForAWorkflowRunRequest) (*protocol.GitHubListJobsForAWorkflowRunAttemptResponse, error) {
 	return githubAnswer(s, ctx, "ListJobsForAWorkflowRun", req, &protocol.GitHubListJobsForAWorkflowRunAttemptResponse{})
+}
+
+func (s *GitHubServer) CreateConfigurationForAJustInTimeRunnerForARepository(ctx context.Context, req *protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest) (*protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse, error) {
+	return githubAnswer(s, ctx, "CreateConfigurationForAJustInTimeRunnerForARepository", req, &protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse{})
 }
 
 func (s *GitHubServer) ListArtifactsForARepository(ctx context.Context, req *protocol.GitHubListArtifactsForARepositoryRequest) (*protocol.GitHubListArtifactsForARepositoryResponse, error) {
@@ -1138,6 +1153,30 @@ func (s *GitHubServer) DeleteAFile(ctx context.Context, req *protocol.GitHubDele
 
 func (s *GitHubServer) CreateAReference(ctx context.Context, req *protocol.GitHubCreateAReferenceRequest) (*protocol.GitHubCreateAReferenceResponse, error) {
 	return githubAnswer(s, ctx, "CreateAReference", req, &protocol.GitHubCreateAReferenceResponse{})
+}
+
+func (s *GitHubServer) GetBillingUsageReportForAnOrganization(ctx context.Context, req *protocol.GitHubGetBillingUsageReportForAnOrganizationRequest) (*protocol.GitHubGetBillingUsageReportForAnOrganizationResponse, error) {
+	return githubAnswer(s, ctx, "GetBillingUsageReportForAnOrganization", req, &protocol.GitHubGetBillingUsageReportForAnOrganizationResponse{})
+}
+
+func (s *GitHubServer) GetBillingUsageReportForAUser(ctx context.Context, req *protocol.GitHubGetBillingUsageReportForAUserRequest) (*protocol.GitHubGetBillingUsageReportForAUserResponse, error) {
+	return githubAnswer(s, ctx, "GetBillingUsageReportForAUser", req, &protocol.GitHubGetBillingUsageReportForAUserResponse{})
+}
+
+func (s *GitHubServer) GetAllBudgetsForAnOrganization(ctx context.Context, req *protocol.GitHubGetAllBudgetsForAnOrganizationRequest) (*protocol.GitHubGetAllBudgetsForAnOrganizationResponse, error) {
+	return githubAnswer(s, ctx, "GetAllBudgetsForAnOrganization", req, &protocol.GitHubGetAllBudgetsForAnOrganizationResponse{})
+}
+
+func (s *GitHubServer) CreateABudgetForAnOrganization(ctx context.Context, req *protocol.GitHubCreateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error) {
+	return githubAnswer(s, ctx, "CreateABudgetForAnOrganization", req, &protocol.GitHubCreateABudgetForAnOrganizationResponse{})
+}
+
+func (s *GitHubServer) UpdateABudgetForAnOrganization(ctx context.Context, req *protocol.GitHubUpdateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error) {
+	return githubAnswer(s, ctx, "UpdateABudgetForAnOrganization", req, &protocol.GitHubCreateABudgetForAnOrganizationResponse{})
+}
+
+func (s *GitHubServer) DeleteABudgetForAnOrganization(ctx context.Context, req *protocol.GitHubDeleteABudgetForAnOrganizationRequest) (*protocol.GitHubDeleteABudgetForAnOrganizationResponse, error) {
+	return githubAnswer(s, ctx, "DeleteABudgetForAnOrganization", req, &protocol.GitHubDeleteABudgetForAnOrganizationResponse{})
 }
 
 func (s *GitHubServer) ListDeliveriesForAnAppWebhook(ctx context.Context, req *protocol.GitHubListDeliveriesForAnAppWebhookRequest) (*protocol.GitHubListDeliveriesForAnAppWebhookResponse, error) {

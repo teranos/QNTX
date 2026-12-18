@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	netpprof "net/http/pprof"
@@ -25,7 +26,30 @@ func pprofMux() *http.ServeMux {
 	mux.HandleFunc(pprofPrefix+"profile", netpprof.Profile)
 	mux.HandleFunc(pprofPrefix+"symbol", netpprof.Symbol)
 	mux.HandleFunc(pprofPrefix+"trace", netpprof.Trace)
+	mux.HandleFunc(duckdbMemoryPath, serveDuckdbMemory)
 	return mux
+}
+
+// "right, so we know its QNTX itself that is memory hungry for some reason"
+// "DuckDB can report both itself from inside QNTX, through its duckdb_memory() and current_setting('memory_limit'), but QNTX exposes neither today."
+// "Seems usefull"
+
+// 「[Opus 5.5] duckdbMemoryPath answers beside pprof, on the loopback listener, so it is」
+// 「[Opus 5.5] read from the box even when the public side does not answer.」
+const duckdbMemoryPath = "/debug/duckdb/memory"
+
+// 「[Opus 5.5] serveDuckdbMemory answers every DuckDB open in this process, each with what」
+// 「[Opus 5.5] it says of its memory_limit, threads and duckdb_memory().」
+func serveDuckdbMemory(w http.ResponseWriter, _ *http.Request) {
+	said, err := duckdbMemory()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(said); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 // servePprof runs the profiling endpoints on their own loopback listener. A
