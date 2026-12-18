@@ -12,9 +12,10 @@
         "RELEASE": "${{ github.event_name == 'pull_request' && format('built-pull-{0}', github.event.pull_request.number) || format('built-{0}', github.ref_name) }}"
       },
       "if": "!(github.event.action == 'closed') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)",
-      "name": "head names the commit the tree is of",
+      "name": "head names the commit both trees are of",
       "needs": [
-        "tree"
+        "tree",
+        "tree-macos"
       ],
       "runs-on": "ubuntu-latest",
       "steps": [
@@ -117,6 +118,68 @@
           ]
         }
       }
+    },
+    "tree-macos": {
+      "env": {
+        "COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}",
+        "GH_TOKEN": "${{ github.token }}",
+        "RELEASE": "${{ github.event_name == 'pull_request' && format('built-pull-{0}', github.event.pull_request.number) || format('built-{0}', github.ref_name) }}"
+      },
+      "if": "!(github.event.action == 'closed') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)",
+      "name": "QNTX, as a tree a Mac is put",
+      "runs-on": "macos-latest",
+      "steps": [
+        {
+          "name": "Checkout repository",
+          "uses": "actions/checkout@v5",
+          "with": {
+            "fetch-depth": 0,
+            "ref": "${{ github.event.pull_request.head.sha || github.sha }}"
+          }
+        },
+        {
+          "id": "version",
+          "name": "Compute version tag",
+          "run": "echo \"tag=$(git describe --tags --match 'v*' --dirty)\" >> \"$GITHUB_OUTPUT\"\n"
+        },
+        {
+          "uses": "actions/setup-go@v5",
+          "with": {
+            "go-version-file": "go.mod"
+          }
+        },
+        {
+          "name": "Install Nix",
+          "uses": "cachix/install-nix-action@v30",
+          "with": {
+            "extra_nix_config": "experimental-features = nix-command flakes\n"
+          }
+        },
+        {
+          "name": "Setup Cachix",
+          "uses": "cachix/cachix-action@v14",
+          "with": {
+            "authToken": "${{ secrets.CACHIX_AUTH_TOKEN }}",
+            "name": "qntx"
+          }
+        },
+        {
+          "name": "The Rust libraries, static, and ats.wasm",
+          "run": "FFI=$(nix build .#ats-ffi --print-out-paths --no-link --print-build-logs)\nWASM=$(nix build .#ats-wasm --print-out-paths --no-link --print-build-logs)\nmkdir -p target/release\ncp \"$FFI/lib/libats_sqlite.a\" \"$FFI/lib/libats_etcd.a\" target/release/\ncp \"$WASM/lib/ats.wasm\" ats/wasm/ats.wasm\n"
+        },
+        {
+          "name": "The tree",
+          "run": "VERSION=github.com/teranos/QNTX/internal/version\nFLAGS=\"-X '$VERSION.VersionTag=${{ steps.version.outputs.tag }}' -X '$VERSION.BuildTime=built' -X '$VERSION.CommitHash=$COMMIT'\"\nmkdir tree\ngo build -tags rustsqlite,qntxwasm,rustetcd -ldflags=\"$FLAGS\" -o tree/qntx ./cmd/qntx\ngo build -tags rustsqlite,qntxwasm,rustetcd -ldflags=\"$FLAGS\" -o tree/qntx-claude-plugin ./plugins/claude\nfor b in tree/qntx tree/qntx-claude-plugin; do\n  otool -L \"$b\"\n  if otool -L \"$b\" | tail -n +2 | grep -v -q -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/'; then\n    echo \"$b asks what a Mac does not hold\"\n    exit 1\n  fi\ndone\nprintf '%s\\n' \"$COMMIT\" > tree/commit\ntar -czf \"QNTX-aarch64-macos-$COMMIT.tar.gz\" -C tree .\nls -l \"QNTX-aarch64-macos-$COMMIT.tar.gz\"\n"
+        },
+        {
+          "name": "It starts from the tree, opened where nothing was built",
+          "run": "mkdir -p \"$RUNNER_TEMP/opened\"\ntar -xzf \"QNTX-aarch64-macos-$COMMIT.tar.gz\" -C \"$RUNNER_TEMP/opened\"\ntest \"$(cat \"$RUNNER_TEMP/opened/commit\")\" = \"$COMMIT\"\ncd \"$RUNNER_TEMP\"\nenv -i HOME=\"$RUNNER_TEMP\" PATH=/usr/bin:/bin \"$RUNNER_TEMP/opened/qntx\" version\n"
+        },
+        {
+          "name": "On the release a machine asks",
+          "run": "for wait in $(seq 1 30); do\n  gh release view \"$RELEASE\" > /dev/null 2>&1 && break\n  sleep 10\ndone\ngh release upload \"$RELEASE\" \"QNTX-aarch64-macos-$COMMIT.tar.gz\" --clobber\n"
+        }
+      ]
     }
   },
   "name": "Built",

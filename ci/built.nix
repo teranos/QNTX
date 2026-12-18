@@ -14,9 +14,10 @@
 # 「[Fable 5.2] newest. A pull request has built-pull-<number>, laid out the same, while it is」
 # 「[Fable 5.2] open; it goes when the pull request closes.」
 #
-# "the mac build isnt critical"
-# "the linux ones are"
-# 「[Fable 5.2] An arm64 Mac's tree is built by ci/built-mac.nix, and nothing here waits for it.」
+# "Memory contention on this machine remains to be a big blocking issue"
+# 「[Opus 5.5] And for an arm64 Mac, QNTX-aarch64-macos-<commit>.tar.gz: a Mac that built QNTX」
+# 「[Opus 5.5] itself spent hours of its own memory on it, 2026-12-12, with its swap at 14945 of」
+# 「[Opus 5.5] 15360 MB. head names a commit once both trees of it are on the release.」
 #
 # 「[Fable 5.2] The tree is the tarball Branch Latest ships (docs/release.md), built and packaged by」
 # 「[Fable 5.2] its own steps, taken from ci/branch-latest.nix by their names, with `commit` beside」
@@ -155,13 +156,106 @@ in
     ];
   };
 
-  # "it doesnt need to block us"
-  # 「[Fable 5.2] head names the commit once its Linux tree is on the release. A Mac that asks before」
-  # 「[Fable 5.2] its own is there keeps what stands, and asks again. The six newest trees are kept.」
-  jobs.head = {
-    name = "head names the commit the tree is of";
+  # "Memory contention on this machine remains to be a big blocking issue"
+  # "the general tendency or move, is to go from homebrew to homemanager"
+  # 「[Opus 5.5] QNTX for an arm64 Mac as the Mac built it for itself: the Rust libraries static,」
+  # 「[Opus 5.5] ats.wasm for wazero, and qntx and qntx-claude-plugin built with rustsqlite,」
+  # 「[Opus 5.5] qntxwasm and rustetcd, by the Go go.mod names and the Mac's own linker. It asks」
+  # 「[Opus 5.5] only what every Mac holds (/usr/lib, /System).」
+  jobs.tree-macos = {
+    name = "QNTX, as a tree a Mac is put";
     "if" = "!(${closed}) && ${ours}";
-    needs = [ "tree" ];
+    runs-on = "macos-latest";
+    env = {
+      COMMIT = commit;
+      RELEASE = release;
+      GH_TOKEN = "\${{ github.token }}";
+    };
+    steps = [
+      {
+        name = "Checkout repository";
+        uses = "actions/checkout@v5";
+        "with" = {
+          ref = commit;
+          # 「[Fable 5.2] The tags, so git describe names the build by the one it is past.」
+          fetch-depth = 0;
+        };
+      }
+      (step "Compute version tag")
+      {
+        uses = "actions/setup-go@v5";
+        "with".go-version-file = "go.mod";
+      }
+      {
+        name = "Install Nix";
+        # 「[Opus 5.5] v30, as darwin-cache runs nix on macos-latest: v26 failed to install there.」
+        uses = "cachix/install-nix-action@v30";
+        "with".extra_nix_config = ''
+          experimental-features = nix-command flakes
+        '';
+      }
+      (step "Setup Cachix")
+      {
+        # 「[Opus 5.5] The Rust libraries and ats.wasm as QNTX's flake builds them for aarch64-darwin,」
+        # 「[Opus 5.5] from cachix where Branch Latest's darwin-cache put them; nothing of Homebrew.」
+        name = "The Rust libraries, static, and ats.wasm";
+        run = ''
+          FFI=$(nix build .#ats-ffi --print-out-paths --no-link --print-build-logs)
+          WASM=$(nix build .#ats-wasm --print-out-paths --no-link --print-build-logs)
+          mkdir -p target/release
+          cp "$FFI/lib/libats_sqlite.a" "$FFI/lib/libats_etcd.a" target/release/
+          cp "$WASM/lib/ats.wasm" ats/wasm/ats.wasm
+        '';
+      }
+      {
+        name = "The tree";
+        run = ''
+          VERSION=github.com/teranos/QNTX/internal/version
+          FLAGS="-X '$VERSION.VersionTag=''${{ steps.version.outputs.tag }}' -X '$VERSION.BuildTime=built' -X '$VERSION.CommitHash=$COMMIT'"
+          mkdir tree
+          go build -tags rustsqlite,qntxwasm,rustetcd -ldflags="$FLAGS" -o tree/qntx ./cmd/qntx
+          go build -tags rustsqlite,qntxwasm,rustetcd -ldflags="$FLAGS" -o tree/qntx-claude-plugin ./plugins/claude
+          for b in tree/qntx tree/qntx-claude-plugin; do
+            otool -L "$b"
+            if otool -L "$b" | tail -n +2 | grep -v -q -e '^[[:space:]]*/usr/lib/' -e '^[[:space:]]*/System/Library/'; then
+              echo "$b asks what a Mac does not hold"
+              exit 1
+            fi
+          done
+          printf '%s\n' "$COMMIT" > tree/commit
+          tar -czf "QNTX-aarch64-macos-$COMMIT.tar.gz" -C tree .
+          ls -l "QNTX-aarch64-macos-$COMMIT.tar.gz"
+        '';
+      }
+      {
+        name = "It starts from the tree, opened where nothing was built";
+        run = ''
+          mkdir -p "$RUNNER_TEMP/opened"
+          tar -xzf "QNTX-aarch64-macos-$COMMIT.tar.gz" -C "$RUNNER_TEMP/opened"
+          test "$(cat "$RUNNER_TEMP/opened/commit")" = "$COMMIT"
+          cd "$RUNNER_TEMP"
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin "$RUNNER_TEMP/opened/qntx" version
+        '';
+      }
+      {
+        name = "On the release a machine asks";
+        run = ''
+          for wait in $(seq 1 30); do
+            gh release view "$RELEASE" > /dev/null 2>&1 && break
+            sleep 10
+          done
+          gh release upload "$RELEASE" "QNTX-aarch64-macos-$COMMIT.tar.gz" --clobber
+        '';
+      }
+    ];
+  };
+
+  # 「[Opus 5.5] head names the commit once both its trees are on the release, so a machine that」
+  # 「[Opus 5.5] asks finds its own. The three newest commits' trees are kept.」
+  jobs.head = {
+    name = "head names the commit both trees are of";
+    "if" = "!(${closed}) && ${ours}";
+    needs = [ "tree" "tree-macos" ];
     runs-on = "ubuntu-latest";
     env = {
       COMMIT = commit;
