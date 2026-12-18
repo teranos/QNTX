@@ -23,7 +23,7 @@ import (
 func LoadPluginsFromRecords(ctx context.Context, manager *PluginManager, records PluginRecords, cfg *config.Config, logger *zap.SugaredLogger) error {
 	known, err := records.Plugins()
 	if err != nil {
-		return errors.Wrapf(err, "failed to read the plugin records to load from %v", cfg.Plugin.Paths)
+		return errors.Wrapf(err, "failed to read the plugin records to load from %s", PluginsDir)
 	}
 	args := make(map[string][]string)
 	var pluginNames []string
@@ -48,7 +48,7 @@ func LoadPluginsFromRecords(ctx context.Context, manager *PluginManager, records
 	// Sort plugin names for deterministic iteration
 	sort.Strings(pluginNames)
 	enabled := len(pluginNames) + len(failedPlugins)
-	searchPaths := cfg.Plugin.Paths
+	searchPaths := []string{PluginsDir}
 
 	var pluginConfigs []PluginConfig
 	for _, pluginName := range pluginNames {
@@ -117,7 +117,7 @@ func recordArgs(record PluginRecord) ([]string, error) {
 	return args, nil
 }
 
-// discoverPlugin finds a plugin binary in the configured search paths.
+// discoverPlugin finds a plugin binary in searchPaths.
 func discoverPlugin(name string, searchPaths []string, logger *zap.SugaredLogger) (PluginConfig, error) {
 	// Expand and validate paths using go-getter's detection
 	expandedPaths := make([]string, 0, len(searchPaths))
@@ -188,7 +188,7 @@ func discoverPlugin(name string, searchPaths []string, logger *zap.SugaredLogger
 	}
 
 	err := errors.Newf("plugin binary not found in search paths: %s (%s)", strings.Join(expandedPaths, ", "), strings.Join(passed, "; "))
-	return PluginConfig{}, errors.WithHintf(err, "the runner installs a build of '%s' when its workflow's package step lands one; or install the binary to one of those paths, or add its path to [plugin] paths", name)
+	return PluginConfig{}, errors.WithHintf(err, "the runner installs a build of '%s' when its workflow's package step lands one, or the node builds it from its record", name)
 }
 
 // nativePluginInDir looks for an executable plugin binary inside dir, trying
