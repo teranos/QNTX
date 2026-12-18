@@ -85,9 +85,11 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 
 	own := s.watchConnection()
 	if own != nil {
-		defer func() { sqlclose.Log(own.Close(), s.logger, "the watch's connection to the operational store") }()
+		defer func() { sqlclose.Log(own.conn.Close(), s.logger, "the watch's connection to the operational store") }()
+		s.storeOwn.Store(own)
+		defer s.storeOwn.Store(nil)
 	}
-	var queued bool                 // What asks the store waits for a connection to it, and that was said.
+	var queued bool                // What asks the store waits for a connection to it, and that was said.
 	var waitedBefore time.Duration // What the pool's callers had waited in all at the last tick.
 
 	var stalled time.Time // When the store stopped answering within p.sentry; zero while it does.
@@ -149,6 +151,13 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 	}
 }
 
+// storeConnection is a connection to the operational store that only questions
+// of whether it answers are asked on, one at a time.
+type storeConnection struct {
+	conn  *sql.Conn
+	asked chan struct{}
+}
+
 // watchConnection is the connection the watch asks the store on, one more than
 // the pool had, so that what used the pool has what it had.
 //
@@ -161,7 +170,7 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 //
 // A store opened with one connection has none to spare, and is asked through
 // the pool as before.
-func (s *QNTXServer) watchConnection() *sql.Conn {
+func (s *QNTXServer) watchConnection() *storeConnection {
 	had := s.nodeDB.Stats().MaxOpenConnections
 	if had == 1 {
 		return nil
@@ -175,18 +184,25 @@ func (s *QNTXServer) watchConnection() *sql.Conn {
 			"error", err, "pool", s.operationalPool().String())
 		return nil
 	}
-	return own
+	return &storeConnection{conn: own, asked: make(chan struct{}, 1)}
 }
 
 // askTheStore asks the operational store what it holds, which opens a read on
 // it. Through the pool the question is whether a connection comes free: the
 // driver has no ping, and nothing is asked of the store.
-func (s *QNTXServer) askTheStore(ctx context.Context, own *sql.Conn) error {
+func (s *QNTXServer) askTheStore(ctx context.Context, own *storeConnection) error {
 	if own == nil {
 		return s.nodeDB.PingContext(ctx)
 	}
+	// One question at a time: health asks on this connection too.
+	select {
+	case own.asked <- struct{}{}:
+		defer func() { <-own.asked }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	var tables int
-	return own.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master").Scan(&tables)
+	return own.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master").Scan(&tables)
 }
 
 // sayTheQueue says when what asks the store has waited p.sentry or more for a
@@ -210,7 +226,7 @@ func (s *QNTXServer) sayTheQueue(p operationalPatience, queued bool, before time
 // askOperationalStore asks the operational store and waits up to p.die for
 // the answer, saying so at p.sentry and mailing ROOT every p.mailEvery. It says
 // whether ROOT was mailed.
-func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock, asked time.Time, own *sql.Conn, root func() *services.MailRecipient, lastMailed *time.Time) (time.Duration, bool, error) {
+func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock, asked time.Time, own *storeConnection, root func() *services.MailRecipient, lastMailed *time.Time) (time.Duration, bool, error) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 

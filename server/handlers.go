@@ -300,7 +300,11 @@ func (s *QNTXServer) health(ctx context.Context) (int, string) {
 	if s.nodeDB == nil {
 		return http.StatusServiceUnavailable, "down"
 	}
-	if err := s.nodeDB.PingContext(ctx); err != nil {
+	// "K can be healthy and stable and i know it"
+	// 「[Opus 5.5] Asked on the watch's own connection, once the watch runs: through the pool, health was」
+	// 「[Opus 5.5] whether a connection came free. On 2026-12-18 k's answered nothing for 12 s and more behind」
+	// 「[Opus 5.5] the node's own writers, while its store answered.」
+	if err := s.askTheStore(ctx, s.storeOwn.Load()); err != nil {
 		s.logger.Errorw("health: the operational store is unreadable", "error", err)
 		return http.StatusServiceUnavailable, "down"
 	}
