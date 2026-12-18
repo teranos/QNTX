@@ -56,6 +56,9 @@ type usageAsker interface {
 	ListRepositoryWorkflows(context.Context, *protocol.GitHubListRepositoryWorkflowsRequest) (*protocol.GitHubListRepositoryWorkflowsResponse, error)
 	DisableAWorkflow(context.Context, *protocol.GitHubDisableAWorkflowRequest) (*protocol.GitHubDisableAWorkflowResponse, error)
 	EnableAWorkflow(context.Context, *protocol.GitHubEnableAWorkflowRequest) (*protocol.GitHubEnableAWorkflowResponse, error)
+	CreateABudgetForAnOrganization(context.Context, *protocol.GitHubCreateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error)
+	UpdateABudgetForAnOrganization(context.Context, *protocol.GitHubUpdateABudgetForAnOrganizationRequest) (*protocol.GitHubCreateABudgetForAnOrganizationResponse, error)
+	DeleteABudgetForAnOrganization(context.Context, *protocol.GitHubDeleteABudgetForAnOrganizationRequest) (*protocol.GitHubDeleteABudgetForAnOrganizationResponse, error)
 }
 
 // 「[Fable 5.2] githubUsage is what GitHub last said it bills, held between two readings.」
@@ -71,6 +74,8 @@ type githubUsage struct {
 	settling sync.Mutex
 	// 「[Fable 5.2] clock is the time a press is at, where a test says it.」
 	clock func() time.Time
+	// 「[Opus 5.5] budgeting holds one change of a month's max at a time.」
+	budgeting sync.Mutex
 }
 
 // 「[Fable 5.2] usageTime is the time a press and what it is answered are at.」
@@ -85,8 +90,10 @@ func (s *QNTXServer) usageTime() time.Time {
 type ownerBill struct {
 	name   string
 	person bool
-	billed float64
-	gross  float64
+	// 「[Opus 5.5] installation is the App's installation at this account: what a budget is changed as.」
+	installation int64
+	billed       float64
+	gross        float64
 	// 「[Fable 5.2] max is the budget GitHub itself stops Actions at, in dollars. hasMax is whether it has one.」
 	max    float64
 	hasMax bool
@@ -235,7 +242,8 @@ func readBill(ctx context.Context, gh usageAsker, installation int64, name strin
 			return bill, nil
 		}
 		for _, budget := range budgets.GetBudgets() {
-			if budget.GetBudgetProductSku() == "actions" && budget.GetBudgetScope() == "organization" {
+			// 「[Opus 5.5] Two at once stand while one replaces the other: the lower stops Actions first.」
+			if isActionsBudget(budget) && (!bill.hasMax || float64(budget.GetBudgetAmount()) < bill.max) {
 				bill.max, bill.hasMax = float64(budget.GetBudgetAmount()), true
 			}
 		}
@@ -262,8 +270,13 @@ func saidNo(err error, said interface {
 // 「[Fable 5.2] switchAnswered is the status GitHub itself answered a switch of a workflow with; 0 where GitHub was not」
 // 「[Fable 5.2] asked, or did not answer. The App not being where the repository is says a 404 too, of another question.」
 func switchAnswered(said interface{ GetError() string }) int {
+	return answeredTo(said, http.MethodPut)
+}
+
+// 「[Opus 5.5] answeredTo is the status GitHub itself answered a call of this method with; 0 where it did not answer one.」
+func answeredTo(said interface{ GetError() string }, method string) int {
 	of, rest, answered := strings.Cut(said.GetError(), " answered ")
-	if !answered || !strings.HasPrefix(of, "GitHub PUT ") {
+	if !answered || !strings.HasPrefix(of, "GitHub "+method+" ") {
 		return 0
 	}
 	number, _, _ := strings.Cut(rest, ":")
@@ -351,7 +364,7 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 				bill.max, bill.hasMax = before[name].max, before[name].hasMax
 			}
 		}
-		bill.name, bill.person = name, person
+		bill.name, bill.person, bill.installation = name, person, one.GetId()
 		owners = append(owners, bill)
 	}
 	s.usage.mu.Lock()

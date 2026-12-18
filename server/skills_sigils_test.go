@@ -11,7 +11,7 @@ import (
 	"github.com/teranos/QNTX/server/skill"
 )
 
-// Skills is a signum, said in full, and what it follows is what a Skill follows.
+// 「[Fable 5.2] Skills is a signum, said in full, and what it follows is what a Skill follows.」
 func TestSkillsIsASignum(t *testing.T) {
 	answered, err := answeredOf(bareNode().skillsSignum())
 	require.NoError(t, err)
@@ -24,7 +24,7 @@ func TestSkillsIsASignum(t *testing.T) {
 	assert.Equal(t, []string{"a2a", "oasf", "agentskills"}, references)
 }
 
-// read gives a SKILL.md as the Skill it is, and refuses what is no SKILL.md.
+// 「[Fable 5.2] read gives a SKILL.md as the Skill it is, and refuses what is no SKILL.md.」
 func TestSkillsReadGivesTheSkillAFileIs(t *testing.T) {
 	signum := bareNode().skillsSignum()
 	answer, refused := signum.Answers["read"](context.Background(), sigil.Sent{
@@ -38,7 +38,7 @@ func TestSkillsReadGivesTheSkillAFileIs(t *testing.T) {
 	holds(t, signum, "read", answer)
 
 	// "they do what they do" "we interop": a field Agent Skills does not have is
-	// kept, and a file with no front matter is its instructions.
+	// 「[Opus 5.5] kept, and a file with no front matter is its instructions.」
 	answer, refused = signum.Answers["read"](context.Background(), sigil.Sent{
 		"file": "---\nname: review\ndescription: Review the diff.\nargument-hint: the branch\n---\n\nRead the diff.\n"})
 	require.Nil(t, refused, "%s", refused.GetSays())
@@ -48,7 +48,7 @@ func TestSkillsReadGivesTheSkillAFileIs(t *testing.T) {
 	require.Nil(t, refused, "%s", refused.GetSays())
 	assert.Equal(t, "# Review\n\nRead the diff.", answer.(*protocol.Skill).GetInstructions())
 
-	// Only what cannot be read at all is refused.
+	// 「[Opus 5.5] Only what cannot be read at all is refused.」
 	_, refused = signum.Answers["read"](context.Background(), sigil.Sent{"file": "---\nname: review\n"})
 	require.NotNil(t, refused)
 	assert.Equal(t, sigil.Invalid, refused.GetWhy())
@@ -56,8 +56,8 @@ func TestSkillsReadGivesTheSkillAFileIs(t *testing.T) {
 }
 
 // "so its still mostly the same damn thing" "regardless of it being a file":
-// every signum the node serves is a skill, and one that says what it is for is
-// written as a SKILL.md that reads back as the same skill.
+// 「[Fable 5.2] every signum the node serves is a skill, and one that says what it is for is」
+// 「[Fable 5.2] written as a SKILL.md that reads back as the same skill.」
 func TestEverySignumTheNodeServesIsASkill(t *testing.T) {
 	srv, _ := linkedServer(t)
 	signum := srv.skillsSignum()
@@ -88,8 +88,8 @@ func TestEverySignumTheNodeServesIsASkill(t *testing.T) {
 	assert.Empty(t, written.GetDeparts(), "staands departs from what Agent Skills takes")
 	holds(t, signum, "file", answer)
 
-	// A signum that says too little of itself is written all the same, with how
-	// it departs: every signum the node serves is written.
+	// 「[Opus 5.5] A signum that says too little of itself is written all the same, with how」
+	// 「[Opus 5.5] it departs: every signum the node serves is written.」
 	for _, served := range srv.checkedSigna() {
 		answer, refused := signum.Answers["file"](context.Background(), sigil.Sent{"name": served.GetName()})
 		require.Nil(t, refused, "%s: %s", served.GetName(), refused.GetSays())

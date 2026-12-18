@@ -276,6 +276,365 @@ func (x *GitHubBillingBudgetsBudget) GetBudgetAlerting() *GitHubBillingBudgetsBu
 	return nil
 }
 
+// 「[Opus 5.5] POST /organizations/{org}/settings/billing/budgets」
+type GitHubCreateABudgetForAnOrganizationRequest struct {
+	state               protoimpl.MessageState                     `protogen:"open.v1"`
+	Namespace           string                                     `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Org                 string                                     `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	BudgetAmount        int64                                      `protobuf:"varint,3,opt,name=budget_amount,json=budgetAmount,proto3" json:"budget_amount,omitempty"`
+	PreventFurtherUsage *bool                                      `protobuf:"varint,4,opt,name=prevent_further_usage,json=preventFurtherUsage,proto3,oneof" json:"prevent_further_usage,omitempty"`
+	BudgetAlerting      *GitHubBillingBudgetsBudget_BudgetAlerting `protobuf:"bytes,5,opt,name=budget_alerting,json=budgetAlerting,proto3" json:"budget_alerting,omitempty"`
+	BudgetScope         string                                     `protobuf:"bytes,6,opt,name=budget_scope,json=budgetScope,proto3" json:"budget_scope,omitempty"`
+	BudgetEntityName    string                                     `protobuf:"bytes,7,opt,name=budget_entity_name,json=budgetEntityName,proto3" json:"budget_entity_name,omitempty"`
+	BudgetType          string                                     `protobuf:"bytes,8,opt,name=budget_type,json=budgetType,proto3" json:"budget_type,omitempty"`
+	BudgetProductSku    string                                     `protobuf:"bytes,9,opt,name=budget_product_sku,json=budgetProductSku,proto3" json:"budget_product_sku,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) Reset() {
+	*x = GitHubCreateABudgetForAnOrganizationRequest{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubCreateABudgetForAnOrganizationRequest) ProtoMessage() {}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubCreateABudgetForAnOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*GitHubCreateABudgetForAnOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetAmount() int64 {
+	if x != nil {
+		return x.BudgetAmount
+	}
+	return 0
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetPreventFurtherUsage() bool {
+	if x != nil && x.PreventFurtherUsage != nil {
+		return *x.PreventFurtherUsage
+	}
+	return false
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetAlerting() *GitHubBillingBudgetsBudget_BudgetAlerting {
+	if x != nil {
+		return x.BudgetAlerting
+	}
+	return nil
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetScope() string {
+	if x != nil {
+		return x.BudgetScope
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetEntityName() string {
+	if x != nil {
+		return x.BudgetEntityName
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetType() string {
+	if x != nil {
+		return x.BudgetType
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationRequest) GetBudgetProductSku() string {
+	if x != nil {
+		return x.BudgetProductSku
+	}
+	return ""
+}
+
+type GitHubCreateABudgetForAnOrganizationResponse struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	Success       bool                        `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                      `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Message       string                      `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	Budget        *GitHubBillingBudgetsBudget `protobuf:"bytes,4,opt,name=budget,proto3" json:"budget,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) Reset() {
+	*x = GitHubCreateABudgetForAnOrganizationResponse{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubCreateABudgetForAnOrganizationResponse) ProtoMessage() {}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubCreateABudgetForAnOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*GitHubCreateABudgetForAnOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *GitHubCreateABudgetForAnOrganizationResponse) GetBudget() *GitHubBillingBudgetsBudget {
+	if x != nil {
+		return x.Budget
+	}
+	return nil
+}
+
+// 「[Opus 5.5] PATCH /organizations/{org}/settings/billing/budgets/{budget_id}」
+type GitHubUpdateABudgetForAnOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Org           string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	BudgetId      string                 `protobuf:"bytes,3,opt,name=budget_id,json=budgetId,proto3" json:"budget_id,omitempty"`
+	BudgetAmount  int64                  `protobuf:"varint,4,opt,name=budget_amount,json=budgetAmount,proto3" json:"budget_amount,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) Reset() {
+	*x = GitHubUpdateABudgetForAnOrganizationRequest{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubUpdateABudgetForAnOrganizationRequest) ProtoMessage() {}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubUpdateABudgetForAnOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*GitHubUpdateABudgetForAnOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) GetBudgetId() string {
+	if x != nil {
+		return x.BudgetId
+	}
+	return ""
+}
+
+func (x *GitHubUpdateABudgetForAnOrganizationRequest) GetBudgetAmount() int64 {
+	if x != nil {
+		return x.BudgetAmount
+	}
+	return 0
+}
+
+// 「[Opus 5.5] DELETE /organizations/{org}/settings/billing/budgets/{budget_id}」
+type GitHubDeleteABudgetForAnOrganizationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Namespace     string                 `protobuf:"bytes,1,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	Org           string                 `protobuf:"bytes,2,opt,name=org,proto3" json:"org,omitempty"`
+	BudgetId      string                 `protobuf:"bytes,3,opt,name=budget_id,json=budgetId,proto3" json:"budget_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) Reset() {
+	*x = GitHubDeleteABudgetForAnOrganizationRequest{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubDeleteABudgetForAnOrganizationRequest) ProtoMessage() {}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubDeleteABudgetForAnOrganizationRequest.ProtoReflect.Descriptor instead.
+func (*GitHubDeleteABudgetForAnOrganizationRequest) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationRequest) GetBudgetId() string {
+	if x != nil {
+		return x.BudgetId
+	}
+	return ""
+}
+
+type GitHubDeleteABudgetForAnOrganizationResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationResponse) Reset() {
+	*x = GitHubDeleteABudgetForAnOrganizationResponse{}
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GitHubDeleteABudgetForAnOrganizationResponse) ProtoMessage() {}
+
+func (x *GitHubDeleteABudgetForAnOrganizationResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GitHubDeleteABudgetForAnOrganizationResponse.ProtoReflect.Descriptor instead.
+func (*GitHubDeleteABudgetForAnOrganizationResponse) Descriptor() ([]byte, []int) {
+	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationResponse) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *GitHubDeleteABudgetForAnOrganizationResponse) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type GitHubBillingBudgetsBudget_BudgetAlerting struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	WillAlert       bool                   `protobuf:"varint,1,opt,name=will_alert,json=willAlert,proto3" json:"will_alert,omitempty"`
@@ -286,7 +645,7 @@ type GitHubBillingBudgetsBudget_BudgetAlerting struct {
 
 func (x *GitHubBillingBudgetsBudget_BudgetAlerting) Reset() {
 	*x = GitHubBillingBudgetsBudget_BudgetAlerting{}
-	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -298,7 +657,7 @@ func (x *GitHubBillingBudgetsBudget_BudgetAlerting) String() string {
 func (*GitHubBillingBudgetsBudget_BudgetAlerting) ProtoMessage() {}
 
 func (x *GitHubBillingBudgetsBudget_BudgetAlerting) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3]
+	mi := &file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -359,7 +718,36 @@ const file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc = "" +
 	"\x0eBudgetAlerting\x12\x1d\n" +
 	"\n" +
 	"will_alert\x18\x01 \x01(\bR\twillAlert\x12)\n" +
-	"\x10alert_recipients\x18\x02 \x03(\tR\x0falertRecipientsB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
+	"\x10alert_recipients\x18\x02 \x03(\tR\x0falertRecipients\"\xd3\x03\n" +
+	"+GitHubCreateABudgetForAnOrganizationRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x10\n" +
+	"\x03org\x18\x02 \x01(\tR\x03org\x12#\n" +
+	"\rbudget_amount\x18\x03 \x01(\x03R\fbudgetAmount\x127\n" +
+	"\x15prevent_further_usage\x18\x04 \x01(\bH\x00R\x13preventFurtherUsage\x88\x01\x01\x12\\\n" +
+	"\x0fbudget_alerting\x18\x05 \x01(\v23.protocol.GitHubBillingBudgetsBudget.BudgetAlertingR\x0ebudgetAlerting\x12!\n" +
+	"\fbudget_scope\x18\x06 \x01(\tR\vbudgetScope\x12,\n" +
+	"\x12budget_entity_name\x18\a \x01(\tR\x10budgetEntityName\x12\x1f\n" +
+	"\vbudget_type\x18\b \x01(\tR\n" +
+	"budgetType\x12,\n" +
+	"\x12budget_product_sku\x18\t \x01(\tR\x10budgetProductSkuB\x18\n" +
+	"\x16_prevent_further_usage\"\xb6\x01\n" +
+	",GitHubCreateABudgetForAnOrganizationResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12<\n" +
+	"\x06budget\x18\x04 \x01(\v2$.protocol.GitHubBillingBudgetsBudgetR\x06budget\"\x9f\x01\n" +
+	"+GitHubUpdateABudgetForAnOrganizationRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x10\n" +
+	"\x03org\x18\x02 \x01(\tR\x03org\x12\x1b\n" +
+	"\tbudget_id\x18\x03 \x01(\tR\bbudgetId\x12#\n" +
+	"\rbudget_amount\x18\x04 \x01(\x03R\fbudgetAmount\"z\n" +
+	"+GitHubDeleteABudgetForAnOrganizationRequest\x12\x1c\n" +
+	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x10\n" +
+	"\x03org\x18\x02 \x01(\tR\x03org\x12\x1b\n" +
+	"\tbudget_id\x18\x03 \x01(\tR\bbudgetId\"^\n" +
+	",GitHubDeleteABudgetForAnOrganizationResponse\x12\x18\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05errorB.Z,github.com/teranos/QNTX/plugin/grpc/protocolb\x06proto3"
 
 var (
 	file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescOnce sync.Once
@@ -373,21 +761,28 @@ func file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescGZIP() []byte
 	return file_plugin_grpc_protocol_github_billing_budgets_proto_rawDescData
 }
 
-var file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_plugin_grpc_protocol_github_billing_budgets_proto_goTypes = []any{
 	(*GitHubGetAllBudgetsForAnOrganizationRequest)(nil),  // 0: protocol.GitHubGetAllBudgetsForAnOrganizationRequest
 	(*GitHubGetAllBudgetsForAnOrganizationResponse)(nil), // 1: protocol.GitHubGetAllBudgetsForAnOrganizationResponse
 	(*GitHubBillingBudgetsBudget)(nil),                   // 2: protocol.GitHubBillingBudgetsBudget
-	(*GitHubBillingBudgetsBudget_BudgetAlerting)(nil),    // 3: protocol.GitHubBillingBudgetsBudget.BudgetAlerting
+	(*GitHubCreateABudgetForAnOrganizationRequest)(nil),  // 3: protocol.GitHubCreateABudgetForAnOrganizationRequest
+	(*GitHubCreateABudgetForAnOrganizationResponse)(nil), // 4: protocol.GitHubCreateABudgetForAnOrganizationResponse
+	(*GitHubUpdateABudgetForAnOrganizationRequest)(nil),  // 5: protocol.GitHubUpdateABudgetForAnOrganizationRequest
+	(*GitHubDeleteABudgetForAnOrganizationRequest)(nil),  // 6: protocol.GitHubDeleteABudgetForAnOrganizationRequest
+	(*GitHubDeleteABudgetForAnOrganizationResponse)(nil), // 7: protocol.GitHubDeleteABudgetForAnOrganizationResponse
+	(*GitHubBillingBudgetsBudget_BudgetAlerting)(nil),    // 8: protocol.GitHubBillingBudgetsBudget.BudgetAlerting
 }
 var file_plugin_grpc_protocol_github_billing_budgets_proto_depIdxs = []int32{
 	2, // 0: protocol.GitHubGetAllBudgetsForAnOrganizationResponse.budgets:type_name -> protocol.GitHubBillingBudgetsBudget
-	3, // 1: protocol.GitHubBillingBudgetsBudget.budget_alerting:type_name -> protocol.GitHubBillingBudgetsBudget.BudgetAlerting
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	8, // 1: protocol.GitHubBillingBudgetsBudget.budget_alerting:type_name -> protocol.GitHubBillingBudgetsBudget.BudgetAlerting
+	8, // 2: protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_alerting:type_name -> protocol.GitHubBillingBudgetsBudget.BudgetAlerting
+	2, // 3: protocol.GitHubCreateABudgetForAnOrganizationResponse.budget:type_name -> protocol.GitHubBillingBudgetsBudget
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_github_billing_budgets_proto_init() }
@@ -395,13 +790,14 @@ func file_plugin_grpc_protocol_github_billing_budgets_proto_init() {
 	if File_plugin_grpc_protocol_github_billing_budgets_proto != nil {
 		return
 	}
+	file_plugin_grpc_protocol_github_billing_budgets_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc), len(file_plugin_grpc_protocol_github_billing_budgets_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

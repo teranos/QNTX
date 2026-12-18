@@ -44,7 +44,7 @@ paths:
 Read the diff, then say what is wrong with it.
 `
 
-// A SKILL.md is a skill: its front matter's fields, and its body as the instructions.
+// 「[Fable 5.2] A SKILL.md is a skill: its front matter's fields, and its body as the instructions.」
 func TestFromFile_ASkillFileIsASkill(t *testing.T) {
 	read, err := FromFile([]byte(pdfProcessing))
 	require.NoError(t, err)
@@ -61,7 +61,7 @@ func TestFromFile_ASkillFileIsASkill(t *testing.T) {
 }
 
 // "they do what they do" "we interop": what Agent Skills' table does not have
-// is kept as it was written, and said as a departure, not refused.
+// 「[Fable 5.2] is kept as it was written, and said as a departure, not refused.」
 func TestFromFile_WhatAgentSkillsDoesNotHaveIsKept(t *testing.T) {
 	read, err := FromFile([]byte(asAHarnessWritesOne))
 	require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestFromFile_WhatAgentSkillsDoesNotHaveIsKept(t *testing.T) {
 		"paths is a field Agent Skills' table of fields does not have",
 	}, departs)
 
-	// A file with no front matter is its instructions.
+	// 「[Fable 5.2] A file with no front matter is its instructions.」
 	bare, err := FromFile([]byte("# Review\n\nRead the diff.\n"))
 	require.NoError(t, err)
 	assert.Equal(t, "# Review\n\nRead the diff.", bare.GetInstructions())
@@ -91,7 +91,7 @@ func TestFromFile_WhatAgentSkillsDoesNotHaveIsKept(t *testing.T) {
 }
 
 // "regardless of it being a file": written as a file and read again, it is the
-// same skill, with what Agent Skills does not have still on it.
+// 「[Fable 5.2] same skill, with what Agent Skills does not have still on it.」
 func TestFile_ASkillWrittenAndReadIsTheSameSkill(t *testing.T) {
 	for name, file := range map[string]string{"the specification's": pdfProcessing, "a harness's": asAHarnessWritesOne} {
 		read, err := FromFile([]byte(file))
@@ -106,7 +106,7 @@ func TestFile_ASkillWrittenAndReadIsTheSameSkill(t *testing.T) {
 	}
 }
 
-// Only what cannot be read at all is refused.
+// 「[Opus 5.5] Only what cannot be read at all is refused.」
 func TestFromFile_Refuses(t *testing.T) {
 	for name, c := range map[string]struct{ file, says string }{
 		"front matter not shut":           {"---\nname: a\ndescription: b\n", "not closed"},
@@ -119,8 +119,8 @@ func TestFromFile_Refuses(t *testing.T) {
 	}
 }
 
-// How a skill departs from what Agent Skills takes is said in the
-// specification's own words, and the skill is written all the same.
+// 「[Fable 5.2] How a skill departs from what Agent Skills takes is said in the」
+// 「[Fable 5.2] specification's own words, and the skill is written all the same.」
 func TestDeparts_SaysInTheSpecificationsWordsAndRefusesNothing(t *testing.T) {
 	const ofName = "Max 64 characters. Lowercase letters, numbers, and hyphens only. Must not start or end with a hyphen."
 	const ofDescription = "Max 1024 characters. Non-empty. Describes what the skill does and when to use it."
@@ -151,8 +151,8 @@ func TestDeparts_SaysInTheSpecificationsWordsAndRefusesNothing(t *testing.T) {
 	}
 }
 
-// A signum is a skill: its name, what it is for, the words it is found by, the
-// skills of OASF's taxonomy it performs, and how each sigil is asked.
+// 「[Fable 5.2] A signum is a skill: its name, what it is for, the words it is found by, the」
+// 「[Fable 5.2] skills of OASF's taxonomy it performs, and how each sigil is asked.」
 func TestOfSignum_ASignumIsASkill(t *testing.T) {
 	is := OfSignum(&protocol.Signum{
 		Name:        "staands",
@@ -182,9 +182,9 @@ func TestOfSignum_ASignumIsASkill(t *testing.T) {
 	assert.Equal(t, is.GetInstructions(), again.GetInstructions())
 }
 
-// The one Skill held to each reference it follows: every column it names is
-// the reference's, every field it names is its own, and it departs only where
-// one Skill names several of OASF's.
+// 「[Fable 5.2] The one Skill held to each reference it follows: every column it names is」
+// 「[Fable 5.2] the reference's, every field it names is its own, and it departs only where」
+// 「[Fable 5.2] one Skill names several of OASF's.」
 func TestFollows_ASkillIsHeldToEachReference(t *testing.T) {
 	signum := &protocol.Signum{Name: "skills", Follows: Follows()}
 	departing := map[string][]string{"oasf": {"name"}}

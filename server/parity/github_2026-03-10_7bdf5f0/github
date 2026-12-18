@@ -93,6 +93,17 @@
   content-submodule._links                                                                                0
   content-symlink                                                                                         0
   content-symlink._links                                                                                  0
+  create-budget.budget                                                                                   88
+    budget_alerting                                                                                     100  protocol.GitHubBillingBudgetsBudget.budget_alerting
+    budget_amount                                                                                       100  protocol.GitHubBillingBudgetsBudget.budget_amount
+    budget_entity_name                                                                                  100  protocol.GitHubBillingBudgetsBudget.budget_entity_name
+    budget_product_sku                                                                                  100  protocol.GitHubBillingBudgetsBudget.budget_product_sku
+    budget_scope                                                                                        100  protocol.GitHubBillingBudgetsBudget.budget_scope
+    budget_type                                                                                         100  protocol.GitHubBillingBudgetsBudget.budget_type
+    expires_at                                                                                            0
+    id                                                                                                  100  protocol.GitHubBillingBudgetsBudget.id
+    prevent_further_usage                                                                               100  protocol.GitHubBillingBudgetsBudget.prevent_further_usage
+  delete-budget                                                                                           0
   enterprise                                                                                              0
   file-commit.commit                                                                                      0
   file-commit.commit.author                                                                               0
@@ -195,6 +206,9 @@
     url                                                                                                 100  protocol.GitHubIssuesIssuesReactionRollup.url, protocol.GitHubCommitsCommentsReactionRollup.url, protocol.GitHubPullsCommentsReactionRollup.url, protocol.GitHubIssuesCommentsReactionRollup.url, protocol.GitHubPullsReviewsReactionRollup.url
   review-custom-gates-comment-required                                                                    0
   review-custom-gates-state-required                                                                      0
+  update-budget                                                                                           0
+  update-budget.budget                                                                                    0
+  update-budget.budget.budget_alerting                                                                    0
   GET /installation/repositories 200.repositories                                                         0
   GET /organizations/{org}/settings/billing/budgets                                                      80
     org                                                                                                 100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.org
@@ -202,6 +216,25 @@
     per_page                                                                                            100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.per_page
     scope                                                                                               100  protocol.GitHubGetAllBudgetsForAnOrganizationRequest.scope
     user                                                                                                  0
+  POST /organizations/{org}/settings/billing/budgets                                                     80
+    org                                                                                                 100  protocol.GitHubCreateABudgetForAnOrganizationRequest.org
+    budget_alerting                                                                                     100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_alerting
+    budget_amount                                                                                       100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_amount
+    budget_entity_name                                                                                  100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_entity_name
+    budget_product_sku                                                                                  100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_product_sku
+    budget_scope                                                                                        100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_scope
+    budget_type                                                                                         100  protocol.GitHubCreateABudgetForAnOrganizationRequest.budget_type
+    expires_at                                                                                            0
+    prevent_further_usage                                                                               100  protocol.GitHubCreateABudgetForAnOrganizationRequest.prevent_further_usage
+    user                                                                                                  0
+  PATCH /organizations/{org}/settings/billing/budgets/{budget_id}                                        50
+    org                                                                                                 100  protocol.GitHubUpdateABudgetForAnOrganizationRequest.org
+    budget_id                                                                                           100  protocol.GitHubUpdateABudgetForAnOrganizationRequest.budget_id
+    budget_alerting                                                                                       0
+    budget_amount                                                                                       100  protocol.GitHubUpdateABudgetForAnOrganizationRequest.budget_amount
+    expires_at                                                                                            0
+    prevent_further_usage                                                                                 0
+  PATCH /organizations/{org}/settings/billing/budgets/{budget_id}.budget_alerting                         0
   GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts 200                                           0
   POST /repos/{owner}/{repo}/actions/runs/{run_id}/deployment_protection_rule                            50
     owner                                                                                               100  protocol.GitHubReviewCustomDeploymentProtectionRulesForAWorkflowRunRequest.owner
@@ -347,6 +380,8 @@
     protocol.GitHubCheckPublicOrganizationMembershipForAUserRequest follows no column with namespace
     protocol.GitHubCompareTwoCommitsRequest follows no column with namespace
     protocol.GitHubCompareTwoCommitsResponse follows no column with error, success
+    protocol.GitHubCreateABudgetForAnOrganizationRequest follows no column with namespace
+    protocol.GitHubCreateABudgetForAnOrganizationResponse follows no column with error, success
     protocol.GitHubCreateACheckRunRequest follows no column with namespace
     protocol.GitHubCreateACheckRunResponse follows no column with error, success
     protocol.GitHubCreateACheckSuiteRequest follows no column with namespace
@@ -379,6 +414,7 @@
     protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryResponse follows no column with error, success
     protocol.GitHubCreateOrUpdateFileContentsRequest follows no column with namespace
     protocol.GitHubCreateOrUpdateFileContentsResponse follows no column with error, success
+    protocol.GitHubDeleteABudgetForAnOrganizationRequest follows no column with namespace
     protocol.GitHubDeleteACommitCommentRequest follows no column with namespace
     protocol.GitHubDeleteAFileRequest follows no column with namespace
     protocol.GitHubDeleteAFileResponse follows no column with error, success
@@ -567,6 +603,7 @@
     protocol.GitHubTransferARepositoryResponse follows no column with error, success
     protocol.GitHubUnlockAnIssueRequest follows no column with namespace
     protocol.GitHubUnpinAnIssueCommentRequest follows no column with namespace
+    protocol.GitHubUpdateABudgetForAnOrganizationRequest follows no column with namespace
     protocol.GitHubUpdateACheckRunRequest follows no column with namespace
     protocol.GitHubUpdateACommitCommentRequest follows no column with namespace
     protocol.GitHubUpdateAPullRequestBranchRequest follows no column with namespace
