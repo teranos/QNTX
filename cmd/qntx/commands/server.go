@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"runtime/pprof"
 	"syscall"
 	"time"
 
@@ -250,6 +251,9 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 		case <-sigChan:
 			// Second Ctrl+C - force immediate exit
 			pterm.Warning.Println("\nForce shutdown - exiting immediately")
+			// 「[Opus 5.5] What the node was still doing when it was made to stop is written to」
+			// 「[Opus 5.5] the journal, every goroutine where it stood, so a stop that hung is known.」
+			sqlclose.Log(pprof.Lookup("goroutine").WriteTo(os.Stderr, 2), logger.Logger, "the goroutines at a forced stop")
 			// os.Exit runs no defers and main never gets its turn. Whatever the
 			// node said on the way down is worth more than the moment it costs.
 			logger.FlushSentry()
