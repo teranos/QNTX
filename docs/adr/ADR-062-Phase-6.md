@@ -5,7 +5,15 @@
 
 ## 「[Opus 5.5] North Star」
 
-「[Opus 5.5] Lamplighter, q's Node Agent, proposed herdr phases 0 to 6 on 2026-12-07. Its Phase 6, hc machines: one hc view over q, l and k with `hc machine add --via ssh`, the node as the gate in front, after phases 1 to 5 hold.」
+「[Opus 5.5] From laye ([QUOTES](https://github.com/Ground-Institute/laye/blob/main/QUOTES.md) P2P2A2A_Q_001, [README](https://github.com/Ground-Institute/laye/blob/main/README.md)):」
+
+"the idea is that we can run laye, and the agent harness sessions will still retain their connectivity between different locations."
+
+"i want laye to also be the A2A layer, collections get placed into and be added or removed from and be released."
+
+"hm... i guess QNTX hosts them, but isn't exclusive host, herder-core would be another one."
+
+「[Opus 5.5] Lamplighter, q's Node Agent, proposed herdr phases 0 to 6 on 2026-12-07.」
 
 "Phases 6 is really like the North Star here"
 
