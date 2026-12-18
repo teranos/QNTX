@@ -26,7 +26,6 @@ func TestAnMCPToolCallLeavesItsLine(t *testing.T) {
 	asked := &mcpAsked{arrived: time.Now(), logger: zap.New(core).Sugar()}
 	handler := asked.recording("github_ask", func(ctx context.Context, _ *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		mcpAskedOf(ctx).says("operation", "GetABranch")
-		mcpAskedOf(ctx).now(mcpMakingFixtures)
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "answered"}}}, nil
 	})
 
@@ -50,7 +49,6 @@ func TestAnMCPToolCallLeavesItsLine(t *testing.T) {
 	assert.EqualValues(t, 8, line["answer_chars"])
 	assert.EqualValues(t, 8, line["written_bytes"])
 	assert.Contains(t, line, mcpAsking+"_ms")
-	assert.Contains(t, line, mcpMakingFixtures+"_ms")
 }
 
 // A call whose request ended before it was answered says what it was in, and
@@ -60,12 +58,11 @@ func TestAnMCPToolCallNobodyAnsweredSaysWhatItWasIn(t *testing.T) {
 	core, logs := observer.New(zapcore.InfoLevel)
 	asked := &mcpAsked{arrived: time.Now(), logger: zap.New(core).Sugar()}
 	asked.begins("github_ask", "")
-	asked.now(mcpMakingFixtures)
 	asked.ends(&writtenBack{ResponseWriter: httptest.NewRecorder()})
 
 	said := logs.FilterMessage("an MCP tool call's request ended before it was answered").All()
 	require.Len(t, said, 1)
-	assert.Equal(t, mcpMakingFixtures, said[0].ContextMap()["in"])
+	assert.Equal(t, mcpAsking, said[0].ContextMap()["in"])
 	assert.Equal(t, false, said[0].ContextMap()["handed"])
 
 	asked.hands(&mcp.CallToolResult{}, context.Canceled)
