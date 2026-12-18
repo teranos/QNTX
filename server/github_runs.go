@@ -79,13 +79,6 @@ type oneJobRuns struct {
 }
 
 func newOneJobRuns(host gitHubHost, service func() *services.GitHubServer) *oneJobRuns {
-	name, err := os.Hostname()
-	if err != nil || name == "" {
-		name = "node"
-	}
-	if short, _, ok := strings.Cut(name, "."); ok {
-		name = short
-	}
 	return &oneJobRuns{
 		host: host,
 		machine: func(ctx context.Context) (mycelia.Machine, error) {
@@ -98,7 +91,7 @@ func newOneJobRuns(host gitHubHost, service func() *services.GitHubServer) *oneJ
 		says:   machineSaysOfNode(),
 		ask:    askOneJobRunner(service),
 		start:  startOneJobRunner,
-		name:   name,
+		name:   machineName(),
 		now:    time.Now,
 		kicked: make(chan struct{}, 1),
 	}

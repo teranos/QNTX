@@ -11,8 +11,11 @@ package server
 
 import (
 	"encoding/json"
+	"os"
+	"strings"
 
 	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
 )
 
 const (
@@ -51,4 +54,43 @@ func (s machineSaid) holds() string {
 		return s.Says
 	}
 	return s.Says + ": " + s.Why
+}
+
+// 「[Opus 5.5] machineName is the machine this node runs on, as its mycelia names it: the host name」
+// 「[Opus 5.5] to its first dot.」
+func machineName() string {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		return "node"
+	}
+	short, _, _ := strings.Cut(name, ".")
+	return short
+}
+
+// "that decides is th runner gets to do anything at all"
+// "so it should, based on Mycelia readings,"
+//
+// 「[Opus 5.5] machineHoldsJobs is what Pulse asks before it takes a job. A machine that says nothing of」
+// 「[Opus 5.5] itself holds no job: a node whose machine has no mycelia works as it did. What was not」
+// 「[Opus 5.5] read is said once, and holds nothing either.」
+func machineHoldsJobs(name string, says func(machine string) (machineSaid, error), logger *zap.SugaredLogger) func() string {
+	unread := ""
+	return func() string {
+		said, err := says(name)
+		if err != nil {
+			if err.Error() != unread {
+				unread = err.Error()
+				logger.Errorw("What the machine says was not read, so Pulse takes jobs without it", "machine", name, "error", err)
+			}
+			return ""
+		}
+		unread = ""
+		if said.Says == "" {
+			return ""
+		}
+		if why := said.holds(); why != "" {
+			return name + " says " + why
+		}
+		return ""
+	}
 }
