@@ -28,6 +28,8 @@ import (
 const (
 	// runnerFile is what a registered runner writes into its directory.
 	runnerFile = ".runner"
+	// 「[Opus 5.5] runnerRun is what starts a runner, in every runner's directory.」
+	runnerRun = "run.sh"
 	// runnerWork is where the runner checks out and builds, one directory per repository.
 	runnerWork = "_work"
 	// digestSuffix names the digest the package step writes beside an archive.
@@ -93,7 +95,13 @@ func OpenRunner(path string) (*Runner, error) {
 	registration := filepath.Join(path, runnerFile)
 	info, err := os.Stat(registration)
 	if err != nil {
-		return nil, errors.Wrapf(err, "no runner at %s: %s is not there", path, registration)
+		// "it was the resource aware part that was really like, important here"
+		// 「[Opus 5.5] A runner of one job each holds its registration only while it runs」
+		// 「[Opus 5.5] (server/github_runs.go): between jobs, the runner is its run.sh.」
+		if run, runErr := os.Stat(filepath.Join(path, runnerRun)); runErr == nil && !run.IsDir() {
+			return &Runner{path: path}, nil
+		}
+		return nil, errors.Wrapf(err, "no runner at %s: %s is not there, nor %s", path, registration, runnerRun)
 	}
 	if info.IsDir() {
 		return nil, errors.Newf("no runner at %s: %s is a directory, not a runner's registration", path, registration)

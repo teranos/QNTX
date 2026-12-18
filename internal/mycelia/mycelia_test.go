@@ -36,6 +36,48 @@ func TestWhatMyceliaSaysOfTheMachineReads(t *testing.T) {
 	}
 }
 
+// 「[Opus 5.5] What q's mycelia answered `machine` on 2026-12-16 21:49, with the steal」
+// 「[Opus 5.5] Ground-Institute/mycelia#95 adds.」
+const qMachineStolen = `at 1797457747
+load 0.15
+busy 0.0508
+steal 0.0169
+waiting_cpu 0.0145
+waiting_memory 0.0000
+waiting_memory_all 0.0000
+waiting_disk 0.0108
+waiting_disk_all 0.0104
+mem_free 68231168
+mem_available 879341568
+swap_used 799367168
+swap_out_rate 0.0
+disk_free 22161145856
+disk_at 1797457462
+disk_read_rate 1673391
+disk_write_rate 119469
+net_in_rate 55773
+net_out_rate 158341
+connected 1`
+
+// "it was the resource aware part that was really like, important here"
+func TestWhatMyceliaSaysOfWorkAndStealReads(t *testing.T) {
+	m, err := machineOf(strings.Split(qMachineStolen, "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Busy != 0.0508 || m.Steal != 0.0169 {
+		t.Errorf("busy and steal read as %v and %v", m.Busy, m.Steal)
+	}
+	// 「[Opus 5.5] A mycelia from before #95, and a Mac's, say no steal.」
+	before, err := machineOf(strings.Split(qMachine, "\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Steal != Unread || before.Busy != 0.4358 {
+		t.Errorf("no steal was said, and the machine reads as %+v", before)
+	}
+}
+
 // 「[Opus 5.5] A mycelia from before #86, and a Mac's, say no memory available.」
 func TestAMachineWithNoMemoryAvailableSaidReadsAsUnread(t *testing.T) {
 	m, err := machineOf(strings.Split(strings.Replace(qMachine, "mem_available 533561344\n", "", 1), "\n"))

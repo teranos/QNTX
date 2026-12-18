@@ -49,6 +49,14 @@ type Machine struct {
 	WaitingMemoryAll float64
 	// 「[Opus 5.5] WaitingMemory is the part in which some task did, or Unread.」
 	WaitingMemory float64
+	// "let's just have the data directly from the kernel, so other systems can be made to be more reactive to it as a constrained resource."
+	// 「[Opus 5.5] Steal is the part of every core's time since the reading before that the」
+	// 「[Opus 5.5] hypervisor kept from the machine, 0 to 1, or Unread: a Mac's kernel keeps none,」
+	// 「[Opus 5.5] and a mycelia from before Ground-Institute/mycelia#95 says none.」
+	Steal float64
+	// "it was the resource aware part that was really like, important here"
+	// 「[Opus 5.5] Busy is the part of that time that went to work, 0 to 1, or Unread.」
+	Busy float64
 }
 
 // 「[Opus 5.5] Process is one of the largest processes, as `processes` answers it」
@@ -126,7 +134,7 @@ func ReadMachine(ctx context.Context, socket string) (Machine, error) {
 }
 
 func machineOf(lines []string) (Machine, error) {
-	m := Machine{MemAvailable: Unread, WaitingMemoryAll: Unread, WaitingMemory: Unread}
+	m := Machine{MemAvailable: Unread, WaitingMemoryAll: Unread, WaitingMemory: Unread, Busy: Unread, Steal: Unread}
 	for _, line := range lines {
 		name, value, ok := strings.Cut(line, " ")
 		if !ok {
@@ -142,6 +150,10 @@ func machineOf(lines []string) (Machine, error) {
 			m.WaitingMemoryAll, err = strconv.ParseFloat(value, 64)
 		case "waiting_memory":
 			m.WaitingMemory, err = strconv.ParseFloat(value, 64)
+		case "busy":
+			m.Busy, err = strconv.ParseFloat(value, 64)
+		case "steal":
+			m.Steal, err = strconv.ParseFloat(value, 64)
 		}
 		if err != nil {
 			return Machine{}, errors.Wrapf(err, "mycelia said %q, which is no number", line)
