@@ -102,7 +102,7 @@ type RustStore struct {
 	readConn *C.ReadConn      // primary read conn: the driver's Reserve reads through it, nothing else
 	readPool []*readConnEntry // pooled read connections for concurrent reads
 	readNext atomic.Uint64    // round-robin index into readPool
-	// readFreed is signaled when a pooled read connection is given back.
+	// 「[Fable 5.2, Opus 5.5] readFreed is signaled when a pooled read connection is given back.」
 	readFreed *sync.Cond
 
 	// Priority write queue — POST jumps ahead of plugin writes.
@@ -277,8 +277,8 @@ func (rs *RustStore) ReadHolders() []string {
 // its holder until it is released.
 // Returns nil for in-memory stores (no pool) — caller must fall back to muWrite + store.
 //
-// Strategy: try every slot once without blocking. If all are occupied, wait
-// for whichever is given back first rather than falling back to muWrite. A
+// 「[Fable 5.2, Opus 5.5] Strategy: try every slot once without blocking. If all are occupied, wait」
+// 「[Fable 5.2, Opus 5.5] for whichever is given back first rather than falling back to muWrite. A」
 // wait of mutexWaitThreshold or longer is logged with who held every slot
 // when it began.
 //
@@ -307,7 +307,7 @@ func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
 		return entry
 	}
 
-	// All occupied — wait for the first one given back.
+	// 「[Fable 5.2, Opus 5.5] All occupied — wait for the first one given back.」
 	heldBy := rs.ReadHolders()
 	waitStart := time.Now()
 	rs.readFreed.L.Lock()
@@ -323,9 +323,9 @@ func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
 	return entry
 }
 
-// AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this
-// store reads through the pool, as everything else does. Nil for a store
-// without one.
+// 「[Fable 5.2, Opus 5.5] AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this」
+// 「[Fable 5.2, Opus 5.5] store reads through the pool, as everything else does. Nil for a store」
+// 「[Fable 5.2, Opus 5.5] without one.」
 func (rs *RustStore) AcquireRead(caller string) (unsafe.Pointer, func()) {
 	if caller == "" {
 		caller = "sql"
@@ -359,8 +359,8 @@ func endReads(mu *sync.Mutex, conn *C.ReadConn) {
 	}
 }
 
-// sayReadFreed wakes who waits for a pooled read connection. All of them: one
-// woken alone could find its slot taken by a newcomer, and another free.
+// 「[Fable 5.2, Opus 5.5] sayReadFreed wakes who waits for a pooled read connection. All of them: one」
+// 「[Fable 5.2, Opus 5.5] woken alone could find its slot taken by a newcomer, and another free.」
 func (rs *RustStore) sayReadFreed() {
 	if rs.readFreed == nil {
 		return
