@@ -99,8 +99,8 @@ func openSqliteDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attesta
 
 	// Open *sql.DB through the Rust driver.
 	// MaxOpenConns(4) lets multiple goroutines reach the driver concurrently.
-	// The driver's RustConn is stateless (Close is a no-op): writes go through
-	// the store's one write connection, reads through its pool of them.
+	// 「[Fable 5.2, Opus 5.5] The driver's RustConn is stateless (Close is a no-op): writes go through」
+	// 「[Fable 5.2, Opus 5.5] the store's one write connection, reads through its pool of them.」
 	// With MaxOpenConns(1), reads and writes queue behind each other at the Go
 	// pool layer even though the driver can handle them in parallel via separate
 	// read/write connections (WAL mode). 4 slots eliminate the pool bottleneck.
