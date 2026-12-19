@@ -19,6 +19,7 @@ import (
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
+	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/subsystem"
@@ -89,7 +90,7 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 	r.Header.Set("Authorization", signed)
 	answer, err := toRelay.Do(r)
 	if err != nil {
-		return nil, errors.Wrapf(err, "%s did not reach %s", operation, relay.URL)
+		return nil, relayAway(ctx, 0, errors.Wrapf(err, "%s did not reach %s", operation, relay.URL))
 	}
 	defer answer.Body.Close()
 	raw, err := io.ReadAll(answer.Body)
@@ -105,7 +106,7 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 		if json.Unmarshal(raw, &refused) == nil && strings.HasPrefix(refused.Error, operation+": ") {
 			return nil, errors.New(refused.Error)
 		}
-		return nil, errors.Newf("%s answered %s with %s: %s", relay.URL, operation, strconv.Itoa(answer.StatusCode), raw)
+		return nil, relayAway(ctx, answer.StatusCode, errors.Newf("%s answered %s with %s: %s", relay.URL, operation, strconv.Itoa(answer.StatusCode), raw))
 	}
 	var given struct {
 		Answer map[string]json.RawMessage `json:"answer"`
@@ -124,6 +125,16 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 		return nil, errors.Wrapf(err, "what %s answered %s did not encode", relay.URL, operation)
 	}
 	return answered, nil
+}
+
+// 「[Opus 5.5] relayAway is err, and async.ErrAway with it when nobody was there to answer: the far node」
+// 「[Opus 5.5] was not reached, or what stands before it says it is not up (503). An ask that was heard」
+// 「[Opus 5.5] and ran out of time, or whose asker is gone, is not that.」
+func relayAway(ctx context.Context, status int, err error) error {
+	if ctx.Err() != nil || (status != 0 && status != http.StatusServiceUnavailable) {
+		return err
+	}
+	return async.Away(err)
 }
 
 // 「[Opus 5.5] relayCredential asks the relay for a git credential for one repository, as」
@@ -151,7 +162,7 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 	r.Header.Set("Authorization", signed)
 	answer, err := toRelay.Do(r)
 	if err != nil {
-		return subsystem.GitCredential{}, errors.Wrapf(err, "%s was not reached for a credential for %s/%s", relay.URL, owner, repo)
+		return subsystem.GitCredential{}, relayAway(ctx, 0, errors.Wrapf(err, "%s was not reached for a credential for %s/%s", relay.URL, owner, repo))
 	}
 	defer answer.Body.Close()
 	raw, err := io.ReadAll(answer.Body)
@@ -159,7 +170,7 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 		return subsystem.GitCredential{}, errors.Wrapf(err, "what %s answered for %s/%s did not read", relay.URL, owner, repo)
 	}
 	if answer.StatusCode != http.StatusOK {
-		return subsystem.GitCredential{}, errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw)
+		return subsystem.GitCredential{}, relayAway(ctx, answer.StatusCode, errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw))
 	}
 	var given struct {
 		Username string `json:"username"`

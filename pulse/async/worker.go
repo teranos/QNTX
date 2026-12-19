@@ -88,11 +88,12 @@ type WorkerPool struct {
 	startTime     time.Time   // Track when daemon started
 	logger        pulseLogger // Structured logger for Pulse operations (shows STARTING/CLOSING levels)
 	mu            sync.Mutex
-	holds         func() string // 「[Opus 5.5] Why the machine is not ready for work (AskMachine); nil where nothing says」
-	held          string        // 「[Opus 5.5] What holds answered last」
-	plugins       Plugins       // 「[Opus 5.5] What starts and stops the plugin a job needs (RunPlugins); nil where nothing does」
-	overloaded    func() string // 「[Opus 5.5] Why the machine wants less done now (RunPlugins)」
-	needs         pluginNeeds   // 「[Opus 5.5] Which run for a job, and which cannot be started (plugins.go)」
+	holds         func() string        // 「[Opus 5.5] Why the machine is not ready for work (AskMachine); nil where nothing says」
+	held          string               // 「[Opus 5.5] What holds answered last」
+	plugins       Plugins              // 「[Opus 5.5] What starts and stops the plugin a job needs (RunPlugins); nil where nothing does」
+	overloaded    func() string        // 「[Opus 5.5] Why the machine wants less done now (RunPlugins)」
+	away          map[string]time.Time // 「[Opus 5.5] Until when the jobs of a handler wait for what they ask (away.go)」
+	needs         pluginNeeds          // 「[Opus 5.5] Which run for a job, and which cannot be started (plugins.go)」
 }
 
 // WorkerPoolConfig contains configuration for the worker pool
@@ -489,7 +490,7 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	if waited || wp.machineHolds() {
 		dequeue = wp.queue.DequeueWaited
 	}
-	job, err := dequeue(wp.handlersHeld()...)
+	job, err := dequeue(append(wp.handlersHeld(), wp.handlersAway()...)...)
 	if errors.Is(err, ErrJobNotFound) {
 		// No jobs available
 		return false, nil
@@ -569,6 +570,14 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 		job.Status, job.UpdatedAt = JobStatusQueued, time.Now()
 		return false, errors.Wrapf(wp.queue.UpdateJob(job), "job %s was not put back on the queue", job.ID)
 	}
+	if errors.Is(executed, ErrAway) && wp.ctx.Err() == nil {
+		wp.wentAway(job.HandlerName, executed)
+		wp.writeTaskLog(job.ID, job.HandlerName, "warn", fmt.Sprintf("Waits again after %dms: %s", time.Since(execStart).Milliseconds(), executed))
+		markSpan(span, sentry.SpanStatusUnavailable, "waits_for_an_answer")
+		job.Status, job.UpdatedAt = JobStatusQueued, time.Now()
+		return false, errors.Wrapf(wp.queue.UpdateJob(job), "job %s was not put back on the queue", job.ID)
+	}
+	wp.answered(job.HandlerName)
 	if err := executed; err != nil {
 		execDur := time.Since(execStart)
 		wp.writeTaskLog(job.ID, job.HandlerName, "error", fmt.Sprintf("Failed after %dms: %s", execDur.Milliseconds(), err))
