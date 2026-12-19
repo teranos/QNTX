@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	appcfg "github.com/teranos/QNTX/internal/config"
 	qntxtest "github.com/teranos/QNTX/internal/testing"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -53,8 +54,18 @@ func TestPastWhatAWriteHoldsIsMissedAndSaid(t *testing.T) {
 	assert.Equal(t, 3, missed)
 }
 
+// 「[Opus 5.5] keptSentryConfig is the am.toml of a node kept in tests, its own each time: its errors in qntx-go,」
+// 「[Opus 5.5] the island's in qntx-island and the page's in qntx-app, each DSN ending in the project's slug.」
+func keptSentryConfig() appcfg.SentryConfig {
+	return appcfg.SentryConfig{
+		DSN: "https://k@o0.ingest.sentry.io/qntx-go", Project: "qntx-go",
+		Projects: map[string]string{"island": "https://k@o0.ingest.sentry.io/qntx-island", "page": "https://k@o0.ingest.sentry.io/qntx-app"},
+	}
+}
+
 func keptServer(t *testing.T, now func() time.Time) *QNTXServer {
-	return &QNTXServer{nodeDB: qntxtest.CreateTestDB(t), errorsSeen: newErrorLedger(now), logger: zap.NewNop().Sugar()}
+	return &QNTXServer{nodeDB: qntxtest.CreateTestDB(t), errorsSeen: newErrorLedger(now), logger: zap.NewNop().Sugar(),
+		sentryConfig: keptSentryConfig()}
 }
 
 // 「[Opus 5.5] A row adds up across writes, and keeps the latest Error of it.」

@@ -52,6 +52,17 @@ func TestASentryClientPointedAtTheNodeIsKeptAsItsSender(t *testing.T) {
 	assert.Equal(t, 1, seen.count)
 }
 
+// 「[Opus 5.5] A sender named in capitals, as a plugin is (cleanAPI), is kept under its name in lower」
+// 「[Opus 5.5] case: the one [sentry.projects] in am.toml can hold, since its reader lowers every key.」
+func TestASenderInCapitalsIsKeptAsAmTomlCanNameIt(t *testing.T) {
+	s, dsn := nodeAsDSN(t, "cleanAPI")
+	client, err := sentry.NewClient(sentry.ClientOptions{Dsn: dsn, Transport: sentry.NewHTTPSyncTransport()})
+	require.NoError(t, err)
+	sentry.NewHub(client, sentry.NewScope()).CaptureException(stderrors.New("the store is down"))
+
+	assert.Equal(t, "cleanapi", onlyErrorKept(t, s).made.Source())
+}
+
 // 「[Opus 5.5] sacred-error's Shown, with the node as its DSN: the Error a person was shown」
 // 「[Opus 5.5] arrives with its title, its why and where on the surface.」
 func TestWhatSacredErrorShowsArrivesAtTheNodeAsItWasShown(t *testing.T) {

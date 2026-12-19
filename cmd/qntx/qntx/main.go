@@ -772,7 +772,6 @@ func sentryOptions(cfg *config.Config) (logger.SentryOptions, error) {
 		FlushTimeout:     time.Duration(cfg.Sentry.FlushSeconds) * time.Second,
 		TracesSampleRate: cfg.Sentry.TracesSampleRate,
 		Projects:         cfg.Sentry.Projects,
-		PerDay:           cfg.Sentry.PerDay,
 	}, nil
 }
 
