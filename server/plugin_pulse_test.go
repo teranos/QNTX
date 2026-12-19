@@ -9,7 +9,7 @@ import (
 // 「[Opus 5.5] started again with as much, and is with more.」
 func TestAPluginThatGaveWayWaitsForMoreMemory(t *testing.T) {
 	const mb = 1 << 20
-	needs := needsAfter(3000*mb, 4261*mb, 900*mb, true)
+	needs := needsAfter(3000*mb, 4261*mb, true)
 	if why := holdsOn(needs, 4261*mb); why == "" {
 		t.Errorf("it needs %d MB and is started with what was not enough", needs/mb)
 	}
@@ -17,12 +17,12 @@ func TestAPluginThatGaveWayWaitsForMoreMemory(t *testing.T) {
 		t.Errorf("with more memory it is held: %s", why)
 	}
 	// 「[Opus 5.5] One that ended its work needs what it took, whatever was available.」
-	if needs := needsAfter(3000*mb, 7000*mb, 900*mb, false); needs < 3000*mb || needs >= 3256*mb {
+	if needs := needsAfter(3000*mb, 7000*mb, false); needs < 3000*mb || needs >= 3256*mb {
 		t.Errorf("it took 3000 MB and needs %d", needs/mb)
 	}
-	// 「[Opus 5.5] With more left than it took, it gave way for something else, and needs what it took.」
-	if needs := needsAfter(1600*mb, 4785*mb, 3400*mb, true); needs < 1600*mb || needs >= 1856*mb {
-		t.Errorf("it took 1.6 GB with 3.4 left and needs %d", needs/mb)
+	// 「[Opus 5.5] On k it took 3.3 GB of 4.7 with 3.4 said to be left, and the machine was overloaded by it.」
+	if needs := needsAfter(3300*mb, 4785*mb, true); holdsOn(needs, 4785*mb) == "" {
+		t.Errorf("it needs %d MB and is started where it overloaded the machine", needs/mb)
 	}
 	// 「[Opus 5.5] What is not known holds nothing.」
 	if holdsOn(0, 100*mb) != "" || holdsOn(needs, 0) != "" {
