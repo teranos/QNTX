@@ -94,6 +94,10 @@ type Host interface {
 	// Enqueue hands a job to the daemon, for a built-in to run off the
 	// caller's time.
 	Enqueue(job *async.Job) error
+	// "so it should jus tbe one loop. and Pulse as the resource aware owner right?"
+	// 「[Opus 5.5] WorkHeld is why Pulse gives the machine no work now, in the machine's own words;」
+	// 「[Opus 5.5] empty where it is ready. What a subsystem does in parts asks it between them.」
+	WorkHeld() string
 	// News is what built-ins leave on the status row, per caller.
 	News() *statusline.NewsLog
 	// MintedBy is who a token's DID speaks for, when the node knows.
