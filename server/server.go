@@ -38,8 +38,8 @@ type QNTXServer struct {
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
 	nodeDB *sql.DB
-	// storeOwn is the connection the watch asks the operational store on, and
-	// health with it; nil until the watch runs.
+	// 「[Fable 5.2, Opus 5.5] storeOwn is the connection the watch asks the operational store on, and」
+	// 「[Fable 5.2, Opus 5.5] health with it; nil until the watch runs.」
 	storeOwn              atomic.Pointer[storeConnection]
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
