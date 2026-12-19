@@ -88,6 +88,8 @@ type WorkerPool struct {
 	startTime     time.Time   // Track when daemon started
 	logger        pulseLogger // Structured logger for Pulse operations (shows STARTING/CLOSING levels)
 	mu            sync.Mutex
+	holds         func() string // 「[Opus 5.5] Why the machine is not ready for work (AskMachine); nil where nothing says」
+	held          string        // 「[Opus 5.5] What holds answered last」
 }
 
 // WorkerPoolConfig contains configuration for the worker pool
@@ -168,6 +170,34 @@ func NewWorkerPoolWithRegistry(ctx context.Context, db *sql.DB, cfg *config.Conf
 		executor:    executor,
 		logger:      pLogger,
 	}
+}
+
+// "leveraging the resource aware part of Pulse?"
+// "so it should, based on Mycelia readings,"
+//
+// 「[Opus 5.5] AskMachine has the pool ask holds before it takes a job: why the machine is not ready」
+// 「[Opus 5.5] for work, empty where it is. Asked of before Start.」
+func (wp *WorkerPool) AskMachine(holds func() string) {
+	wp.holds = holds
+}
+
+// 「[Opus 5.5] machineHolds is whether the machine is not ready for work now, said in the log each」
+// 「[Opus 5.5] time that changes.」
+func (wp *WorkerPool) machineHolds() bool {
+	if wp.holds == nil {
+		return false
+	}
+	why := wp.holds()
+	wp.mu.Lock()
+	changed := (why == "") != (wp.held == "")
+	wp.held = why
+	wp.mu.Unlock()
+	if changed && why != "" {
+		wp.logger.Pulse("Jobs wait until the machine is ready for work", "why", why)
+	} else if changed {
+		wp.logger.Pulse("The machine is ready for work, and jobs are taken again")
+	}
+	return why != ""
 }
 
 // Start begins processing jobs with the worker pool
@@ -456,8 +486,9 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	}
 
 	// Dequeue next job
+	// 「[Opus 5.5] While the machine is not ready for work, only what a person waits on is taken (#70).」
 	dequeue := wp.queue.Dequeue
-	if waited {
+	if waited || wp.machineHolds() {
 		dequeue = wp.queue.DequeueWaited
 	}
 	job, err := dequeue()
@@ -469,43 +500,6 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 		err = errors.Wrap(err, "failed to dequeue job")
 		return false, err
 	}
-
-	// TODO(QNTX #70): Add system load check as third gate before job execution
-	// Current gate: (1) Rate limiting
-	// Needed gate: (2) System resource availability
-	//
-	// INTEGRATION POINT for cooperative multi-process resource management:
-	//
-	// When running on shared infrastructure (beefy GPU server with other processes):
-	// 1. Check system-wide GPU/CPU utilization BEFORE dequeuing job
-	// 2. If system under load (GPU >70%), defer job execution with exponential backoff
-	// 3. Pause job with reason "system_busy" instead of failing
-	// 4. Emit telemetry: "System GPU at 85%, deferring job execution for 30s"
-	//
-	// Example implementation:
-	// ```go
-	// // Check system load (third gate)
-	// if wp.sysMonitor != nil {
-	//     sysLoad, err := wp.sysMonitor.GetCurrentLoad()
-	//     if err == nil && sysLoad.GPUUtilizationPercent > wp.config.Pulse.MaxSystemGPUPercent {
-	//         // System busy - pause and back off
-	//         if err := wp.queue.PauseJob(job.ID, "system_busy"); err != nil {
-	//             return errors.Wrapf(job.ID, err, "failed to pause job %s")
-	//         }
-	//         log.Printf("Job %s paused: system GPU at %.1f%% (max %.1f%%), deferring for %s",
-	//             job.ID, sysLoad.GPUUtilizationPercent, wp.config.Pulse.MaxSystemGPUPercent, backoffDuration)
-	//         time.Sleep(backoffDuration)  // Exponential backoff
-	//         return nil
-	//     }
-	// }
-	// ```
-	//
-	// BENEFIT: qntx automatically yields to other processes during contention
-	// - Respects shared infrastructure resource quotas
-	// - Enables multi-tenant deployment (multiple users on same GPU server)
-	// - Prevents qntx from starving training jobs, inference services, etc.
-	//
-	// See QNTX #70 for full multi-process coordination design
 
 	// Rate limiting prevents API violations
 	if paused, err := wp.checkRateLimit(job); paused || err != nil {
@@ -561,7 +555,18 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	defer finishOTelJobSpan(execCtx, span, job)
 	wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Starting %s", job.HandlerName))
 
-	if err := wp.executor.Execute(execCtx, job); err != nil {
+	// 「[Opus 5.5] A job cancelled while it runs has this context ended (Queue.CancelJob).」
+	execCtx, stop := context.WithCancel(execCtx)
+	defer stop()
+	defer wp.queue.Running(job.ID, stop)()
+	executed := wp.executor.Execute(execCtx, job)
+	if wp.queue.Cancelled(job.ID) {
+		execDur := time.Since(execStart)
+		wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Cancelled after %dms", execDur.Milliseconds()))
+		markSpan(span, sentry.SpanStatusCanceled, "cancelled")
+		return true, nil
+	}
+	if err := executed; err != nil {
 		execDur := time.Since(execStart)
 		wp.writeTaskLog(job.ID, job.HandlerName, "error", fmt.Sprintf("Failed after %dms: %s", execDur.Milliseconds(), err))
 		// Closing: Check if error is due to context cancellation
