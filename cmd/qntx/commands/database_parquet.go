@@ -595,8 +595,8 @@ func (h *parquetHandles) CloseNamespace(name string) {
 		return
 	}
 	was.stop()
-	// The last send finishes before anything closes, so a delete that follows
-	// drains what it wrote.
+	// 「[Opus 5.5] The last send finishes before anything closes, so a delete that follows」
+	// 「[Opus 5.5] drains what it wrote.」
 	<-was.flushed
 	sqlclose.Log(was.watchers.Close(), logger.Logger, "the watchers of "+name)
 	sqlclose.Log(was.closeRecord(), logger.Logger, was.recordIs+" of "+name)
