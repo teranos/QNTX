@@ -55,10 +55,6 @@ type GitHubSettings struct {
 	// 「[Opus 5.5] the node's own user, and its own slice.」
 	RunsUser  string `json:"runs_user"`
 	RunsSlice string `json:"runs_slice"`
-	// "It defaults to 5% when not set."
-	// 「[Opus 5.5] RunsMaxSteal is the most of the machine's time, in percent, the hypervisor may」
-	// 「[Opus 5.5] keep from it while a runner is started.」
-	RunsMaxSteal int `json:"runs_max_steal"`
 }
 
 // NodeRecords reads and writes the GITHUB lines.
@@ -158,7 +154,7 @@ func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attri
 // GitHub is the node's GitHub. On until somebody switches it off; the runner
 // is off until somebody switches it on.
 func (r NodeRecords) GitHub() (GitHubSettings, error) {
-	settings := GitHubSettings{Enabled: true, RunnerPath: DefaultRunnerPath, WebhookPath: githubWebhookPath, RunsMaxSteal: runsMaxSteal}
+	settings := GitHubSettings{Enabled: true, RunnerPath: DefaultRunnerPath, WebhookPath: githubWebhookPath}
 	newest, err := r.newest(githubSubject)
 	if err != nil {
 		return settings, err
@@ -201,14 +197,6 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 	if slice, ok := as.Attributes["runs_slice"].(string); ok {
 		settings.RunsSlice = slice
 	}
-	switch most := as.Attributes["runs_max_steal"].(type) {
-	case float64:
-		settings.RunsMaxSteal = int(most)
-	case int:
-		settings.RunsMaxSteal = most
-	case int64:
-		settings.RunsMaxSteal = int(most)
-	}
 	return settings, nil
 }
 
@@ -248,7 +236,6 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"runs_labels":    settings.RunsLabels,
 		"runs_user":      settings.RunsUser,
 		"runs_slice":     settings.RunsSlice,
-		"runs_max_steal": settings.RunsMaxSteal,
 	})
 }
 
