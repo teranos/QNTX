@@ -91,7 +91,12 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err != nil {
 		return err
 	}
-	engine, err := b.agentsEngine(ctx, builds)
+	var engine, put string
+	if b.Put != "" {
+		put, engine, err = b.groundPut()
+	} else {
+		engine, err = b.agentsEngine(ctx, builds)
+	}
 	if err != nil {
 		return err
 	}
@@ -107,14 +112,14 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	// No rituals left: the sand this agent's build kept goes, and one another agent kept stays.
 	if len(sand) == 1 {
 		if keptBy(held) != home {
-			return nil
+			return b.keepPut(home, put)
 		}
 		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".agent"} {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return errors.Wrapf(err, "the sand kept for the agent's rituals at %s was not removed when none were left", path)
 			}
 		}
-		return nil
+		return b.keepPut(home, put)
 	}
 	// The engine is built from ground's floor alone (ground dub.json -d-version=Floor): the rituals
 	// reach it as the sand it holds beside it (ground source/sand/load.d holdLanded).
@@ -125,7 +130,12 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
 	}
-	src, env, err := b.prepare(ctx, work, sand, "agent:"+filepath.Base(home))
+	// 「[Fable 5.2] The sand is of the commit its ground is: ground loads the sand of its own ABI alone.」
+	ground := Ground
+	if put != "" {
+		ground.Branch = put
+	}
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, "agent:"+filepath.Base(home))
 	if err != nil {
 		return err
 	}
@@ -138,7 +148,10 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := os.WriteFile(held+".controls", []byte(controlsDigest(sand)), 0o644); err != nil {
 		return errors.Wrapf(err, "what the sand at %s was built from was not written beside it", held)
 	}
-	return errors.Wrapf(os.WriteFile(held+".agent", []byte(home), 0o644), "whose the sand at %s is was not written beside it", held)
+	if err := os.WriteFile(held+".agent", []byte(home), 0o644); err != nil {
+		return errors.Wrapf(err, "whose the sand at %s is was not written beside it", held)
+	}
+	return b.keepPut(home, put)
 }
 
 // keptBy is the home of the agent whose build kept the sand at held, or empty.
