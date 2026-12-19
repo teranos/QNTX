@@ -311,7 +311,7 @@ func (p *launchedPlugin) stop() error {
 // abandon kills a plugin process a failing path is giving up on and reaps it.
 func (p *launchedPlugin) abandon() error {
 	pid := p.cmd.Process.Pid
-	if err := p.cmd.Process.Kill(); err != nil {
+	if err := p.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return alongside(errors.Wrapf(err, "killing abandoned plugin pid %d", pid), p.closeLog())
 	}
 	<-p.reap()
@@ -962,7 +962,17 @@ func (m *PluginManager) launch(ctx context.Context, pluginCfg PluginConfig) (run
 		return nil, "", 0, alongside(errors.Wrapf(err, "plugin %s was launched as pid %d and not recorded, so it is not kept running", pluginCfg.Name, pid), proc.abandon())
 	}
 
-	if err := m.waitForPlugin(ctx, pluginCfg.Name, addr, 5*time.Second); err != nil {
+	// 「[Opus 5.5] One that is gone answers no more, so it is not waited for any longer.」
+	coming, up := context.WithCancelCause(ctx)
+	defer up(nil)
+	go func() {
+		select {
+		case <-proc.gone():
+			up(errors.Newf("its process %d ended", pid))
+		case <-coming.Done():
+		}
+	}()
+	if err := m.waitForPlugin(coming, pluginCfg.Name, addr, comesUpWithin(Yields(pluginCfg.Name))); err != nil {
 		return nil, "", 0, alongside(errors.Wrapf(err, "plugin %s failed to start (%s, addr=%s, pid=%d)",
 			pluginCfg.Name, pluginCfg.Source, addr, pid), proc.abandon())
 	}
@@ -1211,8 +1221,8 @@ func (m *PluginManager) waitForPlugin(ctx context.Context, expectedName string, 
 	answered := "nothing"
 
 	for time.Now().Before(deadline) {
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctx.Err() != nil {
+			return errors.Wrapf(context.Cause(ctx), "plugin '%s' was waited for at %s for %dms", expectedName, addr, time.Since(start).Milliseconds())
 		}
 
 		attempt++

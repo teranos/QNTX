@@ -3,6 +3,7 @@ package grpc
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	errors "github.com/teranos/sacred-error"
 )
@@ -28,6 +29,16 @@ func Yields(name string) bool {
 	}
 	yields, err := strconv.ParseBool(strings.TrimSpace(record.Config[PluginYieldKey]))
 	return err == nil && yields
+}
+
+// 「[Opus 5.5] comesUpWithin is how long a plugin is given to answer after it was launched. One that」
+// 「[Opus 5.5] yields reads its libraries from the disk after everyone else: on 2026-12-19 gaze was」
+// 「[Opus 5.5] given up on twice on k after 5 s, and came up there in 0.3 s once they were read.」
+func comesUpWithin(yields bool) time.Duration {
+	if yields {
+		return time.Minute
+	}
+	return 5 * time.Second
 }
 
 // GiveWay puts every running plugin that yields at the lowest priority again,
