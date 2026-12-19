@@ -622,9 +622,8 @@ message GitHubRuns {
   string user = 3;
   // 「[Opus 5.5] The systemd slice a runner runs in; empty is the node's own.」
   string slice = 4;
-  // 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
-  // 「[Opus 5.5] runner is started.」
-  int32 max_steal = 5;
+  reserved 5;
+  reserved "max_steal";
   // 「[Opus 5.5] What the node's last look for a job came to.」
   string last = 6;
   // 「[Opus 5.5] The runner this node runs now; empty when none.」
