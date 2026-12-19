@@ -184,6 +184,15 @@ func (wp *WorkerPool) AskMachine(holds func() string) {
 	wp.holds = holds
 }
 
+// 「[Opus 5.5] WorkHeld is why the machine is given no work now, as AskMachine's holds says it; empty」
+// 「[Opus 5.5] where it is ready. For a job that rests between its parts.」
+func (wp *WorkerPool) WorkHeld() string {
+	if wp.holds == nil {
+		return ""
+	}
+	return wp.holds()
+}
+
 // 「[Opus 5.5] machineHolds is whether the machine is not ready for work now, said in the log each」
 // 「[Opus 5.5] time that changes.」
 func (wp *WorkerPool) machineHolds() bool {

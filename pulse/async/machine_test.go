@@ -34,6 +34,10 @@ func TestAJobWaitsUntilTheMachineIsReadyForWork(t *testing.T) {
 	pool := NewWorkerPoolWithRegistry(context.Background(), qntxtest.CreateTestDB(t), createTestConfig(), DefaultWorkerPoolConfig(), zap.NewNop().Sugar(), registry, nil)
 	why := "K says i am not ready for work"
 	pool.AskMachine(func() string { return why })
+	// 「[Opus 5.5] A job that rests between its parts hears the same.」
+	if held := pool.WorkHeld(); held != why {
+		t.Fatalf("what holds work reads as %q", held)
+	}
 	queued := func(handler string, waited bool) *Job {
 		job, err := NewJobWithPayload(handler, handler, json.RawMessage(`{}`), 0)
 		if err != nil {
@@ -57,6 +61,9 @@ func TestAJobWaitsUntilTheMachineIsReadyForWork(t *testing.T) {
 		t.Fatalf("what a person waits on: ran %v, %v", ran, err)
 	}
 	why = ""
+	if held := pool.WorkHeld(); held != "" {
+		t.Fatalf("a machine that is ready holds work: %q", held)
+	}
 	if ran, err := pool.takeNext(false); err != nil || !ran || background.Load() != 1 {
 		t.Fatalf("ready: ran %v %d times, %v", ran, background.Load(), err)
 	}
