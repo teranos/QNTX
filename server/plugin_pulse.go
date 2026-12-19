@@ -213,13 +213,13 @@ func (p *pulsePlugins) Stop(name string, overloaded bool) error {
 	return beside(stopped, p.keep(name, took, left, overloaded))
 }
 
-// 「[Opus 5.5] needsAfter is what a plugin needs, known from a run: what it took, or, where it gave」
-// 「[Opus 5.5] way for memory, at least what was available when it started; in steps of pluginNeedsStep.」
-// 「[Opus 5.5] With more left than it took, memory was not what it gave way for: on k gaze took 1.6 GB,」
-// 「[Opus 5.5] 3.4 GB was left, the disk was busy, and it was held from then on until 4.8 GB would be」
-// 「[Opus 5.5] available (2026-12-19).」
-func needsAfter(took, available, left int64, gaveWay bool) int64 {
-	if gaveWay && available > took && left <= took {
+// 「[Opus 5.5] needsAfter is what a plugin needs, known from a run: what it took, or, where the machine」
+// 「[Opus 5.5] was overloaded by it, at least what was available when it started; in steps of」
+// 「[Opus 5.5] pluginNeedsStep. What is available counts the files others read as if nobody needed them:」
+// 「[Opus 5.5] on k gaze took 3.3 GB of 4.7, 3.4 was said to be left, and everything else read itself」
+// 「[Opus 5.5] back from the disk for a minute, in which k answered nobody (2026-12-19 07:18:23).」
+func needsAfter(took, available int64, gaveWay bool) int64 {
+	if gaveWay && available > took {
 		took = available
 	}
 	return (took + pluginNeedsStep - 1) / pluginNeedsStep * pluginNeedsStep
@@ -234,7 +234,7 @@ func (p *pulsePlugins) keep(name string, took, left int64, gaveWay bool) error {
 	p.mu.Lock()
 	available := p.available[name]
 	p.mu.Unlock()
-	needs := needsAfter(took, available, left, gaveWay)
+	needs := needsAfter(took, available, gaveWay)
 	if needs == 0 || needs == before {
 		return nil
 	}
