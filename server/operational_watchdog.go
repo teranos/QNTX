@@ -151,15 +151,15 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 	}
 }
 
-// storeConnection is a connection to the operational store that only questions
-// of whether it answers are asked on, one at a time.
+// 「[Fable 5.2, Opus 5.5] storeConnection is a connection to the operational store that only questions」
+// 「[Fable 5.2, Opus 5.5] of whether it answers are asked on, one at a time.」
 type storeConnection struct {
 	conn  *sql.Conn
 	asked chan struct{}
 }
 
-// watchConnection is the connection the watch asks the store on, one more than
-// the pool had, so that what used the pool has what it had.
+// 「[Fable 5.2, Opus 5.5] watchConnection is the connection the watch asks the store on, one more than」
+// 「[Fable 5.2, Opus 5.5] the pool had, so that what used the pool has what it had.」
 //
 // 「[Fable 5.2] On k, 2026-12-18, the node ended itself seven times in forty minutes with the」
 // 「[Fable 5.2] store answering. Its four connections were held by keepIssues, keepErrors, the」
@@ -168,8 +168,8 @@ type storeConnection struct {
 // 「[Fable 5.2] connection behind 40 others for the minute (k.sbvh.nl k-down-h006). The store」
 // 「[Fable 5.2] was never asked: the question ended at the pool.」
 //
-// A store opened with one connection has none to spare, and is asked through
-// the pool as before.
+// 「[Fable 5.2, Opus 5.5] A store opened with one connection has none to spare, and is asked through」
+// 「[Fable 5.2, Opus 5.5] the pool as before.」
 func (s *QNTXServer) watchConnection() *storeConnection {
 	had := s.nodeDB.Stats().MaxOpenConnections
 	if had == 1 {
@@ -197,14 +197,14 @@ func (s *QNTXServer) watchConnection() *storeConnection {
 	return &storeConnection{conn: own, asked: make(chan struct{}, 1)}
 }
 
-// askTheStore asks the operational store what it holds, which opens a read on
-// it. Through the pool the question is whether a connection comes free: the
-// driver has no ping, and nothing is asked of the store.
+// 「[Fable 5.2, Opus 5.5] askTheStore asks the operational store what it holds, which opens a read on」
+// 「[Fable 5.2, Opus 5.5] it. Through the pool the question is whether a connection comes free: the」
+// 「[Fable 5.2, Opus 5.5] driver has no ping, and nothing is asked of the store.」
 func (s *QNTXServer) askTheStore(ctx context.Context, own *storeConnection) error {
 	if own == nil {
 		return s.nodeDB.PingContext(ctx)
 	}
-	// One question at a time: health asks on this connection too.
+	// 「[Fable 5.2, Opus 5.5] One question at a time: health asks on this connection too.」
 	select {
 	case own.asked <- struct{}{}:
 		defer func() { <-own.asked }()
@@ -215,9 +215,9 @@ func (s *QNTXServer) askTheStore(ctx context.Context, own *storeConnection) erro
 	return own.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master").Scan(&tables)
 }
 
-// sayTheQueue says when what asks the store has waited p.sentry or more for a
-// connection since the last tick, and when that is over. The store answering
-// the watch says nothing of them, and they are who a request waits behind.
+// 「[Fable 5.2, Opus 5.5] sayTheQueue says when what asks the store has waited p.sentry or more for a」
+// 「[Fable 5.2, Opus 5.5] connection since the last tick, and when that is over. The store answering」
+// 「[Fable 5.2, Opus 5.5] the watch says nothing of them, and they are who a request waits behind.」
 func (s *QNTXServer) sayTheQueue(p operationalPatience, queued bool, before time.Duration) (bool, time.Duration) {
 	pool := s.operationalPool()
 	waited := pool.stats.WaitDuration - before
@@ -233,7 +233,7 @@ func (s *QNTXServer) sayTheQueue(p operationalPatience, queued bool, before time
 	return queued, pool.stats.WaitDuration
 }
 
-// askOperationalStore asks the operational store and waits up to p.die for
+// 「[Fable 5.2, Opus 5.5] askOperationalStore asks the operational store and waits up to p.die for」
 // the answer, saying so at p.sentry and mailing ROOT every p.mailEvery. It says
 // whether ROOT was mailed.
 func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock, asked time.Time, own *storeConnection, root func() *services.MailRecipient, lastMailed *time.Time) (time.Duration, bool, error) {
