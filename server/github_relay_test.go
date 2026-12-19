@@ -13,8 +13,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/nodedid"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -246,6 +248,34 @@ func TestARelayCarriesTheInstallationItIsAskedAs(t *testing.T) {
 	require.NoError(t, err)
 	_, named := asked["installation"]
 	assert.False(t, named, "an ask made as no installation named one")
+}
+
+// "why cant we make q relay it"
+// "QNTX is supposed to direct the runner"
+// 「[Opus 5.5] k's node holds no App: the runner it starts for a job is asked of the node that does.」
+func TestANodeWithoutTheAppAsksForItsRunnerThroughTheRelay(t *testing.T) {
+	var asked map[string]any
+	q := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&asked))
+		_ = json.NewEncoder(w).Encode(map[string]any{"answer": map[string]any{"encoded_jit_config": "config-of-k-7001"}})
+	}))
+	defer q.Close()
+	s := githubKnowingServer(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	s.nodeDID = &nodedid.Handler{PrivateKey: key}
+	require.NoError(t, s.nodeRecords().SetRelay(rootAccount, GitHubRelay{URL: q.URL}))
+
+	config, err := newOneJobRuns(s).ask(context.Background(), "teranos", "pyre", "k-7001", []string{"self-hosted", "imac"})
+	require.NoError(t, err)
+
+	assert.Equal(t, "config-of-k-7001", config)
+	assert.Equal(t, "CreateConfigurationForAJustInTimeRunnerForARepository", asked["operation"])
+	assert.JSONEq(t, `{"owner":"teranos","repo":"pyre","name":"k-7001","runner_group_id":1,"labels":["self-hosted","imac"]}`, asked["request"].(string))
+
+	// 「[Opus 5.5] What the relay is sent is what GitHubService takes.」
+	takes := &protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest{}
+	require.NoError(t, protojson.Unmarshal([]byte(asked["request"].(string)), takes))
 }
 
 // "i am disconnected"
