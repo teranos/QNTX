@@ -83,9 +83,7 @@ impl SqliteStore {
     pub fn open(path: impl AsRef<std::path::Path>) -> crate::error::Result<Self> {
         let path_str = path.as_ref().to_string_lossy().to_string();
 
-        // Initialize flight recorder next to the database file
-        let recorder_path = format!("{}.flight", path_str);
-        crate::flight_recorder::init(&recorder_path);
+        crate::flight_recorder::init(&path_str);
         let conn = Connection::open(&path)?;
 
         conn.pragma_update(None, "journal_mode", "WAL")?;
