@@ -263,11 +263,16 @@ func (h *parquetHandles) CloseAll() {
 	h.boot = nil
 	h.mu.Unlock()
 	for _, name := range names {
+		started := time.Now()
+		logger.Logger.Infow("Closing a namespace: its last send, then its stores", "namespace", name)
 		h.CloseNamespace(name)
+		logger.Logger.Infow("A namespace closed", "namespace", name, "took", time.Since(started))
 	}
 	for _, loop := range boot {
+		started := time.Now()
 		loop.stop()
 		<-loop.sent
+		logger.Logger.Infow("A boot store's loop stopped after its last send", "took", time.Since(started))
 	}
 }
 
