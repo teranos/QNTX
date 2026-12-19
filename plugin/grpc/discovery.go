@@ -163,6 +163,7 @@ type PluginManager struct {
 	typescriptRuntime string          // Path to TypeScript runtime (main.ts)
 	shutdownCtx       context.Context // cancelled on Shutdown to stop retry goroutines
 	shutdownCancel    context.CancelFunc
+	startedByPulse    func(name string) bool // 「[Opus 5.5] StartedByPulse; nil where Pulse starts none」
 	accumulator       *PluginAccumulator
 	pids              pids
 	retryCancels      map[string]context.CancelFunc // per-plugin retry cancellation
@@ -1407,6 +1408,11 @@ func (m *PluginManager) ReinitializePlugin(ctx context.Context, pluginName strin
 // is found in searchPaths and enabled from scratch.
 func (m *PluginManager) RestartPlugin(ctx context.Context, name string, searchPaths []string, registry *plugin.Registry, services plugin.ServiceRegistry) error {
 	p, loaded, stopErr := m.takeLoaded(name)
+	if !loaded && m.PulseStarts(name) {
+		// 「[Opus 5.5] Pulse starts it from the build on disk, once there is work for it.」
+		registry.MarkStopped(name)
+		return stopErr
+	}
 	if !loaded {
 		// Plugin not in map — kill any stale OS process, then discover + enable from scratch.
 		m.logger.Infow("RestartPlugin: plugin not in map, killing stale processes and re-enabling",

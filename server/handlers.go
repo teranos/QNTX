@@ -402,6 +402,12 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		if err := s.pluginRecords().EnablePlugin(actorOf(ctx), name, true); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: err.Error()}
 		}
+		// 「[Opus 5.5] One Pulse starts is on from here, and runs once there is work for it.」
+		if s.pulseStarts(name) {
+			s.RegisterPluginRoutes(name)
+			s.pluginRegistry.MarkStopped(name)
+			break
+		}
 		err = pm.EnablePlugin(ctx, name, pluginSearchPaths(), s.pluginRegistry, s.services)
 		if err != nil {
 			// Said to whoever pressed Enable, and held on the plugin's card.
