@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/teranos/QNTX/server/auth"
@@ -91,6 +92,18 @@ func (s *QNTXServer) speaksForAPerson(did string) bool {
 type agentDoor struct {
 	url   string
 	grant atomicGrant
+	// 「[Fable 5.2] reached is whether the agent's Claude Code asked for the node's MCP here」
+	// 「[Fable 5.2] since the node started: one that gave up on the node asks no more.」
+	reached atomic.Bool
+}
+
+// 「[Fable 5.2] agentReached is whether the Claude Code of the agent with did reached the node」
+// 「[Fable 5.2] at its door since the node started.」
+func (s *QNTXServer) agentReached(did string) bool {
+	s.doors.mu.Lock()
+	defer s.doors.mu.Unlock()
+	door, open := s.doors.byDID[did]
+	return open && door.reached.Load()
 }
 
 // atomicGrant is the grant a door admits, replaced when the agent is named again.
@@ -143,6 +156,25 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 				return
 			}
 			held := door.grant.load()
+			// 「[Opus 5.5, Fable 5.2] An agent that is ROOT's speaks for who ROOT is now: a node hears」
+			// 「[Opus 5.5, Fable 5.2] its roots from its primary, after the agent was named.」
+			if s.authHandler != nil {
+				now, err := s.authHandler.ForRootNow(held)
+				if err != nil {
+					s.logger.Errorw("Who an agent speaks for now was not read", "did", held.DID, "error", err)
+					http.Error(w, "who this agent speaks for was not read: "+err.Error(), http.StatusServiceUnavailable)
+					return
+				}
+				if now.MintedBy != held.MintedBy {
+					door.grant.store(now)
+					s.logger.Infow("An agent that is ROOT's speaks for who ROOT is now", "did", now.DID, "label", now.Label, "for", now.MintedBy, "was", held.MintedBy)
+				}
+				held = now
+				if held.Level == auth.LevelRoot && held.MintedBy == "" {
+					http.Error(w, "this node knows no ROOT yet, so its agent speaks for nobody: auth.root_identities names none, and its primary has said none", http.StatusServiceUnavailable)
+					return
+				}
+			}
 			if s.authHandler != nil && s.authHandler.SwitchedOff(held.DID) {
 				http.Error(w, "ROOT switched this agent off", http.StatusForbidden)
 				return
@@ -152,6 +184,9 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 			if s.served == nil {
 				http.Error(w, "the node does not serve yet", http.StatusServiceUnavailable)
 				return
+			}
+			if r.URL.Path == "/mcp" && strings.HasPrefix(r.UserAgent(), "claude-code/") {
+				door.reached.Store(true)
 			}
 			ctx := auth.ThroughDoor(r.Context(), held)
 			if s.speaksForAPerson(held.DID) {

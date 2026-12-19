@@ -14,8 +14,10 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/storage/sqlitecgo"
+	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/db/rustdriver"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/internal/otlp"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/server/auth"
@@ -31,8 +33,14 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 	driverOnce.Do(func() {
 		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead())
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
-			logger.Logger.Warnw("A call into the store was slow",
-				"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL)
+			said := []any{"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL}
+			if c.BegunBy != "" {
+				said = append(said, "begun_by", c.BegunBy, "statements", c.Statements, "in_statements", c.InStatements)
+			}
+			if c.CalledBy != "" {
+				said = append(said, "called_by", c.CalledBy)
+			}
+			logger.Logger.Warnw("A call into the store was slow", said...)
 			// "and it can just be qntx-native idea of spants following what sentry and otel gives us."
 			//
 			// 「[Opus 5.5] The slow call is a span the node keeps, beside the request it was slow in.」
@@ -44,7 +52,7 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 // 「[Opus 5.5] storeCallSpan is a slow call as a span: from when it asked for its mutex to」
 // 「[Opus 5.5] when Rust was done, with the wait and the run apart, named by its connection.」
 func storeCallSpan(c rustdriver.SlowCall) otlp.Ended {
-	return otlp.Ended{
+	span := otlp.Ended{
 		Name:    "store " + c.Conn,
 		Kind:    "internal",
 		Started: c.Asked,
@@ -58,12 +66,21 @@ func storeCallSpan(c rustdriver.SlowCall) otlp.Ended {
 			"qntx.store.ran_ns":    c.Ran.Nanoseconds(),
 		},
 	}
+	if c.BegunBy != "" {
+		span.Attributes["qntx.store.begun_by"] = c.BegunBy
+		span.Attributes["qntx.store.statements"] = c.Statements
+		span.Attributes["qntx.store.in_statements_ns"] = c.InStatements.Nanoseconds()
+	}
+	if c.CalledBy != "" {
+		span.Attributes["qntx.store.called_by"] = c.CalledBy
+	}
+	return span
 }
 
 // openSqliteDatabase creates the SQLite-backed setup: Rust owns the SQLite
 // connection, Go's *sql.DB routes all SQL through Rust via the "rustsqlite"
 // driver.
-func openSqliteDatabase(dbPath string) (*sql.DB, ats.AttestationStore, string, any, error) {
+func openSqliteDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.AttestationStore, string, any, error) {
 	dbPath, err := sqlitePath(dbPath)
 	if err != nil {
 		return nil, nil, "", nil, err
@@ -94,9 +111,14 @@ func openSqliteDatabase(dbPath string) (*sql.DB, ats.AttestationStore, string, a
 	}
 	database.SetMaxOpenConns(4)
 
+	if err := nameTheNode(cfg, nodedid.StoreOf(database)); err != nil {
+		err = sqlclose.With(err, database.Close(), "the database")
+		return nil, nil, "", nil, sqlclose.With(err, rustStore.Close(), "the rust store")
+	}
+
 	// Create attestation store wrapping the Rust backend. A sqlite node keeps
 	// one universe — ADR-026 does not put namespaces on sqlite — and this is it.
-	atsStore, err := storage.NewStoreFromRust(rustStore, logger.Logger, auth.NamespaceDefault)
+	atsStore, err := storage.NewStoreFromRust(rustStore, logger.Logger, auth.NamespaceDefault())
 	if err != nil {
 		err = errors.Wrapf(err, "failed to create attestation store")
 		err = sqlclose.With(err, database.Close(), "the database")

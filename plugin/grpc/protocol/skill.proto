@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package protocol;
+
+option go_package = "github.com/teranos/QNTX/plugin/grpc/protocol";
+
+// "i want the skill as a proper abstraction"
+// "a proper one" "one that is final" "forever"
+// "so its still mostly the same damn thing" "regardless of it being a file"
+//
+// 「[Fable 5.2] Skill is something an agent can do, described so it knows when to do it.」
+// 「[Fable 5.2] A2A describes one on a card, OASF names one in a taxonomy and Agent Skills」
+// 「[Fable 5.2] writes one as a file. This is the one thing each of them describes, and the」
+// 「[Fable 5.2] parity sigil holds it to each.」
+message Skill {
+  // 「[Fable 5.2] What it is called, the same wherever it is said.」
+  string name = 1;
+  // 「[Fable 5.2] What it does and when to use it.」
+  string description = 2;
+  // 「[Fable 5.2] The words it is found by.」
+  repeated string tags = 3;
+  // 「[Fable 5.2] What somebody would say or ask that it is for.」
+  repeated string examples = 4;
+  // 「[Fable 5.2] The skills of OASF's taxonomy it performs, each by its path there.」
+  repeated string oasf = 5;
+  // 「[Fable 5.2] How it is done, as Markdown, for the agent that does it.」
+  string instructions = 6;
+  // 「[Fable 5.2] The tools it may use without asking, separated by spaces.」
+  string allowed_tools = 7;
+  // 「[Fable 5.2] What it needs of where it is done.」
+  string compatibility = 8;
+  // 「[Fable 5.2] The licence it is given under.」
+  string license = 9;
+  // 「[Fable 5.2] What else is said of it, by key.」
+  map<string, string> metadata = 10;
+  // 「[Fable 5.2] The media types it takes.」
+  repeated string input_modes = 11;
+  // 「[Fable 5.2] The media types it gives.」
+  repeated string output_modes = 12;
+  // "i dont want to prescribe how people do things or program or think what a skill is"
+  // "they do what they do" "we interop"
+  // 「[Fable 5.2] What its source said of it that a Skill has no field for, by the source's key,」
+  // 「[Fable 5.2] as the source wrote it. Nothing said of a skill is refused or dropped.」
+  map<string, string> other = 13;
+}
+
+// 「[Fable 5.2] Skills is what skills list answers.」
+message Skills {
+  // 「[Fable 5.2] One per signum the node serves.」
+  repeated Skill skills = 1;
+}
+
+// 「[Fable 5.2] SkillFile is what skills file answers.」
+message SkillFile {
+  // 「[Fable 5.2] The skill, written as a SKILL.md.」
+  string file = 1;
+  // 「[Fable 5.2] How it departs from what Agent Skills takes, each in the specification's」
+  // 「[Fable 5.2] words. It is written whether or not it departs.」
+  repeated string departs = 2;
+}

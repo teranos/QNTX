@@ -67,6 +67,9 @@ type openedCall struct {
 	store     ats.AttestationStore
 	userID    string
 	namespace string
+	// 「[Opus 5.5] admitted is who the gate let make the call, which is who a sigil the plugin asks」
+	// 「[Opus 5.5] within it is asked as. A run of a schedule was let in by no gate, and holds none.」
+	admitted *auth.Admission
 }
 
 // callRefused is a caller who reaches no namespace, said as the refusal the
@@ -88,7 +91,7 @@ func (s *QNTXServer) openCall(admitted auth.Admission) (string, func(), error) {
 	}
 	// A universe is made with its store (namespaces.NewUniverse refuses one
 	// without), so the caller's namespace has one.
-	return s.mintCall(openedCall{store: universe.Store(), userID: admitted.UserID, namespace: universe.Name()})
+	return s.mintCall(openedCall{store: universe.Store(), userID: admitted.UserID, namespace: universe.Name(), admitted: &admitted})
 }
 
 type callDoneKey struct{}
@@ -154,6 +157,19 @@ func (s *QNTXServer) callerOf(token string) (services.Caller, bool) {
 	}
 	call, ok := held.(openedCall)
 	return services.Caller{UserID: call.userID, Namespace: call.namespace}, ok
+}
+
+// 「[Opus 5.5] admissionOfCall is who the gate let make an open call, and whether one did.」
+func (s *QNTXServer) admissionOfCall(token string) (auth.Admission, bool) {
+	held, open := s.callStores.Load(token)
+	if !open {
+		return auth.Admission{}, false
+	}
+	call, ok := held.(openedCall)
+	if !ok || call.admitted == nil {
+		return auth.Admission{}, false
+	}
+	return *call.admitted, true
 }
 
 // pluginSigna is the signa every ready plugin handed the node. A plugin's

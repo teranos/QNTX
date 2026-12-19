@@ -62,6 +62,16 @@ func TestAPathWithNoRunnerIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), ".runner")
 }
 
+// "it was the resource aware part that was really like, important here"
+// 「[Opus 5.5] A runner of one job each, between jobs: its run.sh, and no registration.」
+func TestARunnerBetweenItsJobsIsARunner(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "run.sh"), []byte("#!/bin/bash\n"), 0o755))
+	runner, err := OpenRunner(dir)
+	require.NoError(t, err)
+	assert.Equal(t, dir, runner.Path())
+}
+
 // "A plugin's new build lands under the runner, and QNTX has it running as fast
 // as it can. Nothing polls."
 func TestABuildLandingUnderTheRunnerIsInstalled(t *testing.T) {

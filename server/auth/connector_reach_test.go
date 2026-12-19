@@ -54,7 +54,7 @@ func TestAConnectorHoldsWhatItsClientsLabelIsGranted(t *testing.T) {
 	assert.False(t, nobody.ReachesAStore(), "a connector holding nothing reaches a store")
 	assert.False(t, nobody.MaySeeSystem())
 
-	kept.lines[NamespaceDefault] = []RoleLine{{Routes: []string{"app"}, Roles: []string{"APP"}, Granted: true, Actor: mastodonAccount, At: time.Now()}}
+	kept.lines[NamespaceDefault()] = []RoleLine{{Routes: []string{"app"}, Roles: []string{"APP"}, Granted: true, Actor: mastodonAccount, At: time.Now()}}
 	kept.words = []WordLine{{Write: true, Words: []string{"note:taken"}, Roles: []string{"APP"}, Actor: mastodonAccount, At: time.Now()}}
 	h.ForgetRoles()
 	app := admittedWith(t, h, raw)

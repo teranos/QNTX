@@ -136,7 +136,7 @@ func headOf(words []string) (string, bool) {
 func (s *QNTXServer) approvalLinesOf(predicates, subjects, repos []string) ([]*types.As, error) {
 	// Read where the node's own records are written: system, or default on a
 	// backend with none.
-	where := auth.NamespaceDefault
+	where := auth.NamespaceDefault()
 	if s.held.KeepsSystem() {
 		where = auth.NamespaceSystem
 	}

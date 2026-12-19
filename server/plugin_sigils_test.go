@@ -626,3 +626,42 @@ func TestAPluginThatDeclaresItsRoutesIsOfferedOnlyThem(t *testing.T) {
 	}
 	assert.True(t, named["http_api_other"] && named["http_api_other__path____"], "a plugin that declares nothing cannot be reached")
 }
+
+// "isnt all of it alreay owned and covered s a reachtable thing?"
+//
+// 「[Opus 5.5] A plugin asking a sigil over SigilService is held to the lines as every caller is:」
+// 「[Opus 5.5] within the call it answers it asks as that call's caller, and without one as nobody.」
+func TestAPluginAsksASigilAsTheCallerOfItsCall(t *testing.T) {
+	p := &sigilPlugin{
+		fakePlugin: fakePlugin{name: "stub"},
+		signa:      []*protocol.Signum{stubSignum("stub")},
+		from:       protocol.SigilsFrom_SIGILS_FROM_SIGNA,
+		answer:     &protocol.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(`{"observed":true}`)},
+	}
+	srv, _ := sigilServingServer(t, p)
+	read := map[string]any{"kind": "competitor"}
+
+	_, refused := srv.askedByPlugin(context.Background(), "", "stub", "read", read)
+	require.NotNil(t, refused, "a plugin asking as nobody was answered a sigil only ROOT reaches")
+	assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
+
+	_, refused = srv.askedByPlugin(context.Background(), "no-such-call", "stub", "read", read)
+	require.NotNil(t, refused)
+	assert.Equal(t, "store_token", refused.GetParam())
+
+	token, done, err := srv.openCall(auth.Admitted(auth.LevelRoot))
+	require.NoError(t, err)
+	answer, refused := srv.askedByPlugin(context.Background(), token, "stub", "read", read)
+	require.Nil(t, refused, "ROOT's call was refused: %v", refused)
+	body, err := answerJSON(answer)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"observed":true}`, string(body))
+	done()
+
+	attestor, done, err := srv.openCall(auth.Admitted(auth.LevelAttestor, srv.held.ServedUniverse().Name()))
+	require.NoError(t, err)
+	defer done()
+	_, refused = srv.askedByPlugin(context.Background(), attestor, "stub", "read", read)
+	require.NotNil(t, refused, "an ATTESTOR's call reached what only ROOT reaches")
+	assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
+}

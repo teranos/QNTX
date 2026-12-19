@@ -117,7 +117,11 @@ func (s *QNTXServer) iReaches(ctx context.Context, sent sigil.Sent) (any, *proto
 		}
 	}
 	reached := []string{}
+	withheld := s.roomsWithheld()
 	for _, path := range asked {
+		if withheld[path] {
+			continue
+		}
 		sigils, sigilPath := bound[path]
 		if sigilPath && s.reachesASigil(admitted, sigils) || !sigilPath && s.reachesTheRow(admitted, path) {
 			reached = append(reached, path)

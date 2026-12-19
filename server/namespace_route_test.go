@@ -44,7 +44,7 @@ func TestATokenOutsideAnyOpenNamespaceIsRefused(t *testing.T) {
 
 func TestTheDefaultNamespaceIsServed(t *testing.T) {
 	s := routeServer()
-	if _, err := s.storeFor(requestAs(auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault))); err != nil {
+	if _, err := s.storeFor(requestAs(auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault()))); err != nil {
 		t.Fatalf("an admission naming default was refused: %v", err)
 	}
 }
@@ -105,12 +105,12 @@ func TestASubsystemIsToldTheNamespaceItsCallerStandsIn(t *testing.T) {
 	h := linkedHost{routeServer()}
 	asking := func(r *http.Request) context.Context { return sigil.WithCaller(context.Background(), r) }
 
-	name, err := h.NamespaceFor(asking(requestAs(auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault))))
+	name, err := h.NamespaceFor(asking(requestAs(auth.Admitted(auth.LevelAttestor, auth.NamespaceDefault()))))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name != auth.NamespaceDefault {
-		t.Fatalf("the caller stands in %q, and was told %q", auth.NamespaceDefault, name)
+	if name != auth.NamespaceDefault() {
+		t.Fatalf("the caller stands in %q, and was told %q", auth.NamespaceDefault(), name)
 	}
 	if _, err := h.NamespaceFor(asking(requestAs(auth.Admitted(auth.LevelAttestor, "pond")))); err == nil {
 		t.Error("a caller in an unopened namespace was given its name")

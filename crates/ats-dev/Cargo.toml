@@ -30,6 +30,8 @@ ats-sign = { path = "../ats-sign" }
 base64 = "=0.22.1"
 ureq = { version = "=3.4.2", default-features = false, features = ["rustls"] }
 ats-sqlite = { path = "../ats-sqlite" }
+# 「[Opus 5.5] bench checkpoint opens a connection of its own; the version ats-sqlite builds.」
+rusqlite = { version = "0.32", features = ["bundled"] }
 libp2p-identity = { version = "=0.2.14", features = ["ed25519"] }
 qntx-ffi-common = { path = "../qntx-ffi-common" }
 sacred-error.workspace = true

@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/sacred"
 
@@ -43,6 +44,7 @@ type QNTXServer struct {
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
+	rooms                 roomsSwitch         // Whether the node offers rooms (ADR-057), as the ROOMS line says
 	startedAt             time.Time           // When this process began answering; zero until New runs
 	dbPath                string              // Database file path (for display in banner)
 	logPath               string              // File log path (for banner)
@@ -56,6 +58,7 @@ type QNTXServer struct {
 	authHandler           *auth.Handler       // nil when auth.enabled = false
 	authEnabled           bool                // resolved at init, never changes
 	nodeDID               *nodedid.Handler    // node's decentralized identity
+	cluster               *cluster.Cluster    // 「[Fable 5.2] The cluster's key as this node holds it; nil on a node that shares no etcd (cluster_key.go)」
 	harnessBinaries       harnessesHeld       // Each harness the Node Agent runs in, as this node holds its binary, by the harness's name (ADR-048)
 	nodeAgent             *rootAgent          // The Node Agent this node runs; nil when am.toml names none (ADR-048)
 	taskEnds              sync.Mutex          // A Task of the Node Agent ends once: by its turn, a restart or a cancel, whichever is first
@@ -64,6 +67,9 @@ type QNTXServer struct {
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
+	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
+	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
+	laye                  layeHeld            // what laye last showed for each person, and until when laye is not asked after too many requests
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)
 	elementAgents         agentsHeld          // Each element's agent this node has held, by its purpose (ADR-054)
@@ -77,10 +83,11 @@ type QNTXServer struct {
 	identityTokensRenewed identityTokens      // Each ROOT agent home whose identity token is renewed
 	collected             *collection         // What agents said to an agent, collected until it is delivered together (collected.go)
 	collectedOnce         sync.Once
-	collectedKeys         collectedKeeper               // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	collectedKeys         collectedKeeper // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	backlogKept           backlogKeeper   // 「[Fable 5.2] Where work waits in etcd for a machine (github_backlog.go): the node's etcd once asked for, a stand-in in a test; nil where it names none」
+	backlogOnce           sync.Once
 	shows                 shower                        // How this node reaches a phone (phones.go); Apple's once asked for, a stand-in in a test
 	underGround           groundHomes                   // The homes of the agents that run under ground, built once the node knows its own URL (ADR-050)
-	scrubWith             scrubber                      // A test's scanner in place of ground's (fixtures.go); nil is ground's
 	daemon                *async.WorkerPool             // Background job processor (daemon)
 	scheduleStore         *schedule.Store               // Schedule persistence (shared with ticker)
 	tickerCfg             schedule.TickerConfig         // Ticker configuration (resolved at init)
@@ -116,6 +123,20 @@ type QNTXServer struct {
 	// node started is read by the next report.
 	sentryConfig      config.SentryConfig
 	sentryEnvironment string
+	// 「[Opus 5.5] What Sentry took of each project today, as last asked (errors_sentry_day.go), and what asks it;」
+	// 「[Opus 5.5] nil asks the Sentry MCP server the node consumes.」
+	sentryTookMu   sync.Mutex
+	sentryTookRead map[string]tookRead
+	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
+	sentryHoursRead  map[string]hoursRead
+	sentryPeriodRead map[string]periodRead
+	sentryCall       sentryTool
+	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
+	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
+	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
+	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
+	usage     githubUsage
+	usageAsks usageAsker
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
@@ -169,6 +190,10 @@ type QNTXServer struct {
 	// naming is held from reading who holds a name to writing down who now
 	// does (i name), so two agents asking for one name at once do not both get it.
 	naming sync.Mutex
+	// 「[Fable 5.2] humansLooking is held from reading whose a conversation is to writing down」
+	// 「[Fable 5.2] whose it now is (humans looked), so two looks at once make one human of one」
+	// 「[Fable 5.2] conversation.」
+	humansLooking sync.Mutex
 	// "AND LAYE OWNS IDENTITY"
 	// names is laye's etcd, where names are kept when am.toml names one; nil
 	// keeps them as the node's own lines. seeding brings those lines into it
@@ -202,6 +227,10 @@ type QNTXServer struct {
 	rlPublic *rateLimitGroup
 	rlStaand *rateLimitGroup // keyed per stand (market/slug), not per IP
 	rlOpened *rateLimitGroup // keyed per caller and path, on plugin paths a line opened to strangers
+
+	// forwards hands GitHub deliveries to other nodes; forwarder makes it.
+	forwards     *forwarder
+	forwardsOnce sync.Once
 
 	// staandDrops counts arrivals each stand's rate limit refused, keyed
 	// market/slug, so the market view shows recorded against rate-limited.

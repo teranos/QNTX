@@ -1,11 +1,9 @@
 package access
 
-// The two namespaces a deployment always has (ADR-026). Every other namespace
-// is created by SUPER, and neither of these can be deleted.
-const (
-	NamespaceSystem  = "system"
-	NamespaceDefault = "default"
-)
+// 「[Opus 5.5] The two namespaces a deployment always has (ADR-026): system, and the」
+// 「[Opus 5.5] default (default.go). Every other namespace is created by SUPER, and neither」
+// 「[Opus 5.5] of these can be deleted.」
+const NamespaceSystem = "system"
 
 // Level is how much an admission may do (ADR-027). It says how much, never
 // where.

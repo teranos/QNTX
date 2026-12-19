@@ -16,6 +16,11 @@ type Identity struct {
 	PrivateKey ed25519.PrivateKey
 	PublicKey  ed25519.PublicKey
 	DID        string
+	// 「[Opus 5.5] Name is what the node was named, once (Named). Empty on a node made」
+	// 「[Opus 5.5] before its name was kept, until its next start.」
+	Name string
+	// 「[Opus 5.5] DefaultNamespace is what the node's default namespace is called, once.」
+	DefaultNamespace string
 }
 
 // IdentityStore is where a backend keeps the node's signer identity.
@@ -33,6 +38,11 @@ type Handler struct {
 	PrivateKey  ed25519.PrivateKey
 	didDocument []byte
 	logger      *zap.SugaredLogger
+}
+
+// 「[Opus 5.5] StoreOf is the identity store a node keeps in its SQLite database.」
+func StoreOf(db *sql.DB) IdentityStore {
+	return &store{db: db}
 }
 
 // New loads the node identity from SQLite, or generates one on first boot.

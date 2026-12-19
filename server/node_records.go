@@ -41,6 +41,24 @@ type GitHubSettings struct {
 	RunnerEnabled bool   `json:"runner_enabled"`
 	// WebhookPath is where the App's webhook URL points on the node.
 	WebhookPath string `json:"webhook_path"`
+	// "--> work get's placed into etcd"
+	// 「[Fable 5.2] Backlog is ROOT's line that this node places each job GitHub says waits for」
+	// 「[Fable 5.2] a machine into etcd (github_backlog.go). Off until ROOT turns it on.」
+	Backlog bool `json:"backlog"`
+	// "it was the resource aware part that was really like, important here"
+	// 「[Opus 5.5] Runs is ROOT's line that this node starts runners of one job each, at」
+	// 「[Opus 5.5] RunnerPath, for jobs that wait in etcd (github_runs.go). Off until ROOT turns it on.」
+	Runs bool `json:"runs"`
+	// 「[Opus 5.5] RunsLabels are the labels this machine serves, besides self-hosted.」
+	RunsLabels []string `json:"runs_labels"`
+	// 「[Opus 5.5] RunsUser is who a runner runs as, and RunsSlice the slice it runs in; empty is」
+	// 「[Opus 5.5] the node's own user, and its own slice.」
+	RunsUser  string `json:"runs_user"`
+	RunsSlice string `json:"runs_slice"`
+	// "It defaults to 5% when not set."
+	// 「[Opus 5.5] RunsMaxSteal is the most of the machine's time, in percent, the hypervisor may」
+	// 「[Opus 5.5] keep from it while a runner is started.」
+	RunsMaxSteal int `json:"runs_max_steal"`
 }
 
 // NodeRecords reads and writes the GITHUB lines.
@@ -101,7 +119,7 @@ func linesOf(s *QNTXServer, subject, kept string) ([]*types.As, error) {
 		return nil, errors.Newf("this node holds no store to keep its %s in", kept)
 	}
 	// Read where nodeRecord writes: system, or default on a backend with none.
-	where := auth.NamespaceDefault
+	where := auth.NamespaceDefault()
 	if s.held.KeepsSystem() {
 		where = auth.NamespaceSystem
 	}
@@ -140,7 +158,7 @@ func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attri
 // GitHub is the node's GitHub. On until somebody switches it off; the runner
 // is off until somebody switches it on.
 func (r NodeRecords) GitHub() (GitHubSettings, error) {
-	settings := GitHubSettings{Enabled: true, RunnerPath: DefaultRunnerPath, WebhookPath: githubWebhookPath}
+	settings := GitHubSettings{Enabled: true, RunnerPath: DefaultRunnerPath, WebhookPath: githubWebhookPath, RunsMaxSteal: runsMaxSteal}
 	newest, err := r.newest(githubSubject)
 	if err != nil {
 		return settings, err
@@ -160,6 +178,36 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 	}
 	if path, ok := as.Attributes["webhook_path"].(string); ok && path != "" {
 		settings.WebhookPath = path
+	}
+	if on, ok := as.Attributes["backlog"].(bool); ok {
+		settings.Backlog = on
+	}
+	if on, ok := as.Attributes["runs"].(bool); ok {
+		settings.Runs = on
+	}
+	switch labels := as.Attributes["runs_labels"].(type) {
+	case []string:
+		settings.RunsLabels = append(settings.RunsLabels, labels...)
+	case []any:
+		for _, label := range labels {
+			if said, ok := label.(string); ok && said != "" {
+				settings.RunsLabels = append(settings.RunsLabels, said)
+			}
+		}
+	}
+	if user, ok := as.Attributes["runs_user"].(string); ok {
+		settings.RunsUser = user
+	}
+	if slice, ok := as.Attributes["runs_slice"].(string); ok {
+		settings.RunsSlice = slice
+	}
+	switch most := as.Attributes["runs_max_steal"].(type) {
+	case float64:
+		settings.RunsMaxSteal = int(most)
+	case int:
+		settings.RunsMaxSteal = most
+	case int64:
+		settings.RunsMaxSteal = int(most)
 	}
 	return settings, nil
 }
@@ -195,6 +243,12 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"runner_path":    settings.RunnerPath,
 		"runner_enabled": settings.RunnerEnabled,
 		"webhook_path":   settings.WebhookPath,
+		"backlog":        settings.Backlog,
+		"runs":           settings.Runs,
+		"runs_labels":    settings.RunsLabels,
+		"runs_user":      settings.RunsUser,
+		"runs_slice":     settings.RunsSlice,
+		"runs_max_steal": settings.RunsMaxSteal,
 	})
 }
 
