@@ -87,6 +87,12 @@ void storage_free(SqliteStore *store);
 ReadConn *storage_open_read_conn(const SqliteStore *store);
 
 /**
+ * 「[Opus 5.5] End the statement a read connection runs, from another thread; it answers」
+ * 「[Opus 5.5] interrupted. The caller keeps the connection from being freed meanwhile.」
+ */
+void read_conn_interrupt(const ReadConn *rc);
+
+/**
  * Free a read connection.
  */
 void read_conn_free(ReadConn *rc);

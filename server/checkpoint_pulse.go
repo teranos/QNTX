@@ -174,8 +174,7 @@ const (
 // keepCheckpointing checkpoints on the node's own clock. The schedule job stays
 // for the Pulse element to show; this runs whether or not the queue gets to it.
 // 「[Opus 5.5] It is PASSIVE and then RESTART, both on a connection of their own: TRUNCATE」
-// 「[Opus 5.5] closes the read pool under the write mutex, and a namespace closing takes the」
-// 「[Opus 5.5] same locks the other way around, so TRUNCATE stays with the scheduled job,」
+// 「[Opus 5.5] closes the read pool under the write mutex, so it stays with the scheduled job,」
 // 「[Opus 5.5] where it has always run.」
 func (s *QNTXServer) keepCheckpointing(handler *checkpointHandler) {
 	s.wg.Go("wal.checkpoint", func() {
