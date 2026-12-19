@@ -36,9 +36,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// Readers is a store's read connections, each with a lock of its own. Acquire
-// answers one that is free, or waits for one, and how it is given back; nil
-// where the store has none.
+// 「[Fable 5.2, Opus 5.5] Readers is a store's read connections, each with a lock of its own. Acquire」
+// 「[Fable 5.2, Opus 5.5] answers one that is free, or waits for one, and how it is given back; nil」
+// 「[Fable 5.2, Opus 5.5] where the store has none.」
 //
 // "K can be healthy and stable and i know it"
 //
@@ -142,9 +142,9 @@ type RustConn struct {
 	tx       *txHold // the transaction running, while inTx
 }
 
-// Reserve has this connection read through the primary read connection, which
-// nothing else reads through while the store has Readers: what asks here waits
-// behind nobody.
+// 「[Fable 5.2, Opus 5.5] Reserve has this connection read through the primary read connection, which」
+// 「[Fable 5.2, Opus 5.5] nothing else reads through while the store has Readers: what asks here waits」
+// 「[Fable 5.2, Opus 5.5] behind nobody.」
 func (c *RustConn) Reserve() { c.reserved = true }
 
 func (c *RustConn) Prepare(query string) (driver.Stmt, error) {
@@ -345,7 +345,7 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 		}
 	}
 	if pooled != nil {
-		// Its lock is held until release.
+		// 「[Fable 5.2, Opus 5.5] Its lock is held until release.」
 	} else if onRead {
 		s.muRead.Lock()
 		defer s.muRead.Unlock()
