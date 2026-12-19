@@ -263,11 +263,16 @@ func (h *parquetHandles) CloseAll() {
 	h.boot = nil
 	h.mu.Unlock()
 	for _, name := range names {
+		started := time.Now()
+		logger.Logger.Infow("Closing a namespace: its last send, then its stores", "namespace", name)
 		h.CloseNamespace(name)
+		logger.Logger.Infow("A namespace closed", "namespace", name, "took", time.Since(started))
 	}
 	for _, loop := range boot {
+		started := time.Now()
 		loop.stop()
 		<-loop.sent
+		logger.Logger.Infow("A boot store's loop stopped after its last send", "took", time.Since(started))
 	}
 }
 
@@ -419,7 +424,7 @@ func openLandingFile(dbPath, name string) (*landed, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to open the landing file of %s at %s", name, path)
 	}
-	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	db.SetMaxOpenConns(4)
 	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}}, nil
 }

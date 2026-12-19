@@ -3,7 +3,6 @@
 package grpc
 
 import (
-	"bufio"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -45,35 +44,21 @@ func giveWay(pid int) error {
 	return failed
 }
 
-// MemoryPressure is the share of the last ten and sixty seconds in which some
-// task waited for memory, in percent, as the kernel says it
-// (/proc/pressure/memory); and whether it says it.
-func MemoryPressure() (avg10, avg60 float64, said bool) {
-	f, err := os.Open("/proc/pressure/memory")
+// 「[Opus 5.5] mostMemory is VmHWM of /proc/<pid>/status: the most of it that was in memory at once,」
+// 「[Opus 5.5] a file it maps counted in, as a model is.」
+func mostMemory(pid int) (int64, error) {
+	path := filepath.Join("/proc", strconv.Itoa(pid), "status")
+	status, err := os.ReadFile(path)
 	if err != nil {
-		return 0, 0, false
+		return 0, errors.Wrapf(err, "what memory process %d took did not read", pid)
 	}
-	defer func() { _ = f.Close() }()
-	lines := bufio.NewScanner(f)
-	for lines.Scan() {
-		fields := strings.Fields(lines.Text())
-		if len(fields) == 0 || fields[0] != "some" {
+	for _, line := range strings.Split(string(status), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "VmHWM:" {
 			continue
 		}
-		for _, field := range fields[1:] {
-			key, value, _ := strings.Cut(field, "=")
-			v, err := strconv.ParseFloat(value, 64)
-			if err != nil {
-				continue
-			}
-			switch key {
-			case "avg10":
-				avg10 = v
-			case "avg60":
-				avg60 = v
-			}
-		}
-		return avg10, avg60, true
+		kib, err := strconv.ParseInt(fields[1], 10, 64)
+		return kib << 10, errors.Wrapf(err, "VmHWM in %s is not a number: %s", path, line)
 	}
-	return 0, 0, false
+	return 0, errors.Newf("%s says no VmHWM", path)
 }

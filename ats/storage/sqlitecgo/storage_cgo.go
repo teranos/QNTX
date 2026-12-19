@@ -99,9 +99,11 @@ type RustStore struct {
 	store    *C.SqliteStore
 	closed   bool             // set by Close under muWrite, when store is freed
 	dbPath   string           // filesystem path (empty for in-memory)
-	readConn *C.ReadConn      // primary read conn (kept for driver/backward compat)
+	readConn *C.ReadConn      // primary read conn: the driver's Reserve reads through it, nothing else
 	readPool []*readConnEntry // pooled read connections for concurrent reads
 	readNext atomic.Uint64    // round-robin index into readPool
+	// 「[Fable 5.2, Opus 5.5] readFreed is signaled when a pooled read connection is given back.」
+	readFreed *sync.Cond
 
 	// Priority write queue — POST jumps ahead of plugin writes.
 	// nil until StartWriteQueue is called (falls back to direct muWrite).
@@ -176,7 +178,7 @@ func NewFileStore(path string) (*RustStore, error) {
 		pool[i] = &readConnEntry{conn: rc}
 	}
 
-	rs := &RustStore{store: store, dbPath: path, readConn: readConn, readPool: pool}
+	rs := &RustStore{store: store, dbPath: path, readConn: readConn, readPool: pool, readFreed: sync.NewCond(&sync.Mutex{})}
 
 	runtime.SetFinalizer(rs, func(s *RustStore) {
 		// The finalizer is the safety net for a store nobody closed; no
@@ -253,6 +255,7 @@ func (rs *RustStore) freeEveryReadConn() {
 		entry.free()
 		entry.mu.Unlock()
 	}
+	rs.sayReadFreed()
 }
 
 // ReadHolders says who holds each pooled read connection and for how long, a
@@ -274,36 +277,64 @@ func (rs *RustStore) ReadHolders() []string {
 // its holder until it is released.
 // Returns nil for in-memory stores (no pool) — caller must fall back to muWrite + store.
 //
-// Strategy: try every slot once without blocking. If all are occupied,
-// block-wait on the round-robin slot rather than falling back to muWrite. A
+// 「[Fable 5.2, Opus 5.5] Strategy: try every slot once without blocking. If all are occupied, wait」
+// 「[Fable 5.2, Opus 5.5] for whichever is given back first rather than falling back to muWrite. A」
 // wait of mutexWaitThreshold or longer is logged with who held every slot
 // when it began.
+//
+// 「[Opus 5.5] It waited on one slot it had picked: on k a check waited 16 minutes behind a read of 54,」
+// 「[Opus 5.5] while the other slots came free (2026-12-18).」
 func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
-	n := len(rs.readPool)
+	pool := rs.readPool
+	n := len(pool)
 	if n == 0 {
 		return nil
 	}
 
 	// Try each slot once without blocking.
 	base := rs.readNext.Add(1) - 1
-	for i := range n {
-		entry := rs.readPool[(base+uint64(i))%uint64(n)]
-		if entry.mu.TryLock() {
-			entry.hold(caller)
-			return entry
+	free := func() *readConnEntry {
+		for i := range n {
+			entry := pool[(base+uint64(i))%uint64(n)]
+			if entry.mu.TryLock() {
+				entry.hold(caller)
+				return entry
+			}
 		}
+		return nil
+	}
+	if entry := free(); entry != nil {
+		return entry
 	}
 
-	// All occupied — block on the round-robin slot.
+	// 「[Fable 5.2, Opus 5.5] All occupied — wait for the first one given back.」
 	heldBy := rs.ReadHolders()
 	waitStart := time.Now()
-	entry := rs.readPool[base%uint64(n)]
-	entry.mu.Lock()
-	entry.hold(caller)
+	rs.readFreed.L.Lock()
+	entry := free()
+	for entry == nil {
+		rs.readFreed.Wait()
+		entry = free()
+	}
+	rs.readFreed.L.Unlock()
 	if waited := time.Since(waitStart); waited >= mutexWaitThreshold {
 		logReadWait(rs.dbPath, caller, waited, heldBy)
 	}
 	return entry
+}
+
+// 「[Fable 5.2, Opus 5.5] AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this」
+// 「[Fable 5.2, Opus 5.5] store reads through the pool, as everything else does. Nil for a store」
+// 「[Fable 5.2, Opus 5.5] without one.」
+func (rs *RustStore) AcquireRead(caller string) (unsafe.Pointer, func()) {
+	if caller == "" {
+		caller = "sql"
+	}
+	entry := rs.acquireReadConn(caller)
+	if entry == nil {
+		return nil, nil
+	}
+	return unsafe.Pointer(entry.conn), func() { rs.releaseReadConn(entry) }
 }
 
 // releaseReadConn unlocks a previously acquired pooled connection.
@@ -311,6 +342,7 @@ func (rs *RustStore) releaseReadConn(entry *readConnEntry) {
 	if entry != nil {
 		entry.free()
 		entry.mu.Unlock()
+		rs.sayReadFreed()
 	}
 }
 
@@ -325,6 +357,17 @@ func endReads(mu *sync.Mutex, conn *C.ReadConn) {
 		C.read_conn_interrupt(conn)
 		time.Sleep(interruptEvery)
 	}
+}
+
+// 「[Fable 5.2, Opus 5.5] sayReadFreed wakes who waits for a pooled read connection. All of them: one」
+// 「[Fable 5.2, Opus 5.5] woken alone could find its slot taken by a newcomer, and another free.」
+func (rs *RustStore) sayReadFreed() {
+	if rs.readFreed == nil {
+		return
+	}
+	rs.readFreed.L.Lock()
+	rs.readFreed.Broadcast()
+	rs.readFreed.L.Unlock()
 }
 
 // Close frees the underlying Rust store.
@@ -355,6 +398,7 @@ func (rs *RustStore) Close() error {
 		entry.mu.Unlock()
 	}
 	rs.readPool = nil
+	rs.sayReadFreed()
 	// Free primary read connection (used by rustdriver)
 	if rs.readConn != nil {
 		C.read_conn_free(rs.readConn)

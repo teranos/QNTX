@@ -31,7 +31,7 @@ var driverOnce sync.Once
 // it, and a call that holds one names its statement.
 func registerDriver(rustStore *sqlitecgo.RustStore) {
 	driverOnce.Do(func() {
-		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead())
+		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead(), rustStore)
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
 			said := []any{"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL}
 			if c.BegunBy != "" {
@@ -99,8 +99,8 @@ func openSqliteDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attesta
 
 	// Open *sql.DB through the Rust driver.
 	// MaxOpenConns(4) lets multiple goroutines reach the driver concurrently.
-	// The driver's RustConn is stateless (Close is a no-op) — all connections
-	// delegate to the same Rust store with muWrite/muRead mutex serialization.
+	// 「[Fable 5.2, Opus 5.5] The driver's RustConn is stateless (Close is a no-op): writes go through」
+	// 「[Fable 5.2, Opus 5.5] the store's one write connection, reads through its pool of them.」
 	// With MaxOpenConns(1), reads and writes queue behind each other at the Go
 	// pool layer even though the driver can handle them in parallel via separate
 	// read/write connections (WAL mode). 4 slots eliminate the pool bottleneck.
