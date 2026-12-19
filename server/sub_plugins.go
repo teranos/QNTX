@@ -112,8 +112,6 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	s.carryWhatWaits()
 	// "know everythign that is possible to know about it": of what was kept before, too.
 	s.exifWhatIsHeld()
-	// "so its a way to utlize unused compute if you will."
-	s.wg.Go("plugins.yield", s.yieldLoop)
 	servicesManager.SetOpenRun(s.openRun)
 
 	// Mail to a User on a plugin's behalf (ADR-041): the Users exist once auth
