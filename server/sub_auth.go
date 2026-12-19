@@ -361,6 +361,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
 		// What laye releases for the Node Agent is its turn (laye_delivered.go).
 		authHandler.SetLayeDelivered(s.layeDelivered)
+		authHandler.SetLayeHandedTo(s.layeHandedTo)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)
@@ -375,7 +376,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
 	}
 	if len(s.deps.cfg.Nodes.Peers) > 0 {
-		go s.hearPeerNames()
+		go s.hearPeerNames(authHandler)
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {
@@ -395,6 +396,15 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	}
 	// The status row asks them for theirs, as the person asking (statusline/peers.go).
 	s.askPeers = authHandler.AskPeers
+	// "lease based node presence ?"
+	// 「[Opus 5.5] This node holds its presence in etcd, and a peer holding none is not asked.」
+	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
+		s.keepPresent(keeper)
+		authHandler.Present = s.peerPresent
+	}
+	if err := s.standInCluster(s.deps.cfg, authHandler.SignsForItsPeople); err != nil {
+		return err
+	}
 	// Every other door am.toml names. The node's own relying party is
 	// already the door onto default; a door that cannot work is refused here
 	// rather than when somebody arrives at it, and one bad door does not take
@@ -533,9 +543,9 @@ func (s *QNTXServer) keepLastUsed(table *auth.TokenTable) {
 	})
 }
 
-// dropExpiredTokens forgets every access token past its expiry, once the node
-// is up and then every hour, so what every boot reads is what can still be
-// presented.
+// 「[Opus 5.5] dropExpiredTokens forgets every access token past its expiry, once the node」
+// 「[Opus 5.5] is up and then every hour, so what every boot reads is what can still be」
+// 「[Opus 5.5] presented.」
 //
 // "22,110 access tokens for 23 users"
 func (s *QNTXServer) dropExpiredTokens(table *auth.TokenTable) {

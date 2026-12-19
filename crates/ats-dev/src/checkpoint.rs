@@ -1,5 +1,5 @@
-//! `ats-dev bench checkpoint N [--on writer|own] [--replace]`: what a PASSIVE
-//! checkpoint costs the puts that arrive while it runs.
+//! 「[Opus 5.5] `ats-dev bench checkpoint N [--on writer|own] [--replace]`: what a PASSIVE」
+//! 「[Opus 5.5] checkpoint costs the puts that arrive while it runs.」
 //!
 //! "yes"
 //!
@@ -61,8 +61,8 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
     let subjects = (total / 10).max(100);
     let mut s = open_sqlite(o)?;
     let mut rng = Rng(SEED);
-    // A transaction a put: the store's every-5000th checkpoint is refused inside
-    // one, so the WAL grows and nothing folds it back.
+    // 「[Opus 5.5] A transaction a put: the store's every-5000th checkpoint is refused inside」
+    // 「[Opus 5.5] one, so the WAL grows and nothing folds it back.」
     let mut i = 0u64;
     while i < total {
         one_put(&mut s, i, &mut rng, subjects)?;
@@ -74,8 +74,8 @@ pub fn run(o: &Opts, rest: &[&&String]) -> Result<(), Box<Error>> {
 
     let store = Arc::new(Mutex::new(s));
     let done = Arc::new(AtomicBool::new(false));
-    // Puts start once the checkpoint has: under `--on writer` it holds the lock
-    // by then, as the node's holds muWrite from its first page to its last.
+    // 「[Opus 5.5] Puts start once the checkpoint has: under `--on writer` it holds the lock」
+    // 「[Opus 5.5] by then, as the node's holds muWrite from its first page to its last.」
     let started = Arc::new(AtomicBool::new(false));
     let db = o.db.clone();
     let checkpointer = {

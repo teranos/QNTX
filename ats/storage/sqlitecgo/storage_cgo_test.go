@@ -378,7 +378,7 @@ func TestRustStore_WALCheckpoint_PassiveUntilTheLimit(t *testing.T) {
 }
 
 // "yes" — checkpoints move into ats-sqlite. A PASSIVE checkpoint answers while
-// another holds the write lock: it takes nothing a write takes.
+// 「[Opus 5.5] another holds the write lock: it takes nothing a write takes.」
 func TestRustStore_WALCheckpointPassive_TakesNoWriteLock(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "held.db")
 	store, err := NewFileStore(path)
@@ -499,38 +499,6 @@ func TestRustStore_ReadConnectionsNameTheirHolders(t *testing.T) {
 	}
 }
 
-// A read waiting on all of them gets the first one given back, whichever that
-// is, and not the one it happened to pick.
-func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
-	store, err := NewFileStore(filepath.Join(t.TempDir(), "landing.db"))
-	if err != nil {
-		t.Fatalf("NewFileStore() error: %v", err)
-	}
-	defer store.Close()
-
-	for last := range readPoolSize {
-		held := make([]*readConnEntry, 0, readPoolSize)
-		for range readPoolSize {
-			held = append(held, store.acquireReadConn("long"))
-		}
-		got := make(chan *readConnEntry, 1)
-		go func() { got <- store.acquireReadConn("waits") }()
-		time.Sleep(20 * time.Millisecond)
-		store.releaseReadConn(held[last])
-		select {
-		case entry := <-got:
-			store.releaseReadConn(entry)
-		case <-time.After(5 * time.Second):
-			t.Fatalf("connection %d was given back and the waiting read did not take it: %v", last, store.ReadHolders())
-		}
-		for i, entry := range held {
-			if i != last {
-				store.releaseReadConn(entry)
-			}
-		}
-	}
-}
-
 // "no, nothing matters in comparison to healhy k, to k up"
 //
 // 「[Opus 5.5] A close does not wait for a read in flight: it ends it.」
@@ -571,6 +539,38 @@ func TestCloseEndsTheReadInFlight(t *testing.T) {
 	for range 2 {
 		if err := <-ended; err == nil || !strings.Contains(err.Error(), "interrupted") {
 			t.Errorf("a read that was ended answers %v, want interrupted", err)
+		}
+	}
+}
+
+// 「[Fable 5.2, Opus 5.5] A read waiting on all of them gets the first one given back, whichever that」
+// 「[Fable 5.2, Opus 5.5] is, and not the one it happened to pick.」
+func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "landing.db"))
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	defer store.Close()
+
+	for last := range readPoolSize {
+		held := make([]*readConnEntry, 0, readPoolSize)
+		for range readPoolSize {
+			held = append(held, store.acquireReadConn("long"))
+		}
+		got := make(chan *readConnEntry, 1)
+		go func() { got <- store.acquireReadConn("waits") }()
+		time.Sleep(20 * time.Millisecond)
+		store.releaseReadConn(held[last])
+		select {
+		case entry := <-got:
+			store.releaseReadConn(entry)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("connection %d was given back and the waiting read did not take it: %v", last, store.ReadHolders())
+		}
+		for i, entry := range held {
+			if i != last {
+				store.releaseReadConn(entry)
+			}
 		}
 	}
 }

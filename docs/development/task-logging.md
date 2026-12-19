@@ -2,8 +2,7 @@
 
 ## Related Documentation
 
-- **[Pulse Execution History](pulse-execution-history.md)** - Designed the `pulse_executions` table with logs field. This document implements the actual log capture mechanism.
-- **[Pulse Async Architecture](../architecture/pulse-async-ix.md)** - Overall Pulse system design and async job architecture.
+- **[Pulse](../../pulse/README.md)** - Pulse, its executions and their logs.
 - **Frontend Status**: See GitHub Issue #30 for current Pulse panel status and remaining work.
 
 ## Overview
@@ -192,7 +191,7 @@ emitter := ix.NewLogCapturingEmitter(baseEmitter, h.db, job.ID)
 ### Phase 9: Documentation & Cleanup
 **Files:**
 - A comprehensive log-capture architecture guide (new)
-- Update `docs/development/pulse-execution-history.md` (add log capture details)
+- Update `pulse/README.md` (add log capture details)
 - Add code comments in LogCapturingEmitter explaining design
 
 **What:**

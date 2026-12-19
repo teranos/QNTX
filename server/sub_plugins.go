@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -8,6 +10,7 @@ import (
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/plugin"
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/statusline"
 	errors "github.com/teranos/sacred-error"
 )
@@ -120,6 +123,19 @@ func (pluginServicesSubsystem) Init(s *QNTXServer) error {
 	// The node's own mail goes by the same service (ADR-042), which Start made
 	// whether or not its server came to serve plugins.
 	s.nodeMailer = servicesManager.MailServer()
+	// "are sigils not exposed to plugin's via gRPC ?"
+	// 「[Opus 5.5] A plugin asks every sigil the node serves, as a linked subsystem does.」
+	servicesManager.SetSigilAsker(func(ctx context.Context, storeToken, signum, name string, arrived map[string]any) (json.RawMessage, *protocol.Refusal, error) {
+		answer, refused := s.askedByPlugin(ctx, storeToken, signum, name, arrived)
+		if refused != nil {
+			return nil, refused, nil
+		}
+		body, err := answerJSON(answer)
+		if err != nil {
+			return nil, nil, errors.Wrapf(err, "what %s %s gave does not marshal", signum, name)
+		}
+		return body, nil, nil
+	})
 
 	s.servicesManager = servicesManager
 	s.services = services

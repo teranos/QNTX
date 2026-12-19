@@ -16,7 +16,7 @@ import (
 	"github.com/teranos/QNTX/internal/db/rustdriver"
 )
 
-// A read that takes long: rows counted one by one.
+// 「[Fable 5.2, Opus 5.5] A read that takes long: rows counted one by one.」
 const long = `WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 20000000) SELECT COUNT(*) FROM c`
 
 func opened(t *testing.T) *sql.DB {
@@ -29,7 +29,7 @@ func opened(t *testing.T) *sql.DB {
 	return db
 }
 
-// reading starts n long reads and answers when they are all done.
+// 「[Fable 5.2, Opus 5.5] reading starts n long reads and answers when they are all done.」
 func reading(t *testing.T, db *sql.DB, n int) (done func() bool, wait func()) {
 	t.Helper()
 	var all sync.WaitGroup
@@ -74,7 +74,7 @@ func TestAReservedConnectionWaitsBehindNoRead(t *testing.T) {
 	defer func() { require.NoError(t, own.Close()) }()
 	require.NoError(t, own.Raw(func(c any) error { c.(interface{ Reserve() }).Reserve(); return nil }))
 
-	// More long reads than the store has read connections.
+	// 「[Fable 5.2, Opus 5.5] More long reads than the store has read connections.」
 	done, wait := reading(t, db, 6)
 	defer wait()
 	var tables int
@@ -82,7 +82,7 @@ func TestAReservedConnectionWaitsBehindNoRead(t *testing.T) {
 	require.False(t, done(), "the reserved read waited until the long ones were done")
 }
 
-// What is committed is read at once, whichever connection reads it.
+// 「[Fable 5.2, Opus 5.5] What is committed is read at once, whichever connection reads it.」
 func TestAWriteIsReadByEveryConnection(t *testing.T) {
 	db := opened(t)
 	_, err := db.Exec("CREATE TABLE held (n INTEGER)")

@@ -109,6 +109,15 @@ func TestOnlyANodeAsksGitHubOfThePrimary(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 }
 
+// 「[Fable 5.2, Opus 5.5] A node with a primary that holds a GitHub App of its own asks GitHub itself:」
+// 「[Fable 5.2, Opus 5.5] laye hands the primary's /auth/github back to the node behind it.」
+func TestANodeHoldingAGitHubAppAsksGitHubItselfThoughItHasAPrimary(t *testing.T) {
+	_, peer := primaryAskingGitHub(t, asksGitHubForNobody, locatesGitHubForNobody)
+	peer.githubApp = &OperatorClient{ID: "1", Secret: "held"}
+	_, _, throughThePrimary := peer.GitHubThroughThePrimary()
+	assert.False(t, throughThePrimary)
+}
+
 // A node with no primary asks GitHub itself.
 func TestANodeWithNoPrimaryAsksGitHubItself(t *testing.T) {
 	_, _, throughThePrimary := handlerWithDoors(t).GitHubThroughThePrimary()

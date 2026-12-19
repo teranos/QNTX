@@ -99,7 +99,7 @@ func (h *Handler) SetDoors(configured []Door) error {
 
 	// The relying party this node was created with is the door onto default.
 	// Nothing about it moves; it is now understood as a door.
-	own := &door{namespace: NamespaceDefault, rp: h.webauthn}
+	own := &door{namespace: NamespaceDefault(), rp: h.webauthn}
 	for _, origin := range h.ownOrigins {
 		built[origin] = own
 	}
@@ -107,7 +107,7 @@ func (h *Handler) SetDoors(configured []Door) error {
 	// Which namespaces already have a door. A namespace's door is what names
 	// its OAuth clients, so two doors onto one namespace would make "which
 	// client does this namespace use" a question with two answers.
-	hasDoor := map[string]bool{NamespaceDefault: true}
+	hasDoor := map[string]bool{NamespaceDefault(): true}
 
 	for _, configuredDoor := range configured {
 		if configuredDoor.Namespace == "" {
@@ -117,7 +117,7 @@ func (h *Handler) SetDoors(configured []Door) error {
 			return errors.Newf("the door onto %q names no origin, so nothing reaches it", configuredDoor.Namespace)
 		}
 		if hasDoor[configuredDoor.Namespace] {
-			if configuredDoor.Namespace == NamespaceDefault {
+			if configuredDoor.Namespace == NamespaceDefault() {
 				return errors.New("auth.rp_id is already the door onto \"default\" — a second one has nothing left to open")
 			}
 			return errors.Newf("%q already has a door — one namespace is reached through one door", configuredDoor.Namespace)
@@ -202,7 +202,7 @@ func (h *Handler) doorNamespace(r *http.Request) string {
 	if arrived, ok := h.doorFor(r); ok {
 		return arrived.namespace
 	}
-	return NamespaceDefault
+	return NamespaceDefault()
 }
 
 // atDoor answers which door a ceremony reached, or refuses it.
@@ -215,7 +215,7 @@ func (h *Handler) atDoor(w http.ResponseWriter, r *http.Request) (*door, bool) {
 	if !ok {
 		came, _ := arrivedAt(r)
 		h.logger.Infow("Ceremony refused", "origin", came, "reason", "no door answers there")
-		h.writeError(w, http.StatusUnauthorized, "refused")
+		h.writeError(w, r, http.StatusUnauthorized, "refused", nil)
 		return nil, false
 	}
 	return arrived, true

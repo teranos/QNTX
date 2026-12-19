@@ -79,4 +79,16 @@ func TestAPutKeepsTheKeysItDoesNotName(t *testing.T) {
 	// Whether it yields is the node's, held like namespace.
 	put(`{"config":{"yield":"true"}}`)
 	assert.Equal(t, "true", held()["yield"], "yield kept on the record")
+
+	// "We could say switchai-py get's at most 399MB on Q"
+	put(`{"config":{"log.most":"399MB"}}`)
+	assert.Equal(t, "399MB", held()["log.most"], "log.most kept on the record")
+
+	// 「[Opus 5.5] A plugin that is not running is not given a log.most no log can be held to.」
+	r := httptest.NewRequest(http.MethodPut, "/api/plugins/staands/config", bytes.NewBufferString(`{"config":{"log.most":"1B"}}`))
+	r.SetPathValue("name", "staands")
+	w := httptest.NewRecorder()
+	s.HandlePluginConfig(w, r)
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Equal(t, "399MB", held()["log.most"], "log.most of 1B refused")
 }

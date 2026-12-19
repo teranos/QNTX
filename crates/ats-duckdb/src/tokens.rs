@@ -522,11 +522,11 @@ impl TokenStore {
         Ok(true)
     }
 
-    /// Forget the token with this hash: its object is deleted and it is no
-    /// longer held. A token past its expiry never works again, and enable
-    /// does not extend an expiry, so its object is only what every open lists.
-    /// A hash the open skipped is not held and its object is deleted all the
-    /// same; an absent object is what this asks for.
+    /// 「[Opus 5.5] Forget the token with this hash: its object is deleted and it is no」
+    /// 「[Opus 5.5] longer held. A token past its expiry never works again, and enable」
+    /// 「[Opus 5.5] does not extend an expiry, so its object is only what every open lists.」
+    /// 「[Opus 5.5] A hash the open skipped is not held and its object is deleted all the」
+    /// 「[Opus 5.5] same; an absent object is what this asks for.」
     ///
     /// "22,110 access tokens for 23 users"
     /// "WE DONT NEED TO KEEP SO MANY, NOT ALL ARE ALIVE"
@@ -543,18 +543,20 @@ impl TokenStore {
     /// surfaces with what S3 said. A token whose hash is in `skip` is not
     /// fetched.
     fn load(&mut self, skip: &HashSet<String>) -> Result<()> {
-        for path in self.objects.list(Object::Tokens, &self.prefix)? {
-            let Some(hash) = path
-                .rsplit('/')
-                .next()
-                .and_then(|name| name.strip_suffix(".json"))
-            else {
-                continue;
-            };
-            if skip.contains(hash) {
-                continue;
-            }
-            let Some(bytes) = self.objects.get(Object::Token, &path)? else {
+        let wanted: Vec<String> = self
+            .objects
+            .list(Object::Tokens, &self.prefix)?
+            .into_iter()
+            .filter(|path| {
+                path.rsplit('/')
+                    .next()
+                    .and_then(|name| name.strip_suffix(".json"))
+                    .is_some_and(|hash| !skip.contains(hash))
+            })
+            .collect();
+        let fetched = self.objects.get_all(Object::Token, &wanted)?;
+        for (path, bytes) in wanted.into_iter().zip(fetched) {
+            let Some(bytes) = bytes else {
                 // Listed and then gone. This store is the only writer, so the
                 // listing was stale; the next open sees the truth.
                 continue;
@@ -668,8 +670,8 @@ mod tests {
         );
     }
 
-    /// A forgotten token is gone from the next open, whether this open held
-    /// it or skipped it.
+    /// 「[Opus 5.5] A forgotten token is gone from the next open, whether this open held」
+    /// 「[Opus 5.5] it or skipped it.」
     #[test]
     fn a_forgotten_token_is_not_read_again() {
         let dir = tempfile::tempdir().unwrap();

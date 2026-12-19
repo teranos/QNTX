@@ -21,6 +21,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -32,6 +33,8 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/internal/slug"
@@ -61,6 +64,13 @@ func agentPurpose(namespace, model string) string {
 // agentHome is where the node keeps a namespace's agent: beside ROOT's, by the
 // namespace and the model. The agent subsystem sets this directory even when no Node Agent is named.
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
+	// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent lives where」
+	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's:」
+	// 「[Opus 5.5] whether the core serves yet is not asked, so one held while the node」
+	// 「[Opus 5.5] boots is not kept in root's home for as long as the node runs.」
+	if s.agentsCore {
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
+	}
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
 	}
@@ -333,7 +343,7 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(s.nodeDID.PrivateKey, purpose, home)
+	agent, err := s.clustersAgent(s.nodeDID.PrivateKey, namespace, purpose, home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
 	}
@@ -364,6 +374,13 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 type agentsHeld struct {
 	mu   sync.Mutex
 	held map[string]*rootAgent
+}
+
+// 「[Fable 5.2] all is each agent held, by its purpose.」
+func (a *agentsHeld) all() map[string]*rootAgent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return maps.Clone(a.held)
 }
 
 // of is the agent held under purpose, and whether one is.
@@ -446,7 +463,7 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 					Takes: with(
 						harness,
 						&protocol.Param{Name: "model", Required: true, Says: "The model it is: Claude's full name in Claude Code, the provider model id in Pi or Codex."},
-						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: low, medium, high, xhigh or max."},
+						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: medium, high, xhigh or max."},
 						&protocol.Param{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: "In Claude Code, the permission mode it runs in when whoever speaks names none."},
 						&protocol.Param{Name: "allow", Says: "In Claude Code, the tools it may use without being asked, by Claude Code's own names, comma-separated."},
 						&protocol.Param{Name: "sandbox", OneOf: appcfg.CodexSandboxes, Says: "In Codex, the explicitly selected sandbox."},
@@ -474,7 +491,7 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 				{
 					Name:   "session",
 					Does:   "The namespace agent's one session in the harness named, whole: everything said to it there by whoever said it, as a transcript.",
-					Takes:  with(harness),
+					Takes:  with(harness, lastParam()),
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at + "/session"},
 				},
@@ -516,15 +533,18 @@ func (s *QNTXServer) agentsSet(ctx context.Context, sent sigil.Sent) (any, *prot
 
 // setClaudeAgent opts the namespace into its agent in Claude Code.
 func (s *QNTXServer) setClaudeAgent(ctx context.Context, sent sigil.Sent, admitted auth.Admission, namespace, model string) (any, *protocol.Refusal) {
-	effort, err := named.TextOf("effort", strings.TrimSpace(sent["effort"]))
+	level, err := named.TextOf("effort", strings.TrimSpace(sent["effort"]))
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "effort", Says: err.Error() + ": an agent in Claude Code runs at the effort named"}
+	}
+	if effort.Low(level.String()) {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "effort", Says: "nothing on this node runs below effort " + effort.Least + ": " + level.String() + " is not run"}
 	}
 	mode, err := named.TextOf("permission_mode", sent["permission_mode"])
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "permission_mode", Says: err.Error() + ": an agent in Claude Code runs in the permission mode named"}
 	}
-	spec := agentSpec{Model: model, Effort: effort.String(), Mode: mode.String(), Allow: []string{}}
+	spec := agentSpec{Model: model, Effort: level.String(), Mode: mode.String(), Allow: []string{}}
 	for _, tool := range strings.Split(sent["allow"], ",") {
 		if tool = strings.TrimSpace(tool); tool != "" {
 			spec.Allow = append(spec.Allow, tool)
@@ -544,6 +564,9 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "thinking", Says: err.Error() + ": an agent in Pi runs at the thinking level named"}
 	}
+	if effort.Low(thinking.String()) {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "thinking", Says: "nothing on this node thinks below " + effort.Least + ": " + thinking.String() + " is not run"}
+	}
 	provider, err := named.TextOf("provider", sent["provider"])
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "provider", Says: err.Error() + ": an agent in Pi makes its model calls at the provider named, on the namespace's key of that name"}
@@ -556,7 +579,7 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(node.PrivateKey, agentPurpose(namespace, model), home)
+	agent, err := s.clustersAgent(node.PrivateKey, namespace, agentPurpose(namespace, model), home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " in Pi has no key of its own: " + err.Error()}
 	}
@@ -601,6 +624,9 @@ func (s *QNTXServer) agentsLogin(ctx context.Context, sent sigil.Sent) (any, *pr
 }
 
 func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "saying something to a namespace agent"); refused != nil {
+		return nil, refused
+	}
 	switch sent["harness"] {
 	case agentLineCodex:
 		return s.codexSay(ctx, sent)
@@ -637,17 +663,17 @@ func (s *QNTXServer) agentsSession(ctx context.Context, sent sigil.Sent) (any, *
 	case agentLineCodex:
 		held, refused := s.namespaceCodexAgent(ctx, sent)
 		return then(held, refused, func(held aCodexAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(namespaceCodexHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(namespaceCodexHarness()), newestAsked(sent))
 		})
 	case agentLineClaude:
 		held, refused := s.namespaceAgent(ctx, sent)
 		return then(held, refused, func(held anAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(s.claudeHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(s.claudeHarness()), newestAsked(sent))
 		})
 	case agentLinePi:
 		held, refused := s.namespacePiAgent(ctx, sent)
 		return then(held, refused, func(held aPiAgentHeld) (any, *protocol.Refusal) {
-			return s.readAgentSession(held.agent, held.agent.in(s.piHarness()))
+			return s.readAgentSession(held.agent, held.agent.in(s.piHarness()), newestAsked(sent))
 		})
 	}
 	return nil, notANamespaceHarness(sent)
@@ -666,7 +692,7 @@ func (s *QNTXServer) namespacePiHarness(held aPiAgentHeld) *harness {
 	line := held.line
 	h.am = func(is agentIn, _ *rootAgent, _ agentSpec) proto.Message {
 		return &protocol.PiAm{
-			Did: is.did, Model: line.model, Thinking: line.thinking, Provider: line.provider,
+			Did: is.did, Model: line.model, Thinking: effort.Floor(line.thinking), Provider: line.provider,
 			Session: is.session, Answering: is.answering, Pi: is.path, PiVersion: pi.PinnedVersion, NotReady: is.notReady,
 		}
 	}

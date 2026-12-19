@@ -245,15 +245,15 @@ func TestNukingIsReachedFromSystem(t *testing.T) {
 	if !fake.nuked {
 		t.Error("standing in system did not reach the store")
 	}
-	if got := answer.(*protocol.NamespaceActedOn).GetName(); got != auth.NamespaceDefault {
-		t.Errorf("gave back %q, want %s", got, auth.NamespaceDefault)
+	if got := answer.(*protocol.NamespaceActedOn).GetName(); got != auth.NamespaceDefault() {
+		t.Errorf("gave back %q, want %s", got, auth.NamespaceDefault())
 	}
 }
 
 // Anywhere else is refused, default most of all: emptying what you are standing
 // in is the thing the rectangle exists to prevent.
 func TestNukingFromAnywhereElseIsRefused(t *testing.T) {
-	for _, standing := range []string{auth.NamespaceDefault, "pond"} {
+	for _, standing := range []string{auth.NamespaceDefault(), "pond"} {
 		fake := &fakeNamespaces{}
 		s := namespaceServer(t, fake)
 
@@ -273,7 +273,7 @@ func TestNukingFromAnywhereElseIsRefused(t *testing.T) {
 
 // "that you need to stand in system for it and you also need to be root for it"
 func TestEndingANamespaceIsReachedFromSystem(t *testing.T) {
-	for _, standing := range []string{auth.NamespaceDefault, "lake"} {
+	for _, standing := range []string{auth.NamespaceDefault(), "lake"} {
 		fake := &fakeNamespaces{}
 		s := namespaceServer(t, fake)
 

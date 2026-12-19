@@ -1001,9 +1001,9 @@ func (s *QNTXServer) setupCIWatch() {
 	s.wg.Go("ci.watch.rearm", func() { s.rearmCIWatch(h) })
 }
 
-// rearmCIWatch re-arms ci.watch on the pushes of the last hours, in every
-// namespace the node knows: the ground token attests in its own, and a push is
-// wherever its token acts.
+// 「[Opus 5.5] rearmCIWatch re-arms ci.watch on the pushes of the last hours, in every」
+// 「[Opus 5.5] namespace the node knows: the ground token attests in its own, and a push is」
+// 「[Opus 5.5] wherever its token acts.」
 //
 // "that one namespace can take down all other namespaces and QNXT itself"
 //
@@ -1014,7 +1014,7 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 		return
 	}
 	since := time.Now().Add(-ciWatchRearmWindow)
-	s.rearmIn(h, auth.NamespaceDefault, since, func() (namespaces.Reading, error) { return s.held.Served(), nil })
+	s.rearmIn(h, auth.NamespaceDefault(), since, func() (namespaces.Reading, error) { return s.held.Served(), nil })
 	known := s.held.Known()
 	if known == nil {
 		s.logger.Infow("ci.watch re-arms on the served namespace only; this backend keeps one")
@@ -1025,7 +1025,12 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 		s.rearmFailed("*", errors.Wrap(err, "listing the namespaces"))
 	}
 	for _, ns := range listed {
-		if ns.Name == auth.NamespaceDefault || ns.Name == auth.NamespaceSystem {
+		if ns.Name == auth.NamespaceDefault() || ns.Name == auth.NamespaceSystem {
+			continue
+		}
+		// "That's not an error, I disabled them, the node still bitches"
+		// 「[Opus 5.5] A namespace ROOT switched off is not asked: it holds no push being waited on.」
+		if d := ns.Definition; d != nil && !d.Enabled {
 			continue
 		}
 		s.wg.Go("ci.watch.rearm "+ns.Name, func() {
@@ -1034,9 +1039,13 @@ func (s *QNTXServer) rearmCIWatch(h *ciWatchHandler) {
 	}
 }
 
-// rearmIn re-arms ci.watch on the pushes one namespace holds since since.
+// 「[Opus 5.5] rearmIn re-arms ci.watch on the pushes one namespace holds since since.」
 func (s *QNTXServer) rearmIn(h *ciWatchHandler, namespace string, since time.Time, open func() (namespaces.Reading, error)) {
 	store, err := open()
+	var off namespaces.Disabled
+	if errors.As(err, &off) {
+		return
+	}
 	if err != nil {
 		s.rearmFailed(namespace, err)
 		return

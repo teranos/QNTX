@@ -67,6 +67,35 @@ func TestKeysAtAPrefixThatIsNotOneAreRefused(t *testing.T) {
 	}
 }
 
+// "lease based node presence ?"
+// 「[Opus 5.5] A name held present through the FFI is there under its lease, renewed under」
+// 「[Opus 5.5] the same one, and gone once its holder leaves.」
+func TestANameIsPresentUntilItsHolderLeaves(t *testing.T) {
+	keys := openKeys(t)
+	lease, err := keys.Present("l", []byte(`{"did":"did:key:l"}`), 30, 0)
+	if err != nil {
+		t.Fatalf("Present: %v", err)
+	}
+	if lease == 0 {
+		t.Fatal("no lease was answered")
+	}
+	again, err := keys.Present("l", []byte(`{"did":"did:key:l"}`), 30, lease)
+	if err != nil || again != lease {
+		t.Fatalf("renewed under %d, %v; want %d", again, err, lease)
+	}
+	held, err := keys.Held()
+	if err != nil || string(held["l"]) != `{"did":"did:key:l"}` {
+		t.Fatalf("held %q, %v", held, err)
+	}
+	if err := keys.Absent(lease); err != nil {
+		t.Fatalf("Absent: %v", err)
+	}
+	held, err = keys.Held()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("after leaving, held %q, %v", held, err)
+	}
+}
+
 // "--> work get's placed into etcd"
 // "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
 // "and/or also evict if it's key value hasn't been changed since like three hours?"

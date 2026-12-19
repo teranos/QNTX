@@ -55,8 +55,8 @@ func (h *Handler) standOn(credID []byte, ownerDID, admittedAs string) error {
 // refusePasskey turns a passkey ceremony away. The log keeps the reason, the
 // attestation records it (ADR-030), and the caller is told only that the door
 // is shut. Six gates said this in six copies.
-func (h *Handler) refusePasskey(w http.ResponseWriter, ceremony, admittedAs, why, recorded, told string) {
+func (h *Handler) refusePasskey(w http.ResponseWriter, r *http.Request, ceremony, admittedAs, why, recorded, told string) {
 	h.logger.Infow("Passkey "+ceremony+" refused", "admitted_as", admittedAs, "reason", why)
 	h.attest(PredicateRefused, admittedAs, map[string]any{"provider": "passkey", "reason": recorded})
-	h.writeError(w, http.StatusForbidden, told)
+	h.writeError(w, r, http.StatusForbidden, told, nil)
 }

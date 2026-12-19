@@ -52,13 +52,19 @@ func (h *Handler) layeAsking(r *http.Request, now time.Time) error {
 	if h.laye == "" {
 		return errors.New("no laye is in front of this node (laye.did)")
 	}
+	return h.signedByLaye(r, now, h.laye)
+}
+
+// 「[Fable 5.2] signedByLaye is whether a request is signed by the laye whose did:key is」
+// 「[Fable 5.2] laye, as itself, for this node, short-lived and presented once.」
+func (h *Handler) signedByLaye(r *http.Request, now time.Time, laye string) error {
 	signed, ok := signedAssertion(r)
 	if !ok {
 		return errors.New("laye signs what it asks of this node")
 	}
-	key, err := DecodeUserDID(h.laye)
+	key, err := DecodeUserDID(laye)
 	if err != nil {
-		return errors.Wrapf(err, "laye.did %q names no key", h.laye)
+		return errors.Wrapf(err, "laye's %q names no key", laye)
 	}
 	audience, err := h.ownDID()
 	if err != nil {
@@ -67,8 +73,8 @@ func (h *Handler) layeAsking(r *http.Request, now time.Time) error {
 	var claims jwt.RegisteredClaims
 	if _, err := jwt.ParseWithClaims(signed, &claims, func(*jwt.Token) (any, error) { return key, nil },
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
-		jwt.WithIssuer(h.laye),
-		jwt.WithSubject(h.laye),
+		jwt.WithIssuer(laye),
+		jwt.WithSubject(laye),
 		jwt.WithAudience(audience),
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(func() time.Time { return now }),
@@ -162,55 +168,55 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.layeAsking(r, time.Now()); err != nil {
-		h.writeError(w, http.StatusUnauthorized, err.Error())
+		h.writeError(w, r, http.StatusUnauthorized, err.Error(), nil)
 		return
 	}
 	if h.inviteMailer == nil {
-		h.writeError(w, http.StatusServiceUnavailable, "this node sends no mail, so an invitation cannot reach anybody")
+		h.writeError(w, r, http.StatusServiceUnavailable, "this node sends no mail, so an invitation cannot reach anybody", nil)
 		return
 	}
 	var asked layeInvitation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&asked); err != nil {
-		h.writeError(w, http.StatusBadRequest, "the body is not an invitation laye holds")
+		h.writeError(w, r, http.StatusBadRequest, "the body is not an invitation laye holds", err)
 		return
 	}
 	email := strings.TrimSpace(asked.Email)
 	if email == "" || !strings.Contains(email, "@") || strings.ContainsFunc(email, unicode.IsSpace) {
-		h.writeError(w, http.StatusBadRequest, "email is the friend's e-mail address")
+		h.writeError(w, r, http.StatusBadRequest, "email is the friend's e-mail address", nil)
 		return
 	}
 	if asked.Invitation == "" || strings.ContainsFunc(asked.Invitation, unicode.IsSpace) {
-		h.writeError(w, http.StatusBadRequest, "invitation is the id laye holds it under")
+		h.writeError(w, r, http.StatusBadRequest, "invitation is the id laye holds it under", nil)
 		return
 	}
 	friend, err := h.filled(asked.Friend, "laye-invitation")
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error())
+		h.writeError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 	root, err := h.filled(asked.Root, "laye-invitation-sent")
 	if err != nil {
-		h.writeError(w, http.StatusBadRequest, err.Error())
+		h.writeError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 	user, found, err := h.users.ByRoute(asked.InvitedBy)
 	if err != nil {
-		h.writeError(w, http.StatusServiceUnavailable, "the User store did not answer: "+err.Error())
+		h.writeError(w, r, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
 		return
 	}
 	if !found {
-		h.writeError(w, http.StatusNotFound, "no User here is reached by "+asked.InvitedBy+", so the root's copy has nobody to go to")
+		h.writeError(w, r, http.StatusNotFound, "no User here is reached by "+asked.InvitedBy+", so the root's copy has nobody to go to", nil)
 		return
 	}
 
 	if _, _, err := h.inviteMailer.SendAsNodeTo(r.Context(), services.AddressRecipient("laye-invitation:"+asked.Invitation, email), friend); err != nil {
 		h.logger.Errorw("laye's invitation was not mailed", "invitation", asked.Invitation, "email", email, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the mail to "+email+" was not sent: "+err.Error())
+		h.writeError(w, r, http.StatusBadGateway, "the mail to "+email+" was not sent", shown{err})
 		return
 	}
 	if _, _, err := h.inviteMailer.SendAsNode(r.Context(), user.ID, root); err != nil {
 		h.logger.Errorw("laye's invitation went out, the root's copy did not", "invitation", asked.Invitation, "user", user.ID, "error", err)
-		h.writeError(w, http.StatusBadGateway, "the invitation went to "+email+" and the root's copy with the cancel was not sent: "+err.Error())
+		h.writeError(w, r, http.StatusBadGateway, "the invitation went to "+email+" and the root's copy with the cancel was not sent", shown{err})
 		return
 	}
 	h.attest(PredicateInvited, asked.InvitedBy, map[string]any{

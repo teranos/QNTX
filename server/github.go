@@ -18,7 +18,6 @@ import (
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -43,6 +42,8 @@ type gitHub struct {
 	runner     *grpcplugin.Runner
 	runnerStop context.CancelFunc
 	runnerErr  string
+	// 「[Opus 5.5] Each delivery the webhook took, so that one arriving again is not handled twice.」
+	delivered deliveriesTaken
 	// 「[Opus 5.5] The runners of one job each the node starts (github_runs.go), looking from the」
 	// 「[Opus 5.5] first time they are asked for until the node ends.」
 	runsOnce sync.Once
@@ -72,14 +73,16 @@ type gitHubHost interface {
 
 	buildLanded(name string)
 	buildsOfRun(gitHubWorkflowRun) ([]string, error)
+	islandOfRun(gitHubWorkflowRun)
 	approvalsFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
-	fixturesFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
+	// 「[Fable 5.2] jobRan keeps a job that is over, for what drives a repository's bill (usage_github.go).」
+	jobRan(ctx context.Context, event string, body []byte) error
 	pluginsFollowMerge(event string, body []byte) ([]string, error)
 	// What each linked subsystem reading the event answered, by name (ADR-056).
 	deliveries(ctx context.Context, event string, body []byte) map[string]any
 	buildsMovedBy(forge.Push) []string
 	cometsMovedBy(forge.Push) []string
-	enqueueForward(*async.Job) error
+	waitForward(forwardPayload) error
 	keepRoomComment(context.Context, *roomcomments.Comment) error
 	// 「[] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
 	backlogKeys() backlogKeeper

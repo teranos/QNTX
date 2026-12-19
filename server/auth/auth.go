@@ -36,6 +36,11 @@ const SessionCookie = sessionCookieName
 
 // Handler provides WebAuthn authentication endpoints and middleware.
 type Handler struct {
+	// 「[Opus 5.5] Present says of a peer, by its did, whether it holds its presence in etcd」
+	// 「[Opus 5.5] (server/nodes_present.go); known is false while nobody can say. Nil asks」
+	// 「[Opus 5.5] every peer.」
+	Present func(did string) (present, known bool)
+
 	webauthn *webauthn.WebAuthn
 	// ownOrigins is rp_origins as am.toml gave it: the door onto default. The
 	// relying party above holds only the web ones; an app's scheme is here.
@@ -129,6 +134,8 @@ type Handler struct {
 	unknownKeys unknownKeys
 	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
 	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
+	// 「[Fable 5.2] layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.」
+	layeHandedTo func(ctx context.Context) (string, error)
 	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
 	loginAt string
@@ -243,7 +250,7 @@ func New(db *sql.DB, rpID string, rpOrigins []string, serverPort, frontendPort i
 	// am.toml names any other. SetDoors with nothing to add cannot fail — it
 	// only reads what webauthn.New already accepted above.
 	if err := h.SetDoors(nil); err != nil {
-		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault, rpID)
+		return nil, errors.Wrapf(err, "the door onto %s did not open (rp_id=%q)", NamespaceDefault(), rpID)
 	}
 	return h, nil
 }
@@ -337,7 +344,7 @@ func (h *Handler) Middleware(route string, reach Reach, next http.HandlerFunc) h
 		p := h.presented(r)
 		if p.turnedAway {
 			refusedOn(r, "turned-away")
-			h.rejectTurnedAway(w)
+			h.rejectTurnedAway(w, r)
 			return
 		}
 
@@ -808,7 +815,7 @@ func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 		identity, ok := p.Admitted()
 		if !ok || !h.stillAdmitted(identity) {
 			h.refused.note(p.bearerPresented)
-			h.writeError(w, http.StatusUnauthorized, "no session")
+			h.writeError(w, r, http.StatusUnauthorized, "no session", nil)
 			return
 		}
 		// A person who is off mints nothing, for the same reason.
@@ -943,7 +950,7 @@ func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, status int, mes
 		return
 	}
 	if !strings.HasPrefix(r.URL.Path, a2aPrefix) {
-		h.writeError(w, status, message)
+		h.writeError(w, r, status, message, nil)
 		return
 	}
 	w.Header().Set("Content-Type", "application/a2a+json")

@@ -36,9 +36,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// Readers is a store's read connections, each with a lock of its own. Acquire
-// answers one that is free, or waits for one, and how it is given back; nil
-// where the store has none.
+// 「[Fable 5.2, Opus 5.5] Readers is a store's read connections, each with a lock of its own. Acquire」
+// 「[Fable 5.2, Opus 5.5] answers one that is free, or waits for one, and how it is given back; nil」
+// 「[Fable 5.2, Opus 5.5] where the store has none.」
 //
 // "K can be healthy and stable and i know it"
 //
@@ -136,14 +136,15 @@ type RustConn struct {
 	muWrite  *sync.Mutex
 	muRead   *sync.Mutex
 	readers  Readers
-	reserved bool   // reads go through the primary read connection, see Reserve
-	inTx     bool   // true while Begin() holds muWrite — Exec/Query skip write lock
-	caller   string // flight recorder caller tag
+	reserved bool    // reads go through the primary read connection, see Reserve
+	inTx     bool    // true while Begin() holds muWrite — Exec/Query skip write lock
+	caller   string  // flight recorder caller tag
+	tx       *txHold // the transaction running, while inTx
 }
 
-// Reserve has this connection read through the primary read connection, which
-// nothing else reads through while the store has Readers: what asks here waits
-// behind nobody.
+// 「[Fable 5.2, Opus 5.5] Reserve has this connection read through the primary read connection, which」
+// 「[Fable 5.2, Opus 5.5] nothing else reads through while the store has Readers: what asks here waits」
+// 「[Fable 5.2, Opus 5.5] behind nobody.」
 func (c *RustConn) Reserve() { c.reserved = true }
 
 func (c *RustConn) Prepare(query string) (driver.Stmt, error) {
@@ -174,6 +175,7 @@ func (c *RustConn) Begin() (driver.Tx, error) {
 	}
 	// muWrite stays locked — Commit/Rollback will unlock it.
 	c.inTx = true
+	c.tx = &txHold{held: held, begunBy: outsideDriver()}
 	return &RustTx{store: c.store, muWrite: c.muWrite, conn: c, held: held}, nil
 }
 
@@ -197,7 +199,7 @@ func (tx *RustTx) Commit() error {
 	defer tx.muWrite.Unlock()
 	tx.conn.inTx = false
 	result := C.sql_commit(tx.store)
-	timed("write", tx.conn.caller, "a transaction, BEGIN to COMMIT", tx.held, tx.held, time.Now())
+	tx.told("a transaction, BEGIN to COMMIT")
 	success := bool(result.success)
 	var errMsg string
 	if !success {
@@ -216,7 +218,7 @@ func (tx *RustTx) Rollback() error {
 	defer tx.muWrite.Unlock()
 	tx.conn.inTx = false
 	result := C.sql_rollback(tx.store)
-	timed("write", tx.conn.caller, "a transaction, BEGIN to ROLLBACK", tx.held, tx.held, time.Now())
+	tx.told("a transaction, BEGIN to ROLLBACK")
 	success := bool(result.success)
 	var errMsg string
 	if !success {
@@ -228,6 +230,24 @@ func (tx *RustTx) Rollback() error {
 		return errors.Newf("ROLLBACK failed: %s", errMsg)
 	}
 	return nil
+}
+
+// 「[Opus 5.5] told tells of the transaction's hold, as it ends with what.」
+func (tx *RustTx) told(what string) {
+	hold := tx.conn.tx
+	tx.conn.tx = nil
+	if hold == nil {
+		hold = &txHold{held: tx.held}
+	}
+	timedTx(tx.conn.caller, what, hold, time.Now())
+}
+
+// 「[Opus 5.5] insideTx counts a statement that ran from held to done, when it ran inside」
+// 「[Opus 5.5] the connection's transaction.」
+func (c *RustConn) insideTx(held, done time.Time) {
+	if c.inTx && c.tx != nil {
+		c.tx.ran(held, done)
+	}
 }
 
 // RustStmt implements driver.Stmt.
@@ -272,7 +292,9 @@ func (s *RustStmt) Exec(args []driver.Value) (driver.Result, error) {
 		setCaller(s.caller)
 	}
 	result := C.sql_exec(s.store, cSQL, cParams)
-	timed("write", s.caller, s.query, asked, held, time.Now())
+	done := time.Now()
+	timed("write", s.caller, s.query, asked, held, done)
+	s.conn.insideTx(held, done)
 	success := bool(result.success)
 	var errMsg string
 	var lastID, affected int64
@@ -303,10 +325,19 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 
 	// Lock appropriately: readConn uses muRead, write conn uses muWrite.
 	// Inside a transaction, muWrite is already held — skip locking.
+	//
+	// "insane right, how often the metrics readers have fucked us over so hard"
+	//
+	// 「[Opus 5.5] A read inside a transaction runs on the write connection the transaction」
+	// 「[Opus 5.5] holds. On the read connection it waited for whatever read held that, with」
+	// 「[Opus 5.5] the write lock held: q's watcher dequeue held every writer up to 14 s on a」
+	// 「[Opus 5.5] read of 1 ms, behind the stats refresher's scans. On the write connection」
+	// 「[Opus 5.5] it also sees what its own transaction wrote.」
+	onRead := s.readConn != nil && !s.conn.inTx
 	asked := time.Now()
 	readConn := s.readConn
 	var pooled unsafe.Pointer
-	if readConn != nil && s.conn.readers != nil && !s.conn.reserved {
+	if onRead && s.conn.readers != nil && !s.conn.reserved {
 		var release func()
 		if pooled, release = s.conn.readers.AcquireRead(s.caller); pooled != nil {
 			defer release()
@@ -314,8 +345,8 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 		}
 	}
 	if pooled != nil {
-		// Its lock is held until release.
-	} else if readConn != nil {
+		// 「[Fable 5.2, Opus 5.5] Its lock is held until release.」
+	} else if onRead {
 		s.muRead.Lock()
 		defer s.muRead.Unlock()
 	} else if !s.conn.inTx {
@@ -327,12 +358,14 @@ func (s *RustStmt) Query(args []driver.Value) (driver.Rows, error) {
 		setCaller(s.caller)
 	}
 	var result C.QueryResultC
-	if readConn != nil {
+	if onRead {
 		result = C.read_conn_sql_query(readConn, cSQL, cParams)
 		timed("read", s.caller, s.query, asked, held, time.Now())
 	} else {
 		result = C.sql_query(s.store, cSQL, cParams)
-		timed("write", s.caller, s.query, asked, held, time.Now())
+		done := time.Now()
+		timed("write", s.caller, s.query, asked, held, done)
+		s.conn.insideTx(held, done)
 	}
 	var success bool
 	var errMsg, colsJSON, rowsJSON string

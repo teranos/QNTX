@@ -2,7 +2,7 @@
 
 「[Opus 5.5] A C11 [Agent Client Protocol](https://agentclientprotocol.com) library, agent and client」
 「[Opus 5.5] side, with a C ABI in `include/acp.h`. Ground's `ground code` speaks ACP through it, as it」
-「[Opus 5.5] speaks MCP through [libmcp](https://github.com/teranos/libmcp). MIT, like Ground.」
+「[Opus 5.5] speaks MCP through [libmcp](https://github.com/Ground-Institute/Ground-Code/tree/main/libmcp). MIT, like Ground.」
 
 「[Opus 5.5] The client side is what a client, QNTX among them, runs an ACP agent with as a harness:」
 「[Opus 5.5] "I would like any harness to be pluggable". Each of its writers is read back by the agent」

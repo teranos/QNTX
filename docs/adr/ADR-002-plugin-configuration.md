@@ -48,6 +48,7 @@ The plugin's own keys, which it reads through `config.GetString(key)`, and QNTX'
 | `build.packages` | nixpkgs packages the build runs with, space-separated. |
 | `build.command` | The build, run with `sh -c` at the root of `build.core`. |
 | `build.output` | The binary the command makes, relative to that root. |
+| `log.most` | How much the plugin's own log may hold with its `.1`, as `399MB`. Without it, `399MB`. |
 
 ## 5. The build
 

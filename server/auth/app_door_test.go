@@ -66,7 +66,7 @@ func TestAnAppOntoDefaultStandsInRPOrigins(t *testing.T) {
 
 	opened, ok := h.doors.at("qntx://door")
 	require.True(t, ok)
-	assert.Equal(t, NamespaceDefault, opened.namespace)
+	assert.Equal(t, NamespaceDefault(), opened.namespace)
 	assert.Equal(t, []string{"https://q.sbvh.nl"}, h.webauthn.Config.RPOrigins)
 }
 

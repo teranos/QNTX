@@ -102,7 +102,7 @@ type RustStore struct {
 	readConn *C.ReadConn      // primary read conn: the driver's Reserve reads through it, nothing else
 	readPool []*readConnEntry // pooled read connections for concurrent reads
 	readNext atomic.Uint64    // round-robin index into readPool
-	// readFreed is signaled when a pooled read connection is given back.
+	// 「[Fable 5.2, Opus 5.5] readFreed is signaled when a pooled read connection is given back.」
 	readFreed *sync.Cond
 
 	// Priority write queue — POST jumps ahead of plugin writes.
@@ -277,8 +277,8 @@ func (rs *RustStore) ReadHolders() []string {
 // its holder until it is released.
 // Returns nil for in-memory stores (no pool) — caller must fall back to muWrite + store.
 //
-// Strategy: try every slot once without blocking. If all are occupied, wait
-// for whichever is given back first rather than falling back to muWrite. A
+// 「[Fable 5.2, Opus 5.5] Strategy: try every slot once without blocking. If all are occupied, wait」
+// 「[Fable 5.2, Opus 5.5] for whichever is given back first rather than falling back to muWrite. A」
 // wait of mutexWaitThreshold or longer is logged with who held every slot
 // when it began.
 //
@@ -307,7 +307,7 @@ func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
 		return entry
 	}
 
-	// All occupied — wait for the first one given back.
+	// 「[Fable 5.2, Opus 5.5] All occupied — wait for the first one given back.」
 	heldBy := rs.ReadHolders()
 	waitStart := time.Now()
 	rs.readFreed.L.Lock()
@@ -323,9 +323,9 @@ func (rs *RustStore) acquireReadConn(caller string) *readConnEntry {
 	return entry
 }
 
-// AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this
-// store reads through the pool, as everything else does. Nil for a store
-// without one.
+// 「[Fable 5.2, Opus 5.5] AcquireRead is acquireReadConn for the Rust SQL driver: a *sql.DB on this」
+// 「[Fable 5.2, Opus 5.5] store reads through the pool, as everything else does. Nil for a store」
+// 「[Fable 5.2, Opus 5.5] without one.」
 func (rs *RustStore) AcquireRead(caller string) (unsafe.Pointer, func()) {
 	if caller == "" {
 		caller = "sql"
@@ -346,17 +346,6 @@ func (rs *RustStore) releaseReadConn(entry *readConnEntry) {
 	}
 }
 
-// sayReadFreed wakes who waits for a pooled read connection. All of them: one
-// woken alone could find its slot taken by a newcomer, and another free.
-func (rs *RustStore) sayReadFreed() {
-	if rs.readFreed == nil {
-		return
-	}
-	rs.readFreed.L.Lock()
-	rs.readFreed.Broadcast()
-	rs.readFreed.L.Unlock()
-}
-
 // 「[Opus 5.5] interruptEvery is how long a close gives a read it ended to let go of its connection」
 // 「[Opus 5.5] before it ends what runs there again.」
 const interruptEvery = 20 * time.Millisecond
@@ -368,6 +357,17 @@ func endReads(mu *sync.Mutex, conn *C.ReadConn) {
 		C.read_conn_interrupt(conn)
 		time.Sleep(interruptEvery)
 	}
+}
+
+// 「[Fable 5.2, Opus 5.5] sayReadFreed wakes who waits for a pooled read connection. All of them: one」
+// 「[Fable 5.2, Opus 5.5] woken alone could find its slot taken by a newcomer, and another free.」
+func (rs *RustStore) sayReadFreed() {
+	if rs.readFreed == nil {
+		return
+	}
+	rs.readFreed.L.Lock()
+	rs.readFreed.Broadcast()
+	rs.readFreed.L.Unlock()
 }
 
 // Close frees the underlying Rust store.
@@ -1247,15 +1247,17 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 	return 0, 0, 0, nil
 }
 
-// WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its
-// own, holding no lock of the store's: writes go on while it copies.
+// 「[Opus 5.5] WALCheckpointPassive runs a PASSIVE WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's: writes go on while it copies.」
 // 「[Opus 5.5] On K one under muWrite ran 182,268 ms and a store write waited 182,187 ms.」
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
+	defer func() {
+		keepCheckpoint("PASSIVE", rs.dbPath, asked, asked, busy, walPages, checkpointedPages, err)
+	}()
 	if rs.dbPath == "" {
 		return 0, 0, 0, nil
 	}
-	asked := time.Now()
-	defer func() { keepCheckpoint("PASSIVE", rs.dbPath, asked, asked, busy, walPages, checkpointedPages, err) }()
 	cPath := C.CString(rs.dbPath)
 	defer C.free(unsafe.Pointer(cPath))
 	result := C.storage_wal_checkpoint_passive_at(cPath)
@@ -1267,12 +1269,16 @@ func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages i
 	return int(result.busy), int(result.wal_pages), int(result.checkpointed_pages), nil
 }
 
-// WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its
-// own, holding no lock of the store's, waiting up to wait for the readers
-// there are. Readers that always overlap never leave the WAL a moment to start
-// over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had
-// 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.
+// 「[Opus 5.5] WALCheckpointRestart runs a RESTART WAL checkpoint on a connection of its」
+// 「[Opus 5.5] own, holding no lock of the store's, waiting up to wait for the readers」
+// 「[Opus 5.5] there are. Readers that always overlap never leave the WAL a moment to start」
+// 「[Opus 5.5] over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had」
+// 「[Opus 5.5] 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.」
 func (rs *RustStore) WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
+	defer func() {
+		keepCheckpoint("RESTART", rs.dbPath, asked, asked, busy, walPages, checkpointedPages, err)
+	}()
 	if rs.dbPath == "" {
 		return 0, 0, 0, nil
 	}

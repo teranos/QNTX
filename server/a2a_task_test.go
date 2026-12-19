@@ -69,7 +69,7 @@ func nodeAgentOverA2A(t *testing.T, held string) (*QNTXServer, map[auth.Level]st
 // 「[Fable 5.2] (TestWhatAConnectorSaysToTheNodeOverA2AIsCollected).」
 func onThePersonsWord(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), onAPersonsWord{}, true)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deliversCollected{}, true)))
 	})
 }
 

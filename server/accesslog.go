@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	answering "github.com/teranos/QNTX/internal/answered"
+	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 	"go.opentelemetry.io/otel/attribute"
@@ -23,14 +26,28 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status int
 	bytes  int
+	start  time.Time
+	said   bool
+}
+
+// 「[Opus 5.5] sayTook writes how long the node took before it began answering, once, while the」
+// 「[Opus 5.5] headers can still be written: Server-Timing, which a browser's fetch can read.」
+func (r *statusRecorder) sayTook() {
+	if r.said {
+		return
+	}
+	r.said = true
+	r.ResponseWriter.Header().Set("Server-Timing", "node;dur="+strconv.FormatFloat(float64(time.Since(r.start))/float64(time.Millisecond), 'f', 1, 64))
 }
 
 func (r *statusRecorder) WriteHeader(status int) {
 	r.status = status
+	r.sayTook()
 	r.ResponseWriter.WriteHeader(status)
 }
 
 func (r *statusRecorder) Write(b []byte) (int, error) {
+	r.sayTook()
 	n, err := r.ResponseWriter.Write(b)
 	r.bytes += n
 	return n, err
@@ -220,15 +237,19 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		// 200 is what net/http writes when a handler never calls WriteHeader.
-		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK, start: start}
 
 		// Middleware passes the admission down on a copy of the request, so the
 		// one this layer holds never learns it. The sink is where it is written.
 		ctx, seen := auth.WithAdmissionSink(r.Context())
 		ctx, said := withRefusalSaid(ctx)
+		ctx, held := answering.WithHeld(ctx)
 		next(recorder, r.WithContext(withStarted(ctx, start)))
 
 		took := time.Since(start)
+		measure.Took(measure.HTTPTook, took,
+			measure.String(measure.AttrRoute, r.Pattern),
+			measure.String(measure.AttrStatus, strconv.Itoa(recorder.status)))
 		// Counted before the heartbeat check, or the row would report only the
 		// refusals that were also worth a log line.
 		s.answers.note(recorder.status)
@@ -238,6 +259,12 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 
 		// A refusal Sentry is told of is said there, bounded, and not again here.
 		if said.Load() {
+			return
+		}
+
+		// 「[Sonnet 5.5] A node asked for a credential it does not serve answers 404 each time」
+		// 「[Sonnet 5.5] by design: that is the caller's fallback, not the node's fault.」
+		if r.URL.Path == "/api/github/credential" && recorder.status == http.StatusNotFound {
 			return
 		}
 
@@ -262,7 +289,7 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 		// The level and not the identity. Who was admitted is attested into the
 		// system namespace (ADR-030), where it is one record of one admission —
 		// not a provider account id on every request the node ever answers.
-		s.logger.Infow(fmt.Sprintf("http %s %s %d", r.Method, r.URL.Path, recorder.status),
+		fields := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", recorder.status,
@@ -271,6 +298,13 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 			"ip", clientIP(r),
 			"level", seen.LevelName(),
 			"user_agent", r.UserAgent(),
-		)
+		}
+		// 「[Opus 5.5] Why the request was answered no is the Error the line that said no made, held」
+		// 「[Opus 5.5] for this request (answering.Held): its title, its why, and its id in the node's」
+		// 「[Opus 5.5] own record of its errors. Not where it was said: that is in the record by the id.」
+		if made, any := held.Made(); any {
+			fields = append(fields, "error", made.Title(), "why", made.Why(), "error_id", made.ID())
+		}
+		s.logger.Infow(fmt.Sprintf("http %s %s %d", r.Method, r.URL.Path, recorder.status), fields...)
 	}
 }

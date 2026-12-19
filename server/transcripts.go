@@ -76,11 +76,15 @@ type transcript struct {
 // message is the session as it is answered.
 func (t transcript) message() *protocol.Transcript {
 	turns := make([]*protocol.Turn, 0, len(t.Turns))
+	var spoken int32
 	for _, turn := range t.Turns {
 		turns = append(turns, &protocol.Turn{At: turn.At, Speaker: turn.Speaker, Text: turn.Text, Of: turn.Of})
+		if turn.Speaker == "human" {
+			spoken++
+		}
 	}
 	return &protocol.Transcript{Session: t.Session, Subjects: t.Subjects, Started: t.Started, Ended: t.Ended,
-		Turns: turns, Model: t.Model, Effort: t.Effort}
+		Turns: turns, Model: t.Model, Effort: t.Effort, Spoken: spoken}
 }
 
 func (s *QNTXServer) transcriptsSignum() sigil.Signum {

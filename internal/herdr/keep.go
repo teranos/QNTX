@@ -4,37 +4,34 @@ import (
 	"context"
 	"net"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
-	"syscall"
+	"strings"
 	"time"
 
 	errors "github.com/teranos/sacred-error"
 )
 
-// A core that hc starts on its own ends with whatever started it. The node
-// starts the one its agents live in apart from itself, so the node stopping is
-// not the core stopping, on every node and not only where a unit was written
-// for it.
+// 「[Fable 5.2] The node reaches herdr-core through hc, its own client, and names no」
+// 「[Fable 5.2] path of its: on T and K the node dialed a socket in herdr-core's state」
+// 「[Fable 5.2] while the core listened under /run/user, and no turn was said in it.」
+// 「[Fable 5.2] hc finds the core of whoever runs the node, wakes one that stopped, and」
+// 「[Fable 5.2] keeps it as a service of that user's, apart from the node.」
 
-// Unit is the systemd unit the node starts herdr-core in.
-const Unit = "qntx-herdr-core"
-
-// keepWait is how long a core the node started is given to listen.
-var keepWait = 10 * time.Second
-
-// Socket is where herdr-core listens for whoever runs as home's user.
-func Socket(home string) string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "herdr-core", "default", "default.sock")
+// 「[Fable 5.2] Core is a herdr-core as the node reaches it.」
+type Core struct {
+	// 「[Fable 5.2] HC is herdr-core's own client: what is asked goes through `hc connect`.」
+	HC string
+	// 「[Fable 5.2] Socket is set for the agents' core alone, which another user runs」
+	// 「[Fable 5.2] in a unit of the node's (phase 2), and for a turn said before the」
+	// 「[Fable 5.2] node reached its own core through hc: it is dialed.」
+	Socket string
 }
 
-// Serving is whether a core listens at socket.
-func Serving(socket string) bool {
+// 「[Opus 5.5] keepWait is how long a core the node started is given to listen.」
+var keepWait = 10 * time.Second
+
+// 「[Opus 5.5] listens is whether a core listens at socket.」
+func listens(socket string) bool {
 	conn, err := net.DialTimeout("unix", socket, time.Second)
 	if err != nil {
 		return false
@@ -43,60 +40,60 @@ func Serving(socket string) bool {
 	return true
 }
 
-// Keep has a core of binary listen for home's user: the one already listening,
-// or one the node starts apart from itself, in a systemd unit of its own where
-// systemd keeps the machine's processes and a session of its own elsewhere.
-// started is whether the node started it.
-func Keep(ctx context.Context, binary, home string) (started bool, err error) {
-	socket := Socket(home)
-	if Serving(socket) {
-		return false, nil
-	}
-	cmd, err := apart(binary, home)
-	if err != nil {
-		return false, err
-	}
-	if said, err := cmd.CombinedOutput(); err != nil {
-		return false, errors.Wrapf(err, "herdr-core was not started apart from the node: %s", said)
-	}
-	deadline := time.Now().Add(keepWait)
-	for !Serving(socket) {
-		if time.Now().After(deadline) || ctx.Err() != nil {
-			return true, errors.Newf("herdr-core was started and did not listen at %s within %s", socket, keepWait)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	return true, nil
+// 「[Fable 5.2] Served is what a core says of itself.」
+type Served struct {
+	Version string `json:"version"`
+	Pid     int    `json:"pid"`
+	// 「[Fable 5.2] KeepsRunningAfterLogout is herdr-core's own word on whether it outlives」
+	// 「[Fable 5.2] its user's last login; nil where it does not know.」
+	KeepsRunningAfterLogout *bool  `json:"keeps_running_after_logout"`
+	LingerUser              string `json:"logout_linger_user"`
 }
 
-// apart is how binary serves apart from the node.
-func apart(binary, home string) (*exec.Cmd, error) {
-	booted, err := os.Stat("/run/systemd/system")
+// 「[Fable 5.2] Serves is the core as it says it serves, woken by hc where it had stopped.」
+func (c Core) Serves(ctx context.Context) (Served, error) {
+	var served Served
+	return served, c.Call(ctx, "server.status", map[string]any{}, &served)
+}
+
+// "But agents reach each other already, using laye, and I want to stay in control of all communications"
+//
+// 「[Opus 5.5] Quiet is herdr-core's config for home's user with notes off: hc types」
+// 「[Opus 5.5] nothing into an agent's terminal on its own, no note of another terminal」
+// 「[Opus 5.5] and no tag on a message. What reaches an agent comes through laye.」
+func Quiet(home string) error {
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		dir = filepath.Join(home, ".config")
+	}
+	return quiet(filepath.Join(dir, "herdr-core", "config.toml"))
+}
+
+// 「[Opus 5.5] quiet writes notes off into the config at path.」
+func quiet(path string) error {
+	held, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return nil, errors.Wrap(err, "whether systemd keeps this machine's processes did not read")
+		return errors.Wrapf(err, "herdr-core's config %s did not read", path)
 	}
-	if err != nil || !booted.IsDir() {
-		// No systemd: a session of its own, which the node's stopping does not reach.
-		serve := exec.Command("/bin/sh", "-c", `"$0" serve </dev/null >/dev/null 2>&1 &`, binary)
-		serve.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		return serve, nil
+	lines := []string{}
+	if len(held) > 0 {
+		lines = strings.Split(strings.TrimRight(string(held), "\n"), "\n")
 	}
-	me, err := user.Current()
-	if err != nil {
-		return nil, errors.Wrap(err, "who runs the node did not read")
+	said := false
+	for i, line := range lines {
+		if key, _, ok := strings.Cut(line, "="); ok && strings.TrimSpace(key) == "notes" {
+			lines[i], said = "notes = false", true
+		}
 	}
-	args := []string{"--unit", Unit, "--collect", "--quiet",
-		"-p", "Restart=always", "-p", "KillMode=process", "--setenv=HOME=" + home, binary, "serve"}
-	cmd := exec.Command("systemd-run", args...)
-	if me.Username == "root" {
-		return cmd, nil
+	if !said {
+		lines = append([]string{"notes = false"}, lines...)
 	}
-	runtime := filepath.Join("/run/user", me.Uid)
-	bus := filepath.Join(runtime, "bus")
-	if _, err := os.Stat(bus); err != nil {
-		return nil, errors.Wrapf(err, "herdr-core runs apart in %s's own systemd, whose bus %s is not there: it runs only while %s is logged in or lingers (loginctl enable-linger %s)", me.Username, bus, me.Username, me.Username)
+	quiet := strings.Join(lines, "\n") + "\n"
+	if quiet == string(held) {
+		return nil
 	}
-	cmd.Args = append([]string{"systemd-run", "--user"}, args...)
-	cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+runtime, "DBUS_SESSION_BUS_ADDRESS=unix:path="+bus)
-	return cmd, nil
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return errors.Wrapf(err, "could not create %s", filepath.Dir(path))
+	}
+	return errors.Wrapf(os.WriteFile(path, []byte(quiet), 0o600), "herdr-core's config %s was not written", path)
 }

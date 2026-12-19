@@ -448,7 +448,7 @@ func TestAClientIsFoundByItsDIDAndTheTableIsNotListed(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = table.Create(NewToken{
 		Label: "app", MintedBy: mastodonAccount, Level: LevelOAuth,
-		Namespaces: []string{NamespaceDefault}, ReturnAddress: appReturn, ExpiresAt: NeverEnds(),
+		Namespaces: []string{NamespaceDefault()}, ReturnAddress: appReturn, ExpiresAt: NeverEnds(),
 	})
 	require.NoError(t, err)
 	for _, hash := range []string{"abc", "def"} {

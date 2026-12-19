@@ -96,21 +96,35 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 	}
 	database.SetMaxOpenConns(4)
 
+	identity, err := duckdbcgo.NewIdentityStore(location)
+	step("identity store opened")
+	if err != nil {
+		unwindOperational(database, rustStore)
+		return nil, nil, "", nil, errors.Wrapf(err, "failed to open the node identity store at %s", location)
+	}
+	err = nameTheNode(cfg, identity)
+	step("node named")
+	identity.Close()
+	if err != nil {
+		unwindOperational(database, rustStore)
+		return nil, nil, "", nil, err
+	}
+
 	// The parquet-backed attestation store is the record. A write lands in
 	// the namespace's own operational file, and is sent from there (ADR-037).
-	duckStore, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceDefault)
+	duckStore, err := duckdbcgo.NewDuckdbStore(location, duckdbcgo.NamespaceDefault())
 	step("default record opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, errors.Wrapf(err, "failed to open parquet store at %s", location)
 	}
-	defaultLanding, err := openLanding(dbPath, duckdbcgo.NamespaceDefault, parquetRecord{duckStore})
+	defaultLanding, err := openLanding(dbPath, duckdbcgo.NamespaceDefault(), parquetRecord{duckStore})
 	step("default landing opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
 		return nil, nil, "", nil, err
 	}
-	atsStore := storage.NewAtsStore(defaultLanding, logger.Logger, duckdbcgo.NamespaceDefault)
+	atsStore := storage.NewAtsStore(defaultLanding, logger.Logger, duckdbcgo.NamespaceDefault())
 
 	// A node's own records — who was admitted, refused, released. system is a
 	// node itself, so these belong to its store rather than a project's.
@@ -130,7 +144,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 
 	// Watchers live here too: a declaration is an object, a fire is a row in a
 	// stream, and neither belongs in the operational SQLite above.
-	watcherStore, err := duckdbcgo.NewWatcherStore(location, duckdbcgo.NamespaceDefault)
+	watcherStore, err := duckdbcgo.NewWatcherStore(location, duckdbcgo.NamespaceDefault())
 	step("watchers opened")
 	if err != nil {
 		unwindOperational(database, rustStore)
@@ -145,7 +159,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		landing *landed
 		record  *duckdbcgo.DuckdbStore
 	}{
-		{duckdbcgo.NamespaceDefault, defaultLanding, duckStore},
+		{duckdbcgo.NamespaceDefault(), defaultLanding, duckStore},
 		{duckdbcgo.NamespaceSystem, systemLanding, systemDuck},
 	} {
 		ctx, stop := context.WithCancel(context.Background())
@@ -180,12 +194,12 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		operational: database,
 		defaultDB:   defaultLanding.db,
 		landings: map[string]*landed{
-			duckdbcgo.NamespaceDefault: defaultLanding,
-			duckdbcgo.NamespaceSystem:  systemLanding,
+			duckdbcgo.NamespaceDefault(): defaultLanding,
+			duckdbcgo.NamespaceSystem:    systemLanding,
 		},
 		records: map[string]*duckdbcgo.DuckdbStore{
-			duckdbcgo.NamespaceDefault: duckStore,
-			duckdbcgo.NamespaceSystem:  systemDuck,
+			duckdbcgo.NamespaceDefault(): duckStore,
+			duckdbcgo.NamespaceSystem:    systemDuck,
 		},
 		boot: boot,
 	}
@@ -438,7 +452,7 @@ func (h *parquetHandles) WALCheckpoint(truncateAt int64) (busy, walPages, checkp
 		// run reported every page copied while system.db-wal stood at 1.4 GB
 		// with its main file untouched since 2026-11-04: what is not logged is
 		// not known.
-		logger.Logger.Infow("Landing file checkpointed",
+		logger.Logger.Debugw("Landing file checkpointed",
 			"namespace", name, "busy", b, "wal_pages", w, "checkpointed_pages", c,
 			"wal_bytes_before", before, "wal_bytes_after", walBytesOf(landingPath(h.dbPath, name)))
 		busy += b
@@ -858,7 +872,7 @@ func (h *parquetHandles) Namespaces() storage.Namespaces {
 // all of it — dflt is the store already opened at boot, handed back rather than
 // opened twice.
 func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held, error) {
-	dfltLanding := h.landings[duckdbcgo.NamespaceDefault]
+	dfltLanding := h.landings[duckdbcgo.NamespaceDefault()]
 	systemLanding := h.landings[duckdbcgo.NamespaceSystem]
 	made := namespaces.Made{
 		Store:       dflt,
@@ -874,7 +888,7 @@ func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held,
 		Operational: h.operational,
 		Sqlite:      dfltLanding.db,
 	}
-	def, err := namespaces.NewUniverse(duckdbcgo.NamespaceDefault, made)
+	def, err := namespaces.NewUniverse(duckdbcgo.NamespaceDefault(), made)
 	if err != nil {
 		return nil, err
 	}
@@ -939,8 +953,8 @@ func flushWatcherFires(watchers *duckdbcgo.WatcherStore, interval time.Duration)
 	}
 }
 
-// bootStep is a step of the open that says, at info, how long it took since
-// the step before it: the open said nothing for minutes on Q.
+// 「[Opus 5.5] bootStep is a step of the open that says, at info, how long it took since」
+// 「[Opus 5.5] the step before it: the open said nothing for minutes on Q.」
 func bootStep() func(string) {
 	last := time.Now()
 	return func(what string) {

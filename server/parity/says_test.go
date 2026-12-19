@@ -163,3 +163,16 @@ func TestApplyAPIWords_Refuses(t *testing.T) {
 		t.Errorf("Session's columns say %+v", models[0].Columns)
 	}
 }
+
+// 「[Fable 5.2] A comment names its operation, in an agent's own quotation or not.」
+func TestOperationOfAQuotedComment(t *testing.T) {
+	want := Operation{Method: "GET", Path: "/issues"}
+	for _, says := range []string{"GET /issues", "「[Fable 5.2] GET /issues」", "「[Fable 5.2] GET /issues」 「[Fable 5.2] Every one.」"} {
+		if got, ok := operationOf(says); !ok || got != want {
+			t.Errorf("operationOf(%q) is %v %v, want %v", says, got, ok, want)
+		}
+	}
+	if got, ok := operationOf("「[Fable 5.2] budget」"); ok {
+		t.Errorf("a comment that names none is %v", got)
+	}
+}

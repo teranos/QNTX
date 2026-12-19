@@ -292,7 +292,7 @@ func TestCallersHoldingEveryConnectionDoNotStopANodeWhoseStoreAnswers(t *testing
 	}
 	require.Equal(t, s.nodeDB.Stats().MaxOpenConnections, s.nodeDB.Stats().InUse, "a connection is free, and the pool is not taken")
 
-	// Past the time a store that does not answer is given up on.
+	// 「[Fable 5.2, Opus 5.5] Past the time a store that does not answer is given up on.」
 	for waited := time.Duration(0); waited <= shortPatience.die; waited += shortPatience.every {
 		clock.step(t, shortPatience.every)
 	}

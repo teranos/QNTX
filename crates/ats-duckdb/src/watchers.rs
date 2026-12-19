@@ -6,7 +6,13 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{DuckdbError, Name, Object, Refusal, Result};
+use crate::objects::Objects;
 use crate::{is_remote, remote_setup_sql};
+
+/// 「[Opus 5.5] More fire files than this at open are folded into one. Each flush writes」
+/// 「[Opus 5.5] its own file, and the boot read every one: on Q 609 files, 832 KB in all,」
+/// 「[Opus 5.5] was "watchers opened" taking 25 s.」
+const FOLD_AT: usize = 32;
 
 /// A watcher as declared. Mirrors the cold half of `storage.Watcher`
 /// (`ats/storage/watcher_store.go:41`); the counters are deliberately absent.
@@ -59,7 +65,9 @@ pub struct WatcherStore {
     location: String,
     prefix: String,
     fires_prefix: String,
+    objects: Objects,
     conn: duckdb::Connection,
+    _said: crate::memory::Opened,
     by_id: HashMap<String, WatcherRecord>,
     tallies: HashMap<String, Tally>,
     pending: Vec<FireEvent>,
@@ -89,7 +97,9 @@ impl WatcherStore {
         let mut store = Self {
             prefix: watcher_prefix(&location, namespace),
             fires_prefix: fires_prefix(&location, namespace),
+            objects: Objects::open(&location)?,
             location,
+            _said: crate::memory::opened("watchers", namespace, &conn)?,
             conn,
             by_id: HashMap::new(),
             tallies: HashMap::new(),
@@ -97,7 +107,9 @@ impl WatcherStore {
             seq: 0,
         };
         store.load_declarations()?;
-        store.load_tallies()?;
+        let files = store.fire_files()?;
+        store.load_tallies(&files)?;
+        store.fold(&files)?;
         Ok(store)
     }
 
@@ -165,13 +177,19 @@ impl WatcherStore {
             .cloned()
             .collect();
 
+        let files = self.fire_files()?;
+        if files.is_empty() {
+            found.sort_by_key(|f| std::cmp::Reverse(f.at_ms));
+            found.truncate(limit);
+            return Ok(found);
+        }
         // union_by_name because files written before a fire carried its cause
         // have no attestation_id column at all.
         let sql = format!(
             "SELECT at_ms, error, attestation_id \
-             FROM read_parquet('{}/*.parquet', union_by_name=true) \
+             FROM read_parquet({}, union_by_name=true) \
              WHERE watcher_id = ? ORDER BY at_ms DESC LIMIT {limit}",
-            self.fires_prefix
+            sql_list(&files)
         );
         // This is what the status line draws failing handlers from. A store
         // that cannot be read reported no fires, so the row said the node was
@@ -405,15 +423,18 @@ impl WatcherStore {
 
     /// Fold the fire stream into one row per watcher. This query is why the
     /// tally is not a stored column.
-    fn load_tallies(&mut self) -> Result<()> {
+    fn load_tallies(&mut self, files: &[String]) -> Result<()> {
+        if files.is_empty() {
+            return Ok(());
+        }
         let sql = format!(
             "SELECT watcher_id, \
                     count(*) FILTER (WHERE error IS NULL), \
                     max(at_ms) FILTER (WHERE error IS NULL), \
                     count(*) FILTER (WHERE error IS NOT NULL), \
                     arg_max(error, at_ms) FILTER (WHERE error IS NOT NULL) \
-             FROM read_parquet('{}/*.parquet') GROUP BY watcher_id",
-            self.fires_prefix
+             FROM read_parquet({}, union_by_name=true) GROUP BY watcher_id",
+            sql_list(files)
         );
 
         // An unreadable fire stream reported as an empty one gives every watcher
@@ -450,6 +471,73 @@ impl WatcherStore {
                 source,
             })?;
             self.tallies.insert(id, tally);
+        }
+        Ok(())
+    }
+
+    /// 「[Opus 5.5] The fire files that hold the stream: the newest fold and every file」
+    /// 「[Opus 5.5] written after it. A file a fold already holds is left out, so one a」
+    /// 「[Opus 5.5] fold could not delete is never counted twice.」
+    fn fire_files(&self) -> Result<Vec<String>> {
+        let listed = self.objects.list(Object::FireEvents, &self.fires_prefix)?;
+        let folded_to = listed
+            .iter()
+            .filter_map(|path| match batch_of(path) {
+                Some((true, key)) => Some(key),
+                _ => None,
+            })
+            .max();
+        Ok(listed
+            .into_iter()
+            .filter(|path| path.ends_with(".parquet"))
+            .filter(|path| match (batch_of(path), folded_to) {
+                (Some((true, key)), Some(to)) => key == to,
+                (Some((false, key)), Some(to)) => key > to,
+                _ => true,
+            })
+            .collect())
+    }
+
+    /// 「[Opus 5.5] Fold `files` into one file named for the newest batch among them, then」
+    /// 「[Opus 5.5] delete them. The fold is written before anything is deleted, and from」
+    /// 「[Opus 5.5] then on `fire_files` reads it in place of what it holds.」
+    fn fold(&mut self, files: &[String]) -> Result<()> {
+        if files.len() <= FOLD_AT {
+            return Ok(());
+        }
+        let Some(newest) = files
+            .iter()
+            .filter_map(|p| batch_of(p))
+            .map(|(_, k)| k)
+            .max()
+        else {
+            return Ok(());
+        };
+        crate::resolve_credentials_again(&self.conn, &self.location)?;
+        let path = format!(
+            "{}/fold-{}-{}.parquet",
+            self.fires_prefix, newest.0, newest.1
+        );
+        self.conn
+            .execute_batch(&format!(
+                "COPY (SELECT watcher_id, at_ms, error, attestation_id \
+                       FROM read_parquet({}, union_by_name=true)) \
+                 TO '{path}' (FORMAT PARQUET)",
+                sql_list(files)
+            ))
+            .map_err(|source| DuckdbError::Write {
+                what: Object::FireEvents,
+                path: path.clone(),
+                source,
+            })?;
+        for file in files {
+            if *file == path {
+                continue;
+            }
+            // 「[Opus 5.5] Left behind, it is a file the fold holds and no reader counts.」
+            if let Err(e) = self.objects.delete(Object::FireEvents, file) {
+                eprintln!("ats-duckdb watchers: a folded fire file stays: {e:?}");
+            }
         }
         Ok(())
     }
@@ -526,6 +614,26 @@ fn none_if_empty(value: &str) -> Option<String> {
     } else {
         Some(value.to_string())
     }
+}
+
+/// 「[Opus 5.5] The batch a fire file holds, read from its name: `{millis}-{seq}` for a」
+/// 「[Opus 5.5] flush, `fold-{millis}-{seq}` for a fold of every batch up to that one.」
+/// 「[Opus 5.5] `true` is a fold.」
+fn batch_of(path: &str) -> Option<(bool, (u128, u64))> {
+    let name = path.rsplit('/').next()?.strip_suffix(".parquet")?;
+    let (fold, rest) = match name.strip_prefix("fold-") {
+        Some(rest) => (true, rest),
+        None => (false, name),
+    };
+    let (millis, seq) = rest.split_once('-')?;
+    Some((fold, (millis.parse().ok()?, seq.parse().ok()?)))
+}
+
+/// 「[Opus 5.5] Paths as a DuckDB list literal. A location carrying a quote is refused at」
+/// 「[Opus 5.5] open, so none of these can.」
+fn sql_list(paths: &[String]) -> String {
+    let quoted: Vec<String> = paths.iter().map(|p| format!("'{p}'")).collect();
+    format!("[{}]", quoted.join(", "))
 }
 
 fn fires_prefix(location: &str, namespace: &str) -> String {
@@ -715,6 +823,64 @@ mod tests {
 
     mod spike {
         use super::*;
+
+        fn flushed_apart(s: &mut WatcherStore, n: i64) {
+            for i in 0..n {
+                s.record_fire("w1", 1_700_000_000_000 + i, &format!("AS-POND-{i}"));
+                s.flush().unwrap();
+            }
+        }
+
+        // "make sure QNTX can boot under a minute": 609 fire files on Q were
+        // 「[Opus 5.5] 25 s of every boot.」
+        #[test]
+        fn many_fire_files_are_folded_into_one_and_nothing_is_lost() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut s = store(&dir);
+            s.put(declaration("w1")).unwrap();
+            flushed_apart(&mut s, FOLD_AT as i64 + 8);
+            assert_eq!(fire_files(&dir), FOLD_AT + 8);
+
+            let reopened = store(&dir);
+            assert_eq!(fire_files(&dir), 1);
+            assert_eq!(reopened.tally("w1").fire_count, FOLD_AT as i64 + 8);
+            let again = store(&dir);
+            assert_eq!(again.tally("w1").fire_count, FOLD_AT as i64 + 8);
+            let recent = again.recent_fires("w1", 2).unwrap();
+            assert_eq!(
+                recent[0].attestation_id.as_deref(),
+                Some(format!("AS-POND-{}", FOLD_AT + 7).as_str())
+            );
+        }
+
+        // 「[Opus 5.5] A fold written and a file it holds not deleted: counted once.」
+        #[test]
+        fn a_file_the_fold_holds_is_not_counted_again() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut s = store(&dir);
+            s.put(declaration("w1")).unwrap();
+            flushed_apart(&mut s, FOLD_AT as i64 + 1);
+            let fires = std::path::PathBuf::from(fires_prefix(&at(&dir), NS));
+            let kept: Vec<(std::path::PathBuf, Vec<u8>)> = std::fs::read_dir(&fires)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .map(|p| {
+                    let b = std::fs::read(&p).unwrap();
+                    (p, b)
+                })
+                .collect();
+
+            drop(store(&dir));
+            for (p, b) in &kept {
+                std::fs::write(p, b).unwrap();
+            }
+
+            let mut after = store(&dir);
+            assert_eq!(after.tally("w1").fire_count, FOLD_AT as i64 + 1);
+            after.record_fire("w1", 1_800_000_000_000, "AS-POND-LATER");
+            after.flush().unwrap();
+            assert_eq!(store(&dir).tally("w1").fire_count, FOLD_AT as i64 + 2);
+        }
 
         // A rate limit is per second, so a fire is a per-second event. An
         // object rewrite each time is what this shape exists to refuse.

@@ -41,7 +41,7 @@ func madeAt(t *testing.T, store ats.AttestationStore, id string, at time.Time, p
 // fills a read is split and counted in halves. The store is the one production
 // reads through, because the split depends on the store reading by time.
 func TestAWeekOfAttestationsIsCountedPastTheReadLimit(t *testing.T) {
-	store, err := storage.NewStore(":memory:", zap.NewNop().Sugar(), auth.NamespaceDefault)
+	store, err := storage.NewStore(":memory:", zap.NewNop().Sugar(), auth.NamespaceDefault())
 	require.NoError(t, err)
 	start := reportEnd.Add(-reportWeek)
 	for i := range 7 {

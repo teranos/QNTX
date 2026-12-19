@@ -370,41 +370,24 @@ func TestIDsThatNameNothingReleaseNothing(t *testing.T) {
 	assert.Empty(t, srv.news.Since("did:key:z6Mkbirch", time.Now().UnixMilli()))
 }
 
-// "I said it here. Release it."
-// An agent in a turn a person started acts on that person's word; in a turn
-// nobody started, or beside one, it does not.
-func TestAnAgentInAPersonsTurnSpeaksForThem(t *testing.T) {
+// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+// 「[Opus 5.5] An agent speaks as itself, in a turn a person started too: it releases」
+// 「[Opus 5.5] nothing collected, and what it says to another is collected.」
+func TestAnAgentInAPersonsTurnSpeaksOnlyForItself(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
 	sayTo(t, srv, alder, "Birch", "pull request one is open")
 
 	// What the door marks while a person's turn of Alder runs.
-	throughTheDoor := func() context.Context {
-		ctx := alder
-		if srv.speaksForAPerson("did:key:z6Mkalder") {
-			ctx = context.WithValue(ctx, onAPersonsWord{}, true)
-		}
-		return sigil.WithCaller(ctx, httptest.NewRequest(http.MethodPost, collectedPath, nil).WithContext(ctx))
-	}
-
-	_, refused := askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "an agent no person is talking to released what was collected")
-
 	ends := srv.aPersonsTurn("did:key:z6Mkalder", true)
-	wake := srv.aPersonsTurn("did:key:z6Mkalder", false)
-	_, refused = askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "a turn nobody started, running beside a person's, spoke for the person")
-	wake()
-
-	all, refused := askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.Nil(t, refused, refused.GetSays())
-	assert.Empty(t, all.GetCollected(), "what the agent released on the person's word still waits")
+	onTheirWord := context.WithValue(alder, onAPersonsWord{}, true)
+	_, refused := askCollected(t, srv, sigil.WithCaller(onTheirWord, httptest.NewRequest(http.MethodPost, collectedPath, nil).WithContext(onTheirWord)), "release", sigil.Sent{"to": "Birch"})
+	require.NotNil(t, refused, "an agent released what was collected on the person's word")
 	ends()
 
-	sayTo(t, srv, alder, "Birch", "pull request two is open")
-	_, refused = askCollected(t, srv, throughTheDoor(), "release", sigil.Sent{"to": "Birch"})
-	require.NotNil(t, refused, "the agent still spoke for the person once their turn ended")
-
+	all, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
+	require.Nil(t, refused, refused.GetSays())
+	require.Len(t, all.GetCollected()[0].GetWaiting(), 1, "what the agent said did not wait for the person")
 	// A turn the node's delivery started speaks for no one, though a delivery counts as said by a person.
 	delivery := httptest.NewRequest(http.MethodPost, collectedPath, nil)
 	delivery = delivery.WithContext(context.WithValue(delivery.Context(), deliversCollected{}, true))
@@ -594,7 +577,44 @@ func TestARoomsWakeIsCollectedAsTheRooms(t *testing.T) {
 // "its wrong, because i explicitly released it."
 // "it needs to come out"
 func TestWhatIsCollectedDoesNotSayNoPersonSaidIt(t *testing.T) {
-	said := asOneThing([]collectedSaid{{From: "Thole", At: time.Unix(0, 0), Says: "v0.22.0 is on K"}})
+	at := time.Date(2026, 12, 7, 11, 25, 26, 0, time.UTC)
+	said := asOneThing([]collectedSaid{{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}}, letGo{Due: true}, at.Add(time.Hour))
 	assert.NotContains(t, said, "No person said any of it")
-	assert.Contains(t, said, "v0.22.0 is on K")
+	assert.Contains(t, said, "k runs mycelia v0.22.0")
+}
+
+// "ROOT released this to you from the island: Weft said it at 11:25."
+// "only if i did not release it, then it can say it was released byitself"
+// "and if it was said the previous day or its a very old collect, it may be stated in it as well."
+func TestWhatGoesBeginsWithWhoLetItGoAndWhoSaidItWhen(t *testing.T) {
+	at := time.Date(2026, 12, 7, 11, 25, 26, 0, time.UTC)
+	noon := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	weft := collectedSaid{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}
+	first := func(said string) string { return strings.SplitN(said, "\n", 2)[0] }
+
+	assert.Equal(t, "ROOT released this to you: Weft said it at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon)))
+	assert.Equal(t, "Released by itself, as it was due: Weft said it at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Due: true}, noon)))
+	assert.Equal(t, "ROOT released this to you: Weft said it on 2026-12-07 at 11:25.",
+		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon.Add(24*time.Hour))))
+	thole := collectedSaid{From: "Thole", At: at.Add(20 * time.Minute)}
+	assert.Equal(t, "github:1 released this to you: Weft and Thole said it, the first at 11:25.",
+		first(asOneThing([]collectedSaid{weft, thole, weft}, letGo{By: "github:1"}, noon)))
+}
+
+// "anything from anywhere, I expect to be in the middle always, nothing should be allowed to bypass me ever in any way whatsoever"
+// 「[Opus 5.5] An agent says nothing to another agent or a room directly: only through」
+// 「[Opus 5.5] a2a SendMessage, where it is collected.」
+func TestAnAgentSaysNothingToAnotherButThroughLaye(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
+	ctx := sigil.WithCaller(alder, httptest.NewRequest(http.MethodPost, "/", nil).WithContext(alder))
+	for name, say := range map[string]func(context.Context, sigil.Sent) (any, *protocol.Refusal){
+		"agents say": srv.agentsSay, "elements say": srv.elementSay, "rooms post": srv.roomsPost, "rooms wake": srv.roomsWake,
+	} {
+		_, refused := say(ctx, sigil.Sent{})
+		require.NotNil(t, refused, name)
+		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), name)
+	}
 }

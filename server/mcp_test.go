@@ -151,7 +151,7 @@ func TestAnAnswerIsItsMessageWhole(t *testing.T) {
 
 	written, err := answerJSON(&protocol.Transcripts{Transcripts: []*protocol.Transcript{{Session: "s", Turns: []*protocol.Turn{{Text: "hey"}}}}})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"transcripts":[{"session":"s","subjects":[],"started":"","ended":"","turns":[{"at":"","speaker":"","text":"hey","of":""}],"model":"","effort":""}]}`, string(written))
+	assert.JSONEq(t, `{"transcripts":[{"session":"s","subjects":[],"started":"","ended":"","turns":[{"at":"","speaker":"","text":"hey","of":""}],"model":"","effort":"","spoken":0}]}`, string(written))
 	assert.NoError(t, heldTo(promised.schema, written))
 
 	assert.Error(t, heldTo(promised.schema, []byte(`{"transcripts":[{"session":"s"}]}`)), "a session leaving out what it holds")
@@ -365,7 +365,7 @@ func TestROOTsClientAnswersAtTheNodesMCPServer(t *testing.T) {
 func TestAConnectorIsOfferedNoNamespaceTool(t *testing.T) {
 	srv := servedForTest(t)
 	person := auth.Admitted(auth.LevelRoot)
-	connector := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault)
+	connector := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault())
 	connector.ClientDID = "did:key:zconnector"
 
 	offered := func(admitted auth.Admission) map[string]bool {
@@ -390,7 +390,7 @@ func TestAConnectorIsOfferedNoNamespaceTool(t *testing.T) {
 func TestAConnectorCannotReachANamespacePathThroughAnotherTool(t *testing.T) {
 	asked := false
 	served := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked = true })
-	connector := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault)
+	connector := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault())
 	connector.ClientDID = "did:key:zconnector"
 	caller := httptest.NewRequest(http.MethodPost, "/mcp", nil)
 	caller = caller.WithContext(auth.WithAdmission(caller.Context(), connector))
@@ -550,7 +550,7 @@ func TestAConnectorIsToldItsClientsInstructions(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = tokens.Create(auth.NewToken{
 		Label: "app", MintedBy: rootAccount, Level: auth.LevelOAuth, ExpiresAt: auth.NeverEnds(),
-		Namespaces: []string{auth.NamespaceDefault}, ReturnAddress: "https://app.example/callback",
+		Namespaces: []string{auth.NamespaceDefault()}, ReturnAddress: "https://app.example/callback",
 		Instructions: "Always show drafts before sending.",
 	})
 	require.NoError(t, err)
@@ -565,11 +565,11 @@ func TestAConnectorIsToldItsClientsInstructions(t *testing.T) {
 		asked = asked.WithContext(auth.WithAdmission(asked.Context(), admitted))
 		return initializedFor(t, srv, asked).Instructions
 	}
-	connector := auth.Admitted(auth.LevelRoot, auth.NamespaceDefault)
+	connector := auth.Admitted(auth.LevelRoot, auth.NamespaceDefault())
 	connector.ClientDID = listed[0].DID
 	assert.Equal(t, "Always show drafts before sending.", told(connector))
 
-	stranger := auth.Admitted(auth.LevelRoot, auth.NamespaceDefault)
+	stranger := auth.Admitted(auth.LevelRoot, auth.NamespaceDefault())
 	stranger.ClientDID = "did:key:znobody"
 	assert.Equal(t, "", told(stranger), "a connector through no live client was told something")
 	assert.Equal(t, "", told(auth.Admitted(auth.LevelRoot)), "a person was told a client's instructions")
@@ -598,7 +598,7 @@ func TestAConnectorIsOfferedWhatItsLabelReaches(t *testing.T) {
 		}
 		return names
 	}
-	nobody := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault)
+	nobody := auth.Admitted(auth.LevelConnector, auth.NamespaceDefault())
 	nobody.ClientDID = "did:key:zconnector"
 	assert.Empty(t, offered(nobody), "a connector holding nothing was offered a tool")
 

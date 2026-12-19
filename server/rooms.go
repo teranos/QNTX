@@ -75,7 +75,8 @@ func (s *QNTXServer) roomsSignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"list": s.roomsList, "get": s.roomsGet, "read": s.roomsRead, "post": s.roomsPost, "wake": s.roomsWake,
+			"list": s.offeringRooms(s.roomsList), "get": s.offeringRooms(s.roomsGet), "read": s.offeringRooms(s.roomsRead),
+			"post": s.offeringRooms(s.roomsPost), "wake": s.offeringRooms(s.roomsWake),
 		},
 	}
 }
@@ -233,6 +234,9 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "posting in a room"); refused != nil {
+		return nil, refused
+	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
 		return nil, refused
@@ -245,6 +249,9 @@ func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	if refused := throughLaye(ctx, "waking agents in a room"); refused != nil {
+		return nil, refused
+	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
 	if refused != nil {
 		return nil, refused

@@ -25,11 +25,16 @@ const peerNamesEvery = 10 * time.Minute
 // peerNameTimeout is how long a peer is given to hand over its card.
 const peerNameTimeout = 10 * time.Second
 
-func (s *QNTXServer) hearPeerNames() {
+// "QNTX on q is restarting over and over"
+//
+// 「[Fable 5.2] Heard by the handler it is given: Init starts this before the server holds」
+// 「[Fable 5.2] its handler, and reading it from the server was a nil read that ended the node,」
+// 「[Fable 5.2] on q every 35 seconds from 2026-12-06T21:10Z (auth.(*Handler).Peers(0x0)).」
+func (s *QNTXServer) hearPeerNames(heard *auth.Handler) {
 	ticker := time.NewTicker(peerNamesEvery)
 	defer ticker.Stop()
 	for {
-		s.heardPeerNames(s.ctx)
+		s.heardPeerNames(s.ctx, heard)
 		select {
 		case <-s.ctx.Done():
 			return
@@ -39,20 +44,20 @@ func (s *QNTXServer) hearPeerNames() {
 }
 
 // heardPeerNames reads every peer's card once.
-func (s *QNTXServer) heardPeerNames(ctx context.Context) {
+func (s *QNTXServer) heardPeerNames(ctx context.Context, heard *auth.Handler) {
 	client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	for _, peer := range s.authHandler.Peers() {
+	for _, peer := range heard.Peers() {
 		name, err := peerSaysName(ctx, client, peer)
 		if err != nil {
 			s.logger.Warnw("A peer's name was not heard from its card", "peer", peer.Label, "did", peer.DID, "error", err)
 			continue
 		}
-		s.authHandler.PeerSays(peer.DID, name)
+		heard.PeerSays(peer.DID, name)
 		if name != peer.Label {
 			s.logger.Warnw("nodes.peers calls a peer what its card does not", "called", peer.Label, "says", name, "did", peer.DID)
 		}
-		if held := s.authHandler.PeerNameHeldBy(peer.DID); held != "" {
+		if held := heard.PeerNameHeldBy(peer.DID); held != "" {
 			s.logger.Errorw("A peer is refused: its name is said by another key", "peer", peer.Label, "why", held)
 		}
 	}

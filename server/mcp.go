@@ -302,9 +302,7 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 				}
 				// Who reaches it is asked again on the call, so a line written
 				// since the list was drawn holds, and a listed tool is still gated.
-				answered := overMCP(ctx, s.gate, s.reachingOver, r, held, args, given)
-				mcpAskedOf(ctx).now(mcpMakingFixtures)
-				return s.fixtured(ctx, admitted, answered), nil
+				return overMCP(ctx, s.gate, s.reachingOver, r, held, args, given), nil
 			}))
 		}
 	}
@@ -349,9 +347,7 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 			}
 			op := operation{Path: path, Method: strings.ToUpper(in.Method), Prefix: prefix}
 			mcpAskedOf(ctx).says("method", op.Method)
-			answered := callThrough(ctx, s.served, r, op, in)
-			mcpAskedOf(ctx).now(mcpMakingFixtures)
-			return s.fixtured(ctx, admitted, answered), nil
+			return callThrough(ctx, s.served, r, op, in), nil
 		}))
 	}
 	return server

@@ -28,6 +28,26 @@
     "path": "/organizations"
   },
   {
+    "method": "get",
+    "path": "/organizations/{org}/settings/billing/budgets"
+  },
+  {
+    "method": "post",
+    "path": "/organizations/{org}/settings/billing/budgets"
+  },
+  {
+    "method": "delete",
+    "path": "/organizations/{org}/settings/billing/budgets/{budget_id}"
+  },
+  {
+    "method": "patch",
+    "path": "/organizations/{org}/settings/billing/budgets/{budget_id}"
+  },
+  {
+    "method": "get",
+    "path": "/organizations/{org}/settings/billing/usage"
+  },
+  {
     "method": "delete",
     "path": "/orgs/{org}"
   },
@@ -766,5 +786,9 @@
   {
     "method": "get",
     "path": "/users/{username}/repos"
+  },
+  {
+    "method": "get",
+    "path": "/users/{username}/settings/billing/usage"
   }
 ]

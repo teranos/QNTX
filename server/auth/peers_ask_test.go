@@ -58,7 +58,7 @@ func TestAPeerIsAskedInOneNamespaceItServes(t *testing.T) {
 	admitted.Identity = mastodonAccount
 	peer := primary.Peers()[0]
 
-	answer := primary.AskPeerIn(context.Background(), admitted, peer, NamespaceDefault, "/api/transcripts?session=s-1", time.Second, 1<<10)
+	answer := primary.AskPeerIn(context.Background(), admitted, peer, NamespaceDefault(), "/api/transcripts?session=s-1", time.Second, 1<<10)
 	require.NoError(t, answer.Err)
 	assert.Equal(t, http.StatusTeapot, answer.Status)
 	assert.Equal(t, "/api/transcripts", got.path)
@@ -69,7 +69,7 @@ func TestAPeerIsAskedInOneNamespaceItServes(t *testing.T) {
 	var claims carriedClaims
 	_, _, err := jwt.NewParser().ParseUnverified(signed, &claims)
 	require.NoError(t, err)
-	assert.Equal(t, []string{NamespaceDefault}, claims.Namespaces)
+	assert.Equal(t, []string{NamespaceDefault()}, claims.Namespaces)
 }
 
 // 「[Opus 5.5] A namespace the peer is not declared serving is not asked in.」
@@ -91,11 +91,34 @@ func TestAnAnswerPastWhatWasAskedForIsAnError(t *testing.T) {
 		_, _ = w.Write([]byte(strings.Repeat("x", 2<<10)))
 	}))
 	t.Cleanup(long.Close)
-	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault}, long.URL, long.URL))
+	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault()}, long.URL, long.URL))
 	admitted := Admitted(LevelRoot)
 	admitted.Identity = mastodonAccount
 
-	answer := primary.AskPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault, "/api/transcripts", time.Second, 1<<10)
+	answer := primary.AskPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault(), "/api/transcripts", time.Second, 1<<10)
 	require.Error(t, answer.Err)
 	assert.Empty(t, answer.Body)
+}
+
+// "lease based node presence ?"
+// 「[Opus 5.5] A peer known to hold no presence is away, and is not asked; one present is,」
+// 「[Opus 5.5] and so is every peer while nobody can say.」
+func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
+	primary, got, _ := anyPeer(t)
+	admitted := Admitted(LevelRoot)
+	admitted.Identity = mastodonAccount
+	did := primary.Peers()[0].DID
+
+	primary.Present = func(string) (bool, bool) { return false, true }
+	assert.Empty(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"))
+	assert.Empty(t, got.path, "a peer away was asked")
+
+	primary.Present = func(asked string) (bool, bool) { return asked == did, true }
+	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
+	assert.Equal(t, "/am/statusline", got.path)
+
+	got.path = ""
+	primary.Present = func(string) (bool, bool) { return false, false }
+	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
+	assert.Equal(t, "/am/statusline", got.path, "while nobody can say, the peer is asked")
 }

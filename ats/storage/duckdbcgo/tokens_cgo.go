@@ -25,10 +25,10 @@ import (
 )
 
 // Defined once in server/auth, where Caller carries a namespace.
-const (
-	NamespaceSystem  = access.NamespaceSystem
-	NamespaceDefault = access.NamespaceDefault
-)
+const NamespaceSystem = access.NamespaceSystem
+
+// 「[Opus 5.5] NamespaceDefault is this node's default namespace, named once (access.NameDefault).」
+var NamespaceDefault = access.NamespaceDefault
 
 // TokenStore is the parquet-backend implementation of auth.TokenStore.
 // Tokens are one object each under `<location>/access_tokens/`,
@@ -161,8 +161,8 @@ func (s *TokenStore) PutRecord(held access.TokenRecord) error {
 	return storageResultErr(C.duckdb_tokens_put((*C.TokenStore)(s.ptr), cBody), "write access token "+held.Label)
 }
 
-// Forget deletes the token with this hash from the record, whether the open
-// read it or skipped it.
+// 「[Opus 5.5] Forget deletes the token with this hash from the record, whether the open」
+// 「[Opus 5.5] read it or skipped it.」
 func (s *TokenStore) Forget(hash string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

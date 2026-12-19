@@ -38,6 +38,9 @@ type aTurn struct {
 	// ready is what the harness needs before anything is said to it, and
 	// whether it resumes session. A refusal here says nothing to it.
 	ready func(ctx context.Context, session string, kept bool) (resumes bool, refused *protocol.Refusal)
+	// 「[Fable 5.2] goesOn is the session what is said in session is said in by now, where the」
+	// 「[Fable 5.2] harness can go on in another between turns. Nil is a harness that does not.」
+	goesOn func(ctx context.Context, session string) (string, error)
 	// run says it in the harness and answers, under the node's own context and
 	// not the caller's: a caller that leaves does not stop what it asked for
 	// halfway. It writes each row its stream says happened, and a row of its
@@ -58,8 +61,13 @@ type turnRun struct {
 	// unwritten is why a row of the session was not written down, when one
 	// was not, as of the rows written so far.
 	unwritten func() string
+	// 「[Fable 5.2] wentOn is told the session the harness went on in during the turn.」
+	wentOn func(session string)
 	// started is told the stream the turn prints to once it runs.
 	started func(stream string)
+	// 「[Opus 5.5] waits is told what was decided of room for the turn's agent before it」
+	// 「[Opus 5.5] starts in the agents' core (claudecode.Said.Waits).」
+	waits func(said string)
 }
 
 func (turnRun) now() time.Time { return time.Now() }
@@ -82,10 +90,26 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 	case <-ctx.Done():
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " was still answering somebody else when this caller left"}
 	}
+	// 「[Opus 5.5] From here the turn is the agent's: a caller that leaves while it gets ready,」
+	// 「[Opus 5.5] as while its ground builds, leaves it said and answered in the session, as run does.」
+	ctx = context.WithoutCancel(ctx)
 
 	session, kept, err := agent.sessionIn(t.in.file)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+	}
+	if kept && t.goesOn != nil {
+		now, err := t.goesOn(ctx, session)
+		if err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "which session " + agent.called + " is in was not read, so nothing was said to it: " + err.Error()}
+		}
+		if now != session {
+			if err := agent.keepIn(t.in.file, now); err != nil {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+			}
+			s.logger.Infow("An agent went on in another session between turns", "agent", agent.did, "harness", t.called, "was", session, "session", now)
+			session = now
+		}
 	}
 	resumes, refused := t.ready(ctx, session, kept)
 	if refused != nil {
@@ -143,8 +167,17 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 			starts(session, stream)
 		}
 	}
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Until it prints, what the agents' core decided of room for it is what live」
+	// 「[Opus 5.5] says of the turn: that it waits for memory, and on what reading.」
+	waits := func(said string) {
+		if going := t.in.answering.Load(); going == nil || going.stream == "" {
+			t.in.answering.Store(&turnInSession{session: session, waits: said})
+		}
+	}
 	answer, err := t.run(turnRun{says: shakePrompt(says, t.element, t.screenshot), shot: shaken{says: says, element: t.element, screenshot: t.screenshot}, session: session, resumes: resumes, env: itsGit, writes: writes, write: write,
-		unwritten: unwritten, started: started})
+		unwritten: unwritten, started: started, waits: waits, wentOn: func(now string) { session, kept = now, false }})
 
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: t.called + " did not answer: " + err.Error()}
