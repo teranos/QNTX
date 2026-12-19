@@ -1,6 +1,9 @@
 package server
 
-import "testing"
+import (
+	"runtime/debug"
+	"testing"
+)
 
 // 「[Opus 5.5] k on 2026-12-19: gaze was started with 4261 MB available, and gave way. It is not」
 // 「[Opus 5.5] started again with as much, and is with more.」
@@ -32,5 +35,27 @@ func TestOnlyAnOverloadedMachineStopsAPlugin(t *testing.T) {
 		if got := p.overloaded() != ""; got != stops {
 			t.Errorf("%q: stops %v", says, got)
 		}
+	}
+}
+
+// "right, so it should jus tbe one loop. and Pulse as the resource aware owner right?"
+//
+// 「[Opus 5.5] What the node holds empty is counted, and is gone once it was given back.」
+func TestWhatTheNodeHoldsEmptyIsGivenBack(t *testing.T) {
+	const mb = 1 << 20
+	debug.FreeOSMemory()
+	before := heldEmpty()
+	took := make([][]byte, 128)
+	for i := range took {
+		took[i] = make([]byte, mb)
+		took[i][0] = 1
+	}
+	if len(took) != 128 {
+		t.Fatal("it was not taken")
+	}
+	clear(took)
+	debug.FreeOSMemory()
+	if after := heldEmpty(); after > before+32*mb {
+		t.Errorf("%d MB held empty after it was given back, %d before", after/mb, before/mb)
 	}
 }
