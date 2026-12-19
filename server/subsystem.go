@@ -53,6 +53,9 @@ var subsystems = []subsystemEntry{
 	{sub: tickerSubsystem{}, policy: SubsystemFatal},
 	{sub: watcherSubsystem{}, policy: SubsystemWarn},
 	{sub: canvasSubsystem{}, policy: SubsystemFatal},
+	// 「[Opus 5.5] Before embedding, whose Init called it: it reads the doors, the daemon and the」
+	// 「[Opus 5.5] namespaces, all made above, and nothing embedding sets.」
+	{sub: ciWatchSubsystem{}, policy: SubsystemWarn},
 	{sub: embeddingSubsystem{}, policy: SubsystemWarn},
 	// The subsystems linked into this build (ADR-056): after the daemon, the
 	// doors and the namespaces they are handed exist, before the namespaces

@@ -70,39 +70,68 @@ func (s *QNTXServer) writeSpansOnce(ctx context.Context, now time.Time) {
 		s.logger.Named("spans").Warnw("The spans the node ended were not written to spans_kept", "spans", len(taken), "error", err)
 	}
 	gone := now.Add(-spansKeptFor).UTC().Format(keptTime)
-	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM spans_kept WHERE ended < ?`, gone); err != nil {
+	if err := dropSpansBefore(ctx, s.nodeDB, gone); err != nil {
 		s.logger.Named("spans").Warnw("Spans that ended before "+gone+" were not taken away", "error", err)
 	}
 }
 
+// "no, nothing matters in comparison to healhy k, to k up"
+//
+// 「[Opus 5.5] Each span is a save of its own: whoever else saves waits for one span, not for a minute of them.」
+// 「[Opus 5.5] In one transaction the 140 of a minute kept every other save of k waiting for 2 to 13 s, each」
+// 「[Opus 5.5] minute (2026-12-19 00:02 to 00:18).」
 func writeSpans(ctx context.Context, db *sql.DB, taken []otlp.Ended) error {
 	if len(taken) == 0 {
 		return nil
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return errors.Wrapf(err, "failed to begin writing %d spans to spans_kept", len(taken))
-	}
-	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, `
+	stmt, err := db.PrepareContext(ctx, `
 		INSERT OR IGNORE INTO spans_kept (trace_id, span_id, parent_span_id, name, kind, started, ended, took_ns, status, status_message, attributes)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return errors.Wrap(err, "failed to prepare the spans_kept insert")
 	}
 	defer stmt.Close()
-	for _, span := range taken {
+	for i, span := range taken {
 		attributes, err := json.Marshal(span.Attributes)
 		if err != nil {
-			return errors.Wrapf(err, "the attributes of span %s did not marshal", span.SpanID)
+			return errors.Wrapf(err, "the attributes of span %s did not marshal, after %d of %d were written", span.SpanID, i, len(taken))
 		}
 		if _, err := stmt.ExecContext(ctx, span.TraceID, span.SpanID, span.ParentSpanID, span.Name, span.Kind,
 			span.Started.UTC().Format(keptTime), span.Ended.UTC().Format(keptTime), span.Ended.Sub(span.Started).Nanoseconds(),
 			span.Status, span.StatusMessage, string(attributes)); err != nil {
-			return errors.Wrapf(err, "failed to write span %s of trace %s to spans_kept", span.SpanID, span.TraceID)
+			return errors.Wrapf(err, "failed to write span %s of trace %s to spans_kept, after %d of %d were written", span.SpanID, span.TraceID, i, len(taken))
 		}
 	}
-	return errors.Wrapf(tx.Commit(), "failed to commit %d spans to spans_kept", len(taken))
+	return nil
+}
+
+// 「[Opus 5.5] dropSpansBefore takes away what ended before gone, each a save of its own as it was written.」
+func dropSpansBefore(ctx context.Context, db *sql.DB, gone string) error {
+	rows, err := db.QueryContext(ctx, `SELECT rowid FROM spans_kept WHERE ended < ?`, gone)
+	if err != nil {
+		return errors.Wrap(err, "failed to read which spans are past their time")
+	}
+	defer rows.Close()
+	var past []int64
+	for rows.Next() {
+		var row int64
+		if err := rows.Scan(&row); err != nil {
+			return errors.Wrap(err, "failed to read a span that is past its time")
+		}
+		past = append(past, row)
+	}
+	if err := rows.Err(); err != nil {
+		return errors.Wrap(err, "failed to read every span that is past its time")
+	}
+	if err := rows.Close(); err != nil {
+		return errors.Wrap(err, "failed to close the read of the spans that are past their time")
+	}
+	for i, row := range past {
+		if _, err := db.ExecContext(ctx, `DELETE FROM spans_kept WHERE rowid = ?`, row); err != nil {
+			return errors.Wrapf(err, "failed to take away a span, after %d of %d", i, len(past))
+		}
+	}
+	return nil
 }
 
 // 「[Opus 5.5] spanKept is one row as it is read.」

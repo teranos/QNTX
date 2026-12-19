@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -262,6 +263,21 @@ func TestASourceSentElsewhereIsNotCountedAgainstTheNodesProject(t *testing.T) {
 	assert.Equal(t, "qntx-go", s.projectOf("qntx"))
 }
 
+// 「[Claude] laye's App sends as laye-app and C as c: each goes to its project once [sentry.projects] gives it a」
+// 「[Claude] DSN, and to the node's own until then.」
+func TestLayesAppAndCGoToTheirProjectsOnceGivenADSN(t *testing.T) {
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 0})
+	assert.Equal(t, "qntx-go", s.projectOf("laye-app"), "laye-app has no DSN of its own here")
+	assert.Equal(t, "qntx-go", s.projectOf("c"), "c has no DSN of its own here")
+	s.sentryConfig.Projects["laye"] = "https://o0.ingest.sentry.io/1"
+	s.sentryConfig.Projects["laye-app"] = "https://o0.ingest.sentry.io/1"
+	s.sentryConfig.Projects["c"] = "https://o0.ingest.sentry.io/2"
+	assert.Equal(t, "laye", s.projectOf("laye"))
+	assert.Equal(t, "laye", s.projectOf("laye-app"))
+	assert.Equal(t, "c", s.projectOf("c"))
+}
+
 // 「[Opus 5.5] CodeRabbit on #2015: +10 counts each before it sends it. One whose count fails is not sent and stays」
 // 「[Opus 5.5] held; one Sentry does not take has its count taken back. What the answer says was sent, was counted.」
 func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
@@ -315,4 +331,110 @@ func TestASecondFullProjectChangesWhatTheIslandWasShown(t *testing.T) {
 	unlinked.link = ""
 	assert.NotEqual(t, shownAs(one), shownAs(unlinked))
 	assert.Equal(t, shownAs(one), shownAs(one))
+}
+
+// "In the expanded row, you can either pause sending to sentry for that project, set a different daily cap, add 10 to the current daily cap"
+// 「[Opus 5.5] Paused, a project is sent nothing and what it holds back is kept; resumed, it is sent again. A cap」
+// 「[Opus 5.5] said in the element holds every day after, over am.toml's, and +10 raises it.」
+func TestAProjectIsPausedResumedAndGivenACapADay(t *testing.T) {
+	now := time.Date(2026, 12, 14, 15, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{"qntx-island": 0})
+	ctx := context.Background()
+	sent := map[string]int{}
+	send := func(made errors.Error) bool { sent[made.Source()]++; return true }
+	offer := func(n int) {
+		now = now.Add(time.Second)
+		key := "island-" + strconv.Itoa(n)
+		one := map[string]*errorSeen{key: failedOf("island", n)}
+		require.NoError(t, writeErrors(ctx, s.nodeDB, one))
+		s.offerToSentry(ctx, one, send)
+	}
+
+	paused := true
+	today, err := s.sayOfProject(ctx, "qntx-island", &paused, nil, now)
+	require.NoError(t, err)
+	assert.True(t, today.Paused)
+	assert.Equal(t, 100, today.PerDay, "a pause leaves the cap as it was")
+	for n := range 3 {
+		offer(n)
+	}
+	assert.Empty(t, sent, "paused, nothing goes")
+	var held int
+	require.NoError(t, s.nodeDB.QueryRow(`SELECT COUNT(*) FROM errors_to_sentry WHERE source = 'island' AND sent = 0`).Scan(&held))
+	assert.Equal(t, 3, held, "and what it held back is kept")
+
+	paused = false
+	_, err = s.sayOfProject(ctx, "qntx-island", &paused, nil, now)
+	require.NoError(t, err)
+	offer(3)
+	assert.Equal(t, map[string]int{"island": 1}, sent, "resumed, it goes again")
+
+	cap := 2
+	today, err = s.sayOfProject(ctx, "qntx-island", nil, &cap, now)
+	require.NoError(t, err)
+	assert.False(t, today.Paused, "a cap leaves the pause as it was")
+	assert.Equal(t, 2, today.PerDay)
+	offer(4)
+	offer(5)
+	assert.Equal(t, map[string]int{"island": 2}, sent, "the node sent one before; the cap of 2 takes one more")
+
+	showToSentry = func(errors.Error) bool { return true }
+	t.Cleanup(func() { showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) } })
+	raised, err := s.raiseDay(ctx, "qntx-island", now)
+	require.NoError(t, err)
+	assert.Equal(t, 12, raised.PerDay, "+10 raises the cap said")
+	assert.Equal(t, 2, s.perDayOf(ctx, "qntx-island", now.Add(24*time.Hour).Format(time.DateOnly)), "the next day it is the cap said, whole")
+
+	zero := 0
+	_, err = s.sayOfProject(ctx, "qntx-island", nil, &zero, now)
+	assert.Error(t, err, "a cap of 0 is a pause")
+	_, err = s.sayOfProject(ctx, "laye", &paused, nil, now)
+	assert.Error(t, err, "laye has no cap a day")
+}
+
+// 「[Opus 5.5] The element's say of a project reaches the node at /api/sentry/project and is answered with its day.」
+func TestTheElementSaysOfAProject(t *testing.T) {
+	now := time.Now()
+	s, _ := dayServer(t, &now, map[string]int{"qntx-go": 76})
+	ask := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.HandleSentryProject(w, httptest.NewRequest(http.MethodPost, sentryProjectPath, strings.NewReader(body)))
+		return w
+	}
+	w := ask(`{"project": "qntx-go", "paused": true, "per_day": 150}`)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var day sentryDayOf
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &day))
+	assert.Equal(t, "qntx-go", day.Project)
+	assert.Equal(t, 76, day.Took)
+	assert.Equal(t, 150, day.PerDay)
+	assert.Equal(t, 150, day.Cap)
+	assert.True(t, day.Paused)
+
+	assert.Equal(t, http.StatusBadRequest, ask(`{"project": "qntx-go"}`).Code, "it says nothing")
+	assert.Equal(t, http.StatusBadRequest, ask(`{"paused": true}`).Code, "it names no project")
+	assert.Equal(t, http.StatusMethodNotAllowed, func() int {
+		w := httptest.NewRecorder()
+		s.HandleSentryProject(w, httptest.NewRequest(http.MethodGet, sentryProjectPath, nil))
+		return w.Code
+	}())
+}
+
+// "In the expanded row, you can either pause sending to sentry for that project"
+// 「[Fable 5.2] am.toml may name the node's project by its id. Paused and capped by its slug, it is held all the same,」
+// 「[Fable 5.2] and its errors are said to be its own.」
+func TestAProjectNamedByItsIdIsPausedByItsSlug(t *testing.T) {
+	now := time.Date(2026, 12, 17, 14, 0, 0, 0, time.UTC)
+	s, _ := dayServer(t, &now, map[string]int{})
+	s.sentryConfig.Project = "4500000000000001"
+	assert.Equal(t, "qntx-go", s.projectOf("node"))
+	_, err := s.nodeDB.Exec(`INSERT INTO sentry_project_said (project, paused, at) VALUES ('qntx-go', 1, '2026-12-17T13:53:24Z')`)
+	require.NoError(t, err)
+
+	sent := 0
+	s.offerToSentry(context.Background(), map[string]*errorSeen{"one": failedOf("node", 1)}, func(errors.Error) bool { sent++; return true })
+	assert.Zero(t, sent, "it is paused")
+
+	s.sentryConfig.Project = "garden"
+	assert.Equal(t, "garden", s.projectOf("node"), "a slug is taken as it is")
 }

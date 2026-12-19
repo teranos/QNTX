@@ -59,6 +59,8 @@ type Said struct {
 	// 「[Opus 5.5] Agents is whether the turn is said in the agents' core, run as」
 	// 「[Opus 5.5] qntx-agents (herdr phase 2), rather than in root's.」
 	Agents bool
+	// 「[Fable 5.2] Reached is whether the agent's Claude Code reached the node since it started.」
+	Reached bool
 	// 「[Opus 5.5] Own is where in Home what is this agent's alone is kept, its MCP config: an
 	// 「[Opus 5.5] element's agent shares the Node Agent's home, and one mcp.json there had chat:node's turn」
 	// 「[Opus 5.5] point the Node Agent's MCP at chat:node's door (2026-12-11 21:10). Empty is Home itself.」」
@@ -66,6 +68,12 @@ type Said struct {
 	// Started is told the stream the turn prints to, once its process runs:
 	// the moment the turn is being done, and where it can be read on from.
 	Started func(stream string)
+	// "Doesn’t seem like anything is happening"
+	//
+	// 「[Opus 5.5] Waits is told, before the turn's agent starts in the agents' core, each」
+	// 「[Opus 5.5] decision made of room for it and what it was made from: that it waits, what」
+	// 「[Opus 5.5] was closed for it, that it starts. Nil tells nobody.」
+	Waits func(said string)
 }
 
 // MCPServer is one MCP server the session reaches over HTTP, and the bearer it
@@ -164,6 +172,9 @@ type Answer struct {
 	IsError bool
 	Subtype string
 	Session string
+	// 「[Fable 5.2] WentOn is the session it went on in, where that is another than it was said」
+	// 「[Fable 5.2] in: what is said next is said there.」
+	WentOn  string
 	Model   string
 	Version string
 	CostUSD float64

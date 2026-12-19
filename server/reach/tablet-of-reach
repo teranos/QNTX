@@ -159,6 +159,10 @@ REACH is '/api/roles'                                                     of ROO
 REACH is '/api/rooms' '/api/rooms/{room}' '/api/rooms/{room}/read'        of ROOT
 REACH is '/api/rooms/{room}/post' '/api/rooms/{room}/wake'              of ROOT
 
+# "dq {node} {project} {PR}"
+# A deploy asked of a machine of the cluster, in its etcd (the deploys signum).
+REACH is '/api/deploys'                                                   of ROOT
+
 # Who reaches what at runtime, granted and revoked (the reach signum).
 REACH is '/api/reach'                                                     of ROOT
 
@@ -200,6 +204,10 @@ REACH is '/am/oasf'                                                       of ROO
 # sigil is what an Agent should deal with through MCP".
 REACH is '/api/parity/hold' '/api/parity/storage' '/api/parity/follows'   of ROOT
 
+# "i want the skill as a proper abstraction": the node's skills, one per signum
+# it serves, and a SKILL.md read as the same thing (the skills signum).
+REACH is '/api/skills' '/api/skills/file' '/api/skills/read'              of ROOT
+
 # What was said and done in each agent session Ground recorded (transcripts).
 REACH is '/api/transcripts'                                               of ROOT SUPER
 
@@ -212,6 +220,9 @@ REACH is '/api/memory/{store}/{memory}/forget'                            of ROO
 # talk to it is the whole of what guards it, and that is ROOT.
 REACH is '/api/agent' '/api/agent/say' '/api/agent/session' '/api/agent/login' '/api/agent/live' of ROOT
 REACH is '/api/agent/stop'                                                of ROOT
+
+# The humans the person asking knows: what a look at a platform found unread, and who wrote and is unread.
+REACH is '/api/humans/unread' '/api/humans/looked'                          of ROOT
 
 # What agents said to an agent, collected until it is delivered together.
 REACH is '/api/collected' '/api/collected/hold' '/api/collected/release' '/api/collected/edit' '/api/collected/later' '/api/collected/cancel'  of ROOT

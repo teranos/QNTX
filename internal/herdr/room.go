@@ -179,7 +179,7 @@ func closeAgent(ctx context.Context, core Core, name string) error {
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -227,6 +227,8 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 	deadline := time.Now().Add(roomWaits)
 	waited := false
 	for {
+		// 「[Opus 5.5] Taken before the core is read, so no change after it is missed.」
+		changed := FeedOf(core).Changed()
 		r, at, err := read(ctx, m)
 		if err != nil {
 			return err
@@ -235,7 +237,7 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s is started in the agents' core: %s", name, r))
 			return nil
 		}
-		terminals, err := core.Terminals(ctx)
+		terminals, err := core.Heard(ctx)
 		if err != nil {
 			return err
 		}
@@ -254,35 +256,16 @@ func Room(ctx context.Context, core Core, m Mycelia, name string, said func(stri
 			said(fmt.Sprintf("%s waits for an agent in the agents' core to finish: %s", name, r))
 			waited = true
 		}
+		// "In terms of making a big push on the herdr-core phases work."
+		//
+		// 「[Opus 5.5] An agent that finishes is heard on the core's feed as it does, and looked」
+		// 「[Opus 5.5] at then (herdr phase 4); what the machine has is looked at again in」
+		// 「[Opus 5.5] roomPolls as well, as mycelia reads it apart from the core.」
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case <-changed:
 		case <-time.After(roomPolls):
 		}
 	}
-}
-
-// 「[Opus 5.5] Relieve gives back the agent that sat idle longest while memory stands still,」
-// 「[Opus 5.5] with nobody starting one: what Room let in is corrected by what the machine」
-// 「[Opus 5.5] does after. closed is the agent it closed, or none.」
-func Relieve(ctx context.Context, core Core, m Mycelia) (closed string, why string, err error) {
-	machine, err := m.Machine(ctx)
-	if err != nil {
-		return "", "", errors.Wrap(err, "mycelia did not say what the machine has")
-	}
-	if machine.WaitingMemoryAll == mycelia.Unread || machine.WaitingMemoryAll < Stalled {
-		return "", "", nil
-	}
-	terminals, err := core.Terminals(ctx)
-	if err != nil {
-		return "", "", err
-	}
-	idle, ok := idlest(terminals, "")
-	if !ok {
-		return "", "", nil
-	}
-	if err := closeAgent(ctx, core, idle.Name); err != nil {
-		return "", "", err
-	}
-	return idle.Name, fmt.Sprintf("every task stood still on memory %.2f%% of the time", machine.WaitingMemoryAll*100), nil
 }

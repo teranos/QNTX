@@ -21,6 +21,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -63,13 +64,15 @@ func agentPurpose(namespace, model string) string {
 // agentHome is where the node keeps a namespace's agent: beside ROOT's, by the
 // namespace and the model. The agent subsystem sets this directory even when no Node Agent is named.
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
+	// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent lives where」
+	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's:」
+	// 「[Opus 5.5] whether the core serves yet is not asked, so one held while the node」
+	// 「[Opus 5.5] boots is not kept in root's home for as long as the node runs.」
+	if s.agentsCore {
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
+	}
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
-	}
-	// 「[Opus 5.5] Once the agents' core serves, a namespace's agent lives where」
-	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's.」
-	if s.herdrCore != nil && herdr.AgentsServing() {
-		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
 	}
 	return filepath.Join(s.agentsDir, slug.Of(namespace), slug.Of(model)), nil
 }
@@ -340,7 +343,7 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(s.nodeDID.PrivateKey, purpose, home)
+	agent, err := s.clustersAgent(s.nodeDID.PrivateKey, namespace, purpose, home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
 	}
@@ -371,6 +374,13 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 type agentsHeld struct {
 	mu   sync.Mutex
 	held map[string]*rootAgent
+}
+
+// 「[Fable 5.2] all is each agent held, by its purpose.」
+func (a *agentsHeld) all() map[string]*rootAgent {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return maps.Clone(a.held)
 }
 
 // of is the agent held under purpose, and whether one is.
@@ -569,7 +579,7 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	agent, err := theAgent(node.PrivateKey, agentPurpose(namespace, model), home)
+	agent, err := s.clustersAgent(node.PrivateKey, namespace, agentPurpose(namespace, model), home)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " in Pi has no key of its own: " + err.Error()}
 	}

@@ -5,17 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"github.com/teranos/QNTX/internal/herdr"
-	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
 
 // holdHerdrCore fetches the herdr-core Parity pins into dir, off the boot's own
 // time, as holdAgy does agy.
-func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger) *harnessHeld {
+// 「[Opus 5.5] follow is told each core that serves the node once it does: root's, and the」
+// 「[Opus 5.5] agents'.」
+func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core)) *harnessHeld {
 	held := &harnessHeld{name: "herdr-core", fetched: make(chan struct{})}
 	spawn("agent.herdr-core", func() {
 		defer close(held.fetched)
@@ -56,6 +56,7 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
 						"hint", "loginctl enable-linger "+served.LingerUser)
 				}
+				follow(herdr.Core{HC: hc})
 			}
 		}
 		if held.err != nil {
@@ -72,47 +73,8 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 			logger.Infow("the agents' herdr-core serves", "user", herdr.CoreUser, "agents", herdr.AgentsUser, "socket", herdr.AgentsSocket())
 		}
 		if ran && err == nil {
-			spawn("agent.herdr-core.relieve", func() { relieveAgents(ctx, logger) })
+			follow(herdr.AgentsCore())
 		}
 	})
 	return held
-}
-
-// relievesEvery is how often the node asks whether the machine stands still on
-// memory while agents sit open in the agents' core: as often as mycelia reads the
-// processes (machine.d PROCESSES_EVERY).
-var relievesEvery = 15 * time.Second
-
-// "2 isn’t based on anything when we upgrade the node"
-//
-// relieveAgents gives back the agent in the agents' core that sat idle longest
-// whenever mycelia says the machine stands still on memory, so what was let in when
-// it fitted is corrected by what the machine does after. What it could not ask is
-// logged once, until what it says changes.
-func relieveAgents(ctx context.Context, logger *zap.SugaredLogger) {
-	socket, err := mycelia.SocketOfNode()
-	if err != nil {
-		logger.Errorw("the agents' core is not relieved: whose mycelia to ask did not read", "error", err)
-		return
-	}
-	m, core, lastErr := herdr.MyceliaAt(socket), herdr.AgentsCore(), ""
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(relievesEvery):
-		}
-		closed, why, err := herdr.Relieve(ctx, core, m)
-		if err != nil {
-			if err.Error() != lastErr {
-				logger.Warnw("whether the agents' core is to be relieved was not known", "error", err)
-				lastErr = err.Error()
-			}
-			continue
-		}
-		lastErr = ""
-		if closed != "" {
-			logger.Infow("an agent idle longest was closed: the machine stands still on memory", "agent", closed, "why", why)
-		}
-	}
 }

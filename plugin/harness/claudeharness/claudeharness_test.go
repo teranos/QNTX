@@ -10,11 +10,23 @@ import (
 	"github.com/teranos/QNTX/internal/claudecode"
 )
 
+// 「[Opus 5.5] What was decided of room for a turn crosses as a record of its own, never」
+// 「[Opus 5.5] taken for the turn's started or for a line Claude Code printed.」
+func TestWhatTheTurnWaitsOnCrossesAsItsOwnRecord(t *testing.T) {
+	said, waits := IsWaits(Waits("a waits: mycelia says 300 MiB available"))
+	assert.True(t, waits)
+	assert.Equal(t, "a waits: mycelia says 300 MiB available", said)
+	_, started := IsStarted(Waits("a waits"))
+	assert.False(t, started)
+	_, waits = IsWaits(Started("/a/stream"))
+	assert.False(t, waits)
+}
+
 // 「[Opus 5.5] A turn the plugin runs is run as core said it: a field of」
 // 「[Opus 5.5] claudecode.Said that does not cross the wire runs the turn another way」
 // 「[Opus 5.5] (Agents dropped ran an agent of the agents' herdr-core as root).」
 func TestEveryFieldOfSaidCrossesToThePlugin(t *testing.T) {
-	notCrossing := map[string]bool{"Binary": true, "Says": true, "Started": true}
+	notCrossing := map[string]bool{"Binary": true, "Says": true, "Started": true, "Waits": true}
 	var sent claudecode.Said
 	value := reflect.ValueOf(&sent).Elem()
 	for i := 0; i < value.NumField(); i++ {
@@ -46,7 +58,7 @@ func TestEveryFieldOfSaidCrossesToThePlugin(t *testing.T) {
 	require.NoError(t, err)
 	var arrived Run
 	require.NoError(t, json.Unmarshal(wire, &arrived))
-	run := arrived.said("the-plugins-claude", "what is said", nil)
+	run := arrived.said("the-plugins-claude", "what is said", nil, nil)
 
 	ran := reflect.ValueOf(run)
 	for i := 0; i < value.NumField(); i++ {

@@ -123,7 +123,9 @@ const (
 // turnInSession is a turn going on, by the session it is in, and the stream it
 // prints to once it runs: empty until then, and in a harness that prints to no
 // file (Pi).
-type turnInSession struct{ session, stream string }
+// 「[Opus 5.5] waits is what was last decided of room for the turn's agent, while it」
+// 「[Opus 5.5] has no stream yet.」
+type turnInSession struct{ session, stream, waits string }
 
 // theNodeAgent is the Node Agent of the node holding this key, working in home.
 func theNodeAgent(node ed25519.PrivateKey, home string) (*rootAgent, error) {
@@ -143,9 +145,14 @@ func theAgent(node ed25519.PrivateKey, purpose, home string) (*rootAgent, error)
 	if err != nil {
 		return nil, err
 	}
+	return agentOf(key, purpose, home)
+}
+
+// 「[Fable 5.2] agentOf is the agent whose key this is, working in home.」
+func agentOf(key ed25519.PrivateKey, purpose, home string) (*rootAgent, error) {
 	public, isEd25519 := key.Public().(ed25519.PublicKey)
 	if !isEd25519 {
-		return nil, errors.Newf("the key derived for %s has no ed25519 public half, so the agent has no DID", purpose)
+		return nil, errors.Newf("the key of %s has no ed25519 public half, so the agent has no DID", purpose)
 	}
 	did := access.EncodeDIDKey(public)
 	return &rootAgent{did: did, signer: signing.NewSigner(key, did), home: home}, nil
@@ -356,6 +363,10 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			// A grove checkout that arrived or changed since its ground was built is built into its
 			// sand apart from this turn, which is said on what it holds now.
 			reach := s.groundReach(agent.home)
+			if err := s.cometHandler().Builder.PutStands(agent.home); err != nil && !comet.Building(agent.home) {
+				s.logger.Named("comet").Infow("An agent is given the ground mycelia put", "home", agent.home, "because", err.Error())
+				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
+			}
 			if err := comet.SandStands(agent.home, reach); err != nil && !comet.Building(agent.home) {
 				s.logger.Named("comet").Infow("An agent's ground is built again: its sand does not stand", "home", agent.home, "reach", reach, "because", err.Error())
 				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
@@ -380,6 +391,13 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			// Pi may have started the session: Claude Code resumes only what it holds.
 			return kept && claudecode.Holds(agent.home, session), nil
 		},
+		goesOn: func(ctx context.Context, session string) (string, error) {
+			said := claudecode.Said{Home: agent.home, Session: session, Apart: s.nodeAgentApart && agent.namespace == auth.NamespaceSystem}
+			if err := s.saidInItsCore(agent, &said); err != nil {
+				return "", err
+			}
+			return said.GoesOnIn(ctx)
+		},
 		run: func(t turnRun) (proto.Message, error) {
 			said := claudecode.Said{
 				Binary: binary, Home: agent.home, Own: agent.sessionDir, Session: t.session, Resumes: t.resumes,
@@ -388,20 +406,10 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				// "on a redeploy NODE agent would still be alive, which is the
 				// intended state, rather than being killed mid-turn" (#1256).
 				Apart:   s.nodeAgentApart && agent.namespace == auth.NamespaceSystem,
-				Started: t.started,
+				Started: t.started, Waits: t.waits, Reached: s.agentReached(agent.did),
 			}
-			// "Start phase 2"
-			//
-			// 「[Opus 5.5] A namespace's agent is said in the agents' core, as qntx-agents,」
-			// 「[Opus 5.5] once that core serves and the agent lives where that user can enter.」
-			if s.herdrCore != nil && herdr.AgentsServing() &&
-				strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
-				said.Apart, said.Agents = true, true
-			}
-			if said.Apart && s.herdrCore != nil {
-				if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
-					said.Herdr = hc
-				}
+			if err := s.saidInItsCore(agent, &said); err != nil {
+				return nil, err
 			}
 			if reach := s.reachOf(agent); reach != "" {
 				said.MCP = []claudecode.MCPServer{{Name: nodeAgentMCP, URL: reach + "/mcp"}}
@@ -426,6 +434,9 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				t.write(t.writes.rowsOf(claudecode.Message{Type: "result", Subtype: "no_result", IsError: true, Result: err.Error()}, t.now()))
 				return nil, err
 			}
+			if answer.WentOn != "" {
+				t.wentOn(answer.WentOn)
+			}
 			return &protocol.ClaudeSaid{
 				Answer: answer.Text, IsError: answer.IsError, Subtype: answer.Subtype,
 				Session: t.session, Model: answer.Model, ClaudeCode: answer.Version,
@@ -434,6 +445,27 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}, nil
 		},
 	}, nil
+}
+
+// 「[Fable 5.2] saidInItsCore says in which herdr-core what is said to agent is said.」
+func (s *QNTXServer) saidInItsCore(agent *rootAgent, said *claudecode.Said) error {
+	// "Kill all other agents, they are disposable. Do Phase Three now"
+	//
+	// 「[Opus 5.5] Where the node keeps an agents' core, every agent but the Node Agent」
+	// 「[Opus 5.5] is said there, as qntx-agents, and nowhere else: a core that does not」
+	// 「[Opus 5.5] serve refuses the turn, and no claude -p runs it as root instead.」
+	if s.agentsCore && agent != s.nodeAgent {
+		if !strings.HasPrefix(agent.home, herdr.AgentsHomes()+string(filepath.Separator)) {
+			return errors.Newf("%s lives in %s, where qntx-agents cannot enter, so it is not said in the agents' core", agent.called, agent.home)
+		}
+		said.Apart, said.Agents = true, true
+	}
+	if said.Apart && s.herdrCore != nil {
+		if hc, arrived, err := s.herdrCore.Now(); arrived && err == nil {
+			said.Herdr = hc
+		}
+	}
+	return nil
 }
 
 // 「[Opus 5.5] readAgentSession reads the session in keeps, or the one a turn going is in:」

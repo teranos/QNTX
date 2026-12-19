@@ -39,6 +39,12 @@ func (s *QNTXServer) runClaude(ctx context.Context, said claudecode.Said, each f
 			}
 			return nil
 		}
+		if line, waits := claudeharness.IsWaits(record); waits {
+			if said.Waits != nil {
+				said.Waits(line)
+			}
+			return nil
+		}
 		each(record)
 		return nil
 	})

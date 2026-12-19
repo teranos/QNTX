@@ -42,6 +42,8 @@ type Run struct {
 	Herdr  string
 	Agents bool
 	Own    string
+	// 「[Fable 5.2] Reached is whether the agent's Claude Code reached the node since it started.」
+	Reached bool
 }
 
 // 「[Opus 5.5] RunOf is how s is run, as core sends it to the plugin.」
@@ -49,7 +51,7 @@ func RunOf(s claudecode.Said) Run {
 	return Run{
 		Home: s.Home, Session: s.Session, Resumes: s.Resumes, Model: s.Model, Effort: s.Effort,
 		Token: s.Token, System: s.System, MCP: s.MCP, Mode: s.Mode, Allow: s.Allow, In: s.In,
-		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, Agents: s.Agents, Own: s.Own,
+		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, Agents: s.Agents, Own: s.Own, Reached: s.Reached,
 	}
 }
 
@@ -80,13 +82,30 @@ func IsStarted(record Record) (string, bool) {
 	return record.Result, true
 }
 
+// 「[Opus 5.5] WaitsSubtype names the record the plugin prints in place of」
+// 「[Opus 5.5] claudecode.Said.Waits: Result is what was decided of room for the turn.」
+const WaitsSubtype = "waits"
+
+// 「[Opus 5.5] Waits is the record the plugin prints for what was decided of room.」
+func Waits(said string) Record {
+	return Record{Type: StartedType, Subtype: WaitsSubtype, Result: said}
+}
+
+// 「[Opus 5.5] IsWaits reports whether record is the one Waits prints, and what it says.」
+func IsWaits(record Record) (string, bool) {
+	if record.Type != StartedType || record.Subtype != WaitsSubtype {
+		return "", false
+	}
+	return record.Result, true
+}
+
 // said is run as Claude Code is told it.
-func (r Run) said(binary, says string, started func(string)) claudecode.Said {
+func (r Run) said(binary, says string, started, waits func(string)) claudecode.Said {
 	return claudecode.Said{
 		Binary: binary, Home: r.Home, Session: r.Session, Resumes: r.Resumes, Says: says,
 		Model: r.Model, Effort: r.Effort, Token: r.Token, System: r.System, MCP: r.MCP,
 		Mode: r.Mode, Allow: r.Allow, In: r.In, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr,
-		Agents: r.Agents, Own: r.Own, Started: started,
+		Agents: r.Agents, Own: r.Own, Reached: r.Reached, Started: started, Waits: waits,
 	}
 }
 
@@ -152,7 +171,7 @@ func (e *Executor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter
 				}
 			}
 		}
-		answer, err := run.said(binary, says, func(stream string) { print(Started(stream)) }).Run(running, print)
+		answer, err := run.said(binary, says, func(stream string) { print(Started(stream)) }, func(said string) { print(Waits(said)) }).Run(running, print)
 		if !listening {
 			return
 		}
