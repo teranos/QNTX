@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,8 +47,13 @@ func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
 	if rooms {
 		own = append(own, s.roomsSignum())
 	}
-	own = append(own, s.linkedSigna()...)
-	return append(own, s.pluginSigna()...)
+	linked := s.linkedSigna()
+	// "humans are provenance"
+	// 「[Opus 5.5] What a subsystem linked into this build owns, the node's own no longer answers.」
+	own = slices.DeleteFunc(own, func(held sigil.Signum) bool {
+		return slices.ContainsFunc(linked, func(sub sigil.Signum) bool { return sub.GetName() == held.GetName() })
+	})
+	return append(append(own, linked...), s.pluginSigna()...)
 }
 
 // checkedSigna is the signa that say what they hold. One that does not is said
