@@ -6,7 +6,8 @@ package server
 // 「[Opus 5.5] What Pulse starts and stops a plugin with (pulse/async/plugins.go). It is started only」
 // 「[Opus 5.5] when the machine has more memory available than it needs, and neither is worked out」
 // 「[Opus 5.5] here: the machine's mycelia says what is available, and what the plugin needs is what」
-// 「[Opus 5.5] it took the last time. One that gave way needs more than was available when it started.」
+// 「[Opus 5.5] it took the last time. One that gave way for memory needs more than was available when」
+// 「[Opus 5.5] it started.」
 
 import (
 	"context"
@@ -194,6 +195,7 @@ func (p *pulsePlugins) Stop(name string, overloaded bool) error {
 		return nil
 	}
 	took, unmeasured := pm.MostMemory(name)
+	left := p.saysNow().MemAvailable
 	within, done := context.WithTimeout(context.Background(), pluginStopWithin)
 	defer done()
 	stopped := pm.DisablePlugin(within, name, p.s.pluginRegistry)
@@ -208,20 +210,23 @@ func (p *pulsePlugins) Stop(name string, overloaded bool) error {
 	if unmeasured != nil {
 		return beside(stopped, unmeasured)
 	}
-	return beside(stopped, p.keep(name, took, overloaded))
+	return beside(stopped, p.keep(name, took, left, overloaded))
 }
 
 // 「[Opus 5.5] needsAfter is what a plugin needs, known from a run: what it took, or, where it gave」
-// 「[Opus 5.5] way, at least what was available when it started; in steps of pluginNeedsStep.」
-func needsAfter(took, available int64, gaveWay bool) int64 {
-	if gaveWay && available > took {
+// 「[Opus 5.5] way for memory, at least what was available when it started; in steps of pluginNeedsStep.」
+// 「[Opus 5.5] With more left than it took, memory was not what it gave way for: on k gaze took 1.6 GB,」
+// 「[Opus 5.5] 3.4 GB was left, the disk was busy, and it was held from then on until 4.8 GB would be」
+// 「[Opus 5.5] available (2026-12-19).」
+func needsAfter(took, available, left int64, gaveWay bool) int64 {
+	if gaveWay && available > took && left <= took {
 		took = available
 	}
 	return (took + pluginNeedsStep - 1) / pluginNeedsStep * pluginNeedsStep
 }
 
 // 「[Opus 5.5] keep writes what the plugin needs, where that moved.」
-func (p *pulsePlugins) keep(name string, took int64, gaveWay bool) error {
+func (p *pulsePlugins) keep(name string, took, left int64, gaveWay bool) error {
 	before, err := p.needed(name)
 	if err != nil {
 		return err
@@ -229,7 +234,7 @@ func (p *pulsePlugins) keep(name string, took int64, gaveWay bool) error {
 	p.mu.Lock()
 	available := p.available[name]
 	p.mu.Unlock()
-	needs := needsAfter(took, available, gaveWay)
+	needs := needsAfter(took, available, left, gaveWay)
 	if needs == 0 || needs == before {
 		return nil
 	}
@@ -240,7 +245,7 @@ func (p *pulsePlugins) keep(name string, took int64, gaveWay bool) error {
 	if gaveWay {
 		why = "it gave way"
 	}
-	p.s.logger.Infow("What memory a plugin needs is known from its run", "plugin", name, "needs_mb", needs>>20, "took_mb", took>>20, "why", why)
+	p.s.logger.Infow("What memory a plugin needs is known from its run", "plugin", name, "needs_mb", needs>>20, "took_mb", took>>20, "left_mb", left>>20, "why", why)
 	return p.needs.SetPluginNeeds(p.s.nodeDID.DID, name, needs, why)
 }
 
