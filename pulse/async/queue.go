@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ type Queue struct {
 	subscribers []chan *Job // Channels to notify of job updates
 	counted     heldCounts  // The last count by status, held for CountsHeldFor
 	running     runningJobs // What ends each running job's context, by job id
+	round       []string    // The handlers whose turn this round was, under mu
 }
 
 // "[esc] cancelling it"
@@ -212,7 +214,29 @@ func (q *Queue) EnqueueContext(ctx context.Context, job *Job) error {
 //
 // 「[Opus 5.5] Jobs of the handlers in except are left queued.」
 func (q *Queue) Dequeue(except ...string) (*Job, error) {
-	return q.dequeue(func() (*Job, error) { return q.store.OldestQueued(except...) })
+	return q.dequeue(func() (*Job, error) { return q.next(except) })
+}
+
+// "so some plugins, or maybe even all, are more like workoalds we treat somewhat equally,"
+//
+// 「[Opus 5.5] next is the job a person waits on, and where there is none the one whose handler's turn」
+// 「[Opus 5.5] it is: each handler with a job queued has one a round, its longest untouched. On k on」
+// 「[Opus 5.5] 2026-12-19 a start left 153 folders of a vault, and the wal-checkpoint, a push and the」
+// 「[Opus 5.5] pictures of every note stood behind all of them.」
+func (q *Queue) next(except []string) (*Job, error) {
+	job, err := q.store.OldestWaited(except...)
+	if !errors.Is(err, ErrJobNotFound) {
+		return job, err
+	}
+	job, err = q.store.OldestQueued(append(slices.Clone(except), q.round...)...)
+	if errors.Is(err, ErrJobNotFound) && len(q.round) > 0 {
+		q.round = nil
+		job, err = q.store.OldestQueued(except...)
+	}
+	if err == nil {
+		q.round = append(q.round, job.HandlerName)
+	}
+	return job, err
 }
 
 // 「[Opus 5.5] DequeueWaited is Dequeue of the jobs a person waits on alone.」
