@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -24,9 +23,9 @@ type runsSeen struct {
 	ends    chan error
 }
 
-// 「[Opus 5.5] A node with jobs in a stand-in for etcd, whose machine read steal and whose」
+// 「[Opus 5.5] A node with jobs in a stand-in for etcd, whose machine is ready and whose」
 // 「[Opus 5.5] GitHub answers askErr or a configuration, with Runs turned on as settings say.」
-func runsNode(t *testing.T, steal float64, askErr error, settings func(*GitHubSettings)) (*oneJobRuns, *backlogHeld, *runsSeen) {
+func runsNode(t *testing.T, askErr error, settings func(*GitHubSettings)) (*oneJobRuns, *backlogHeld, *runsSeen) {
 	t.Helper()
 	s := githubKnowingServer(t)
 	keys := &backlogHeld{held: map[string]string{}, revision: map[string]int64{}, goesAfter: map[string]time.Duration{}}
@@ -43,9 +42,6 @@ func runsNode(t *testing.T, steal float64, askErr error, settings func(*GitHubSe
 	seen := &runsSeen{ends: make(chan error, 1)}
 	r := &oneJobRuns{
 		host: host,
-		machine: func(context.Context) (mycelia.Machine, error) {
-			return mycelia.Machine{At: 1797457747, Steal: steal, Busy: 0.05}, nil
-		},
 		says: func(string) (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
 		ask: func(_ context.Context, owner, repo, name string, labels []string) (string, error) {
 			seen.asked = append(seen.asked, owner+"/"+repo+" "+name)
@@ -84,17 +80,20 @@ func placeJob(t *testing.T, keys *backlogHeld, id int64, labels ...string) strin
 
 // "If steal is occurring, Mycelia prefers not to deploy."
 func TestAMachineWhoseTimeIsStolenStartsNoRunner(t *testing.T) {
-	r, keys, seen := runsNode(t, 0.563, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
+	r.says = func(string) (machineSaid, error) {
+		return machineSaid{Says: "i am overloaded", Why: "steal over the last minute is 56.3%, over max_steal, 5%"}, nil
+	}
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
 
-	assert.Equal(t, "no runner is started: steal is 56.3%, over max_steal, 5%", r.pass(context.Background()))
+	assert.Equal(t, "no runner is started: q says i am overloaded: steal over the last minute is 56.3%, over max_steal, 5%", r.pass(context.Background()))
 	assert.Empty(t, seen.asked)
 	assert.NotContains(t, keys.held[key], "trying")
 }
 
 // "but I will want to use it on my Mac"
-func TestAMachineWhoseKernelKeepsNoStealHasRoomByIt(t *testing.T) {
-	r, keys, seen := runsNode(t, mycelia.Unread, nil, func(s *GitHubSettings) { s.RunsLabels = []string{"macOS", "ARM64"} })
+func TestAMacTakesAJobWhoseLabelsAreWrittenSmall(t *testing.T) {
+	r, keys, seen := runsNode(t, nil, func(s *GitHubSettings) { s.RunsLabels = []string{"macOS", "ARM64"} })
 	key := placeJob(t, keys, 7001, "self-hosted", "macos", "arm64")
 
 	assert.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
@@ -103,7 +102,7 @@ func TestAMachineWhoseKernelKeepsNoStealHasRoomByIt(t *testing.T) {
 
 // "it was the resource aware part that was really like, important here"
 func TestAMachineWithRoomClaimsTheOldestJobItServesAndStartsARunner(t *testing.T) {
-	r, keys, seen := runsNode(t, 0.0169, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	newer := placeJob(t, keys, 7002, "self-hosted", "linux", "x64")
 	older := placeJob(t, keys, 7001, "self-hosted", "linux", "x64")
 
@@ -130,7 +129,7 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 		`{"says":"i am not ready for work","why":"i am low on battery","at":7}`:        "no runner is started: q says i am not ready for work: i am low on battery",
 		`{"says":"something new","at":7}`:                                              "no runner is started: q says something new",
 	} {
-		r, keys, seen := runsNode(t, 0, nil, nil)
+		r, keys, seen := runsNode(t, nil, nil)
 		key := placeJob(t, keys, 7001, "self-hosted", "linux")
 		r.says = func(machine string) (machineSaid, error) {
 			assert.Equal(t, "q", machine)
@@ -149,7 +148,7 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 }
 
 func TestAMachineWhoseWordsWereNotReadStartsNoRunner(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	placeJob(t, keys, 7001, "self-hosted", "linux")
 	r.says = func(string) (machineSaid, error) { return machineSaid{}, errors.New("etcd is away") }
 	assert.Equal(t, "no runner is started: what the machine says was not read: etcd is away", r.pass(context.Background()))
@@ -157,7 +156,7 @@ func TestAMachineWhoseWordsWereNotReadStartsNoRunner(t *testing.T) {
 }
 
 func TestAJobAskingForWhatTheMachineIsNotWaitsForAnother(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	key := placeJob(t, keys, 7001, "self-hosted", "macos")
 
 	assert.Equal(t, "nothing waits that this machine serves", r.pass(context.Background()))
@@ -166,7 +165,7 @@ func TestAJobAskingForWhatTheMachineIsNotWaitsForAnother(t *testing.T) {
 }
 
 func TestAJobAnotherMachineTriesIsLeftToIt(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
 	keys.write(key, keys.held[key]+"\ntrying k 1797457790", backlogUnchangedFor)
 
@@ -176,7 +175,7 @@ func TestAJobAnotherMachineTriesIsLeftToIt(t *testing.T) {
 
 // 「[Opus 5.5] Two nodes that read the same key: the one whose put lands claims it.」
 func TestAJobClaimedBetweenTheReadingAndThePutIsNotClaimedTwice(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
 	keys.between = func() { keys.write(key, keys.held[key]+"\ntrying k 1797457790", backlogUnchangedFor) }
 
@@ -187,7 +186,7 @@ func TestAJobClaimedBetweenTheReadingAndThePutIsNotClaimedTwice(t *testing.T) {
 
 // 「[Opus 5.5] A job claimed and not run is given back, for another machine to take.」
 func TestAJobGitHubGaveNoRunnerForIsGivenBack(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, errors.New("Resource not accessible by integration"), nil)
+	r, keys, seen := runsNode(t, errors.New("Resource not accessible by integration"), nil)
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
 	before := keys.held[key]
 
@@ -200,7 +199,7 @@ func TestAJobGitHubGaveNoRunnerForIsGivenBack(t *testing.T) {
 func TestARunnerRegisteredAtThePathIsNotWrittenOver(t *testing.T) {
 	path := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(path, ".runner"), []byte(`{"agentName":"kept"}`), 0o644))
-	r, keys, seen := runsNode(t, 0, nil, func(s *GitHubSettings) { s.RunnerPath = path })
+	r, keys, seen := runsNode(t, nil, func(s *GitHubSettings) { s.RunnerPath = path })
 	placeJob(t, keys, 7001, "self-hosted", "linux")
 
 	assert.Equal(t, "no runner is started: "+path+" holds a runner's registration already, and a one-job runner would write over it", r.pass(context.Background()))
@@ -208,7 +207,7 @@ func TestARunnerRegisteredAtThePathIsNotWrittenOver(t *testing.T) {
 }
 
 func TestRunnersOfOneJobAreROOTsToTurnOn(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, func(s *GitHubSettings) { s.Runs = false })
+	r, keys, seen := runsNode(t, nil, func(s *GitHubSettings) { s.Runs = false })
 	placeJob(t, keys, 7001, "self-hosted", "linux")
 
 	assert.Equal(t, "off", r.pass(context.Background()))
@@ -217,7 +216,7 @@ func TestRunnersOfOneJobAreROOTsToTurnOn(t *testing.T) {
 
 // 「[Opus 5.5] Once a runner ends, the node looks again at once.」
 func TestARunnerThatEndedLetsTheNextBeStarted(t *testing.T) {
-	r, keys, seen := runsNode(t, 0, nil, nil)
+	r, keys, seen := runsNode(t, nil, nil)
 	first := placeJob(t, keys, 7001, "self-hosted", "linux")
 	second := placeJob(t, keys, 7002, "self-hosted", "linux")
 

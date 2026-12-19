@@ -5,8 +5,8 @@ package server
 // "wrong owner then right? K should be more like Q then, same goes for R, L, T"
 //
 // 「[Opus 5.5] A job GitHub says waits for a machine of ours stands in etcd (github_backlog.go).」
-// 「[Opus 5.5] Each node asks the mycelia of its own machine what the machine has. Where the」
-// 「[Opus 5.5] hypervisor keeps no more of the machine's time than max_steal, the node claims a」
+// 「[Opus 5.5] Each node reads what its own machine says (machine_says.go). Where the machine」
+// 「[Opus 5.5] says it is ready for work, the node claims a」
 // 「[Opus 5.5] waiting job whose labels the machine serves, by the line mycelia would have」
 // 「[Opus 5.5] written (Ground-Institute/mycelia#80): `trying <machine> <since>`. The node that」
 // 「[Opus 5.5] put that line asks GitHub for a runner that takes one job, and starts it. One」
@@ -16,7 +16,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,7 +27,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/teranos/QNTX/internal/mycelia"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -37,8 +35,6 @@ import (
 const (
 	// 「[Opus 5.5] runsTrying starts the line a machine claims a job by, as mycelia's TRYING.」
 	runsTrying = "trying "
-	// "It defaults to 5% when not set."
-	runsMaxSteal = 5
 	// 「[Opus 5.5] runsEvery is how often a node looks for a job it could take, besides each」
 	// 「[Opus 5.5] delivery that places one and each runner of its own that ends.」
 	runsEvery = 30 * time.Second
@@ -50,9 +46,6 @@ const (
 	runsJitConfig = "ACTIONS_RUNNER_INPUT_JITCONFIG"
 )
 
-// 「[Opus 5.5] runsMachine is what the node asks of the mycelia of its machine.」
-type runsMachine func(ctx context.Context) (mycelia.Machine, error)
-
 // 「[Opus 5.5] runsAsk asks GitHub for the configuration of a runner that takes one job of」
 // 「[Opus 5.5] owner/repo, named name, with labels.」
 type runsAsk func(ctx context.Context, owner, repo, name string, labels []string) (string, error)
@@ -63,13 +56,12 @@ type runsStart func(ctx context.Context, settings GitHubSettings, jitConfig stri
 
 // 「[Opus 5.5] oneJobRuns is the node's runners of one job each. The node starts one at a time.」
 type oneJobRuns struct {
-	host    gitHubHost
-	machine runsMachine
-	says    func(machine string) (machineSaid, error)
-	ask     runsAsk
-	start   runsStart
-	name    string
-	now     func() time.Time
+	host  gitHubHost
+	says  func(machine string) (machineSaid, error)
+	ask   runsAsk
+	start runsStart
+	name  string
+	now   func() time.Time
 
 	mu      sync.Mutex
 	running string
@@ -79,14 +71,7 @@ type oneJobRuns struct {
 
 func newOneJobRuns(host gitHubHost) *oneJobRuns {
 	return &oneJobRuns{
-		host: host,
-		machine: func(ctx context.Context) (mycelia.Machine, error) {
-			socket, err := mycelia.SocketOfNode()
-			if err != nil {
-				return mycelia.Machine{}, err
-			}
-			return mycelia.ReadMachine(ctx, socket)
-		},
+		host:   host,
 		says:   machineSaysOfNode(),
 		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
@@ -133,15 +118,6 @@ func (r *oneJobRuns) run(ctx context.Context) {
 	}
 }
 
-// 「[Opus 5.5] stolenOver is why the machine has no room for a runner, or empty where it has.」
-// 「[Opus 5.5] A machine whose kernel keeps no steal, as a Mac's, has room by it.」
-func stolenOver(m mycelia.Machine, maxSteal int) string {
-	if m.Steal == mycelia.Unread || m.Steal*100 <= float64(maxSteal) {
-		return ""
-	}
-	return fmt.Sprintf("steal is %.1f%%, over max_steal, %d%%", m.Steal*100, maxSteal)
-}
-
 // 「[Opus 5.5] pass is one look: what it came to, in words.」
 func (r *oneJobRuns) pass(ctx context.Context) string {
 	settings, err := r.host.nodeRecords().GitHub()
@@ -161,13 +137,6 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	// 「[Opus 5.5] would be written over, and its registration deleted when a one-job runner ends.」
 	if _, err := os.Stat(filepath.Join(settings.RunnerPath, ".runner")); err == nil {
 		return "no runner is started: " + settings.RunnerPath + " holds a runner's registration already, and a one-job runner would write over it"
-	}
-	read, err := r.machine(ctx)
-	if err != nil {
-		return "no runner is started: the machine's mycelia did not answer: " + err.Error()
-	}
-	if why := stolenOver(read, settings.RunsMaxSteal); why != "" {
-		return "no runner is started: " + why
 	}
 	keys := r.host.backlogKeys()
 	if keys == nil {
@@ -376,7 +345,6 @@ func githubRunsSigil() *protocol.Sigil {
 			{Name: "labels", Says: "The labels this machine serves besides self-hosted, comma separated."},
 			{Name: "user", Says: "Who a runner runs as; empty is the node's own user."},
 			{Name: "slice", Says: "The systemd slice a runner runs in; empty is the node's own."},
-			{Name: "max_steal", Says: "The most of the machine's time, in percent, the hypervisor may keep from it while a runner is started. 5 when never set."},
 		},
 		Answer: "protocol.GitHubRuns",
 		Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/runs"},
@@ -410,13 +378,6 @@ func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protoco
 	if slice, ok := sent["slice"]; ok {
 		settings.RunsSlice = strings.TrimSpace(slice)
 	}
-	if most, ok := sent["max_steal"]; ok {
-		n, err := strconv.Atoi(strings.TrimSpace(most))
-		if err != nil || n < 0 || n > 100 {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "max_steal", Says: "max_steal is a percent, 0 to 100, and this said " + most}
-		}
-		settings.RunsMaxSteal = n
-	}
 	if err := g.host.nodeRecords().SetGitHub(actorOf(ctx), settings); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
@@ -424,7 +385,7 @@ func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protoco
 	runs.kick()
 	last, running := runs.Last()
 	return &protocol.GitHubRuns{Enabled: settings.Runs, Labels: settings.RunsLabels, User: settings.RunsUser, Slice: settings.RunsSlice,
-		MaxSteal: int32(settings.RunsMaxSteal), Last: last, Running: running}, nil
+		Last: last, Running: running}, nil
 }
 
 // 「[Opus 5.5] A runner outlives the node that started it: a job that deploys the node ends」
