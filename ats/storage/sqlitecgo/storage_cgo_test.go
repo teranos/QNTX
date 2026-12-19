@@ -543,8 +543,8 @@ func TestCloseEndsTheReadInFlight(t *testing.T) {
 	}
 }
 
-// A read waiting on all of them gets the first one given back, whichever that
-// is, and not the one it happened to pick.
+// 「[Fable 5.2, Opus 5.5] A read waiting on all of them gets the first one given back, whichever that」
+// 「[Fable 5.2, Opus 5.5] is, and not the one it happened to pick.」
 func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
 	store, err := NewFileStore(filepath.Join(t.TempDir(), "landing.db"))
 	if err != nil {
