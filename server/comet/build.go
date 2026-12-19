@@ -38,6 +38,8 @@ type Node interface {
 type Builder struct {
 	Node   Node
 	NixBin string
+	// 「[Fable 5.2] Put is where mycelia puts ground on this machine; empty, and the node builds it (put.go).」
+	Put string
 }
 
 // "one build at a time"

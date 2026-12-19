@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/internal/otlp"
 )
 
 // slowOpThreshold is the duration above which FFI operations are collected.
@@ -258,4 +259,34 @@ var slowOpCount atomic.Int64
 // SlowOpCount returns the total number of slow operations recorded.
 func SlowOpCount() int64 {
 	return slowOpCount.Load()
+}
+
+// "and it can just be qntx-native idea of spants following what sentry and otel gives us."
+//
+// 「[Opus 5.5] keepCheckpoint keeps every checkpoint of a file as a span, its wait for the write」
+// 「[Opus 5.5] mutex apart from its run: on devkq a checkpoint with nothing new took 39985 ms, and」
+// 「[Opus 5.5] every writer waited behind it.」
+func keepCheckpoint(mode, path string, asked, held time.Time, busy, walPages, checkpointed int, err error) {
+	status, message := "Unset", ""
+	if err != nil {
+		status, message = "Error", err.Error()
+	}
+	done := time.Now()
+	otlp.KeepOwn(otlp.Ended{
+		Name:          "checkpoint " + mode,
+		Kind:          "internal",
+		Started:       asked,
+		Ended:         done,
+		Status:        status,
+		StatusMessage: message,
+		Attributes: map[string]any{
+			"db.system.name":                     "sqlite",
+			"qntx.store.file":                    path,
+			"qntx.store.waited_ns":               held.Sub(asked).Nanoseconds(),
+			"qntx.store.ran_ns":                  done.Sub(held).Nanoseconds(),
+			"qntx.checkpoint.busy":               busy,
+			"qntx.checkpoint.wal_pages":          walPages,
+			"qntx.checkpoint.checkpointed_pages": checkpointed,
+		},
+	})
 }

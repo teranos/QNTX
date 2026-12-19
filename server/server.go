@@ -37,7 +37,10 @@ type QNTXServer struct {
 	// nodeDB is what the node knows about itself: its identity, the passkeys at
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
-	nodeDB                *sql.DB
+	nodeDB *sql.DB
+	// 「[Fable 5.2, Opus 5.5] storeOwn is the connection the watch asks the operational store on, and」
+	// 「[Fable 5.2, Opus 5.5] health with it; nil until the watch runs.」
+	storeOwn              atomic.Pointer[storeConnection]
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
@@ -83,7 +86,9 @@ type QNTXServer struct {
 	identityTokensRenewed identityTokens      // Each ROOT agent home whose identity token is renewed
 	collected             *collection         // What agents said to an agent, collected until it is delivered together (collected.go)
 	collectedOnce         sync.Once
-	collectedKeys         collectedKeeper               // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	collectedKeys         collectedKeeper // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	backlogKept           backlogKeeper   // 「[Fable 5.2] Where work waits in etcd for a machine (github_backlog.go): the node's etcd once asked for, a stand-in in a test; nil where it names none」
+	backlogOnce           sync.Once
 	shows                 shower                        // How this node reaches a phone (phones.go); Apple's once asked for, a stand-in in a test
 	underGround           groundHomes                   // The homes of the agents that run under ground, built once the node knows its own URL (ADR-050)
 	daemon                *async.WorkerPool             // Background job processor (daemon)

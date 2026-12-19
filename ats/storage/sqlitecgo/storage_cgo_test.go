@@ -498,3 +498,79 @@ func TestRustStore_ReadConnectionsNameTheirHolders(t *testing.T) {
 		}
 	}
 }
+
+// "no, nothing matters in comparison to healhy k, to k up"
+//
+// 「[Opus 5.5] A close does not wait for a read in flight: it ends it.」
+func TestCloseEndsTheReadInFlight(t *testing.T) {
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "close.db"))
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	// 「[Opus 5.5] Two reads, so one stands behind no other and both hold a connection; each would run for hours.」
+	const endless = "SELECT * FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 100000000000) SELECT CAST(COUNT(*) AS TEXT) FROM n)"
+	ended := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := store.QueryAttestationsRaw(endless, nil)
+			ended <- err
+		}()
+	}
+	reading := func() (n int) {
+		for _, by := range store.ReadHolders() {
+			if by != "free" {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(5 * time.Second); reading() < 2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d reads hold a connection after 5s, want 2", reading())
+		}
+	}
+	began := time.Now()
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error: %v", err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("the close took %s behind a read in flight", took)
+	}
+	for range 2 {
+		if err := <-ended; err == nil || !strings.Contains(err.Error(), "interrupted") {
+			t.Errorf("a read that was ended answers %v, want interrupted", err)
+		}
+	}
+}
+
+// 「[Fable 5.2, Opus 5.5] A read waiting on all of them gets the first one given back, whichever that」
+// 「[Fable 5.2, Opus 5.5] is, and not the one it happened to pick.」
+func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "landing.db"))
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	defer store.Close()
+
+	for last := range readPoolSize {
+		held := make([]*readConnEntry, 0, readPoolSize)
+		for range readPoolSize {
+			held = append(held, store.acquireReadConn("long"))
+		}
+		got := make(chan *readConnEntry, 1)
+		go func() { got <- store.acquireReadConn("waits") }()
+		time.Sleep(20 * time.Millisecond)
+		store.releaseReadConn(held[last])
+		select {
+		case entry := <-got:
+			store.releaseReadConn(entry)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("connection %d was given back and the waiting read did not take it: %v", last, store.ReadHolders())
+		}
+		for i, entry := range held {
+			if i != last {
+				store.releaseReadConn(entry)
+			}
+		}
+	}
+}

@@ -28,12 +28,20 @@ func (s *QNTXServer) HandleComet(w http.ResponseWriter, r *http.Request) {
 // cometHandler is package comet, answering in the node's JSON and building with the node's GitHub App and nix.
 func (s *QNTXServer) cometHandler() comet.Handler {
 	return comet.Handler{
-		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin},
+		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin, Put: s.groundPutAt()},
 		Ctx:     s.ctx,
 		Refuse:  writeError,
 		Respond: func(w http.ResponseWriter, status int, data any) { respond(w, s.logger, status, data) },
 		Log:     s.logger.Named("comet").Infow,
 	}
+}
+
+// 「[Fable 5.2] groundPutAt is where am.toml says mycelia puts ground on this machine, or empty.」
+func (s *QNTXServer) groundPutAt() string {
+	if s.deps == nil || s.deps.cfg == nil {
+		return ""
+	}
+	return s.deps.cfg.Agent.Ground
 }
 
 // "AS AN A2A AGENT, IT ALSO NEEDS TO SHACKLE ITSELF UNDER GROUND"
@@ -91,6 +99,11 @@ func (s *QNTXServer) groundAgent(home string) {
 	// built to reach it elsewhere is built again.
 	if built, readErr := os.ReadFile(filepath.Join(home, groundReachFile)); readErr != nil || strings.TrimSpace(string(built)) != reach {
 		s.logger.Named("comet").Infow("An agent's ground is built again: it reaches the node elsewhere", "home", home, "reach", reach)
+		build()
+		return
+	}
+	if err := s.cometHandler().Builder.PutStands(home); err != nil {
+		s.logger.Named("comet").Infow("An agent is given the ground mycelia put", "home", home, "because", err.Error())
 		build()
 		return
 	}
@@ -164,7 +177,8 @@ func (s *QNTXServer) cometsMovedBy(push forge.Push) []string {
 	}
 	rebuilding := []string{}
 	// An agent's ground is built from ground's branch as every comet is.
-	if strings.EqualFold(push.Repo.Path, comet.Ground.Owner+"/"+comet.Ground.Repo) && push.Branch() == comet.Ground.Branch {
+	// 「[Fable 5.2] Where mycelia puts ground, a push has put nothing yet: the agent's next turn takes it (claudePart).」
+	if s.groundPutAt() == "" && strings.EqualFold(push.Repo.Path, comet.Ground.Owner+"/"+comet.Ground.Repo) && push.Branch() == comet.Ground.Branch {
 		for _, home := range s.underGround.all() {
 			reach := s.groundReach(home)
 			s.cometHandler().Builder.GroundAgent(s.ctx, home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)

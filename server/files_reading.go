@@ -31,8 +31,8 @@ import (
 //
 // "and the 02:00 run idea can be removed if gaze is load based"
 //
-// 「[Opus 5.5] gaze yields: it runs at the lowest priority there is, and the node takes it out of」
-// 「[Opus 5.5] the way while memory is short (plugin_yield.go). So the node reads whenever a」
+// 「[Opus 5.5] gaze yields: it runs at the lowest priority there is, and Pulse has it running only」
+// 「[Opus 5.5] while a picture is read (pulse/async/plugins.go). So the node reads whenever a」
 // 「[Opus 5.5] picture waits: every readEvery, the newest it holds that have no reading yet, with」
 // 「[Opus 5.5] the provider files.read_with names, one at a time, and keeps each reading as a line」
 // 「[Opus 5.5] on its picture. A picture whose reading failed has none, so the next round tries it」
@@ -66,6 +66,22 @@ var readable = map[string]bool{
 type readingHandler struct{ server *QNTXServer }
 
 func (h *readingHandler) Name() string { return readingHandlerName }
+
+// 「[Opus 5.5] Plugin is what reads the pictures, where that is a plugin that yields; any other」
+// 「[Opus 5.5] provider is not Pulse's to start.」
+func (h *readingHandler) Plugin() string {
+	with := h.server.deps.cfg.Files.ReadWith
+	if !h.server.pulseStarts(with) {
+		return ""
+	}
+	return with
+}
+
+// 「[Opus 5.5] Waits is whether a picture has no reading yet.」
+func (h *readingHandler) Waits() (bool, error) {
+	waiting, err := h.server.stillToRead(1)
+	return len(waiting) > 0, err
+}
 
 func (h *readingHandler) Execute(ctx context.Context, _ *async.Job) error {
 	return h.server.readWaiting(ctx)
@@ -135,6 +151,10 @@ func (s *QNTXServer) readWaiting(ctx context.Context) error {
 			}
 		}
 		if err := s.readOne(ctx, with, picture); err != nil {
+			// 「[Opus 5.5] Ended while it was read: this picture and those after it wait as they did.」
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			s.logger.Warnw("A picture was not read; the next round reads it", "asset", picture.asset, "file_id", picture.fileID, "with", with, "error", err)
 			continue
 		}

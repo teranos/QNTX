@@ -263,11 +263,16 @@ func (h *parquetHandles) CloseAll() {
 	h.boot = nil
 	h.mu.Unlock()
 	for _, name := range names {
+		started := time.Now()
+		logger.Logger.Infow("Closing a namespace: its last send, then its stores", "namespace", name)
 		h.CloseNamespace(name)
+		logger.Logger.Infow("A namespace closed", "namespace", name, "took", time.Since(started))
 	}
 	for _, loop := range boot {
+		started := time.Now()
 		loop.stop()
 		<-loop.sent
+		logger.Logger.Infow("A boot store's loop stopped after its last send", "took", time.Since(started))
 	}
 }
 
@@ -419,7 +424,7 @@ func openLandingFile(dbPath, name string) (*landed, error) {
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to open the landing file of %s at %s", name, path)
 	}
-	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	db.SetMaxOpenConns(4)
 	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}}, nil
 }
@@ -604,13 +609,20 @@ func (h *parquetHandles) CloseNamespace(name string) {
 		return
 	}
 	was.stop()
-	// The last send, and the compaction it may start, finish before anything
-	// closes, so a delete that follows drains what they wrote.
+	// 「[Opus 5.5] The last send finishes before anything closes, so a delete that follows」
+	// 「[Opus 5.5] drains what it wrote.」
 	<-was.flushed
-	sqlclose.Log(was.watchers.Close(), logger.Logger, "the watchers of "+name)
-	sqlclose.Log(was.closeRecord(), logger.Logger, was.recordIs+" of "+name)
-	sqlclose.Log(was.landing.db.Close(), logger.Logger, "the driver of the landing file of "+name)
-	sqlclose.Log(was.landing.Close(), logger.Logger, "the landing file of "+name)
+	took := []any{"namespace", name}
+	closes := func(what string, close func() error) {
+		started := time.Now()
+		sqlclose.Log(close(), logger.Logger, what+" of "+name)
+		took = append(took, what, time.Since(started))
+	}
+	closes("the watchers", was.watchers.Close)
+	closes(was.recordIs, was.closeRecord)
+	closes("the driver of the landing file", was.landing.db.Close)
+	closes("the landing file", was.landing.Close)
+	logger.Logger.Infow("A namespace's stores closed, each in", took...)
 }
 
 // EndNamespace removes the landing file of a namespace the store has ended,
@@ -629,6 +641,10 @@ func (h *parquetHandles) EndNamespace(name string) error {
 // The last send is on the way out. A namespace being switched off or deleted
 // is not a namespace being told to lose writes, and a deleted one takes its
 // landing file with it.
+//
+// 「[Opus 5.5] It sends, and compacts nothing: on 2026-12-19 a stop of k sent in 8 s, read 1.9 GB to」
+// 「[Opus 5.5] compact, and was killed before it was done, while k answered nobody. The next send of a」
+// 「[Opus 5.5] node that runs compacts.」
 func sendEvery(ctx context.Context, landing *landed, record record, name string, done chan<- struct{}) {
 	if done != nil {
 		defer close(done)
@@ -647,9 +663,13 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	// that reaches it can be reached: server.saySpend, off the db stats
 	// refresher. Said per namespace here, it covered the record stores and
 	// none of the others.
-	sendOnce := func() {
+	sendOnce := func(last bool) {
 		defer sacred.Said("parquet.send." + name)
-		if err := sendAndCompact(landing, record); err != nil {
+		sends := sendAndCompact
+		if last {
+			sends = sendLast
+		}
+		if err := sends(landing, record); err != nil {
 			logger.Logger.Errorw("Sending to the record failed; the rows wait in the landing file for the next send",
 				"store", name, "error", err)
 		}
@@ -658,10 +678,10 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	for {
 		select {
 		case <-ctx.Done():
-			sendOnce()
+			sendOnce(true)
 			return
 		case <-send.C:
-			sendOnce()
+			sendOnce(false)
 		case <-unsent.C:
 			sayUnsent()
 		}
@@ -671,6 +691,21 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 // sendAndCompact sends what the landing file holds past its send mark, then
 // lets the record do what it does after a send: Parquet compacts (ADR-024).
 func sendAndCompact(landing *landed, record record) error {
+	sent, err := sendWhatWaits(landing, record)
+	if err != nil || sent == 0 {
+		return err
+	}
+	return record.afterSend(landing.name)
+}
+
+// 「[Opus 5.5] sendLast is the send of a namespace that closes: nothing is done after it.」
+func sendLast(landing *landed, record record) error {
+	_, err := sendWhatWaits(landing, record)
+	return err
+}
+
+// 「[Opus 5.5] sendWhatWaits sends what the landing file holds past its send mark, and says how many.」
+func sendWhatWaits(landing *landed, record record) (int, error) {
 	name := landing.name
 	store := measure.String(measure.AttrStore, name)
 
@@ -678,16 +713,16 @@ func sendAndCompact(landing *landed, record record) error {
 	sent, err := storage.SendOut(landing, record, landing.sent)
 	landing.unsent.Add(-int64(sent))
 	if err != nil {
-		return errors.Wrapf(err, "sent %d attestations of %s before the send failed", sent, name)
+		return sent, errors.Wrapf(err, "sent %d attestations of %s before the send failed", sent, name)
 	}
 	if sent == 0 {
-		return nil
+		return 0, nil
 	}
 	took := time.Since(started)
 	logger.Logger.Infow("Sent to the record", "store", name, "record", record.what(), "rows", sent, "took", took)
 	measure.Took(measure.StoreSent, took, store)
 	measure.Sized(measure.StoreSentRows, sent, store)
-	return record.afterSend(name)
+	return sent, nil
 }
 
 // parquetRecord is Parquet at the node's location.

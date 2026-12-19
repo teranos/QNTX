@@ -16,7 +16,5 @@ func giveWay(pid int) error {
 	return nil
 }
 
-// MemoryPressure: only Linux says how pressed its memory is.
-func MemoryPressure() (avg10, avg60 float64, said bool) {
-	return 0, 0, false
-}
+// 「[Opus 5.5] mostMemory: only Linux is asked what a process took.」
+func mostMemory(int) (int64, error) { return 0, nil }
