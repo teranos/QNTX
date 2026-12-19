@@ -261,6 +261,23 @@ pub extern "C" fn storage_open_read_conn(store: *const SqliteStore) -> *mut Read
     )
 }
 
+/// 「[Opus 5.5] End the statement a read connection runs: it answers interrupted. Nothing when it runs」
+/// 「[Opus 5.5] none. Called while another thread reads through the connection, which the caller keeps」
+/// 「[Opus 5.5] from being freed meanwhile.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn read_conn_interrupt(rc: *const ReadConn) {
+    qntx_ffi_common::guarded(
+        "read_conn_interrupt",
+        || {
+            if !rc.is_null() {
+                unsafe { &*ptr::addr_of!((*rc).ends) }.interrupt();
+            }
+        },
+        |_| (),
+    )
+}
+
 /// Free a read connection.
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
@@ -336,7 +353,10 @@ pub extern "C" fn storage_wal_checkpoint_passive_at(path: *const c_char) -> Chec
 /// store's.
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn storage_wal_checkpoint_restart_at(path: *const c_char, wait_ms: u32) -> CheckpointResultC {
+pub extern "C" fn storage_wal_checkpoint_restart_at(
+    path: *const c_char,
+    wait_ms: u32,
+) -> CheckpointResultC {
     qntx_ffi_common::guarded_result("storage_wal_checkpoint_restart_at", || {
         let failed = |msg: String| CheckpointResultC {
             success: false,

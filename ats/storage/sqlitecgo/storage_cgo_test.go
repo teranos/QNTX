@@ -530,3 +530,47 @@ func TestRustStore_AWaitingReadTakesTheFirstConnectionFreed(t *testing.T) {
 		}
 	}
 }
+
+// "no, nothing matters in comparison to healhy k, to k up"
+//
+// 「[Opus 5.5] A close does not wait for a read in flight: it ends it.」
+func TestCloseEndsTheReadInFlight(t *testing.T) {
+	store, err := NewFileStore(filepath.Join(t.TempDir(), "close.db"))
+	if err != nil {
+		t.Fatalf("NewFileStore() error: %v", err)
+	}
+	// 「[Opus 5.5] Two reads, so one stands behind no other and both hold a connection; each would run for hours.」
+	const endless = "SELECT * FROM (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 100000000000) SELECT CAST(COUNT(*) AS TEXT) FROM n)"
+	ended := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := store.QueryAttestationsRaw(endless, nil)
+			ended <- err
+		}()
+	}
+	reading := func() (n int) {
+		for _, by := range store.ReadHolders() {
+			if by != "free" {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(5 * time.Second); reading() < 2; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d reads hold a connection after 5s, want 2", reading())
+		}
+	}
+	began := time.Now()
+	if err := store.Close(); err != nil {
+		t.Fatalf("Close() error: %v", err)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("the close took %s behind a read in flight", took)
+	}
+	for range 2 {
+		if err := <-ended; err == nil || !strings.Contains(err.Error(), "interrupted") {
+			t.Errorf("a read that was ended answers %v, want interrupted", err)
+		}
+	}
+}

@@ -598,10 +598,17 @@ func (h *parquetHandles) CloseNamespace(name string) {
 	// 「[Opus 5.5] The last send finishes before anything closes, so a delete that follows」
 	// 「[Opus 5.5] drains what it wrote.」
 	<-was.flushed
-	sqlclose.Log(was.watchers.Close(), logger.Logger, "the watchers of "+name)
-	sqlclose.Log(was.closeRecord(), logger.Logger, was.recordIs+" of "+name)
-	sqlclose.Log(was.landing.db.Close(), logger.Logger, "the driver of the landing file of "+name)
-	sqlclose.Log(was.landing.Close(), logger.Logger, "the landing file of "+name)
+	took := []any{"namespace", name}
+	closes := func(what string, close func() error) {
+		started := time.Now()
+		sqlclose.Log(close(), logger.Logger, what+" of "+name)
+		took = append(took, what, time.Since(started))
+	}
+	closes("the watchers", was.watchers.Close)
+	closes(was.recordIs, was.closeRecord)
+	closes("the driver of the landing file", was.landing.db.Close)
+	closes("the landing file", was.landing.Close)
+	logger.Logger.Infow("A namespace's stores closed, each in", took...)
 }
 
 // EndNamespace removes the landing file of a namespace the store has ended,
