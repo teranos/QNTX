@@ -63,10 +63,16 @@ func newEngine() (*Engine, error) {
 // runtime, apart from the embedded one. A subsystem compiled in brings a
 // module of its own and speaks the same memory protocol through this
 // (ADR-056). The caller closes it.
+//
+// 「[Opus 5.5] A module may import rest from RestModule, and calls it between pieces of long」
+// 「[Opus 5.5] work (Rests).」
 func NewEngine(module []byte, name string) (*Engine, error) {
 	ctx := context.Background()
 
 	r := wazero.NewRuntime(ctx)
+	if err := Rests(ctx, r); err != nil {
+		return nil, sqlclose.With(err, r.Close(ctx), "the wasm runtime")
+	}
 
 	compiled, err := r.CompileModule(ctx, module)
 	if err != nil {
@@ -86,6 +92,28 @@ func NewEngine(module []byte, name string) (*Engine, error) {
 		compiled: compiled,
 		mod:      mod,
 	}, nil
+}
+
+// 「[Opus 5.5] RestModule and RestExport are what a module imports to rest.」
+const (
+	RestModule = "node"
+	RestExport = "rest"
+)
+
+// "no, nothing matters in comparison to healhy k, to k up"
+//
+// 「[Opus 5.5] Rests gives the modules of a runtime a function that does nothing but be Go. Go」
+// 「[Opus 5.5] cannot interrupt a module's machine code: a garbage collection waits for the call」
+// 「[Opus 5.5] to end, and every goroutine waits for the collection. One call stood k still for」
+// 「[Opus 5.5] 84 s on 2026-12-19. Where a module calls this, the node goes on.」
+//
+// 「[Opus 5.5] wazero's own way, WithCloseOnContextDone, steps into Go at every loop: the quotes」
+// 「[Opus 5.5] module measured 40 spans against 3,000 prompts in 4.4 s with it and 0.8 s without.」
+func Rests(ctx context.Context, r wazero.Runtime) error {
+	_, err := r.NewHostModuleBuilder(RestModule).NewFunctionBuilder().
+		WithGoFunction(api.GoFunc(func(context.Context, []uint64) {}), nil, nil).
+		Export(RestExport).Instantiate(ctx)
+	return errors.Wrap(err, "the function a module rests by was not given to the wasm runtime")
 }
 
 // Close releases all WASM resources.
