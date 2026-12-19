@@ -163,6 +163,7 @@ type PluginManager struct {
 	typescriptRuntime string          // Path to TypeScript runtime (main.ts)
 	shutdownCtx       context.Context // cancelled on Shutdown to stop retry goroutines
 	shutdownCancel    context.CancelFunc
+	startedByPulse    func(name string) bool // 「[Opus 5.5] StartedByPulse; nil where Pulse starts none」
 	accumulator       *PluginAccumulator
 	pids              pids
 	retryCancels      map[string]context.CancelFunc // per-plugin retry cancellation
@@ -310,7 +311,7 @@ func (p *launchedPlugin) stop() error {
 // abandon kills a plugin process a failing path is giving up on and reaps it.
 func (p *launchedPlugin) abandon() error {
 	pid := p.cmd.Process.Pid
-	if err := p.cmd.Process.Kill(); err != nil {
+	if err := p.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return alongside(errors.Wrapf(err, "killing abandoned plugin pid %d", pid), p.closeLog())
 	}
 	<-p.reap()
@@ -984,7 +985,17 @@ func (m *PluginManager) launch(ctx context.Context, pluginCfg PluginConfig) (run
 		return nil, "", 0, alongside(errors.Wrapf(err, "plugin %s was launched as pid %d and not recorded, so it is not kept running", pluginCfg.Name, pid), proc.abandon())
 	}
 
-	if err := m.waitForPlugin(ctx, pluginCfg.Name, addr, 5*time.Second); err != nil {
+	// 「[Opus 5.5] One that is gone answers no more, so it is not waited for any longer.」
+	coming, up := context.WithCancelCause(ctx)
+	defer up(nil)
+	go func() {
+		select {
+		case <-proc.gone():
+			up(errors.Newf("its process %d ended", pid))
+		case <-coming.Done():
+		}
+	}()
+	if err := m.waitForPlugin(coming, pluginCfg.Name, addr, comesUpWithin(Yields(pluginCfg.Name))); err != nil {
 		return nil, "", 0, alongside(errors.Wrapf(err, "plugin %s failed to start (%s, addr=%s, pid=%d)",
 			pluginCfg.Name, pluginCfg.Source, addr, pid), proc.abandon())
 	}
@@ -1236,8 +1247,8 @@ func (m *PluginManager) waitForPlugin(ctx context.Context, expectedName string, 
 	answered := "nothing"
 
 	for time.Now().Before(deadline) {
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctx.Err() != nil {
+			return errors.Wrapf(context.Cause(ctx), "plugin '%s' was waited for at %s for %dms", expectedName, addr, time.Since(start).Milliseconds())
 		}
 
 		attempt++
@@ -1407,6 +1418,11 @@ func (m *PluginManager) ReinitializePlugin(ctx context.Context, pluginName strin
 // is found in searchPaths and enabled from scratch.
 func (m *PluginManager) RestartPlugin(ctx context.Context, name string, searchPaths []string, registry *plugin.Registry, services plugin.ServiceRegistry) error {
 	p, loaded, stopErr := m.takeLoaded(name)
+	if !loaded && m.PulseStarts(name) {
+		// 「[Opus 5.5] Pulse starts it from the build on disk, once there is work for it.」
+		registry.MarkStopped(name)
+		return stopErr
+	}
 	if !loaded {
 		// Plugin not in map — kill any stale OS process, then discover + enable from scratch.
 		m.logger.Infow("RestartPlugin: plugin not in map, killing stale processes and re-enabling",
