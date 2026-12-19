@@ -579,17 +579,11 @@ mod tests {
     fn null_keys_are_said_as_a_sacred_error() {
         let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr());
         assert!(!set.success);
-        assert_eq!(
-            sacred_of(set.error_msg).ffi_call(),
-            Some("etcd_keys_set")
-        );
+        assert_eq!(sacred_of(set.error_msg).ffi_call(), Some("etcd_keys_set"));
         etcd_storage_result_free(set);
         let held = etcd_keys_held(ptr::null_mut());
         assert!(!held.success);
-        assert_eq!(
-            sacred_of(held.error_msg).ffi_call(),
-            Some("etcd_keys_held")
-        );
+        assert_eq!(sacred_of(held.error_msg).ffi_call(), Some("etcd_keys_held"));
         etcd_held_result_free(held);
     }
 

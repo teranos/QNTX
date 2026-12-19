@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,6 +45,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/logger"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -355,25 +357,45 @@ func (rs *RustStore) sayReadFreed() {
 	rs.readFreed.L.Unlock()
 }
 
+// 「[Opus 5.5] interruptEvery is how long a close gives a read it ended to let go of its connection」
+// 「[Opus 5.5] before it ends what runs there again.」
+const interruptEvery = 20 * time.Millisecond
+
+// 「[Opus 5.5] endReads takes mu, ending what reads through conn until it is free. The caller holds」
+// 「[Opus 5.5] muWrite, under which alone a connection is replaced.」
+func endReads(mu *sync.Mutex, conn *C.ReadConn) {
+	for !mu.TryLock() {
+		C.read_conn_interrupt(conn)
+		time.Sleep(interruptEvery)
+	}
+}
+
 // Close frees the underlying Rust store.
 // Safe to call multiple times.
+//
+// 「[Opus 5.5] A read in flight is ended and answers interrupted: a node that is stopped does not wait」
+// 「[Opus 5.5] for it. A read still waiting for a connection gets one that is gone, and answers that.」
 func (rs *RustStore) Close() error {
-	// Lock all pooled read connections to ensure no in-flight reads
-	rs.holdEveryReadConn("close")
 	rs.muWrite.Lock()
-	rs.muRead.Lock()
-	defer rs.muRead.Unlock()
 	defer rs.muWrite.Unlock()
 	if rs.closed {
 		return nil
 	}
+	if held := rs.ReadHolders(); slices.ContainsFunc(held, func(by string) bool { return by != "free" }) {
+		logger.Logger.Infow("A store closes and ends what still reads it", "path", rs.dbPath, "reads", held)
+	}
+	endReads(&rs.muRead, rs.readConn)
+	defer rs.muRead.Unlock()
+	for _, entry := range rs.readPool {
+		endReads(&entry.mu, entry.conn)
+		entry.hold("close")
+	}
 	// Free pooled read connections
-	for i, entry := range rs.readPool {
+	for _, entry := range rs.readPool {
 		C.read_conn_free(entry.conn)
 		entry.conn = nil
 		entry.free()
 		entry.mu.Unlock()
-		rs.readPool[i] = nil
 	}
 	rs.readPool = nil
 	rs.sayReadFreed()

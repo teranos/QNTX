@@ -43,8 +43,10 @@ fn write(store: &mut SqliteStore, rows: usize) {
 fn reader_from_before(path: &str) -> Connection {
     let r = Connection::open(path).unwrap();
     r.execute_batch("BEGIN").unwrap();
-    r.query_row("SELECT count(*) FROM attestations", [], |row| row.get::<_, i64>(0))
-        .unwrap();
+    r.query_row("SELECT count(*) FROM attestations", [], |row| {
+        row.get::<_, i64>(0)
+    })
+    .unwrap();
     r
 }
 
@@ -66,7 +68,10 @@ fn after_passive_a_write_while_an_earlier_reader_reads_grows_the_wal() {
     let after = wal_frames(&path);
     r.execute_batch("COMMIT").unwrap();
 
-    assert!(after > frames, "the WAL started over under a reader: {after} frames after {frames}");
+    assert!(
+        after > frames,
+        "the WAL started over under a reader: {after} frames after {frames}"
+    );
 }
 
 #[test]
@@ -88,5 +93,8 @@ fn restart_waits_out_the_earlier_reader_and_the_wal_starts_over() {
     let after = wal_frames(&path);
 
     assert_eq!(busy, 0, "RESTART did not wait out the reader");
-    assert!(after < before, "the WAL did not start over: {after} frames after {before}");
+    assert!(
+        after < before,
+        "the WAL did not start over: {after} frames after {before}"
+    );
 }
