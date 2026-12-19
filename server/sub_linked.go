@@ -175,6 +175,13 @@ func (h linkedHost) Enqueue(job *async.Job) error {
 	return h.s.daemon.GetQueue().Enqueue(job)
 }
 
+func (h linkedHost) WorkHeld() string {
+	if h.s.daemon == nil {
+		return ""
+	}
+	return h.s.daemon.WorkHeld()
+}
+
 func (h linkedHost) News() *statusline.NewsLog { return h.s.news }
 
 func (h linkedHost) MintedBy(did string) (string, bool) { return h.s.authHandler.MintedBy(did) }

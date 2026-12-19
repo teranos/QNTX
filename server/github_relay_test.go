@@ -15,6 +15,7 @@ import (
 	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
+	"github.com/teranos/QNTX/pulse/async"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/stretchr/testify/assert"
@@ -275,4 +276,41 @@ func TestANodeWithoutTheAppAsksForItsRunnerThroughTheRelay(t *testing.T) {
 	// 「[Opus 5.5] What the relay is sent is what GitHubService takes.」
 	takes := &protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest{}
 	require.NoError(t, protojson.Unmarshal([]byte(asked["request"].(string)), takes))
+}
+
+// "i am disconnected"
+//
+// 「[Opus 5.5] A far node that is not there is told from one that answered no: what asked it waits for the」
+// 「[Opus 5.5] first, and fails on the second.」
+func TestAFarNodeThatIsNotThereIsAway(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	q := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte("QNTX did not answer, and laye is still here"))
+	}))
+	s := githubKnowingServer(t)
+	require.NoError(t, s.nodeRecords().SetRelay(rootAccount, GitHubRelay{URL: q.URL}))
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	s.nodeDID = &nodedid.Handler{PrivateKey: key}
+	s.authHandler = nil
+	asks := func() []error {
+		_, asked := linkedHost{s}.AskGitHub(context.Background(), "GetAPullRequest", map[string]any{})
+		_, credential := linkedHost{s}.GitCredential(context.Background(), "o", "r")
+		return []error{asked, credential}
+	}
+
+	for _, err := range asks() {
+		require.ErrorIs(t, err, async.ErrAway)
+		assert.Contains(t, err.Error(), "QNTX did not answer", "what was said is still said")
+	}
+	status = http.StatusForbidden
+	for _, err := range asks() {
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, async.ErrAway)
+	}
+	q.Close()
+	for _, err := range asks() {
+		require.ErrorIs(t, err, async.ErrAway)
+	}
 }
