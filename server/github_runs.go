@@ -30,7 +30,6 @@ import (
 
 	"github.com/teranos/QNTX/internal/mycelia"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
-	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
 )
@@ -78,7 +77,7 @@ type oneJobRuns struct {
 	kicked  chan struct{}
 }
 
-func newOneJobRuns(host gitHubHost, service func() *services.GitHubServer) *oneJobRuns {
+func newOneJobRuns(host gitHubHost) *oneJobRuns {
 	return &oneJobRuns{
 		host: host,
 		machine: func(ctx context.Context) (mycelia.Machine, error) {
@@ -89,7 +88,7 @@ func newOneJobRuns(host gitHubHost, service func() *services.GitHubServer) *oneJ
 			return mycelia.ReadMachine(ctx, socket)
 		},
 		says:   machineSaysOfNode(),
-		ask:    askOneJobRunner(service),
+		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
 		name:   machineName(),
 		now:    time.Now,
@@ -323,24 +322,29 @@ func repoOfJob(htmlURL string) (string, string, bool) {
 	return parts[0], parts[1], true
 }
 
+// "why cant we make q relay it"
+//
 // 「[Opus 5.5] askOneJobRunner asks as the App's installation where the repository is, which」
-// 「[Opus 5.5] holds Administration: write there (#2004).」
-func askOneJobRunner(service func() *services.GitHubServer) runsAsk {
+// 「[Opus 5.5] holds Administration: write there (#2004). A node that does not hold the App asks it」
+// 「[Opus 5.5] through its relay, as its subsystems ask GitHub.」
+func askOneJobRunner(askGitHub func(ctx context.Context, operation string, request any) ([]byte, error)) runsAsk {
 	return func(ctx context.Context, owner, repo, name string, labels []string) (string, error) {
-		said, err := service().CreateConfigurationForAJustInTimeRunnerForARepository(services.AsInstallation(ctx),
-			&protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest{
-				Owner: owner, Repo: repo, Name: name, RunnerGroupId: runsGroup, Labels: labels,
-			})
+		answered, err := askGitHub(ctx, "CreateConfigurationForAJustInTimeRunnerForARepository", map[string]any{
+			"owner": owner, "repo": repo, "name": name, "runner_group_id": runsGroup, "labels": labels,
+		})
 		if err != nil {
 			return "", err
 		}
-		if !said.GetSuccess() {
-			return "", errors.New(said.GetError())
+		var said struct {
+			EncodedJITConfig string `json:"encoded_jit_config"`
 		}
-		if said.GetEncodedJitConfig() == "" {
+		if err := json.Unmarshal(answered, &said); err != nil {
+			return "", errors.Wrap(err, "what GitHub answered did not read")
+		}
+		if said.EncodedJITConfig == "" {
 			return "", errors.New("GitHub answered with no configuration")
 		}
-		return said.GetEncodedJitConfig(), nil
+		return said.EncodedJITConfig, nil
 	}
 }
 

@@ -52,7 +52,7 @@ type gitHub struct {
 // 「[Opus 5.5] oneJobs is the node's runners of one job each, looking for jobs from here on.」
 func (g *gitHub) oneJobs() *oneJobRuns {
 	g.runsOnce.Do(func() {
-		g.runs = newOneJobRuns(g.host, g.gitHubService)
+		g.runs = newOneJobRuns(g.host)
 		go g.runs.run(g.host.lifetime())
 	})
 	return g.runs
@@ -83,6 +83,9 @@ type gitHubHost interface {
 	keepRoomComment(context.Context, *roomcomments.Comment) error
 	// 「[] The keys work waits at in etcd (github_backlog.go); nil where the node names none.」
 	backlogKeys() backlogKeeper
+	// 「[Opus 5.5] GitHub asked one operation as the App's installation, through the node's relay」
+	// 「[Opus 5.5] where this one does not hold the App.」
+	askGitHub(ctx context.Context, operation string, request any) ([]byte, error)
 }
 
 // TODO(forge): Credentials per forge host (see GitHubKeeper).
