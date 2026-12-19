@@ -1132,9 +1132,12 @@ func (rs *RustStore) QueryAttestationsRaw(sql string, params []any) ([]*types.As
 // Closes all read connections, checkpoints, and reopens them.
 // Acquires muWrite to prevent concurrent writes during checkpoint.
 func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
 	rs.muWrite.Lock()
+	held := time.Now()
 	rs.SetWriteHolder("wal-checkpoint")
 	defer func() { rs.ClearWriteHolder(); rs.muWrite.Unlock() }()
+	defer func() { keepCheckpoint("TRUNCATE", rs.dbPath, asked, held, busy, walPages, checkpointedPages, err) }()
 
 	if rs.closed {
 		return 0, 0, 0, errors.New("store is closed")
@@ -1182,6 +1185,10 @@ func (rs *RustStore) WALCheckpointTruncate() (busy, walPages, checkpointedPages 
 // 「[Opus 5.5] own, holding no lock of the store's: writes go on while it copies.」
 // 「[Opus 5.5] On K one under muWrite ran 182,268 ms and a store write waited 182,187 ms.」
 func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
+	defer func() {
+		keepCheckpoint("PASSIVE", rs.dbPath, asked, asked, busy, walPages, checkpointedPages, err)
+	}()
 	if rs.dbPath == "" {
 		return 0, 0, 0, nil
 	}
@@ -1202,6 +1209,10 @@ func (rs *RustStore) WALCheckpointPassive() (busy, walPages, checkpointedPages i
 // 「[Opus 5.5] over: on Q PASSIVE copied all 4,761,433 frames at 12:56:39 and the WAL had」
 // 「[Opus 5.5] 5,368,881 at 13:07:24. Once RESTART has run, the next write starts it over.」
 func (rs *RustStore) WALCheckpointRestart(wait time.Duration) (busy, walPages, checkpointedPages int, err error) {
+	asked := time.Now()
+	defer func() {
+		keepCheckpoint("RESTART", rs.dbPath, asked, asked, busy, walPages, checkpointedPages, err)
+	}()
 	if rs.dbPath == "" {
 		return 0, 0, 0, nil
 	}
