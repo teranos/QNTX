@@ -52,6 +52,8 @@ pub struct SqliteStore {
 #[allow(dead_code)]
 pub struct ReadConn {
     pub(crate) conn: Connection,
+    /// 「[Opus 5.5] Ends the statement `conn` runs, from another thread than the one running it.」
+    pub(crate) ends: rusqlite::InterruptHandle,
 }
 
 impl SqliteStore {
@@ -95,6 +97,13 @@ impl SqliteStore {
         // 「[Opus 5.5] ran 2576 ms, and the next writer waited 1761 ms behind it. With WAL, NORMAL」
         // 「[Opus 5.5] syncs at the checkpoint, and the file does not corrupt.」
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // 「[Opus 5.5] Closing copies nothing: the WAL stands, and the next open reads it. SQLite would copy」
+        // 「[Opus 5.5] all of it page by page at the last close, while the node answers nobody; the checkpoint」
+        // 「[Opus 5.5] that runs beside the writes does that (server/checkpoint_pulse.go).」
+        conn.set_db_config(
+            rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+            true,
+        )?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", "5000")?;
         conn.pragma_update(None, "mmap_size", "0")?;
@@ -130,7 +139,8 @@ impl SqliteStore {
         )?;
         conn.pragma_update(None, "busy_timeout", "5000")?;
         conn.pragma_update(None, "mmap_size", "0")?;
-        Ok(ReadConn { conn })
+        let ends = conn.get_interrupt_handle();
+        Ok(ReadConn { conn, ends })
     }
 
     /// Run a TRUNCATE checkpoint on the write connection.
