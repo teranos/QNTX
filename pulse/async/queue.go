@@ -209,13 +209,15 @@ func (q *Queue) EnqueueContext(ctx context.Context, job *Job) error {
 }
 
 // Dequeue gets the next queued job and marks it as running
-func (q *Queue) Dequeue() (*Job, error) {
-	return q.dequeue(q.store.OldestQueued)
+//
+// 「[Opus 5.5] Jobs of the handlers in except are left queued.」
+func (q *Queue) Dequeue(except ...string) (*Job, error) {
+	return q.dequeue(func() (*Job, error) { return q.store.OldestQueued(except...) })
 }
 
 // 「[Opus 5.5] DequeueWaited is Dequeue of the jobs a person waits on alone.」
-func (q *Queue) DequeueWaited() (*Job, error) {
-	return q.dequeue(q.store.OldestWaited)
+func (q *Queue) DequeueWaited(except ...string) (*Job, error) {
+	return q.dequeue(func() (*Job, error) { return q.store.OldestWaited(except...) })
 }
 
 func (q *Queue) dequeue(next func() (*Job, error)) (*Job, error) {

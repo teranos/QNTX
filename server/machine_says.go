@@ -22,12 +22,16 @@ const (
 	machinePrefix = "/machine/"
 	// "I am ready for work"
 	machineReady = "I am ready for work"
+	// "i am overloaded"
+	machineOverloaded = "i am overloaded"
 )
 
 // 「[Opus 5.5] machineSaid is what one machine says: its sentence, and why.」
 type machineSaid struct {
 	Says string `json:"says"`
 	Why  string `json:"why"`
+	// 「[Opus 5.5] What memory it could give without swapping, in bytes; 0 where it says none.」
+	MemAvailable int64 `json:"mem_available"`
 }
 
 // 「[Opus 5.5] machineSaidOf is what stands at a machine's key. Its mycelia puts the key under a」
