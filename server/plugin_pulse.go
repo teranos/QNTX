@@ -11,6 +11,8 @@ package server
 import (
 	"context"
 	"fmt"
+	"runtime"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -125,7 +127,22 @@ func (p *pulsePlugins) Holds(name string) string {
 	if err != nil {
 		return "what memory it needs was not read: " + err.Error()
 	}
-	return holdsOn(needs, p.saysNow().MemAvailable)
+	available := p.saysNow().MemAvailable
+	why := holdsOn(needs, available)
+	if why != "" && holdsOn(needs, available+heldEmpty()) == "" {
+		debug.FreeOSMemory()
+	}
+	return why
+}
+
+// 「[Opus 5.5] heldEmpty is how much memory this process holds and does not use: what Go keeps after」
+// 「[Opus 5.5] work that took more. On 2026-12-19 k's node held 2.0 GB and used 0.7, while gaze waited」
+// 「[Opus 5.5] for memory. Where that is what a plugin lacks, it is given back, and the machine says so」
+// 「[Opus 5.5] at its next reading.」
+func heldEmpty() int64 {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapIdle - m.HeapReleased)
 }
 
 // 「[Opus 5.5] Start starts the plugin. One that came up part of the way is stopped again.」
@@ -138,6 +155,7 @@ func (p *pulsePlugins) Start(ctx context.Context, name string) error {
 		return nil
 	}
 	available := p.saysNow().MemAvailable
+	debug.FreeOSMemory()
 	p.mu.Lock()
 	p.available[name] = available
 	p.mu.Unlock()
