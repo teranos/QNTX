@@ -66,7 +66,11 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	} else {
 		events = [][]byte{body}
 	}
-	sender := senderOf(r, dsn)
+	// "I want errors centralised"
+	// 「[Opus 5.5] A sender is kept under its name in lower case: am.toml can name it in no other,」
+	// 「[Opus 5.5] since the config reader lowers every key of [sentry.projects], so a plugin the node」
+	// 「[Opus 5.5] hands itself as cleanAPI is routed by the cleanapi line there.」
+	sender := strings.ToLower(senderOf(r, dsn))
 	if !senderNamed(sender) {
 		writeError(w, http.StatusUnauthorized, "ix/sentry keeps an error under the DSN's key, of letters, digits, '-', '_' or '.', and at most "+strconv.Itoa(senderMost)+" long; this request names "+strconv.Quote(sender))
 		return
