@@ -28,6 +28,9 @@ type SlowCall struct {
 	Waited time.Duration
 	// Ran is the time spent inside Rust, or a transaction's whole hold.
 	Ran time.Duration
+	// 「[Opus 5.5] Asked is when the call asked for its connection's mutex, or when a」
+	// 「[Opus 5.5] transaction took hold of it.」
+	Asked time.Time
 
 	// "why wont you do you fucking job"
 	//
@@ -38,9 +41,9 @@ type SlowCall struct {
 	// BegunBy is, for a transaction, the code that began it: the frames
 	// outside database/sql and this driver, nearest first.
 	BegunBy string
-	// Statements is how many statements ran inside a transaction.
+	// 「[Opus 5.5] Statements is how many statements ran inside a transaction.」
 	Statements int
-	// InStatements is the time those statements took.
+	// 「[Opus 5.5] InStatements is the time those statements took.」
 	InStatements time.Duration
 
 	// "the slow-call log doesn't say who called. seems problematic"
@@ -77,12 +80,12 @@ func timed(conn, caller, sql string, asked, held, done time.Time) {
 	if waited < w.after && ran < w.after {
 		return
 	}
-	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran,
+	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran, Asked: asked,
 		CalledBy: calledBy(outsideDriver())})
 }
 
-// timedTx tells of a transaction that held the write connection from
-// tx.held to done.
+// 「[Opus 5.5] timedTx tells of a transaction that held the write connection from」
+// 「[Opus 5.5] tx.held to done.」
 func timedTx(caller, sql string, tx *txHold, done time.Time) {
 	w := watching.Load()
 	if w == nil {
@@ -92,11 +95,11 @@ func timedTx(caller, sql string, tx *txHold, done time.Time) {
 	if ran < w.after {
 		return
 	}
-	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran,
+	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran, Asked: tx.held,
 		BegunBy: calledBy(tx.begunBy), Statements: tx.statements, InStatements: tx.inStatements})
 }
 
-// txHold is what a transaction is told with.
+// 「[Opus 5.5] txHold is what a transaction is told with.」
 type txHold struct {
 	held         time.Time
 	begunBy      []uintptr
@@ -104,13 +107,13 @@ type txHold struct {
 	inStatements time.Duration
 }
 
-// ran counts a statement that ran inside the transaction from held to done.
+// 「[Opus 5.5] ran counts a statement that ran inside the transaction from held to done.」
 func (t *txHold) ran(held, done time.Time) {
 	t.statements++
 	t.inStatements += done.Sub(held)
 }
 
-// driverPackage is this package's function prefix, as the stack names it.
+// 「[Opus 5.5] driverPackage is this package's function prefix, as the stack names it.」
 var driverPackage = func() string {
 	name := runtime.FuncForPC(reflect.ValueOf(namesThisPackage).Pointer()).Name()
 	return strings.TrimSuffix(name, "namesThisPackage")

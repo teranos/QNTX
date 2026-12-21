@@ -365,18 +365,20 @@ func (c *Client) handleJobControl(msg QueryMessage) {
 	}
 }
 
-// handleGetDatabaseStats sends cached database statistics to the client.
-// Stats are refreshed every 30s in the background — element opens are instant.
+// 「[Opus 5.5] handleGetDatabaseStats answers how many attestations the node holds.」
 func (c *Client) handleGetDatabaseStats() {
-	cached := c.server.dbStatsCache.Load()
-	if cached == nil {
+	held, err := c.server.heldAttestations()
+	if err != nil {
 		c.sendJSON(map[string]any{
 			"type":  "database_stats",
-			"error": "Database stats not yet available (first refresh pending)",
+			"error": newErrorEnvelope("count attestations", err),
 		})
 		return
 	}
-	c.sendJSON(cached.response)
+	c.sendJSON(map[string]any{
+		"type":               "database_stats",
+		"total_attestations": held,
+	})
 }
 
 // richSearchResponse is the typed WS response for rich_search_results.

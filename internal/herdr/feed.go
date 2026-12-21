@@ -62,6 +62,59 @@ func Follow(ctx context.Context, core Core) *Feed {
 	return f
 }
 
+// 「[Opus 5.5] followed is each core this process follows, on one feed each.」
+var followed struct {
+	sync.Mutex
+	by map[Core]*Feed
+}
+
+// "In terms of making a big push on the herdr-core phases work."
+//
+// 「[Opus 5.5] FeedOf is the one feed this process follows core on, from the first time it」
+// 「[Opus 5.5] is asked for until the process ends.」
+func FeedOf(core Core) *Feed {
+	followed.Lock()
+	defer followed.Unlock()
+	if f := followed.by[core]; f != nil {
+		return f
+	}
+	if followed.by == nil {
+		followed.by = map[Core]*Feed{}
+	}
+	f := Follow(context.Background(), core)
+	followed.by[core] = f
+	return f
+}
+
+// 「[Opus 5.5] Heard is every terminal the core holds: as its feed last heard it, or, while」
+// 「[Opus 5.5] the feed does not hear the core, as the core answers asked.」
+func (c Core) Heard(ctx context.Context) ([]Terminal, error) {
+	if terminals, err := FeedOf(c).Terminals(); err == nil {
+		return terminals, nil
+	}
+	return c.Terminals(ctx)
+}
+
+// 「[Opus 5.5] Terminal is the terminal named name as the feed last heard it: the live one」
+// 「[Opus 5.5] of that name, or the last started. held is whether the feed holds one; an」
+// 「[Opus 5.5] error says why the feed does not hear the core now.」
+func (f *Feed) Terminal(name string) (found Terminal, held bool, err error) {
+	terminals, err := f.Terminals()
+	if err != nil {
+		return Terminal{}, false, err
+	}
+	for _, t := range terminals {
+		if t.Name != name {
+			continue
+		}
+		switch {
+		case !held, t.State == "live" && found.State != "live", t.State == found.State && t.CreatedMS > found.CreatedMS:
+			found, held = t, true
+		}
+	}
+	return found, held, nil
+}
+
 // 「[Opus 5.5] Terminals is every terminal the core holds, as the feed last heard it; an」
 // 「[Opus 5.5] error says why the feed does not hear the core now.」
 func (f *Feed) Terminals() ([]Terminal, error) {
@@ -159,7 +212,9 @@ func (f *Feed) follow(ctx context.Context) error {
 			if err := json.Unmarshal(said.Params, &e); err != nil {
 				return errors.Wrapf(err, "the core said an event that did not read: %s", said.Params)
 			}
-			f.apply(e)
+			if err := f.apply(e); err != nil {
+				return err
+			}
 		case "missed":
 			return errMissed
 		}
@@ -188,7 +243,9 @@ func (f *Feed) snapshot(line []byte) error {
 	if answer.Error != nil {
 		return errors.WithStack(&Refused{Method: "events.subscribe", Kind: answer.Error.Data.Kind, Message: answer.Error.Message, Code: answer.Error.Code})
 	}
-	if answer.Result == nil {
+	// 「[Opus 5.5] A snapshot names the terminals, none as an empty list: an answer that names」
+	// 「[Opus 5.5] none is no core's snapshot, and taken for one the feed would say none is held.」
+	if answer.Result == nil || answer.Result.Terminals == nil {
 		return errors.Newf("the core answered events.subscribe with no snapshot: %s", line)
 	}
 	f.mu.Lock()
@@ -202,52 +259,81 @@ func (f *Feed) snapshot(line []byte) error {
 	return nil
 }
 
-// 「[Opus 5.5] apply takes one change into the terminals: a terminal created whole, one」
-// 「[Opus 5.5] removed, and any other change as the fields it names, each in place of」
-// 「[Opus 5.5] what it was. One the snapshot already held is not taken twice.」
-func (f *Feed) apply(e event) {
+// 「[Fable 5.2] errUnread is a change this feed does not know: it subscribes again, and starts」
+// 「[Fable 5.2] from the core whole, so what it holds is what the core said of the terminal.」
+var errUnread = errors.New("the core said a change the feed does not read")
+
+// 「[Opus 5.5, Fable 5.2] apply takes one change into the terminals. One the snapshot already」
+// 「[Opus 5.5, Fable 5.2] held is not taken twice.」
+//
+// 「[Fable 5.2] Each change says one thing, and only that is taken from it: whether a terminal is」
+// 「[Fable 5.2] live is said by created, finished and removed alone. Taking every field of every」
+// 「[Fable 5.2] change, a foreground change named the terminal "sleep" (CI, 2026-12-13), and a turn」
+// 「[Fable 5.2] that was done made its session one that had ended, its answer thrown away (q,」
+// 「[Fable 5.2] 2026-12-17 07:58:05).」
+func (f *Feed) apply(e event) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if e.Seq <= f.seq {
-		return
+		return nil
 	}
-	f.seq = e.Seq
+	unread := func(err error) error { return errors.Wrapf(err, "a %s of %s: %s", e.Type, e.Terminal, e.Data) }
+	t, held := f.terminals[e.Terminal]
 	switch e.Type {
 	case "created":
-		var t Terminal
-		if json.Unmarshal(e.Data, &t) == nil {
-			if t.Address == "" {
-				t.Address = e.Terminal
-			}
-			f.terminals[e.Terminal] = t
+		t = Terminal{}
+		if err := json.Unmarshal(e.Data, &t); err != nil {
+			return unread(err)
+		}
+		if t.Address == "" {
+			t.Address = e.Terminal
 		}
 	case "removed":
+		f.seq = e.Seq
 		delete(f.terminals, e.Terminal)
-	case "foreground", "doc":
-		// 「[Opus 5.5] What runs in front in a terminal, and a document, are no field of the」
-		// 「[Opus 5.5] terminal: a foreground change names the program and its pid, and taken」
-		// 「[Opus 5.5] in, it named the terminal "sleep" (CI, 2026-12-13).」
-		return
-	default:
-		t, held := f.terminals[e.Terminal]
+		f.tell()
+		return nil
+	case "finished":
 		if !held {
-			return
+			return unread(errUnread)
 		}
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(e.Data, &fields) != nil {
-			return
+		// 「[Fable 5.2] Null once its program exited, as terminal.get says it.」
+		t.State, t.Status = "finished", nil
+	case "status":
+		if !held {
+			return unread(errUnread)
+		}
+		var said struct {
+			Status   *Status `json:"status"`
+			StatusMS int64   `json:"status_ms"`
+		}
+		if err := json.Unmarshal(e.Data, &said); err != nil {
+			return unread(err)
+		}
+		t.Status, t.StatusMS = said.Status, said.StatusMS
+	case "labels":
+		if !held {
+			return unread(errUnread)
 		}
 		// 「[Opus 5.5] Labels come whole: one taken off is not in them.」
-		if _, said := fields["labels"]; said {
-			t.Labels = nil
+		var said struct {
+			Labels map[string]string `json:"labels"`
 		}
-		_ = json.Unmarshal(e.Data, &t)
-		if e.Type == "finished" {
-			t.State = "finished"
+		if err := json.Unmarshal(e.Data, &said); err != nil {
+			return unread(err)
 		}
-		f.terminals[e.Terminal] = t
+		t.Labels = said.Labels
+	case "turn", "title", "size", "keep", "foreground", "doc":
+		// 「[Fable 5.2] Nothing the node holds of a terminal.」
+		f.seq = e.Seq
+		return nil
+	default:
+		return unread(errUnread)
 	}
+	f.seq = e.Seq
+	f.terminals[e.Terminal] = t
 	f.tell()
+	return nil
 }
 
 // 「[Opus 5.5] stream asks the core one thing and keeps the connection, each line after」

@@ -122,6 +122,36 @@ func TestALinkedSubsystemIsStartedWithTheNodeAsItsHost(t *testing.T) {
 	assert.Error(t, err, "a namespace the node does not hold is refused, not invented")
 }
 
+// 「[Opus 5.5] ownsHumans is linkedForTest with the node's humans signum as its own.」
+type ownsHumans struct{ linkedForTest }
+
+func (o *ownsHumans) Declare() *protocol.Subsystem {
+	declared := o.linkedForTest.Declare()
+	declared.Signa[0].Name = "humans"
+	return declared
+}
+
+// "humans are provenance"
+// 「[Opus 5.5] A signum a linked subsystem owns is offered once, and it is the subsystem's.」
+func TestWhatASubsystemOwnsTheNodeOffersNoMore(t *testing.T) {
+	humans := func(s *QNTXServer) (held []sigil.Signum) {
+		for _, signum := range s.signa() {
+			if signum.GetName() == "humans" {
+				held = append(held, signum)
+			}
+		}
+		return held
+	}
+	srv, _ := linkedServer(t)
+	require.Len(t, humans(srv), 1, "the node's own, while nothing linked owns it")
+	assert.Equal(t, humansPath+"/unread", humans(srv)[0].GetSigils()[0].GetHttp().GetPath())
+
+	subsystem.Withdraw(linkedName)
+	require.NoError(t, subsystem.Register(&ownsHumans{}))
+	require.Len(t, humans(srv), 1)
+	assert.Equal(t, "/api/fake/ping", humans(srv)[0].GetSigils()[0].GetHttp().GetPath())
+}
+
 // Its signum is served as the node's own: checked, bound to its path, laid
 // into the document and offered as a tool with the rest.
 func TestALinkedSubsystemsSignumIsServed(t *testing.T) {

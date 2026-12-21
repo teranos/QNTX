@@ -300,7 +300,11 @@ func (s *QNTXServer) health(ctx context.Context) (int, string) {
 	if s.nodeDB == nil {
 		return http.StatusServiceUnavailable, "down"
 	}
-	if err := s.nodeDB.PingContext(ctx); err != nil {
+	// "K can be healthy and stable and i know it"
+	// 「[Opus 5.5] Asked on the watch's own connection, once the watch runs: through the pool, health was」
+	// 「[Opus 5.5] whether a connection came free. On 2026-12-18 k's answered nothing for 12 s and more behind」
+	// 「[Opus 5.5] the node's own writers, while its store answered.」
+	if err := s.askTheStore(ctx, s.storeOwn.Load()); err != nil {
 		s.logger.Errorw("health: the operational store is unreadable", "error", err)
 		return http.StatusServiceUnavailable, "down"
 	}
@@ -328,12 +332,13 @@ func (s *QNTXServer) attestationStoreFailing() bool {
 	if s == nil {
 		return false
 	}
-	cached := s.dbStatsCache.Load()
-	if cached == nil {
-		return false
+	if s.attestationWriteFailed.Load() {
+		return true
 	}
-	_, failed := cached.response["error"]
-	return failed
+	c := &s.counted
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.at.IsZero() && c.err != nil
 }
 
 // pluginAction is the answer of the plugins signum's pause, resume, restart,
@@ -401,6 +406,12 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		}
 		if err := s.pluginRecords().EnablePlugin(actorOf(ctx), name, true); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: err.Error()}
+		}
+		// 「[Opus 5.5] One Pulse starts is on from here, and runs once there is work for it.」
+		if s.pulseStarts(name) {
+			s.RegisterPluginRoutes(name)
+			s.pluginRegistry.MarkStopped(name)
+			break
 		}
 		err = pm.EnablePlugin(ctx, name, pluginSearchPaths(), s.pluginRegistry, s.services)
 		if err != nil {

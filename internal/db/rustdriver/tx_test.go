@@ -22,7 +22,7 @@ func TestATransactionThroughDatabaseSQLSaysWhoBeganIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	t.Cleanup(func() { _ = db.Close() })
 
 	var mu sync.Mutex
@@ -80,7 +80,7 @@ func TestAReadThroughDatabaseSQLSaysWhoCalledIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	t.Cleanup(func() { _ = db.Close() })
 
 	var mu sync.Mutex

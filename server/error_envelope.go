@@ -80,7 +80,7 @@ func newErrorEnvelopeAs(surface string, err error, severity errors.Severity) Err
 var answeringHelpers = []string{
 	"newErrorEnvelope", "newErrorEnvelopeAs", "refusalEnvelope",
 	"writeError", "writeRichError", "writeErrorEnvelope", "writeWrappedError", "writeRefusal", "handleError",
-	"sendErrorToClient", "publishStatsFailure",
+	"sendErrorToClient",
 }
 
 // 「[Fable 5.2] A failure with no surface named happened on this node, and is said so.」

@@ -62,6 +62,9 @@ type CollectedConfig struct {
 
 type AgentConfig struct {
 	Root NodeAgentConfig `mapstructure:"root"`
+	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
+	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
+	Ground string `mapstructure:"ground"`
 }
 
 // "Let's say that I don't like how it's putting Claude on a pedestal."
@@ -311,10 +314,11 @@ type SentryConfig struct {
 	Project      string `mapstructure:"project"`      // The project's slug or id
 
 	// "QNTX can distribute error sentry projects because everything gets sent there anyways"
-	// 「[Opus 5.5] Projects is the DSN of each source's own project (island, page, laye); a source not in it goes to dsn.」
+	// 「[Opus 5.5] Projects is the DSN of each source's own project; a source not in it goes to dsn (sentry_projects.go).」
 	Projects map[string]string `mapstructure:"projects"`
 	// "Set daily limit of 100 errors for the island per day owned by QNTX"
-	// 「[Opus 5.5] PerDay is the most errors a Sentry project takes in a UTC day, by slug, over the node's own (100 each); 0 is none.」
+	// 「[Opus 5.5] PerDay is the most errors a project takes in a UTC day, by the name am.toml gives it (SentryProjects),」
+	// 「[Opus 5.5] over SentryPerDayDefault; 0 is none.」
 	PerDay map[string]int `mapstructure:"per_day"`
 }
 

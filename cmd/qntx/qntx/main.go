@@ -280,6 +280,12 @@ func loadPluginsAsync(cfg *config.Config, pluginLogger *zap.SugaredLogger, regis
 func preRegisterEnabled(known []grpc.PluginRecord, registry *plugin.Registry, defaultServer *server.QNTXServer, pluginLogger *zap.SugaredLogger) []string {
 	var enabledNames []string
 	for _, record := range known {
+		// 「[Opus 5.5] One Pulse starts is stopped until there is work for it.」
+		if record.Enabled && grpc.GetDefaultPluginManager().PulseStarts(record.Name) {
+			registry.MarkStopped(record.Name)
+			defaultServer.RegisterPluginRoutes(record.Name)
+			continue
+		}
 		if record.Enabled {
 			enabledNames = append(enabledNames, record.Name)
 			registry.PreRegister(record.Name)
@@ -766,7 +772,6 @@ func sentryOptions(cfg *config.Config) (logger.SentryOptions, error) {
 		FlushTimeout:     time.Duration(cfg.Sentry.FlushSeconds) * time.Second,
 		TracesSampleRate: cfg.Sentry.TracesSampleRate,
 		Projects:         cfg.Sentry.Projects,
-		PerDay:           cfg.Sentry.PerDay,
 	}, nil
 }
 

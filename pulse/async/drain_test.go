@@ -53,7 +53,7 @@ func TestAJobPutBackWaitsForTheNextTick(t *testing.T) {
 	pool := poolWith(t, &countingHandler{name: "data.drain"})
 	job := enqueue(t, pool, "plugin.not-yet")
 
-	ran, err := pool.takeNext()
+	ran, err := pool.takeNext(false)
 	if err != nil {
 		t.Fatal(err)
 	}

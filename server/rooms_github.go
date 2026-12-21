@@ -14,7 +14,12 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
+// 「[Opus 5.5] keepRoomComment keeps a PR comment to be said into the Node Room. While rooms」
+// 「[Opus 5.5] are off there is no room to say it into, and it is not kept.」
 func (s *QNTXServer) keepRoomComment(ctx context.Context, c *roomcomments.Comment) error {
+	if !s.roomsOn() {
+		return nil
+	}
 	if s.nodeDB == nil {
 		return errors.New("the node has no operational store for room comments")
 	}
@@ -96,6 +101,10 @@ func (s *QNTXServer) sayWaitingRoomComments() {
 			return
 		case <-time.After(wait):
 		}
+		wait = 2 * time.Second
+		if !s.roomsOn() {
+			continue
+		}
 		ctx, cancel := context.WithTimeout(s.lifetime(), 30*time.Second)
 		var err error
 		if s.nodeDB == nil {
@@ -104,7 +113,6 @@ func (s *QNTXServer) sayWaitingRoomComments() {
 			err = (roomcomments.Outbox{DB: s.nodeDB}).Flush(ctx, s.nodeRoomForComments, s.sayRoomComment)
 		}
 		cancel()
-		wait = 2 * time.Second
 		if err != nil {
 			if s.lifetime().Err() != nil {
 				return

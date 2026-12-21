@@ -1,10 +1,6 @@
 package async
 
-import (
-	"fmt"
-
-	"github.com/teranos/QNTX/internal/measure"
-)
+import "github.com/teranos/QNTX/internal/measure"
 
 // SystemMetrics tracks resource usage for worker pool monitoring
 type SystemMetrics struct {
@@ -21,29 +17,6 @@ type SystemMetrics struct {
 // - system_metrics_darwin.go for macOS
 // - system_metrics_linux.go for Linux (future)
 // - system_metrics_windows.go for Windows (future)
-
-// calculateSafeWorkerCount recommends worker count based on available memory
-// Assumes each concurrent LLM inference needs ~5GB for llama3.2:3b
-func calculateSafeWorkerCount(availableGB float64) int {
-	const memoryPerLLMWorker = 5.0 // GB per concurrent LLM inference
-	const memoryBuffer = 2.0       // GB reserved for system/browser/IDE
-
-	if availableGB < memoryBuffer {
-		return 1 // Always allow at least 1 worker
-	}
-
-	usableMemory := availableGB - memoryBuffer
-	recommended := int(usableMemory / memoryPerLLMWorker)
-
-	if recommended < 1 {
-		return 1
-	}
-	if recommended > 10 {
-		return 10 // Cap at reasonable maximum
-	}
-
-	return recommended
-}
 
 // GetSystemMetrics returns current system resource usage
 func (wp *WorkerPool) GetSystemMetrics() SystemMetrics {
@@ -161,26 +134,4 @@ func getCPUPressure() float64 {
 		return -1
 	}
 	return pct
-}
-
-// checkMemoryPressure validates worker count against available memory
-// Returns warning message if worker count may be too high, empty string if OK
-func (wp *WorkerPool) checkMemoryPressure() string {
-	total, available, err := getMemoryStats()
-	if err != nil {
-		return "" // Can't check, assume OK
-	}
-
-	availableGB := float64(available) / 1024 / 1024 / 1024
-	totalGB := float64(total) / 1024 / 1024 / 1024
-	recommended := calculateSafeWorkerCount(availableGB)
-
-	if wp.workers > recommended {
-		return fmt.Sprintf(
-			"Worker count (%d) exceeds recommended (%d) for available memory (%.1f/%.1fGB). "+
-				"Consider reducing workers to prevent memory pressure.",
-			wp.workers, recommended, totalGB-availableGB, totalGB)
-	}
-
-	return ""
 }

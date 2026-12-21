@@ -14,6 +14,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/teranos/QNTX/internal/logger"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -32,36 +32,38 @@ const (
 	sentryRaisedBy = 10
 	// 「[Opus 5.5] sentryTookFor is how long what Sentry said it took stands before it is asked again.」
 	sentryTookFor = 5 * time.Minute
-	// 「[Opus 5.5] nodeSentryProject is the project of the node's own DSN, where am.toml names none.」
-	nodeSentryProject = "qntx-go"
 	// 「[Opus 5.5] sentryDayPath is each capped project's day, as the Sentry day element reads it.」
 	sentryDayPath = "/api/sentry/day"
+	// 「[Opus 5.5] sentryProjectPath is where a project is paused, resumed or given a cap a day, in the element.」
+	sentryProjectPath = "/api/sentry/project"
 )
-
-// "QNTX can distribute error sentry projects because everything gets sent there anyways"
-// 「[Opus 5.5] sentryProjectOfSource is the project of a source's errors once [sentry.projects] gives it a DSN.」
-var sentryProjectOfSource = map[string]string{"island": "qntx-island", "page": "qntx-app", "laye": "laye"}
 
 // 「[Opus 5.5] showToSentry sends one held back error: sacred-error's Shown.」
 var showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) }
 
-// 「[Opus 5.5] nodeProject is the project the node's own DSN sends to.」
-func (s *QNTXServer) nodeProject() string {
-	if s.sentryConfig.Project != "" {
-		return s.sentryConfig.Project
-	}
-	return nodeSentryProject
+// "Do it, take it all from am.toml"
+// 「[Opus 5.5] projectOf is the project an error of source goes to, by the name am.toml gives it (config.ProjectOf):」
+// 「[Opus 5.5] its own where [sentry.projects] gives it one, the node's otherwise, as sacred-error routes it.」
+func (s *QNTXServer) projectOf(source string) string {
+	return s.sentryConfig.ProjectOf(source)
 }
 
-// 「[Opus 5.5] projectOf is the project an error of source goes to: its own where [sentry.projects] gives it one,」
-// 「[Opus 5.5] the node's otherwise, as sacred-error routes it (Reporting.Projects).」
-// 「[Opus 5.5] CodeRabbit on #2015: a source [sentry.projects] gives a DSN that names no project here goes to a」
-// 「[Opus 5.5] project the node does not know: "", with no cap, counted against no project's day.」
-func (s *QNTXServer) projectOf(source string) string {
-	if s.sentryConfig.Projects[source] == "" {
-		return s.nodeProject()
+// 「[Opus 5.5] sentryIDOf is what Sentry is asked of project by: the id its DSN in am.toml ends in, or project」
+// 「[Opus 5.5] itself where am.toml gives it no DSN.」
+func (s *QNTXServer) sentryIDOf(project string) string {
+	if named, ok := s.sentryConfig.SentryProjectNamed(project); ok && named.ID != "" {
+		return named.ID
 	}
-	return sentryProjectOfSource[source]
+	return project
+}
+
+// 「[Opus 5.5] sentryCapped is every project am.toml gives a cap a day, by name.」
+func (s *QNTXServer) sentryCapped() []string {
+	var names []string
+	for _, project := range s.sentryConfig.SentryProjects() {
+		names = append(names, project.Name)
+	}
+	return names
 }
 
 // 「[Opus 5.5] tookRead is what Sentry said a project took on a day, when it was asked, and what the node had」
@@ -92,7 +94,7 @@ func (s *QNTXServer) sentryTookToday(ctx context.Context, project string, now ti
 		call = s.sentryToolCall
 	}
 	arguments := map[string]any{
-		"dataset": "errors", "projectSlug": project, "interval": "1d",
+		"dataset": "errors", "projectSlug": s.sentryIDOf(project), "interval": "1d",
 		"start": now.Truncate(24 * time.Hour).Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
 	if s.sentryConfig.Organization != "" {
@@ -149,9 +151,30 @@ func (s *QNTXServer) nodeSentToday(ctx context.Context, project, day string) (in
 	return sent, errors.Wrap(rows.Err(), "failed to read every count of what the node sent Sentry")
 }
 
-// 「[Opus 5.5] perDayOf is project's cap on day: the node's, raised by every +10 of that day; 0 is no cap.」
+// 「[Opus 5.5] projectSaid is what ROOT said of a project in the Sentry day element: its cap a day, 0 where」
+// 「[Opus 5.5] it said none, and whether it is paused. Not read, nothing is said, and the warning says so.」
+func (s *QNTXServer) projectSaid(ctx context.Context, project string) (perDay int, paused bool) {
+	var said sql.NullInt64
+	err := s.nodeDB.QueryRowContext(ctx,
+		`SELECT per_day, paused FROM sentry_project_said WHERE project = ?`, project).Scan(&said, &paused)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Named("errors").Warnw("What was said of a project's cap and pause was not read: am.toml's cap stands, and it is not paused", "project", project, "error", err)
+	}
+	return int(said.Int64), paused
+}
+
+// 「[Opus 5.5] capOf is project's cap a day before any raise: what ROOT said in the element, else am.toml's; 0 is none.」
+func (s *QNTXServer) capOf(ctx context.Context, project string) int {
+	if said, _ := s.projectSaid(ctx, project); said > 0 {
+		return said
+	}
+	named, _ := s.sentryConfig.SentryProjectNamed(project)
+	return named.PerDay
+}
+
+// 「[Opus 5.5] perDayOf is project's cap on day: its cap, raised by every +10 of that day; 0 is no cap.」
 func (s *QNTXServer) perDayOf(ctx context.Context, project, day string) int {
-	most := logger.SentryPerDayOf(project)
+	most := s.capOf(ctx, project)
 	if most == 0 {
 		return 0
 	}
@@ -170,6 +193,8 @@ type dayFull struct {
 	PerDay  int    `json:"per_day"`
 	// 「[Opus 5.5] CountedBy is who counted it: sentry, or the node where Sentry was not asked.」
 	CountedBy string `json:"counted_by"`
+	// 「[Opus 5.5] Paused is whether ROOT paused it: the node sends it nothing, and keeps what it holds back.」
+	Paused bool `json:"paused"`
 }
 
 // 「[Opus 5.5] full is whether the project took its cap today.」
@@ -182,7 +207,8 @@ func (s *QNTXServer) projectDay(ctx context.Context, project string, now time.Ti
 	if err != nil {
 		return dayFull{}, err
 	}
-	today := dayFull{Project: project, Took: sent, PerDay: s.perDayOf(ctx, project, day), CountedBy: "node"}
+	_, paused := s.projectSaid(ctx, project)
+	today := dayFull{Project: project, Took: sent, PerDay: s.perDayOf(ctx, project, day), CountedBy: "node", Paused: paused}
 	read, err := s.sentryTookToday(ctx, project, now, sent)
 	if err != nil {
 		s.logger.Named("errors").Warnw("A project's day is counted by the node alone: Sentry was not asked", "project", project, "error", err)
@@ -197,7 +223,7 @@ func (s *QNTXServer) projectDay(ctx context.Context, project string, now time.Ti
 // 「[Opus 5.5] daysFull is each project with a cap whose day is full, by project.」
 func (s *QNTXServer) daysFull(ctx context.Context, now time.Time) ([]dayFull, error) {
 	var full []dayFull
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		today, err := s.projectDay(ctx, project, now)
 		if err != nil {
 			return nil, err
@@ -227,7 +253,7 @@ type dayRaised struct {
 // 「[Opus 5.5] nothing; and what it sends is sent and counted whether the press is still waited for or not.」
 func (s *QNTXServer) raiseDay(ctx context.Context, project string, now time.Time) (dayRaised, error) {
 	day := now.UTC().Format(time.DateOnly)
-	if logger.SentryPerDayOf(project) == 0 {
+	if s.capOf(ctx, project) == 0 {
 		return dayRaised{}, errors.Newf("%s has no cap a day to raise", project)
 	}
 	ctx = context.WithoutCancel(ctx)
@@ -328,20 +354,80 @@ func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	projects := []sentryDayOf{}
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		today, err := s.projectDay(r.Context(), project, now)
 		if err != nil {
 			writeWrappedError(w, s.logger, err, "the day of "+project+" was not read", http.StatusInternalServerError)
 			return
 		}
-		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full()})
+		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full(), Cap: s.capOf(r.Context(), project)})
 	}
 	slices.SortFunc(projects, func(a, b sentryDayOf) int { return strings.Compare(a.Project, b.Project) })
 	writeJSON(w, http.StatusOK, map[string]any{"day": now.UTC().Format(time.DateOnly), "raised_by": sentryRaisedBy, "projects": projects})
 }
 
-// 「[Opus 5.5] sentryDayOf is one project's day as the element reads it.」
+// 「[Opus 5.5] sentryDayOf is one project's day as the element reads it. Cap is its cap a day before today's」
+// 「[Opus 5.5] +10s: PerDay less Cap is what +10 raised it today.」
 type sentryDayOf struct {
 	dayFull
 	Full bool `json:"full"`
+	Cap  int  `json:"cap"`
+}
+
+// "In the expanded row, you can either pause sending to sentry for that project, set a different daily cap, add 10 to the current daily cap"
+// 「[Opus 5.5] sayOfProject keeps what ROOT said of project: paused or not, and its cap a day from now on, each」
+// 「[Opus 5.5] only where said. A cap is at least 1: a project sent nothing is paused, not capped at 0.」
+func (s *QNTXServer) sayOfProject(ctx context.Context, project string, paused *bool, perDay *int, now time.Time) (dayFull, error) {
+	if _, capped := s.sentryConfig.SentryProjectNamed(project); !capped {
+		return dayFull{}, errors.Newf("%s is no project with a cap a day", project)
+	}
+	if perDay != nil && *perDay < 1 {
+		return dayFull{}, errors.Newf("a cap a day of %d is not one: pause %s to send it nothing", *perDay, project)
+	}
+	var said sql.NullInt64
+	if perDay != nil {
+		said = sql.NullInt64{Int64: int64(*perDay), Valid: true}
+	}
+	pause := sql.NullBool{}
+	if paused != nil {
+		pause = sql.NullBool{Bool: *paused, Valid: true}
+	}
+	if _, err := s.nodeDB.ExecContext(ctx, `
+		INSERT INTO sentry_project_said (project, per_day, paused, at) VALUES (?, ?, COALESCE(?, 0), ?)
+		ON CONFLICT (project) DO UPDATE SET
+			per_day = COALESCE(excluded.per_day, sentry_project_said.per_day),
+			paused  = COALESCE(?, sentry_project_said.paused),
+			at      = excluded.at`,
+		project, said, pause, now.UTC().Format(keptTime), pause); err != nil {
+		return dayFull{}, errors.Wrapf(err, "what was said of %s was not kept", project)
+	}
+	return s.projectDay(ctx, project, now)
+}
+
+// 「[Opus 5.5] HandleSentryProject pauses, resumes or gives a cap a day to a project: POST {"project": "<slug>",」
+// 「[Opus 5.5] "paused": true|false, "per_day": n}, each but project only where said. It answers the project's day.」
+// 「[Opus 5.5] No line names this path, so ROOT alone reaches it.」
+func (s *QNTXServer) HandleSentryProject(w http.ResponseWriter, r *http.Request) {
+	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	var asked struct {
+		Project string `json:"project"`
+		Paused  *bool  `json:"paused"`
+		PerDay  *int   `json:"per_day"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || asked.Project == "" || (asked.Paused == nil && asked.PerDay == nil) {
+		s.answerWhole(w, http.StatusBadRequest, node.Make(errors.What{
+			Severity: errors.Warn, Context: errors.Context{Surface: "sentry", Region: "day"},
+			Title: "A project's say names no project, or says neither paused nor per_day", Why: fmt.Sprint(err),
+		}))
+		return
+	}
+	today, err := s.sayOfProject(r.Context(), asked.Project, asked.Paused, asked.PerDay, time.Now())
+	if err != nil {
+		writeWrappedError(w, s.logger, err, "what was said of "+asked.Project+" was not kept", http.StatusBadRequest)
+		return
+	}
+	s.logger.Named("errors").Infow("What a project sends Sentry was said", "project", today.Project, "paused", today.Paused, "per_day", today.PerDay)
+	writeJSON(w, http.StatusOK, sentryDayOf{dayFull: today, Full: today.full(), Cap: s.capOf(r.Context(), today.Project)})
 }

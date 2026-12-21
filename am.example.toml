@@ -155,20 +155,26 @@ name = "the-node"
 
 # "QNTX can distribute error sentry projects because everything gets sent there anyways"
 # 「[Opus 5.5] The project of each source's errors. A source not here goes to dsn.」
+# 「[Opus 5.5] Each is a project by the name it has here; sources sent to one project are one,」
+# 「[Opus 5.5] named by the first of them. Sentry is asked of it by the id its DSN ends in.」
+# 「[Opus 5.5] Keys are lower case: the reader lowers them, and ix/sentry a sender.」
 # 「[Opus 5.5] Default: none」
 # 「[Opus 5.5] [sentry.projects]」
 # 「[Opus 5.5] island = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-island>"」
 # 「[Opus 5.5] page   = "https://<key>@<org>.ingest.<region>.sentry.io/<qntx-app>"」
 # 「[Opus 5.5] laye   = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"」
+# 「[Claude] "laye-app" = "https://<key>@<org>.ingest.<region>.sentry.io/<laye>"」
+# 「[Claude] c      = "https://<key>@<org>.ingest.<region>.sentry.io/<c>"」
 
 # "Set daily limit of 100 errors for the island per day owned by QNTX"
 # "AND WHEN A DAILY CAP OF A PROJECT IS REACHED, that should become a clear live-activity on my phone"
-# 「[Opus 5.5] The most errors a Sentry project takes in one UTC day, by its slug, as Sentry counts what it」
+# 「[Opus 5.5] The most errors a Sentry project takes in one UTC day, by the name above, as Sentry counts what it」
 # 「[Opus 5.5] took. Past it the node sends that project nothing, and ROOT's phone is shown the project's day」
 # 「[Opus 5.5] full, with +10 to raise it for that day. 0 is no cap of its own.」
-# 「[Opus 5.5] Default: qntx-island, qntx-app and qntx-go 100 each」
+# 「[Opus 5.5] The node's own project is named by project above where it says a slug, else by the id dsn ends in.」
+# 「[Opus 5.5] Default: 100 for each project dsn and [sentry.projects] send to」
 # 「[Opus 5.5] [sentry.per_day]」
-# 「[Opus 5.5] qntx-island = 100」
+# 「[Opus 5.5] island = 100」
 
 # ════════════════════════════════════════════════════════════════
 # Mail (ADR-041, ADR-042)

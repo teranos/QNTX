@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -23,6 +24,74 @@ type Queue struct {
 	mu          sync.RWMutex
 	subscribers []chan *Job // Channels to notify of job updates
 	counted     heldCounts  // The last count by status, held for CountsHeldFor
+	running     runningJobs // What ends each running job's context, by job id
+	round       []string    // The handlers whose turn this round was, under mu
+}
+
+// "[esc] cancelling it"
+//
+// 「[Opus 5.5] runningJobs is what ends the context of each job a worker is executing」
+// 「[Opus 5.5] now, so a job cancelled while it runs is told so through the context its」
+// 「[Opus 5.5] handler already checks.」
+type runningJobs struct {
+	mu     sync.Mutex
+	cancel map[string]context.CancelFunc
+}
+
+// 「[Opus 5.5] Running holds what ends a job's context while a worker executes it; the」
+// 「[Opus 5.5] answer lets it go once the handler returned.」
+func (q *Queue) Running(id string, cancel context.CancelFunc) (done func()) {
+	q.running.mu.Lock()
+	defer q.running.mu.Unlock()
+	if q.running.cancel == nil {
+		q.running.cancel = map[string]context.CancelFunc{}
+	}
+	q.running.cancel[id] = cancel
+	return func() {
+		q.running.mu.Lock()
+		defer q.running.mu.Unlock()
+		delete(q.running.cancel, id)
+	}
+}
+
+// 「[Opus 5.5] CancelJob ends a job that has not ended: queued, paused or running. It is」
+// 「[Opus 5.5] kept as cancelled with the reason, and a running one has its context ended.」
+// 「[Opus 5.5] A job that already ended is refused, with how it ended.」
+func (q *Queue) CancelJob(id string, reason string) error {
+	q.mu.Lock()
+	job, err := q.store.GetJob(id)
+	if err != nil {
+		q.mu.Unlock()
+		return errors.Wrapf(err, "failed to cancel job %s", id)
+	}
+	if job.Status == JobStatusCompleted || job.Status == JobStatusFailed || job.Status == JobStatusCancelled {
+		q.mu.Unlock()
+		err := errors.Newf("job %s already ended: %s", id, job.Status)
+		return errors.WithDetail(err, fmt.Sprintf("Handler: %s", job.HandlerName))
+	}
+	job.Cancel(reason)
+	if err := q.store.UpdateJob(job); err != nil {
+		q.mu.Unlock()
+		err = errors.Wrapf(err, "failed to cancel job %s", id)
+		return errors.WithDetail(err, fmt.Sprintf("Handler: %s", job.HandlerName))
+	}
+	q.forgetCounts()
+	q.notifySubscribers(job)
+	q.mu.Unlock()
+	q.running.mu.Lock()
+	cancel := q.running.cancel[id]
+	q.running.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	return nil
+}
+
+// 「[Opus 5.5] Cancelled is whether a job was cancelled: what its handler answers after」
+// 「[Opus 5.5] that changes nothing of how it ended.」
+func (q *Queue) Cancelled(id string) bool {
+	job, err := q.GetJob(id)
+	return err == nil && job.Status == JobStatusCancelled
 }
 
 // "it has to be a place where we do like a stupid query"
@@ -142,7 +211,40 @@ func (q *Queue) EnqueueContext(ctx context.Context, job *Job) error {
 }
 
 // Dequeue gets the next queued job and marks it as running
-func (q *Queue) Dequeue() (*Job, error) {
+//
+// 「[Opus 5.5] Jobs of the handlers in except are left queued.」
+func (q *Queue) Dequeue(except ...string) (*Job, error) {
+	return q.dequeue(func() (*Job, error) { return q.next(except) })
+}
+
+// "so some plugins, or maybe even all, are more like workoalds we treat somewhat equally,"
+//
+// 「[Opus 5.5] next is the job a person waits on, and where there is none the one whose handler's turn」
+// 「[Opus 5.5] it is: each handler with a job queued has one a round, its longest untouched. On k on」
+// 「[Opus 5.5] 2026-12-19 a start left 153 folders of a vault, and the wal-checkpoint, a push and the」
+// 「[Opus 5.5] pictures of every note stood behind all of them.」
+func (q *Queue) next(except []string) (*Job, error) {
+	job, err := q.store.OldestWaited(except...)
+	if !errors.Is(err, ErrJobNotFound) {
+		return job, err
+	}
+	job, err = q.store.OldestQueued(append(slices.Clone(except), q.round...)...)
+	if errors.Is(err, ErrJobNotFound) && len(q.round) > 0 {
+		q.round = nil
+		job, err = q.store.OldestQueued(except...)
+	}
+	if err == nil {
+		q.round = append(q.round, job.HandlerName)
+	}
+	return job, err
+}
+
+// 「[Opus 5.5] DequeueWaited is Dequeue of the jobs a person waits on alone.」
+func (q *Queue) DequeueWaited(except ...string) (*Job, error) {
+	return q.dequeue(func() (*Job, error) { return q.store.OldestWaited(except...) })
+}
+
+func (q *Queue) dequeue(next func() (*Job, error)) (*Job, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
@@ -150,7 +252,7 @@ func (q *Queue) Dequeue() (*Job, error) {
 	//
 	// 「[Fable 5.1] The oldest queued job, not the newest: ListJobs reads newest first, and a」
 	// 「[Fable 5.1] worker that dequeued from it starved whatever was not taken at once.」
-	job, err := q.store.OldestQueued()
+	job, err := next()
 	if err != nil {
 		if errors.Is(err, ErrJobNotFound) {
 			return nil, err

@@ -95,6 +95,31 @@ func TestGitHubGetWithPathAndQuery(t *testing.T) {
 	assert.Empty(t, got.Body)
 }
 
+// "just the amount, and how much is billed, and we care about billed"
+// 「[Fable 5.2] GitHub's bill says its names in camelCase and a quantity with a fraction, where every other answer」
+// 「[Fable 5.2] is snake_case and its own description says an integer.」
+func TestGitHubBillIsReadAsGitHubSaysIt(t *testing.T) {
+	s, seen := fakeGitHub(t, answerJSON(200, `{"usageItems":[
+		{"date":"2026-12-17T00:00:00Z","product":"actions","sku":"Actions Linux","quantity":558,"unitType":"Minutes","pricePerUnit":0.006,"grossAmount":3.348,"discountAmount":0,"netAmount":3.348,"organizationName":"garden","repositoryName":"shed"},
+		{"date":"2026-12-17T00:00:00Z","product":"actions","sku":"Actions storage","quantity":0.283049792,"unitType":"GigabyteHours","pricePerUnit":0.00033602,"grossAmount":0.000095108,"discountAmount":0.000095108,"netAmount":0,"organizationName":"garden"}
+	]}`))
+
+	resp, err := s.GetBillingUsageReportForAnOrganization(context.Background(), &protocol.GitHubGetBillingUsageReportForAnOrganizationRequest{
+		Namespace: "garden", Org: "garden", Year: 2026, Month: 12,
+	})
+	require.NoError(t, err)
+	require.True(t, resp.Success, resp.Error)
+	assert.Equal(t, "/organizations/garden/settings/billing/usage", (*seen)[0].Path)
+	assert.Equal(t, "month=12&year=2026", (*seen)[0].Query)
+
+	require.Len(t, resp.UsageItems, 2)
+	assert.Equal(t, "shed", resp.UsageItems[0].RepositoryName)
+	assert.Equal(t, "Minutes", resp.UsageItems[0].UnitType)
+	assert.InDelta(t, 3.348, resp.UsageItems[0].NetAmount, 1e-9)
+	assert.InDelta(t, 0.283049792, resp.UsageItems[1].Quantity, 1e-12)
+	assert.Empty(t, resp.UsageItems[1].RepositoryName)
+}
+
 func TestGitHubPostWithJSONBody(t *testing.T) {
 	s, seen := fakeGitHub(t, answerJSON(201, `{
 		"id": 1, "number": 42, "state": "open", "title": "Ground",
@@ -122,6 +147,34 @@ func TestGitHubPostWithJSONBody(t *testing.T) {
 	assert.Equal(t, "sbvh", resp.GetUser().GetLogin())
 	assert.Equal(t, "ground", resp.GetHead().GetRef())
 	assert.Equal(t, "https://github.com/teranos/QNTX/pull/42", resp.GetXLinks().GetHtml().GetHref())
+}
+
+// "<-- work get's picked up by Mycelia"
+// 「[Fable 5.2] The machine that picked a job up runs it with a runner GitHub knows for one」
+// 「[Fable 5.2] job: the node asks GitHub for its configuration, with the labels the job asks for.」
+func TestGitHubAOneJobRunnerIsAskedForWithTheLabelsTheJobAsksFor(t *testing.T) {
+	s, seen := fakeGitHub(t, answerJSON(201, `{
+		"runner": {"id": 23, "name": "picked-7001", "os": "unknown", "status": "offline", "busy": false,
+			"labels": [{"id": 1, "name": "self-hosted", "type": "read-only"}, {"id": 9, "name": "linux", "type": "custom"}]},
+		"encoded_jit_config": "abc123"
+	}`))
+
+	resp, err := s.CreateConfigurationForAJustInTimeRunnerForARepository(context.Background(), &protocol.GitHubCreateConfigurationForAJustInTimeRunnerForARepositoryRequest{
+		Namespace: "garden", Owner: "teranos", Repo: "pyre", Name: "picked-7001", RunnerGroupId: 1, Labels: []string{"self-hosted", "linux"},
+	})
+	require.NoError(t, err)
+	require.True(t, resp.Success, resp.Error)
+
+	got := (*seen)[0]
+	assert.Equal(t, http.MethodPost, got.Method)
+	assert.Equal(t, "/repos/teranos/pyre/actions/runners/generate-jitconfig", got.Path)
+	// 「[Fable 5.2] work_folder, not set, is not sent: GitHub's own default stands.」
+	assert.JSONEq(t, `{"name":"picked-7001","runner_group_id":1,"labels":["self-hosted","linux"]}`, got.Body)
+
+	assert.Equal(t, "abc123", resp.GetEncodedJitConfig())
+	assert.Equal(t, int64(23), resp.GetRunner().GetId())
+	require.Len(t, resp.GetRunner().GetLabels(), 2)
+	assert.Equal(t, "custom", resp.GetRunner().GetLabels()[1].GetType())
 }
 
 func TestGitHubBodyNestedAndNull(t *testing.T) {

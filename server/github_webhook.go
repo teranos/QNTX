@@ -195,7 +195,23 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		respond(w, g.host.log(), http.StatusOK, map[string][]string{"taking": taking})
 		return
 	}
+	if err := g.host.jobRan(r.Context(), event, body); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if event != "push" {
+		// "--> work get's placed into etcd"
+		// 「[] A job that waits for a machine is placed before the rest of the delivery」
+		// 「[] is read: one etcd did not take is answered as not taken at all.」
+		waiting, status, err := g.backlogOf(event, body)
+		if err != nil {
+			g.host.log().Errorw("A delivery did not reach the backlog", "event", event, "error", err)
+			writeError(w, status, err.Error())
+			return
+		}
+		if strings.HasPrefix(waiting, "placed ") {
+			g.oneJobs().kick()
+		}
 		// A pull request, its checks and main's CI are what approvals read
 		// (ADR-052). Every other event is taken and nothing is done with it.
 		touched, err := g.host.approvalsFromGitHub(r.Context(), event, body)
@@ -208,8 +224,10 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		fixed := g.fixturesOf(r.Context(), event, body)
-		answer := map[string]any{"approvals": touched, "plugins": followed, "fixtures": fixed}
+		answer := map[string]any{"approvals": touched, "plugins": followed}
+		if waiting != "" {
+			answer["backlog"] = waiting
+		}
 		g.deliveredInto(answer, r.Context(), event, body)
 		respond(w, g.host.log(), http.StatusOK, answer)
 		return
@@ -226,8 +244,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	names := g.host.buildsMovedBy(landed)
 	dispatching := g.followsMovedBy(landed)
 	rebuilding := g.host.cometsMovedBy(landed)
-	fixed := g.fixturesOf(r.Context(), event, body)
-	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding, "fixtures": fixed}
+	answer := map[string]any{"building": names, "dispatching": dispatching, "rebuilding": rebuilding}
 	g.deliveredInto(answer, r.Context(), event, body)
 	respond(w, g.host.log(), http.StatusOK, answer)
 }
@@ -244,16 +261,4 @@ func (g *gitHub) deliveredInto(answer map[string]any, ctx context.Context, event
 		}
 		answer[name] = said
 	}
-}
-
-// fixturesOf is what the node put fixtures in for one delivery, asked after the
-// rest of the delivery was taken. A scanner that did not run is said in the log
-// and in the answer, not as a failed delivery GitHub would hand in again.
-func (g *gitHub) fixturesOf(ctx context.Context, event string, body []byte) []string {
-	fixed, err := g.host.fixturesFromGitHub(ctx, event, body)
-	if err != nil {
-		g.host.log().Errorw("A delivery's words were not checked for what names a person", "event", event, "error", err)
-		return []string{"error: " + err.Error()}
-	}
-	return fixed
 }

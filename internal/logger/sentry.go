@@ -62,9 +62,6 @@ type SentryOptions struct {
 	// 「[Opus 5.5] Projects is the Sentry project of each source's errors (island, page, laye): source to DSN.」
 	// 「[Opus 5.5] A source not in it goes to DSN.」
 	Projects map[string]string
-
-	// 「[Opus 5.5] PerDay is the most errors a Sentry project takes in a UTC day, by slug, over the node's own (issues.go).」
-	PerDay map[string]int
 }
 
 var (
@@ -112,8 +109,6 @@ func AddSentryOutput(opt SentryOptions) error {
 		return errors.Wrapf(err, "failed to start Sentry (environment=%q, release=%q, min_level=%s)",
 			opt.Environment, opt.Release, opt.MinLevel)
 	}
-
-	SayPerDay(opt.PerDay)
 
 	core := &sentryCore{
 		LevelEnabler: opt.MinLevel,
