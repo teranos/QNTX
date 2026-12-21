@@ -15,8 +15,8 @@ import (
 // counts as the first again.
 const collectQuiet = time.Hour
 
-// collectKept bounds the lines remembered; past it, the quiet ones are forgotten,
-// and when none is quiet, all of them are.
+// 「[Opus 5.5] collectKept bounds the lines remembered; past it, the quiet ones are forgotten,」
+// 「[Opus 5.5] and when none is quiet, all of them are.」
 const collectKept = 4096
 
 // CollectRepeats wraps every output the logger has with one collector, so an
