@@ -75,38 +75,27 @@ func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, err
 	if err != nil {
 		return nil, err
 	}
-	newest := map[string]*types.As{}
-	for _, as := range found {
-		if len(as.Predicates) == 0 {
-			continue
-		}
-		name := as.Predicates[0]
-		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
-			continue
-		}
-		newest[name] = as
-	}
+	newest, _ := newestAndFirst(found)
 	return newest, nil
 }
 
-// 「[Opus 5.5] firstTimes is when each predicate's first line under subject was written.」
-func firstTimes(s *QNTXServer, subject, kept string) (map[string]time.Time, error) {
-	found, err := linesOf(s, subject, kept)
-	if err != nil {
-		return nil, err
-	}
+// 「[Opus 5.5] newestAndFirst is, per predicate of lines, its newest line and when its first was written.」
+func newestAndFirst(lines []*types.As) (map[string]*types.As, map[string]time.Time) {
+	newest := map[string]*types.As{}
 	first := map[string]time.Time{}
-	for _, as := range found {
+	for _, as := range lines {
 		if len(as.Predicates) == 0 {
 			continue
 		}
 		name := as.Predicates[0]
-		if held, ok := first[name]; ok && !as.Timestamp.Before(held) {
-			continue
+		if held, ok := newest[name]; !ok || as.Timestamp.After(held.Timestamp) {
+			newest[name] = as
 		}
-		first[name] = as.Timestamp
+		if held, ok := first[name]; !ok || as.Timestamp.Before(held) {
+			first[name] = as.Timestamp
+		}
 	}
-	return first, nil
+	return newest, first
 }
 
 // 「[Opus 5.5] linesOf is every line the node wrote under subject.」
@@ -146,6 +135,9 @@ func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attri
 		Actors: []string{actor}, Timestamp: at, CreatedAt: at, Source: pluginSource, Attributes: attributes,
 	}); err != nil {
 		return errors.Wrapf(err, "the %s line about %s was not written", subject, predicate)
+	}
+	if subject == activitiesSubject {
+		r.s.activitiesHeld.wrote()
 	}
 	measure.Count(measure.AttestationsWritten, 1)
 	return nil

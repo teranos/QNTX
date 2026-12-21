@@ -90,7 +90,10 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.attest(PredicateUnanswered, peer.Label, map[string]any{
 				"asked": peer.Origin.String(), "doing": "carry a request to a peer", "error": err.Error(),
 			})
-			h.writeError(w, r, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
+			// "An error belongs to whoever's intention failed."
+			// 「[Opus 5.5] The peer's silence is the peer's: the caller is told, and the attestation keeps」
+			// 「[Opus 5.5] the fact. This node carried the request, and made no Error of its own of it.」
+			h.writeJSON(w, http.StatusBadGateway, map[string]string{"error": peer.Label + " did not answer: " + err.Error()})
 		},
 	}
 	proxy.ServeHTTP(w, r)

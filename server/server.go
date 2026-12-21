@@ -46,6 +46,7 @@ type QNTXServer struct {
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
+	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	rooms                 roomsSwitch         // Whether the node offers rooms (ADR-057), as the ROOMS line says
 	startedAt             time.Time           // When this process began answering; zero until New runs
@@ -193,10 +194,6 @@ type QNTXServer struct {
 	// naming is held from reading who holds a name to writing down who now
 	// does (i name), so two agents asking for one name at once do not both get it.
 	naming sync.Mutex
-	// 「[Fable 5.2] humansLooking is held from reading whose a conversation is to writing down」
-	// 「[Fable 5.2] whose it now is (humans looked), so two looks at once make one human of one」
-	// 「[Fable 5.2] conversation.」
-	humansLooking sync.Mutex
 	// "AND LAYE OWNS IDENTITY"
 	// names is laye's etcd, where names are kept when am.toml names one; nil
 	// keeps them as the node's own lines. seeding brings those lines into it
