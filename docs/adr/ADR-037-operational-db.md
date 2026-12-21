@@ -56,9 +56,9 @@ namespace's own, `namespaces/<slug>.db` beside `qntx-operational.db`, opened whe
 namespace is.
 
 "then in S3" is a send, not the write. The write lands in the landing file and nowhere
-else, and the landing file is the buffer: once 5000 rows wait, and every six hours
-for one that never fills a file, it sends what it holds past its send mark to S3, in
-the order the rows landed, one Parquet file per 5000 rows. The
+「[Opus 5.5] else, and the landing file is the buffer: once 5000 rows wait, and every six hours」
+「[Opus 5.5] for one that never fills a file, it sends what it holds past its send mark to S3, in」
+「[Opus 5.5] the order the rows landed, one Parquet file per 5000 rows. The」
 send mark is the id of the last attestation sent, kept beside the file in
 `<slug>.db.sent`, moved after each file is written. Opening a namespace sends what the
 mark says is left before it takes in, and moves the mark past what it took in, since
@@ -70,11 +70,11 @@ the record already holds those. A file with no mark counts everything it holds a
 
 "i dont think i put real thought into it back then"
 
-On k on 2026-12-21 the stop of a deploy had 157,479 rows of Ground to send, three
-hours of them, off a disk that read them at about 150 a second; systemd killed the
-process two minutes in, and the next one sent the rest, 14m54s, before it served
-Ground. Rows sent a file's worth at a time are still in memory when they are read.
-Only the six-hourly send compacts.
+「[Opus 5.5] On k on 2026-12-21 the stop of a deploy had 157,479 rows of Ground to send, three」
+「[Opus 5.5] hours of them, off a disk that read them at about 150 a second; systemd killed the」
+「[Opus 5.5] process two minutes in, and the next one sent the rest, 14m54s, before it served」
+「[Opus 5.5] Ground. Rows sent a file's worth at a time are still in memory when they are read.」
+「[Opus 5.5] Only the six-hourly send compacts.」
 
 Before this the write went to an in-memory DuckDB buffer as well, flushed every five
 seconds: at a gigabyte a month that was 127,913 Parquet files and a whole-namespace
