@@ -12,9 +12,9 @@ import (
 
 // The node's own answers for the rotating slot (StatusLineNode).
 
-// Everything here is in memory or read when the frame is drawn. The row is polled
-// by a terminal, so the one frame that reaches a store, the attestations, is
-// answered from its last count while that is fresh (attestations_counted.go).
+// 「[Opus 5.5] Everything here is in memory or read when the frame is drawn. The row is polled」
+// 「[Opus 5.5] by a terminal, so the one frame that reaches a store, the attestations, is」
+// 「[Opus 5.5] answered from its last count while that is fresh (attestations_counted.go).」
 
 // Goroutines and HeapBytes are what pprof would tell you, without going to
 // pprof. Both are counters the runtime already keeps.
@@ -45,8 +45,8 @@ func (s *QNTXServer) ParserVersion() string {
 	return syscap.Get(s.dbPath).ParserVersion
 }
 
-// Pressure is CPU and memory in use, read when the frame is drawn. CPU is what
-// it was since the last time it was read, so asking never waits to sample.
+// 「[Opus 5.5] Pressure is CPU and memory in use, read when the frame is drawn. CPU is what」
+// 「[Opus 5.5] it was since the last time it was read, so asking never waits to sample.」
 func (s *QNTXServer) Pressure() (float64, float64, bool) {
 	busy, err := cpu.Percent(0, false)
 	if err != nil || len(busy) == 0 {
@@ -59,8 +59,8 @@ func (s *QNTXServer) Pressure() (float64, float64, bool) {
 	return busy[0], used.UsedPercent, true
 }
 
-// Attestations is how many the node holds, counted when asked. False is
-// uncounted rather than none — a backend that cannot count says so.
+// 「[Opus 5.5] Attestations is how many the node holds, counted when asked. False is」
+// 「[Opus 5.5] uncounted rather than none — a backend that cannot count says so.」
 func (s *QNTXServer) Attestations() (int, bool) {
 	if s == nil {
 		return 0, false
