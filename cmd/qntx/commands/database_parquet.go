@@ -298,7 +298,7 @@ type landed struct {
 	name   string
 	sent   storage.FileSentMark
 	unsent atomic.Int64
-	// filled is told once a file's worth waits unsent (storage.SendBatch).
+	// 「[Opus 5.5] filled is told once a file's worth waits unsent (storage.SendBatch).」
 	//
 	// 「[Opus 5.5] On k, 5000 rows the send had read minutes before read again in 13 ms; 5000 that had」
 	// 「[Opus 5.5] landed two hours before read in 6.2 s, off a 5400 rpm disk at 150 reads a second. The stop」
@@ -307,8 +307,8 @@ type landed struct {
 	filled chan struct{}
 }
 
-// counted counts n more rows unsent, and tells the sender once a file's
-// worth waits.
+// 「[Opus 5.5] counted counts n more rows unsent, and tells the sender once a file's」
+// 「[Opus 5.5] worth waits.」
 func (l *landed) counted(n int64) {
 	if l.unsent.Add(n) < storage.SendBatch {
 		return
@@ -655,7 +655,7 @@ func (h *parquetHandles) EndNamespace(name string) error {
 }
 
 // sendEvery sends a landing file's unsent rows to the record every
-// sendInterval, and as soon as a file's worth waits, and says how many are unsent every unsentInterval, until the
+// 「[Opus 5.5] sendInterval, and as soon as a file's worth waits, and says how many are unsent every unsentInterval, until the」
 // namespace is closed. done, when there is one, closes once the last send is
 // finished.
 //
