@@ -15,7 +15,8 @@ import (
 // counts as the first again.
 const collectQuiet = time.Hour
 
-// collectKept bounds the lines remembered; past it, the quiet ones are forgotten.
+// collectKept bounds the lines remembered; past it, the quiet ones are forgotten,
+// and when none is quiet, all of them are.
 const collectKept = 4096
 
 // CollectRepeats wraps every output the logger has with one collector, so an
@@ -112,6 +113,13 @@ func (s *seenLines) occur(key string) (int, bool) {
 	if !ok || now.Sub(line.last) >= collectQuiet {
 		if len(s.lines) >= collectKept {
 			s.forgetQuiet(now)
+		}
+		// 「[Opus 5.5] A line that carries its own durations is a new line every time. On k on」
+		// 「[Opus 5.5] 2026-12-22, with none quiet, each new one scanned every line kept and forgot」
+		// 「[Opus 5.5] none, while the lines kept grew: 2.19 s of 10.78 s of the node's CPU. Let go」
+		// 「[Opus 5.5] together, a line is written again from its 1st; none is lost.」
+		if len(s.lines) >= collectKept {
+			s.lines = map[string]*seenLine{}
 		}
 		line = &seenLine{}
 		s.lines[key] = line
