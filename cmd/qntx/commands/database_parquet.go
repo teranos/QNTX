@@ -655,7 +655,7 @@ func (h *parquetHandles) EndNamespace(name string) error {
 }
 
 // sendEvery sends a landing file's unsent rows to the record every
-// 「[Opus 5.5] sendInterval, and as soon as a file's worth waits, and says how many are unsent every unsentInterval, until the」
+// 「[Opus 5.5] sendInterval, compacting after, and as soon as a file's worth waits, compacting nothing, and says how many are unsent every unsentInterval, until the」
 // namespace is closed. done, when there is one, closes once the last send is
 // finished.
 //
@@ -683,11 +683,14 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	// What each reader has asked the location for is said where every store
 	// 「[Opus 5.5] that reaches it can be reached: server.saySpend. Said per namespace here, it covered the record stores and」
 	// none of the others.
-	sendOnce := func(last bool) {
+	// A send that compacts is the interval's. One that does not is a namespace
+	// closing, or a file's worth waiting: compaction rewrites the namespace's
+	// merged file, and every read and write of it waits meanwhile (ADR-024).
+	sendOnce := func(compacts bool) {
 		defer sacred.Said("parquet.send." + name)
-		sends := sendAndCompact
-		if last {
-			sends = sendLast
+		sends := sendLast
+		if compacts {
+			sends = sendAndCompact
 		}
 		if err := sends(landing, record); err != nil {
 			logger.Logger.Errorw("Sending to the record failed; the rows wait in the landing file for the next send",
@@ -698,10 +701,10 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	for {
 		select {
 		case <-ctx.Done():
-			sendOnce(true)
+			sendOnce(false)
 			return
 		case <-send.C:
-			sendOnce(false)
+			sendOnce(true)
 		case <-landing.filled:
 			sendOnce(false)
 		case <-unsent.C:
@@ -720,7 +723,7 @@ func sendAndCompact(landing *landed, record record) error {
 	return record.afterSend(landing.name)
 }
 
-// 「[Opus 5.5] sendLast is the send of a namespace that closes: nothing is done after it.」
+// 「[Opus 5.5] sendLast sends and compacts nothing: the send of a namespace that closes, and of a file's worth waiting.」
 func sendLast(landing *landed, record record) error {
 	_, err := sendWhatWaits(landing, record)
 	return err
