@@ -328,11 +328,11 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row.Error = json.RawMessage(said)
-		var from struct {
-			Source string `json:"source"`
-		}
+		// "The Error has one definition for every language"
+		// 「[Opus 5.5] Its source as the Error says it, in either shape: error.proto's says it in its chain.」
+		var from errors.Error
 		if err := json.Unmarshal(row.Error, &from); err == nil {
-			row.Project = s.projectOf(from.Source)
+			row.Project = s.projectOf(from.Source())
 		}
 		kept = append(kept, row)
 	}
