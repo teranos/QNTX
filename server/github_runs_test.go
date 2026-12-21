@@ -55,6 +55,7 @@ func runsNode(t *testing.T, askErr error, settings func(*GitHubSettings)) (*oneJ
 			seen.started = append(seen.started, jitConfig)
 			return func() error { return <-seen.ends }, nil
 		},
+		status: func(context.Context, string, string, int64) (string, error) { return "completed", nil },
 		name:   "q",
 		now:    func() time.Time { return time.Unix(1797457800, 0) },
 		kicked: make(chan struct{}, 1),
@@ -228,6 +229,48 @@ func TestARunnerThatEndedLetsTheNextBeStarted(t *testing.T) {
 		t.Fatal("a runner ended and the node was not told to look again")
 	}
 	assert.Equal(t, "runner q-7002 started for "+second+" of teranos/pyre", r.pass(context.Background()))
+}
+
+// "i want to see how it handles this"
+// 「[Opus 5.5] A runner that ran another job than its own gives its own back, and the next look」
+// 「[Opus 5.5] starts a runner for it again.」
+func TestAJobWhoseRunnerRanAnotherIsGivenBackAndStartedAgain(t *testing.T) {
+	r, keys, seen := runsNode(t, nil, nil)
+	key := placeJob(t, keys, 7001, "self-hosted", "linux")
+	var asked []string
+	r.status = func(_ context.Context, owner, repo string, id int64) (string, error) {
+		asked = append(asked, owner+"/"+repo+" "+jsonNumber(id))
+		return "queued", nil
+	}
+
+	require.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
+	require.Contains(t, keys.held[key], "trying q")
+	seen.ends <- nil
+	select {
+	case <-r.kicked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a runner ended and the node was not told to look again")
+	}
+	assert.Equal(t, []string{"teranos/pyre 7001"}, asked)
+	assert.NotContains(t, keys.held[key], "trying", "the job still waits and is not given back")
+	assert.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
+	assert.Len(t, seen.started, 2)
+}
+
+// 「[Opus 5.5] A runner that ran its own job leaves the job's key to its conclusion.」
+func TestAJobItsRunnerRanIsNotGivenBack(t *testing.T) {
+	r, keys, seen := runsNode(t, nil, nil)
+	key := placeJob(t, keys, 7001, "self-hosted", "linux")
+
+	require.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
+	seen.ends <- nil
+	select {
+	case <-r.kicked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a runner ended and the node was not told to look again")
+	}
+	assert.Contains(t, keys.held[key], "trying q")
+	assert.Equal(t, "nothing waits that this machine serves", r.pass(context.Background()))
 }
 
 func TestARunnerIsStartedAsTheSettingsSay(t *testing.T) {

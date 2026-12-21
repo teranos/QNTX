@@ -54,14 +54,18 @@ type runsAsk func(ctx context.Context, owner, repo, name string, labels []string
 // 「[Opus 5.5] what waits for it to end.」
 type runsStart func(ctx context.Context, settings GitHubSettings, jitConfig string) (func() error, error)
 
+// 「[Opus 5.5] runsStatus is what GitHub says of job id of owner/repo now: queued, in_progress, completed.」
+type runsStatus func(ctx context.Context, owner, repo string, id int64) (string, error)
+
 // 「[Opus 5.5] oneJobRuns is the node's runners of one job each. The node starts one at a time.」
 type oneJobRuns struct {
-	host  gitHubHost
-	says  func(machine string) (machineSaid, error)
-	ask   runsAsk
-	start runsStart
-	name  string
-	now   func() time.Time
+	host   gitHubHost
+	says   func(machine string) (machineSaid, error)
+	ask    runsAsk
+	start  runsStart
+	status runsStatus
+	name   string
+	now    func() time.Time
 
 	mu      sync.Mutex
 	running string
@@ -75,6 +79,7 @@ func newOneJobRuns(host gitHubHost) *oneJobRuns {
 		says:   machineSaysOfNode(),
 		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
+		status: askJobStatus(host.askGitHub),
 		name:   machineName(),
 		now:    time.Now,
 		kicked: make(chan struct{}, 1),
@@ -195,6 +200,7 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 			} else {
 				r.host.log().Named("runs").Infow("A one-job runner ended", "runner", name, "key", key)
 			}
+			r.givenBackWhileItWaits(ctx, keys, key, owner, repo)
 			r.kick()
 		}()
 		return "runner " + name + " started for " + key + " of " + owner + "/" + repo
@@ -233,6 +239,29 @@ func (r *oneJobRuns) unclaim(keys backlogKeeper, key string) {
 	if _, err := keys.Put(key, revision, held[:at], backlogUnchangedFor); err != nil {
 		r.host.log().Named("runs").Errorw("A job this machine claimed and does not run was not given back", "key", key, "error", err)
 	}
+}
+
+// "i want to see how it handles this"
+// 「[Opus 5.5] GitHub hands a runner any job that waits for its labels, not the one it was」
+// 「[Opus 5.5] started for: on k at 20:06, the runner started for the tree's job ran obsidian.」
+// 「[Opus 5.5] givenBackWhileItWaits gives the job back where GitHub still says it is queued once」
+// 「[Opus 5.5] the runner ended, so that a runner is started for it again.」
+func (r *oneJobRuns) givenBackWhileItWaits(ctx context.Context, keys backlogKeeper, key, owner, repo string) {
+	id, err := strconv.ParseInt(strings.TrimPrefix(key, backlogPrefix+backlogKind+"/"), 10, 64)
+	if err != nil {
+		r.host.log().Named("runs").Errorw("A job's key names no job id, and whether it still waits was not asked", "key", key, "error", err)
+		return
+	}
+	status, err := r.status(ctx, owner, repo, id)
+	if err != nil {
+		r.host.log().Named("runs").Errorw("Whether the job a one-job runner was started for still waits was not asked", "key", key, "error", err)
+		return
+	}
+	if status != "queued" {
+		return
+	}
+	r.host.log().Named("runs").Infow("The job a one-job runner was started for still waits: the runner ran another, and the job is given back", "key", key)
+	r.unclaim(keys, key)
 }
 
 // 「[Opus 5.5] waitingOf is the job a key holds while it only waits: its one line.」
@@ -314,6 +343,28 @@ func askOneJobRunner(askGitHub func(ctx context.Context, operation string, reque
 			return "", errors.New("GitHub answered with no configuration")
 		}
 		return said.EncodedJITConfig, nil
+	}
+}
+
+// 「[Opus 5.5] askJobStatus asks GitHub for a job, as askOneJobRunner asks for a runner.」
+func askJobStatus(askGitHub func(ctx context.Context, operation string, request any) ([]byte, error)) runsStatus {
+	return func(ctx context.Context, owner, repo string, id int64) (string, error) {
+		answered, err := askGitHub(ctx, "GetAJobForAWorkflowRun", map[string]any{
+			"owner": owner, "repo": repo, "job_id": id,
+		})
+		if err != nil {
+			return "", err
+		}
+		var said struct {
+			Status string `json:"status"`
+		}
+		if err := json.Unmarshal(answered, &said); err != nil {
+			return "", errors.Wrap(err, "what GitHub answered of the job did not read")
+		}
+		if said.Status == "" {
+			return "", errors.Newf("GitHub answered job %d of %s/%s with no status", id, owner, repo)
+		}
+		return said.Status, nil
 	}
 }
 
