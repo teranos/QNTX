@@ -365,7 +365,7 @@ func (c *Client) handleJobControl(msg QueryMessage) {
 	}
 }
 
-// handleGetDatabaseStats answers how many attestations the node holds.
+// 「[Opus 5.5] handleGetDatabaseStats answers how many attestations the node holds.」
 func (c *Client) handleGetDatabaseStats() {
 	held, err := c.server.heldAttestations()
 	if err != nil {
