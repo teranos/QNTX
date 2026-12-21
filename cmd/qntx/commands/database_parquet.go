@@ -660,8 +660,7 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 			measure.String(measure.AttrStore, name))
 	}
 	// What each reader has asked the location for is said where every store
-	// that reaches it can be reached: server.saySpend, off the db stats
-	// refresher. Said per namespace here, it covered the record stores and
+	// 「[Opus 5.5] that reaches it can be reached: server.saySpend. Said per namespace here, it covered the record stores and」
 	// none of the others.
 	sendOnce := func(last bool) {
 		defer sacred.Said("parquet.send." + name)
@@ -834,7 +833,6 @@ func (h *parquetHandles) Landings() ([]server.Landing, error) {
 	for _, name := range names {
 		path := landingPath(h.dbPath, name)
 
-		counting := time.Now()
 		held, err := files[name].CountAttestations()
 		if err != nil {
 			return nil, errors.Wrapf(err, "the landing file of %s at %s did not count", name, path)
@@ -846,7 +844,6 @@ func (h *parquetHandles) Landings() ([]server.Landing, error) {
 			Bytes:        sizeOf(path),
 			WalBytes:     sizeOf(path + "-wal"),
 			Attestations: held,
-			CountTook:    time.Since(counting),
 		})
 	}
 	return landings, nil
