@@ -4,11 +4,13 @@ package server
 // itself (ADR-043). Each change is a new line and the newest line holds.
 
 import (
+	"slices"
 	"time"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -138,6 +140,9 @@ func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attri
 	}
 	if subject == activitiesSubject {
 		r.s.activitiesHeld.wrote()
+	}
+	if slices.Contains(watcher.ApprovalPredicates, predicate) {
+		r.s.approvalsHeld.wrote()
 	}
 	measure.Count(measure.AttestationsWritten, 1)
 	return nil

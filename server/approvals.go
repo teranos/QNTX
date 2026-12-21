@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/teranos/QNTX/ats"
@@ -260,9 +261,68 @@ func (s *QNTXServer) openApprovals() ([]*approvalState, error) {
 	return s.openApprovalsIn(nil)
 }
 
+// "make the readings and writes about them / 1. less stupid / 2. in mem"
+//
+// 「[Opus 5.5] approvalsHeld is what openApprovalsIn read, by the repositories it was asked of, until」
+// 「[Opus 5.5] the node writes an approval line again: on q every look at what waits read 10,421」
+// 「[Opus 5.5] asks with their merges and closes, 41% of its CPU (2026-12-21).」
+type approvalsHeld struct {
+	mu sync.Mutex
+	// 「[Opus 5.5] written counts the approval lines written: a read that began before one is not held.」
+	written uint64
+	open    map[string][]*approvalState
+}
+
+// 「[Opus 5.5] wrote lets go of what is held, an approval line having been written.」
+func (h *approvalsHeld) wrote() {
+	h.mu.Lock()
+	h.written++
+	h.open = nil
+	h.mu.Unlock()
+}
+
+// 「[Opus 5.5] copiesOf is open as the caller's own, which it may change: an answer is written onto」
+// 「[Opus 5.5] its state (handleApprovalAnswer, mergeAnswered).」
+func copiesOf(open []*approvalState) []*approvalState {
+	out := make([]*approvalState, len(open))
+	for i, st := range open {
+		one := *st
+		one.checks = slices.Clone(st.checks)
+		out[i] = &one
+	}
+	return out
+}
+
 // openApprovalsIn is every pull request of these repositories (every one when
 // none are named) still waiting on somebody, newest first.
 func (s *QNTXServer) openApprovalsIn(repos []string) ([]*approvalState, error) {
+	h := &s.approvalsHeld
+	key := strings.Join(repos, "\n")
+	h.mu.Lock()
+	if open, held := h.open[key]; held {
+		open = copiesOf(open)
+		h.mu.Unlock()
+		return open, nil
+	}
+	written := h.written
+	h.mu.Unlock()
+	open, err := s.openApprovalsRead(repos)
+	if err != nil {
+		return nil, err
+	}
+	h.mu.Lock()
+	if h.written == written {
+		if h.open == nil {
+			h.open = map[string][]*approvalState{}
+		}
+		h.open[key] = open
+	}
+	h.mu.Unlock()
+	return copiesOf(open), nil
+}
+
+// 「[Opus 5.5] openApprovalsRead is openApprovalsIn, read from the store.」
+func (s *QNTXServer) openApprovalsRead(repos []string) ([]*approvalState, error) {
 	// "opportunistically implement sure performance optimizations"
 	// 「[Opus 5.5] Whether a pull request is over is its asks, merges and closes alone: the checks and answers, most of every line, are read only of the ones still open.」
 	ends, err := s.approvalLinesOf([]string{watcher.ApprovalAsked, watcher.ApprovalMerged, watcher.ApprovalClosed}, nil, repos)
