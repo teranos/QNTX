@@ -9,11 +9,13 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// sendInterval is how often a landing file sends what it holds to the record,
-// and so the most a lost host loses. A crashed process loses nothing: the
-// rows wait in the landing file for the next send.
+// sendInterval is how long a landing file holding less than a file's worth
+// (storage.SendBatch) waits before it sends what it holds to the record, and
+// so the most a lost host loses. A crashed process loses nothing: the rows
+// wait in the landing file for the next send.
 //
 // "let's go for 6h"
+// "i dont think i put real thought into it back then"
 const sendInterval = 6 * time.Hour
 
 // landingPath is where a namespace's landing file is: beside the operational

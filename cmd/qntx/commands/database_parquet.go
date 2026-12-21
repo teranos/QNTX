@@ -298,6 +298,25 @@ type landed struct {
 	name   string
 	sent   storage.FileSentMark
 	unsent atomic.Int64
+	// filled is told once a file's worth waits unsent (storage.SendBatch).
+	//
+	// 「[Opus 5.5] On k, 5000 rows the send had read minutes before read again in 13 ms; 5000 that had」
+	// 「[Opus 5.5] landed two hours before read in 6.2 s, off a 5400 rpm disk at 150 reads a second. The stop」
+	// 「[Opus 5.5] of 2026-12-21 22:18 had 157479 rows of three hours to send at 150 a second, and was killed」
+	// 「[Opus 5.5] after two minutes. Sent when a file's worth waits, the rows are still in memory.」
+	filled chan struct{}
+}
+
+// counted counts n more rows unsent, and tells the sender once a file's
+// worth waits.
+func (l *landed) counted(n int64) {
+	if l.unsent.Add(n) < storage.SendBatch {
+		return
+	}
+	select {
+	case l.filled <- struct{}{}:
+	default:
+	}
 }
 
 // queries answers a namespace's ax reads from this file, which is where its
@@ -315,7 +334,7 @@ func (l *landed) CreateAttestation(as *types.As) error {
 	if err := l.RustStore.CreateAttestation(as); err != nil {
 		return err
 	}
-	l.unsent.Add(1)
+	l.counted(1)
 	return nil
 }
 
@@ -326,11 +345,13 @@ func (l *landed) CreateAttestations(attestations []*types.As) ([]error, error) {
 	if err != nil {
 		return nil, err
 	}
+	landed := int64(0)
 	for _, err := range answers {
 		if err == nil {
-			l.unsent.Add(1)
+			landed++
 		}
 	}
+	l.counted(landed)
 	return answers, nil
 }
 
@@ -426,7 +447,7 @@ func openLandingFile(dbPath, name string) (*landed, error) {
 	}
 	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	db.SetMaxOpenConns(4)
-	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}}, nil
+	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}, filled: make(chan struct{}, 1)}, nil
 }
 
 // WALCheckpoint checkpoints the operational db and every landing file, each by
@@ -634,7 +655,7 @@ func (h *parquetHandles) EndNamespace(name string) error {
 }
 
 // sendEvery sends a landing file's unsent rows to the record every
-// sendInterval, and says how many are unsent every unsentInterval, until the
+// sendInterval, and as soon as a file's worth waits, and says how many are unsent every unsentInterval, until the
 // namespace is closed. done, when there is one, closes once the last send is
 // finished.
 //
@@ -680,6 +701,8 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 			sendOnce(true)
 			return
 		case <-send.C:
+			sendOnce(false)
+		case <-landing.filled:
 			sendOnce(false)
 		case <-unsent.C:
 			sayUnsent()
