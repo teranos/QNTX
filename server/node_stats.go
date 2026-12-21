@@ -4,14 +4,17 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/shirou/gopsutil/v3/cpu"
+	"github.com/shirou/gopsutil/v3/mem"
+
 	"github.com/teranos/QNTX/server/syscap"
 )
 
 // The node's own answers for the rotating slot (StatusLineNode).
 
-// Everything here is in memory or already sampled on the stats ticker. The row
-// is polled by a terminal, so a frame querying a store on every draw would make
-// redrawing the status line the most expensive thing the node does.
+// Everything here is in memory or read when the frame is drawn. The row is polled
+// by a terminal, so the one frame that reaches a store, the attestations, is
+// answered from its last count while that is fresh (attestations_counted.go).
 
 // Goroutines and HeapBytes are what pprof would tell you, without going to
 // pprof. Both are counters the runtime already keeps.
@@ -42,30 +45,28 @@ func (s *QNTXServer) ParserVersion() string {
 	return syscap.Get(s.dbPath).ParserVersion
 }
 
-// Pressure is the last sampled CPU and memory percentages. Sampling CPU blocks
-// for a second, so this reads what the stats ticker already paid for.
+// Pressure is CPU and memory in use, read when the frame is drawn. CPU is what
+// it was since the last time it was read, so asking never waits to sample.
 func (s *QNTXServer) Pressure() (float64, float64, bool) {
-	live, ok := s.cachedLive()
-	if !ok {
+	busy, err := cpu.Percent(0, false)
+	if err != nil || len(busy) == 0 {
 		return 0, 0, false
 	}
-	cpu, cpuOK := live["cpu_pct"].(float64)
-	mem, memOK := live["mem_pct"].(float64)
-	return cpu, mem, cpuOK && memOK
+	used, err := mem.VirtualMemory()
+	if err != nil {
+		return 0, 0, false
+	}
+	return busy[0], used.UsedPercent, true
 }
 
-// Attestations is the count from that same cache. False is uncounted rather
-// than none — a backend that cannot count says so.
+// Attestations is how many the node holds, counted when asked. False is
+// uncounted rather than none — a backend that cannot count says so.
 func (s *QNTXServer) Attestations() (int, bool) {
 	if s == nil {
 		return 0, false
 	}
-	cached := s.dbStatsCache.Load()
-	if cached == nil {
-		return 0, false
-	}
-	held, ok := cached.response["total_attestations"].(int)
-	return held, ok
+	held, err := s.heldAttestations()
+	return held, err == nil
 }
 
 // Watchers is how many this node has loaded, read from the engine rather than
@@ -131,19 +132,4 @@ func (s *QNTXServer) Refusals() (int64, int64) {
 		return 0, 0
 	}
 	return s.authHandler.Refusals()
-}
-
-// cachedLive is the live section of the stats cache, absent until the first
-// refresh has run.
-func (s *QNTXServer) cachedLive() (map[string]any, bool) {
-	if s == nil {
-		return nil, false
-	}
-
-	cached := s.dbStatsCache.Load()
-	if cached == nil {
-		return nil, false
-	}
-	live, ok := cached.response["live"].(map[string]any)
-	return live, ok
 }

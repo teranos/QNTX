@@ -92,8 +92,7 @@ func (s *QNTXServer) startBackgroundServices() {
 		s.startWatcherQueueBroadcaster()
 	}
 
-	// Start database stats cache refresher
-	s.startDBStatsRefresher()
+	s.startSayingSpend()
 	s.startPluginHealthRefresher()
 	s.startHostGauges()
 }
