@@ -257,3 +257,35 @@ func TestADayOfAnErrorGoesAfterSevenDays(t *testing.T) {
 	rows.Close()
 	assert.Equal(t, []string{"2026-12-12"}, days)
 }
+
+// "The Error has one definition for every language"
+// 「[Opus 5.5] An Error in the shape of error.proto says its source in its chain, not as a field of its」
+// 「[Opus 5.5] own: the list names its project by the Error's source as the Error says it, in either shape.」
+func TestARowIsListedUnderItsSourcesProjectInEitherShape(t *testing.T) {
+	s := keptServer(t, time.Now)
+	var defined errors.Error
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"island-1","severity":"SEVERITY_ERROR","at":"2026-12-20T14:54:08Z","title":"a press was not done","surface":"here","chain":[{"source":"island","location":"a.ts:1","message":"502"}]}`), &defined))
+	require.Equal(t, "island", defined.Source())
+	var before errors.Error
+	require.NoError(t, json.Unmarshal([]byte(`{"id":"page-1","severity":"error","context":{"surface":"here"},"title":"a page was not drawn","why":"502","at":"2026-12-20T14:54:08Z","source":"page"}`), &before))
+	s.errorsSeen.count(defined, "a.ts:1")
+	s.errorsSeen.count(before, "b.ts:1")
+	s.writeErrorsOnce(context.Background())
+
+	listed := httptest.NewRecorder()
+	s.HandleErrors(listed, httptest.NewRequest(http.MethodGet, errorsPath, nil))
+	require.Equal(t, http.StatusOK, listed.Code)
+	var read struct {
+		Errors []errorKept `json:"errors"`
+	}
+	require.NoError(t, json.Unmarshal(listed.Body.Bytes(), &read))
+	projects := map[string]string{}
+	for _, row := range read.Errors {
+		var id struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(row.Error, &id))
+		projects[id.ID] = row.Project
+	}
+	assert.Equal(t, map[string]string{"island-1": "island", "page-1": "page"}, projects)
+}

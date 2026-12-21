@@ -11,7 +11,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// landingsCounted answers Landings after a pause, and says how often it was asked.
+// 「[Opus 5.5] landingsCounted answers Landings after a pause, and says how often it was asked.」
 type landingsCounted struct {
 	asked atomic.Int32
 	pause time.Duration
@@ -36,7 +36,7 @@ func TestCounted_AnswersForTenTimesWhatItTook(t *testing.T) {
 	assert.False(t, (&counted{}).fresh(now), "never counted is not fresh")
 }
 
-// Asked by many at once, the node counts once and answers them all with it.
+// 「[Opus 5.5] Asked by many at once, the node counts once and answers them all with it.」
 func TestHeldAttestations_OneCountForEveryoneAskingMeanwhile(t *testing.T) {
 	node := bareNode()
 	landings := &landingsCounted{pause: 50 * time.Millisecond}
@@ -58,7 +58,7 @@ func TestHeldAttestations_OneCountForEveryoneAskingMeanwhile(t *testing.T) {
 	assert.EqualValues(t, 1, landings.asked.Load(), "a fresh count is answered from, not counted again")
 }
 
-// Health says degraded from what writing and counting found, and from nothing else.
+// 「[Opus 5.5] Health says degraded from what writing and counting found, and from nothing else.」
 func TestAttestationStoreFailing_SaysWhatWritingFound(t *testing.T) {
 	node := bareNode()
 	assert.False(t, node.attestationStoreFailing(), "nothing written and nothing counted is not unwell")

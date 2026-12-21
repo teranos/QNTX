@@ -46,6 +46,7 @@ type QNTXServer struct {
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
+	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	rooms                 roomsSwitch         // Whether the node offers rooms (ADR-057), as the ROOMS line says
 	startedAt             time.Time           // When this process began answering; zero until New runs
@@ -294,10 +295,10 @@ type QNTXServer struct {
 	landingReporter    LandingReporter    // The database per namespace a read is answered from (ADR-037)
 	onReady            func()             // Called once when server is fully ready (routes, DB, listeners)
 
-	// The last count of what the node holds, counted when asked (attestations_counted.go).
+	// 「[Opus 5.5] The last count of what the node holds, counted when asked (attestations_counted.go).」
 	counted counted
-	// Whether the last attestation the node was asked to write failed to be
-	// stored: health says degraded from what writing found, not from a sweep.
+	// 「[Opus 5.5] Whether the last attestation the node was asked to write failed to be」
+	// 「[Opus 5.5] stored: health says degraded from what writing found, not from a sweep.」
 	attestationWriteFailed atomic.Bool
 
 	// Probed on a ticker rather than per request, and stamped with when.

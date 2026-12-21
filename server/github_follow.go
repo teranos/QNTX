@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/internal/forge"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -133,19 +134,19 @@ func (g *gitHub) followsMovedBy(push forge.Push) []string {
 func (g *gitHub) dispatchFollow(f GitHubFollow, after string, logger *zap.SugaredLogger) {
 	dispatches, err := forge.ParseRepo(f.Dispatches)
 	if err != nil {
-		logger.Errorw("A push landed and its follow names no repo to dispatch", "follow", f.line(), "after", after, "dispatches", f.Dispatches, "error", err)
+		followFailed(logger, "A push landed and its follow names no repo to dispatch", f, after, err.Error())
 		return
 	}
 	// TODO(forge): The follow names its forge in Dispatches. Look the forge up with s.forges().For(dispatches) and dispatch through it; onGitHub is the adapter's.
 	on, err := onGitHub(dispatches)
 	if err != nil {
-		logger.Errorw("A push landed and its follow dispatches where GitHub does not", "follow", f.line(), "after", after, "dispatches", f.Dispatches, "error", err)
+		followFailed(logger, "A push landed and its follow dispatches where GitHub does not", f, after, err.Error())
 		return
 	}
 	owner, repo := on.Owner, on.Name
 	inputs, err := structpb.NewStruct(f.inputs())
 	if err != nil {
-		logger.Errorw("A push landed and its follow's inputs are not a workflow's", "follow", f.line(), "after", after, "error", err)
+		followFailed(logger, "A push landed and its follow's inputs are not a workflow's", f, after, err.Error())
 		return
 	}
 	// TODO(forge): Dispatching a pipeline is a Forge method (Writer), not GitHubService's CreateAWorkflowDispatchEvent.
@@ -153,14 +154,31 @@ func (g *gitHub) dispatchFollow(f GitHubFollow, after string, logger *zap.Sugare
 		Namespace: auth.NamespaceSystem, Owner: owner, Repo: repo, WorkflowId: f.Workflow, Ref: f.Ref, Inputs: inputs,
 	})
 	if err != nil {
-		logger.Errorw("A push landed and its follow was not dispatched", "follow", f.line(), "after", after, "dispatches", f.Dispatches, "workflow", f.Workflow, "error", err)
+		followFailed(logger, "A push landed and its follow was not dispatched", f, after, err.Error())
 		return
 	}
 	if !said.Success {
-		logger.Errorw("A push landed and its follow was not dispatched", "follow", f.line(), "after", after, "dispatches", f.Dispatches, "workflow", f.Workflow, "error", said.Error)
+		followFailed(logger, "A push landed and its follow was not dispatched", f, after, said.Error)
 		return
 	}
 	logger.Infow("A push landed and its follow was dispatched", "follow", f.line(), "after", after, "dispatches", f.Dispatches, "workflow", f.Workflow, "ref", f.Ref, "run", said.HtmlUrl)
+}
+
+// "An error belongs to whoever's intention failed."
+// 「[Opus 5.5] followFailed is a follow this node did not dispatch for the push at after: the node's」
+// 「[Opus 5.5] own intention, by its own follow and token. It is kept as the node's Error, with what」
+// 「[Opus 5.5] was said back as its why, so /api/errors reads it where a log line's field did not reach;」
+// 「[Opus 5.5] the line names the Error by its id.」
+func followFailed(logger *zap.SugaredLogger, said string, f GitHubFollow, after, why string) {
+	made := node.Make(errors.What{
+		Severity: errors.Err,
+		Context:  errors.Context{Surface: "github"},
+		Title:    "the follow " + f.line() + " was not dispatched for the push at " + after,
+		Why:      why,
+	})
+	answering.Seen(made, answering.Where("followFailed"))
+	logger.Errorw(said, "follow", f.line(), "after", after, "dispatches", f.Dispatches, "workflow", f.Workflow,
+		"error_id", made.ID(), "error", why)
 }
 
 func githubFollowSigil() *protocol.Sigil {

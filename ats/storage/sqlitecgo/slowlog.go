@@ -53,7 +53,7 @@ func logReadWait(path, caller string, waited time.Duration, heldBy []string) {
 
 // slowCollector accumulates all slow events (ops and waits) into buckets
 // keyed by operation name. Flushes summaries periodically, suppressing
-// repeats that haven't changed.
+// 「[Opus 5.5] repeats that haven't changed.」
 type slowCollector struct {
 	mu        sync.Mutex
 	buckets   map[string]*bucket
