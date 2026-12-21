@@ -134,7 +134,7 @@ func TestAClosingNamespaceSendsAndDoesNotCompact(t *testing.T) {
 	require.Equal(t, 1, kept.asked)
 }
 
-// 「[Opus 5.5] A landing file sends once a file's worth waits, and not before: it does not wait for the interval.」
+// 「[Opus 5.5] A landing file sends once a file's worth waits, and not before: it does not wait for the interval, and compacts nothing.」
 func TestALandingFileSendsOnceAFilesWorthWaits(t *testing.T) {
 	h := openedParquetNode(t)
 	landing := h.landings[duckdbcgo.NamespaceDefault()]
@@ -158,7 +158,8 @@ func TestALandingFileSendsOnceAFilesWorthWaits(t *testing.T) {
 
 	running, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go sendEvery(running, landing, record, "default", done)
+	kept := &asksAfter{parquetRecord: record}
+	go sendEvery(running, landing, kept, "default", done)
 	require.Eventually(t, func() bool { return landing.unsent.Load() == 0 }, 60*time.Second, 100*time.Millisecond,
 		"a file's worth waited and was not sent before the interval")
 	stop()
@@ -166,4 +167,5 @@ func TestALandingFileSendsOnceAFilesWorthWaits(t *testing.T) {
 	count, err := record.FileCount()
 	require.NoError(t, err)
 	require.Equal(t, 1, count)
+	require.Zero(t, kept.asked, "a file's worth sent, and the namespace was compacted")
 }
