@@ -9,10 +9,10 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// sendInterval is how long a landing file holding less than a file's worth
-// (storage.SendBatch) waits before it sends what it holds to the record, and
-// so the most a lost host loses. A crashed process loses nothing: the rows
-// wait in the landing file for the next send.
+// 「[Opus 5.5] sendInterval is how long a landing file holding less than a file's worth」
+// 「[Opus 5.5] (storage.SendBatch) waits before it sends what it holds to the record, and」
+// 「[Opus 5.5] so the most a lost host loses. A crashed process loses nothing: the rows」
+// 「[Opus 5.5] wait in the landing file for the next send.」
 //
 // "let's go for 6h"
 // "i dont think i put real thought into it back then"
