@@ -24,6 +24,16 @@ const (
 	machineReady = "I am ready for work"
 	// "i am overloaded"
 	machineOverloaded = "i am overloaded"
+
+	// "idle, which is no activity pretty much"
+	machineIdle = "idle"
+	// "calm,"
+	machineCalm = "calm"
+	// "I could pick up work,"
+	machineCouldPickUp = "I could pick up work"
+	// "I'm almost overloaded,"
+	// "and a deploy of QNTX would still get through"
+	machineAlmostOverloaded = "I'm almost overloaded"
 )
 
 // 「[Opus 5.5] machineSaid is what one machine says: its sentence, and why.」
@@ -49,9 +59,11 @@ func machineSaidOf(value []byte) (machineSaid, error) {
 
 // 「[Opus 5.5] holds is why the machine is given no work, in its own words; empty where it is ready.」
 func (s machineSaid) holds() string {
-	switch {
-	case s.Says == machineReady:
+	switch s.Says {
+	case machineReady, machineIdle, machineCalm, machineCouldPickUp:
 		return ""
+	}
+	switch {
 	case s.Says == "":
 		return "nothing of itself"
 	case s.Why == "":
