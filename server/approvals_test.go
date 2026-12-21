@@ -16,10 +16,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/teranos/QNTX/ats/identity"
+	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -382,4 +385,40 @@ func TestACheckRunReadsOnlyItsOwnRepository(t *testing.T) {
 	delivered(t, s, "pull_request", strings.ReplaceAll(pullRequest("opened", 7, "5ame5ha", ""), "teranos/elements", "teranos/other"))
 
 	assert.Equal(t, []string{"teranos/elements#31"}, delivered(t, s, "check_run", checkRun("TypeScript", "5ame5ha", "completed", "success")))
+}
+
+// "make the readings and writes about them / 1. less stupid / 2. in mem"
+//
+// 「[Opus 5.5] The open approvals are read once, and held until the node writes an approval line.」
+func TestTheOpenApprovalsAreReadOnceUntilTheNodeWritesOne(t *testing.T) {
+	s, _ := approvingServer(t)
+	delivered(t, s, "pull_request", pullRequest("opened", 29, "abe92a9", ""))
+	require.Len(t, listed(t, s), 1)
+
+	// 「[Opus 5.5] What the caller does to its answer is its own: the held one is not changed.」
+	open, err := s.openApprovals()
+	require.NoError(t, err)
+	open[0].said = saysForceMerge
+	open[0].checks = append(open[0].checks, approvalCheck{name: "ci", state: checkDone})
+	again, err := s.openApprovals()
+	require.NoError(t, err)
+	assert.Empty(t, again[0].said)
+	assert.Empty(t, again[0].checks)
+
+	// 「[Opus 5.5] A line the node did not write through nodeRecord is not read: what was read is held.」
+	store := s.held.TheNodesOwnRecords()
+	subject := approvalSubject("teranos/elements", 30)
+	id, err := identity.GenerateASUIDWithRetry("AS", subject, watcher.ApprovalAsked, "teranos/elements", store.AttestationExists)
+	require.NoError(t, err)
+	at := time.Now()
+	require.NoError(t, store.CreateAttestation(&types.As{
+		ID: id, Subjects: []string{subject}, Predicates: []string{watcher.ApprovalAsked}, Contexts: []string{"teranos/elements"},
+		Actors: []string{"a test"}, Timestamp: at, CreatedAt: at, Source: pluginSource,
+		Attributes: map[string]any{"sha": "d00d", "repo": "teranos/elements", "pull": 30, "base": "main"},
+	}))
+	require.Len(t, listed(t, s), 1, "the store was read again with nothing written by the node")
+
+	// 「[Opus 5.5] The node writes one: everything is read again.」
+	delivered(t, s, "pull_request", pullRequest("opened", 31, "f00d", ""))
+	assert.Len(t, listed(t, s), 3)
 }
