@@ -21,6 +21,12 @@ func TestPulseHoldsJobsOnWhatTheMachineSays(t *testing.T) {
 		want   string
 	}{
 		{said: machineSaid{Says: "I am ready for work"}},
+		// "and where we ideally want to be is at I'm almost overloaded for all machines most of the time"
+		{said: machineSaid{Says: "idle"}},
+		{said: machineSaid{Says: "calm"}},
+		{said: machineSaid{Says: "I could pick up work"}},
+		{said: machineSaid{Says: "I'm almost overloaded", Why: "memory waited 6% of the last ten seconds"}, want: "K says I'm almost overloaded: memory waited 6% of the last ten seconds"},
+		{said: machineSaid{Says: "i am overloaded", Why: "work stands still for memory"}, want: "K says i am overloaded: work stands still for memory"},
 		{said: machineSaid{Says: "i am not ready for work", Why: "i am low on battery"}, want: "K says i am not ready for work: i am low on battery"},
 		{said: machineSaid{Says: "i am working", Why: "it builds"}, want: "K says i am working: it builds"},
 		{},

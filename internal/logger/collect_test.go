@@ -76,6 +76,37 @@ func TestALineAwayForTheQuietWindowStartsCountingAgain(t *testing.T) {
 	}
 }
 
+func TestLinesNeverQuietAreKeptNoMoreThanTheBound(t *testing.T) {
+	log, logs, _ := collected(t, zapcore.InfoLevel)
+	core := log.Core().(*collector)
+	for i := range 3 * collectKept {
+		log.Warn("A call into the store was slow", zap.Int("ran_ms", i))
+	}
+	if n := len(core.seen.lines); n > collectKept {
+		t.Fatalf("%d lines kept, want at most %d", n, collectKept)
+	}
+	if n := logs.Len(); n != 3*collectKept {
+		t.Fatalf("%d lines written, want every distinct one: %d", n, 3*collectKept)
+	}
+}
+
+func TestALineLetGoIsWrittenAgainFromItsFirst(t *testing.T) {
+	log, logs, _ := collected(t, zapcore.InfoLevel)
+	log.Warn("plugin did not answer")
+	for i := range collectKept {
+		log.Warn("A call into the store was slow", zap.Int("ran_ms", i))
+	}
+	log.Warn("plugin did not answer")
+
+	last := logs.AllUntimed()[logs.Len()-1]
+	if last.Message != "plugin did not answer" {
+		t.Fatalf("the line after the bound was not written again: last is %q", last.Message)
+	}
+	if _, counted := last.ContextMap()["occurrences"]; counted {
+		t.Fatalf("a line let go was written as a repeat: %v", last.ContextMap())
+	}
+}
+
 func TestEachSinkStillTakesOnlyItsOwnLevels(t *testing.T) {
 	infoCore, infoLogs := observer.New(zapcore.InfoLevel)
 	errorCore, errorLogs := observer.New(zapcore.ErrorLevel)
