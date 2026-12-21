@@ -125,8 +125,8 @@ type SentMark interface {
 	Write(id string) error
 }
 
-// SendBatch is how many rows one file takes, and how many a landing file
-// holds unsent before it sends. Six hours of a namespace taking
+// 「[Opus 5.5] SendBatch is how many rows one file takes, and how many a landing file」
+// 「[Opus 5.5] holds unsent before it sends. Six hours of a namespace taking」
 // a gigabyte a month is 1224 rows, so a send is one file until an outage
 // leaves more behind.
 const SendBatch = 5000
