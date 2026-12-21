@@ -88,8 +88,12 @@ type WorkerPool struct {
 	startTime     time.Time   // Track when daemon started
 	logger        pulseLogger // Structured logger for Pulse operations (shows STARTING/CLOSING levels)
 	mu            sync.Mutex
-	holds         func() string // 「[Opus 5.5] Why the machine is not ready for work (AskMachine); nil where nothing says」
-	held          string        // 「[Opus 5.5] What holds answered last」
+	holds         func() string        // 「[Opus 5.5] Why the machine is not ready for work (AskMachine); nil where nothing says」
+	held          string               // 「[Opus 5.5] What holds answered last」
+	plugins       Plugins              // 「[Opus 5.5] What starts and stops the plugin a job needs (RunPlugins); nil where nothing does」
+	overloaded    func() string        // 「[Opus 5.5] Why the machine wants less done now (RunPlugins)」
+	away          map[string]time.Time // 「[Opus 5.5] Until when the jobs of a handler wait for what they ask (away.go)」
+	needs         pluginNeeds          // 「[Opus 5.5] Which run for a job, and which cannot be started (plugins.go)」
 }
 
 // WorkerPoolConfig contains configuration for the worker pool
@@ -181,6 +185,15 @@ func (wp *WorkerPool) AskMachine(holds func() string) {
 	wp.holds = holds
 }
 
+// 「[Opus 5.5] WorkHeld is why the machine is given no work now, as AskMachine's holds says it; empty」
+// 「[Opus 5.5] where it is ready. For a job that rests between its parts.」
+func (wp *WorkerPool) WorkHeld() string {
+	if wp.holds == nil {
+		return ""
+	}
+	return wp.holds()
+}
+
 // 「[Opus 5.5] machineHolds is whether the machine is not ready for work now, said in the log each」
 // 「[Opus 5.5] time that changes.」
 func (wp *WorkerPool) machineHolds() bool {
@@ -225,11 +238,6 @@ func (wp *WorkerPool) Start() {
 	// row is worse than one running beside it. The failure is not quiet.
 	if err := wp.recoverOrphanedJobs(); err != nil {
 		wp.logger.SugaredLogger.Errorw("Starting with orphaned jobs unrecovered", "error", err)
-	}
-
-	// Check memory pressure and warn if worker count may be too high
-	if warning := wp.checkMemoryPressure(); warning != "" {
-		wp.logger.SugaredLogger.Warnw("Memory pressure warning", "warning", warning, "workers", wp.workers)
 	}
 
 	// Through sacred and counted there. A worker runs a job's executor, which
@@ -491,7 +499,7 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	if waited || wp.machineHolds() {
 		dequeue = wp.queue.DequeueWaited
 	}
-	job, err := dequeue()
+	job, err := dequeue(append(wp.handlersHeld(), wp.handlersAway()...)...)
 	if errors.Is(err, ErrJobNotFound) {
 		// No jobs available
 		return false, nil
@@ -559,13 +567,26 @@ func (wp *WorkerPool) takeNext(waited bool) (ran bool, err error) {
 	execCtx, stop := context.WithCancel(execCtx)
 	defer stop()
 	defer wp.queue.Running(job.ID, stop)()
-	executed := wp.executor.Execute(execCtx, job)
+	executed := wp.execute(execCtx, job)
 	if wp.queue.Cancelled(job.ID) {
 		execDur := time.Since(execStart)
 		wp.writeTaskLog(job.ID, job.HandlerName, "info", fmt.Sprintf("Cancelled after %dms", execDur.Milliseconds()))
 		markSpan(span, sentry.SpanStatusCanceled, "cancelled")
 		return true, nil
 	}
+	if errors.Is(executed, errGivenBack) {
+		markSpan(span, sentry.SpanStatusAborted, "given_back")
+		job.Status, job.UpdatedAt = JobStatusQueued, time.Now()
+		return false, errors.Wrapf(wp.queue.UpdateJob(job), "job %s was not put back on the queue", job.ID)
+	}
+	if errors.Is(executed, ErrAway) && wp.ctx.Err() == nil {
+		wp.wentAway(job.HandlerName, executed)
+		wp.writeTaskLog(job.ID, job.HandlerName, "warn", fmt.Sprintf("Waits again after %dms: %s", time.Since(execStart).Milliseconds(), executed))
+		markSpan(span, sentry.SpanStatusUnavailable, "waits_for_an_answer")
+		job.Status, job.UpdatedAt = JobStatusQueued, time.Now()
+		return false, errors.Wrapf(wp.queue.UpdateJob(job), "job %s was not put back on the queue", job.ID)
+	}
+	wp.answered(job.HandlerName)
 	if err := executed; err != nil {
 		execDur := time.Since(execStart)
 		wp.writeTaskLog(job.ID, job.HandlerName, "error", fmt.Sprintf("Failed after %dms: %s", execDur.Milliseconds(), err))

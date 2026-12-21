@@ -37,7 +37,10 @@ type QNTXServer struct {
 	// nodeDB is what the node knows about itself: its identity, the passkeys at
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
-	nodeDB                *sql.DB
+	nodeDB *sql.DB
+	// 「[Fable 5.2, Opus 5.5] storeOwn is the connection the watch asks the operational store on, and」
+	// 「[Fable 5.2, Opus 5.5] health with it; nil until the watch runs.」
+	storeOwn              atomic.Pointer[storeConnection]
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
@@ -295,9 +298,11 @@ type QNTXServer struct {
 	landingReporter    LandingReporter    // The database per namespace a read is answered from (ADR-037)
 	onReady            func()             // Called once when server is fully ready (routes, DB, listeners)
 
-	// Cached database stats — refreshed every 30s in the background.
-	// Element opens return instantly from cache instead of blocking on 4+ queries.
-	dbStatsCache atomic.Pointer[cachedDBStats]
+	// 「[Opus 5.5] The last count of what the node holds, counted when asked (attestations_counted.go).」
+	counted counted
+	// 「[Opus 5.5] Whether the last attestation the node was asked to write failed to be」
+	// 「[Opus 5.5] stored: health says degraded from what writing found, not from a sweep.」
+	attestationWriteFailed atomic.Bool
 
 	// Probed on a ticker rather than per request, and stamped with when.
 	pluginHealthCache atomic.Pointer[cachedPluginHealth]

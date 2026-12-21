@@ -8,6 +8,14 @@
 //! Each thread gets its own file: `{db}.flight.{thread_id}`
 //! so concurrent operations don't overwrite each other.
 //!
+//! "no, nothing matters in comparison to healhy k, to k up"
+//!
+//! 「[Opus 5.5] The files are in memory (/dev/shm), under the database's whole path, where the」
+//! 「[Opus 5.5] machine has that: they outlive the process, which is all they are for. Beside the」
+//! 「[Opus 5.5] database, a call into the store waited for the disk to take the record of the call」
+//! 「[Opus 5.5] before it, holding its connection: 7.1 s in folio_wait_writeback under the open that」
+//! 「[Opus 5.5] truncates, on k on 2026-12-19, and the node missed its health behind it.」
+//!
 //! Caller attribution: Go sets a thread-local caller tag via
 //! `flight_recorder_set_caller` before issuing FFI calls. The tag
 //! is included in every recorded entry so crashes can be traced
@@ -16,6 +24,7 @@
 use std::cell::RefCell;
 use std::fs::OpenOptions;
 use std::io::Write;
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -28,10 +37,27 @@ thread_local! {
     static CALLER_LEN: RefCell<usize> = const { RefCell::new(0) };
 }
 
+/// 「[Opus 5.5] Where a machine keeps files in memory.」
+const IN_MEMORY: &str = "/dev/shm";
+
+/// 「[Opus 5.5] The base path of the database's records: in memory where the machine has that,」
+/// 「[Opus 5.5] else beside the database.」
+pub fn base_path(database: &str, in_memory: &Path) -> String {
+    let whole = std::fs::canonicalize(database)
+        .map_or_else(|_| database.to_string(), |p| p.display().to_string());
+    let name = format!("{}.flight", whole.trim_start_matches('/').replace('/', "_"));
+    let probe = in_memory.join(format!("{name}.{}", std::process::id()));
+    if std::fs::write(&probe, "").is_ok() && std::fs::remove_file(&probe).is_ok() {
+        return in_memory.join(name).display().to_string();
+    }
+    format!("{database}.flight")
+}
+
 /// Set the base path for flight recorder files.
 /// Called once at store initialization.
-pub fn init(base_path: &str) {
-    if RECORDER_DIR.set(base_path.to_string()).is_err() {
+pub fn init(database: &str) {
+    let base_path = base_path(database, Path::new(IN_MEMORY));
+    if RECORDER_DIR.set(base_path.clone()).is_err() {
         eprintln!(
             "ats-sqlite flight recorder: already recording to {:?}, ignoring {base_path}",
             RECORDER_DIR.get()
@@ -132,4 +158,29 @@ fn try_write(path: &str, entry: &str) -> std::io::Result<()> {
 /// Go's runtime handles SIGBUS/SIGSEGV and produces goroutine dumps.
 pub fn install_crash_handler() {
     // Intentionally empty — we don't intercept signals.
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_is_in_memory_where_the_machine_has_that() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = dir.path().join("shm");
+        std::fs::create_dir(&memory).unwrap();
+        let database = dir.path().join("a").join("qntx.db");
+        std::fs::create_dir(dir.path().join("a")).unwrap();
+        std::fs::write(&database, "").unwrap();
+        let database = database.display().to_string();
+
+        let kept = base_path(&database, &memory);
+        assert!(kept.starts_with(&memory.display().to_string()), "{kept}");
+        assert!(kept.ends_with("_a_qntx.db.flight"), "{kept}");
+        assert_eq!(std::fs::read_dir(&memory).unwrap().count(), 0);
+
+        let beside = base_path(&database, &dir.path().join("none"));
+        assert_eq!(beside, format!("{database}.flight"));
+    }
 }

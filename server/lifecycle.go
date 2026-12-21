@@ -92,8 +92,7 @@ func (s *QNTXServer) startBackgroundServices() {
 		s.startWatcherQueueBroadcaster()
 	}
 
-	// Start database stats cache refresher
-	s.startDBStatsRefresher()
+	s.startSayingSpend()
 	s.startPluginHealthRefresher()
 	s.startHostGauges()
 }
@@ -353,8 +352,26 @@ waiting:
 	// Every namespace sends what its landing file holds before the process
 	// ends. Nothing serves now, so nothing lands after its last send.
 	s.logger.Infow("Closing namespaces; each sends what it holds first")
-	s.held.CloseAll()
-	s.logger.Debugw("Namespaces closed")
+	// 「[Opus 5.5] On K the close went 22 minutes past Ground's last send and said nothing of」
+	// 「[Opus 5.5] it: what is not said is not known. It says it still waits, as the goroutines do.」
+	closed := make(chan struct{})
+	sacred.Go("server.closeNamespaces", func() {
+		s.held.CloseAll()
+		close(closed)
+	})
+	closeStart := time.Now()
+	closing := time.NewTicker(shutdownWaitSaid)
+	defer closing.Stop()
+closingNamespaces:
+	for {
+		select {
+		case <-closed:
+			break closingNamespaces
+		case <-closing.C:
+			s.logger.Infow("Still closing namespaces", "waited", time.Since(closeStart).Round(time.Second))
+		}
+	}
+	s.logger.Infow("Namespaces closed", "took", time.Since(closeStart))
 
 	// Stop config watcher
 	if s.configWatcher != nil {

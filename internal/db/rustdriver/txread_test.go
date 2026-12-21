@@ -26,7 +26,7 @@ func TestAReadInsideATransactionWaitsForNoReadAndSeesItsOwnWrite(t *testing.T) {
 	if store.ReadConnPtr() == nil {
 		t.Fatal("a file store holds a read connection, which this is about")
 	}
-	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead()))
+	db := sql.OpenDB(rustdriver.Connector("", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	t.Cleanup(func() { _ = db.Close() })
 
 	// 「[Opus 5.5] A long read holds the read connection for as long as this test says.」

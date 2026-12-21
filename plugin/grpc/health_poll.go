@@ -136,6 +136,14 @@ func (m *PluginManager) pollAllPlugins(registry *plugin.Registry, services plugi
 		if !ok || pluginState == plugin.StateRestarting || pluginState == plugin.StatePaused {
 			continue
 		}
+		// "like Pulse isnt really plugi start/stop aware"
+		//
+		// 「[Opus 5.5] One Pulse runs for a job is Pulse's to stop. It yields to everything else on the」
+		// 「[Opus 5.5] machine, so it answers late while the machine is busy: on k this ended gaze in the」
+		// 「[Opus 5.5] middle of its job, and began it again beside Pulse (2026-12-19).」
+		if m.PulseStarts(name) {
+			continue
+		}
 
 		// Get the plugin's gRPC client
 		m.mu.RLock()

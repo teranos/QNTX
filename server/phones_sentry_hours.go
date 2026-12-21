@@ -66,7 +66,7 @@ func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.T
 		"start": first.Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
 	if project != everySentryProject {
-		arguments["projectSlug"] = project
+		arguments["projectSlug"] = s.sentryIDOf(project)
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -152,7 +152,7 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
 	if project != everySentryProject {
-		arguments["projectSlug"] = project
+		arguments["projectSlug"] = s.sentryIDOf(project)
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -300,7 +300,7 @@ func perHourNow(hours [sentryHoursDrawn]int, now time.Time) float64 {
 // 「[Fable 5.2] sentryRateOver hours, the fastest now first.」
 func (s *QNTXServer) projectsSending(ctx context.Context, now time.Time) ([]projectSending, error) {
 	sending := []projectSending{}
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		hours, err := s.sentryHours(ctx, project, now)
 		if err != nil {
 			return nil, err

@@ -29,7 +29,7 @@ func LoadPluginsFromRecords(ctx context.Context, manager *PluginManager, records
 	var pluginNames []string
 	var failedPlugins []string
 	for _, record := range known {
-		if !record.Enabled {
+		if !record.Enabled || manager.PulseStarts(record.Name) {
 			continue
 		}
 		launch, err := recordArgs(record)

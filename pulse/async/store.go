@@ -219,11 +219,27 @@ const newestInStatus = `FROM async_ix_jobs WHERE status = ? ORDER BY created_at 
 // 「[Fable 5.1] longestUntouchedInStatus is what has gone longest since anything touched it,」
 // 「[Fable 5.1] read in order from idx_async_ix_jobs_status_updated (090). A job just put」
 // 「[Fable 5.1] back in the queue has a fresh updated_at and so stands behind every other.」
-const longestUntouchedInStatus = `FROM async_ix_jobs WHERE status = ? ORDER BY updated_at ASC LIMIT ?`
+const longestUntouchedInStatus = `FROM async_ix_jobs WHERE status = ?` + exceptHere + ` ORDER BY updated_at ASC LIMIT ?`
 
 // 「[Opus 5.5] waitedLongestUntouched is the same, of the jobs a person waits on alone, read」
 // 「[Opus 5.5] from idx_async_ix_jobs_waited (103).」
-const waitedLongestUntouched = `FROM async_ix_jobs WHERE status = ? AND waited = 1 ORDER BY updated_at ASC LIMIT ?`
+const waitedLongestUntouched = `FROM async_ix_jobs WHERE status = ? AND waited = 1` + exceptHere + ` ORDER BY updated_at ASC LIMIT ?`
+
+// 「[Opus 5.5] exceptHere is where a read leaves out the handlers whose jobs are not taken now.」
+const exceptHere = `/*except*/`
+
+// 「[Opus 5.5] oneQueued is the first queued job of a read, none of the handlers in except.」
+func (s *Store) oneQueued(from string, except []string) ([]*Job, error) {
+	leaves := ""
+	args := []any{JobStatusQueued}
+	if len(except) > 0 {
+		leaves = ` AND handler_name NOT IN (?` + strings.Repeat(", ?", len(except)-1) + `)`
+		for _, handler := range except {
+			args = append(args, handler)
+		}
+	}
+	return s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+strings.Replace(from, exceptHere, leaves, 1), append(args, 1)...)
+}
 
 // 「[Fable 5.1] OldestQueued is the queued job that has waited longest since it was last」
 // 「[Fable 5.1] touched, and ErrJobNotFound when none is queued. The worker takes this one:」
@@ -237,13 +253,13 @@ const waitedLongestUntouched = `FROM async_ix_jobs WHERE status = ? AND waited =
 //
 // 「[Opus 5.5] A job a person waits on is taken first, among those the longest untouched. On k」
 // 「[Opus 5.5] on 2026-12-07 a search fia started stood an hour behind 70 jobs nobody waited on.」
-func (s *Store) OldestQueued() (*Job, error) {
-	jobs, err := s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+waitedLongestUntouched, JobStatusQueued, 1)
+func (s *Store) OldestQueued(except ...string) (*Job, error) {
+	jobs, err := s.oneQueued(waitedLongestUntouched, except)
 	if err != nil {
 		return nil, err
 	}
 	if len(jobs) == 0 {
-		jobs, err = s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+longestUntouchedInStatus, JobStatusQueued, 1)
+		jobs, err = s.oneQueued(longestUntouchedInStatus, except)
 	}
 	if err != nil {
 		return nil, err
@@ -256,8 +272,8 @@ func (s *Store) OldestQueued() (*Job, error) {
 
 // 「[Opus 5.5] OldestWaited is the queued job a person waits on that went longest untouched,」
 // 「[Opus 5.5] and ErrJobNotFound when none is: what the worker kept for them takes.」
-func (s *Store) OldestWaited() (*Job, error) {
-	jobs, err := s.listJobs(`SELECT `+StandardJobSelectColumns()+` `+waitedLongestUntouched, JobStatusQueued, 1)
+func (s *Store) OldestWaited(except ...string) (*Job, error) {
+	jobs, err := s.oneQueued(waitedLongestUntouched, except)
 	if err != nil {
 		return nil, err
 	}

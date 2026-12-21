@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/internal/otlp"
 )
 
 // slowOpThreshold is the duration above which FFI operations are collected.
@@ -50,17 +51,13 @@ func logReadWait(path, caller string, waited time.Duration, heldBy []string) {
 		"file", path, "caller", caller, "waited", waited, "held_by", strings.Join(heldBy, "; "))
 }
 
-const historySize = 60 // 60 x 5min = 5 hours of rolling history
-
 // slowCollector accumulates all slow events (ops and waits) into buckets
 // keyed by operation name. Flushes summaries periodically, suppressing
-// repeats that haven't changed. Keeps a rolling history of snapshots.
+// 「[Opus 5.5] repeats that haven't changed.」
 type slowCollector struct {
 	mu        sync.Mutex
 	buckets   map[string]*bucket
 	lastFlush map[string]bucketSnapshot // previous flush for change detection
-	history   [historySize]map[string]*BucketStats
-	histIdx   int
 	flushOnce sync.Once
 }
 
@@ -74,22 +71,6 @@ type bucket struct {
 type bucketSnapshot struct {
 	count int
 	avg   time.Duration
-}
-
-// BucketStats is the exported snapshot of a single bucket.
-type BucketStats struct {
-	Count int
-	Min   time.Duration
-	Max   time.Duration
-	Avg   time.Duration
-}
-
-// PerformanceSnapshot is the exported rolling history of slow ops and mutex waits.
-type PerformanceSnapshot struct {
-	// Current is the latest flushed window (may be nil if no flush yet).
-	Current map[string]*BucketStats
-	// History is the last N windows (oldest first), each keyed by operation name.
-	History []map[string]*BucketStats
 }
 
 var collector = &slowCollector{
@@ -130,20 +111,6 @@ func (sc *slowCollector) flush() {
 	sc.mu.Lock()
 	snapshot := sc.buckets
 	sc.buckets = make(map[string]*bucket)
-
-	// Store in ring buffer
-	exported := make(map[string]*BucketStats, len(snapshot))
-	for key, b := range snapshot {
-		avg := b.total / time.Duration(b.count)
-		exported[key] = &BucketStats{
-			Count: b.count,
-			Min:   b.min,
-			Max:   b.max,
-			Avg:   avg,
-		}
-	}
-	sc.history[sc.histIdx%historySize] = exported
-	sc.histIdx++
 	sc.mu.Unlock()
 
 	for key, b := range snapshot {
@@ -175,39 +142,6 @@ func (sc *slowCollector) flush() {
 			)
 		}
 	}
-}
-
-// Snapshot returns the rolling performance history. Safe for concurrent use.
-func (sc *slowCollector) Snapshot() PerformanceSnapshot {
-	sc.mu.Lock()
-	defer sc.mu.Unlock()
-
-	var current map[string]*BucketStats
-	var history []map[string]*BucketStats
-
-	n := sc.histIdx
-	n = min(n, historySize)
-
-	for i := 0; i < n; i++ {
-		idx := (sc.histIdx - n + i) % historySize
-		if sc.history[idx] != nil {
-			history = append(history, sc.history[idx])
-		}
-	}
-
-	if len(history) > 0 {
-		current = history[len(history)-1]
-	}
-
-	return PerformanceSnapshot{
-		Current: current,
-		History: history,
-	}
-}
-
-// GetPerformanceSnapshot returns the current rolling performance data.
-func GetPerformanceSnapshot() PerformanceSnapshot {
-	return collector.Snapshot()
 }
 
 // durSimilar returns true if two durations are within 20% of each other.
@@ -258,4 +192,34 @@ var slowOpCount atomic.Int64
 // SlowOpCount returns the total number of slow operations recorded.
 func SlowOpCount() int64 {
 	return slowOpCount.Load()
+}
+
+// "and it can just be qntx-native idea of spants following what sentry and otel gives us."
+//
+// 「[Opus 5.5] keepCheckpoint keeps every checkpoint of a file as a span, its wait for the write」
+// 「[Opus 5.5] mutex apart from its run: on devkq a checkpoint with nothing new took 39985 ms, and」
+// 「[Opus 5.5] every writer waited behind it.」
+func keepCheckpoint(mode, path string, asked, held time.Time, busy, walPages, checkpointed int, err error) {
+	status, message := "Unset", ""
+	if err != nil {
+		status, message = "Error", err.Error()
+	}
+	done := time.Now()
+	otlp.KeepOwn(otlp.Ended{
+		Name:          "checkpoint " + mode,
+		Kind:          "internal",
+		Started:       asked,
+		Ended:         done,
+		Status:        status,
+		StatusMessage: message,
+		Attributes: map[string]any{
+			"db.system.name":                     "sqlite",
+			"qntx.store.file":                    path,
+			"qntx.store.waited_ns":               held.Sub(asked).Nanoseconds(),
+			"qntx.store.ran_ns":                  done.Sub(held).Nanoseconds(),
+			"qntx.checkpoint.busy":               busy,
+			"qntx.checkpoint.wal_pages":          walPages,
+			"qntx.checkpoint.checkpointed_pages": checkpointed,
+		},
+	})
 }

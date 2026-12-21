@@ -24,7 +24,7 @@ func TestASlowCallIsToldWithItsStatement(t *testing.T) {
 	if len(told) != 2 {
 		t.Fatalf("told %d calls, want the 2 past a second: %+v", len(told), told)
 	}
-	if told[0].SQL != "SELECT * FROM async_ix_jobs" || told[0].Waited != 3*time.Second || told[0].Caller != "ops" {
+	if told[0].SQL != "SELECT * FROM async_ix_jobs" || told[0].Waited != 3*time.Second || told[0].Caller != "ops" || !told[0].Asked.Equal(at) {
 		t.Errorf("the call that waited is told as %+v", told[0])
 	}
 	if told[1].Conn != "write" || told[1].Ran != 4*time.Second {

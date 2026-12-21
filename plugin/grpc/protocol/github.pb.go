@@ -1067,9 +1067,6 @@ type GitHubRuns struct {
 	User string `protobuf:"bytes,3,opt,name=user,proto3" json:"user,omitempty"`
 	// 「[Opus 5.5] The systemd slice a runner runs in; empty is the node's own.」
 	Slice string `protobuf:"bytes,4,opt,name=slice,proto3" json:"slice,omitempty"`
-	// 「[Opus 5.5] The most of the machine's time, in percent, the hypervisor may keep from it while a」
-	// 「[Opus 5.5] runner is started.」
-	MaxSteal int32 `protobuf:"varint,5,opt,name=max_steal,json=maxSteal,proto3" json:"max_steal,omitempty"`
 	// 「[Opus 5.5] What the node's last look for a job came to.」
 	Last string `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`
 	// 「[Opus 5.5] The runner this node runs now; empty when none.」
@@ -1134,13 +1131,6 @@ func (x *GitHubRuns) GetSlice() string {
 		return x.Slice
 	}
 	return ""
-}
-
-func (x *GitHubRuns) GetMaxSteal() int32 {
-	if x != nil {
-		return x.MaxSteal
-	}
-	return 0
 }
 
 func (x *GitHubRuns) GetLast() string {
@@ -1565,16 +1555,15 @@ const file_plugin_grpc_protocol_github_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
 	"\x05value\x18\x02 \x01(\v2\x15.protocol.PluginBuildR\x05value:\x028\x01\")\n" +
 	"\rGitHubBacklog\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xb3\x01\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xa7\x01\n" +
 	"\n" +
 	"GitHubRuns\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x16\n" +
 	"\x06labels\x18\x02 \x03(\tR\x06labels\x12\x12\n" +
 	"\x04user\x18\x03 \x01(\tR\x04user\x12\x14\n" +
-	"\x05slice\x18\x04 \x01(\tR\x05slice\x12\x1b\n" +
-	"\tmax_steal\x18\x05 \x01(\x05R\bmaxSteal\x12\x12\n" +
+	"\x05slice\x18\x04 \x01(\tR\x05slice\x12\x12\n" +
 	"\x04last\x18\x06 \x01(\tR\x04last\x12\x18\n" +
-	"\arunning\x18\a \x01(\tR\arunning\">\n" +
+	"\arunning\x18\a \x01(\tR\arunningJ\x04\b\x05\x10\x06R\tmax_steal\">\n" +
 	"\n" +
 	"GitHubFrom\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
