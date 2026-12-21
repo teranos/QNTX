@@ -660,7 +660,7 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 			measure.String(measure.AttrStore, name))
 	}
 	// What each reader has asked the location for is said where every store
-	// that reaches it can be reached: server.saySpend. Said per namespace here, it covered the record stores and
+	// 「[Opus 5.5] that reaches it can be reached: server.saySpend. Said per namespace here, it covered the record stores and」
 	// none of the others.
 	sendOnce := func(last bool) {
 		defer sacred.Said("parquet.send." + name)
