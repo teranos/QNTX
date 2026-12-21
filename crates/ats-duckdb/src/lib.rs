@@ -1047,7 +1047,7 @@ impl Drop for DuckdbStore {
     }
 }
 
-/// The INSERT of one attestation into `table`, which has the attestations table's shape.
+/// 「[Opus 5.5] The INSERT of one attestation into `table`, which has the attestations table's shape.」
 fn insert_into(table: &str) -> String {
     format!(
         "INSERT INTO {table}
@@ -1063,7 +1063,7 @@ fn insert_into(table: &str) -> String {
     )
 }
 
-/// One attestation through a statement `insert_into` prepared.
+/// 「[Opus 5.5] One attestation through a statement `insert_into` prepared.」
 fn insert_with(statement: &mut duckdb::Statement<'_>, attestation: &Attestation) -> Result<()> {
     let attributes_json = if attestation.attributes.is_empty() {
         None
