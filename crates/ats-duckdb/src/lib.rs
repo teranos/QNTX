@@ -508,9 +508,16 @@ impl DuckdbStore {
             "CREATE TEMP TABLE IF NOT EXISTS handed AS SELECT * FROM attestations LIMIT 0;
              DELETE FROM handed;",
         )?;
-        for attestation in attestations {
-            self.insert("handed", attestation)?;
+        // 「[Opus 5.5] One transaction and one statement for the file's rows. One INSERT each,」
+        // 「[Opus 5.5] each its own commit, was a third of a send's time on k: ~11 s a file.」
+        let handing = self.conn.unchecked_transaction()?;
+        {
+            let mut statement = handing.prepare(&insert_into("handed"))?;
+            for attestation in attestations {
+                insert_with(&mut statement, attestation)?;
+            }
         }
+        handing.commit()?;
         let file = format!("{}/{}.parquet", self.prefix, self.stamp()?);
         self.conn.execute_batch(&format!(
             "COPY (SELECT {COLUMNS} FROM handed) TO '{file}' (FORMAT PARQUET);
@@ -521,39 +528,7 @@ impl DuckdbStore {
 
     /// One attestation into `table`, which has the attestations table's shape.
     fn insert(&self, table: &str, attestation: &Attestation) -> Result<()> {
-        let attributes_json = if attestation.attributes.is_empty() {
-            None
-        } else {
-            Some(serde_json::to_string(&attestation.attributes)?)
-        };
-        self.conn.execute(
-            &format!(
-                "INSERT INTO {table}
-                 ({COLUMNS})
-                 VALUES (
-                     ?,
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     ?, ?, ?, ?, ?, ?
-                 )"
-            ),
-            duckdb::params![
-                attestation.id,
-                str_list_json(&attestation.subjects)?,
-                str_list_json(&attestation.predicates)?,
-                str_list_json(&attestation.contexts)?,
-                str_list_json(&attestation.actors)?,
-                attestation.timestamp,
-                attestation.source,
-                attributes_json,
-                attestation.created_at,
-                attestation.signature,
-                attestation.signer_did,
-            ],
-        )?;
-        Ok(())
+        insert_with(&mut self.conn.prepare(&insert_into(table))?, attestation)
     }
 
     /// Compaction as ADR-024 declares it: on a threshold, per namespace.
@@ -1072,6 +1047,45 @@ impl Drop for DuckdbStore {
     }
 }
 
+/// The INSERT of one attestation into `table`, which has the attestations table's shape.
+fn insert_into(table: &str) -> String {
+    format!(
+        "INSERT INTO {table}
+         ({COLUMNS})
+         VALUES (
+             ?,
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             ?, ?, ?, ?, ?, ?
+         )"
+    )
+}
+
+/// One attestation through a statement `insert_into` prepared.
+fn insert_with(statement: &mut duckdb::Statement<'_>, attestation: &Attestation) -> Result<()> {
+    let attributes_json = if attestation.attributes.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&attestation.attributes)?)
+    };
+    statement.execute(duckdb::params![
+        attestation.id,
+        str_list_json(&attestation.subjects)?,
+        str_list_json(&attestation.predicates)?,
+        str_list_json(&attestation.contexts)?,
+        str_list_json(&attestation.actors)?,
+        attestation.timestamp,
+        attestation.source,
+        attributes_json,
+        attestation.created_at,
+        attestation.signature,
+        attestation.signer_did,
+    ])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1264,6 +1278,27 @@ mod tests {
             "the buffer held its own row only"
         );
         assert_eq!(store.count().unwrap(), 3);
+    }
+
+    // 「[Opus 5.5] How long one file's worth takes to write: a send of a landing file is」
+    // 「[Opus 5.5] files of SendBatch rows. Run by hand, with --ignored --nocapture.」
+    #[test]
+    #[ignore]
+    fn a_files_worth_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(&dir);
+        let rows: Vec<Attestation> = (0..5000)
+            .map(|i| {
+                let mut a = sample_attestation(&format!("AS-{i}"));
+                a.attributes
+                    .insert("text".to_string(), serde_json::json!("x".repeat(300)));
+                a
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        assert_eq!(store.write_file(&rows).unwrap(), 5000);
+        println!("5000 rows written in {:?}", started.elapsed());
+        assert_eq!(store.count().unwrap(), 5000);
     }
 
     #[test]
