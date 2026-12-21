@@ -298,9 +298,11 @@ type QNTXServer struct {
 	landingReporter    LandingReporter    // The database per namespace a read is answered from (ADR-037)
 	onReady            func()             // Called once when server is fully ready (routes, DB, listeners)
 
-	// Cached database stats — refreshed every 30s in the background.
-	// Element opens return instantly from cache instead of blocking on 4+ queries.
-	dbStatsCache atomic.Pointer[cachedDBStats]
+	// The last count of what the node holds, counted when asked (attestations_counted.go).
+	counted counted
+	// Whether the last attestation the node was asked to write failed to be
+	// stored: health says degraded from what writing found, not from a sweep.
+	attestationWriteFailed atomic.Bool
 
 	// Probed on a ticker rather than per request, and stamped with when.
 	pluginHealthCache atomic.Pointer[cachedPluginHealth]

@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"github.com/teranos/QNTX/internal/sqlclose"
@@ -48,14 +47,6 @@ type RichSearchResult struct {
 	Warnings       []string          `json:"warnings,omitempty"`        // Non-fatal issues during search
 	Degraded       bool              `json:"degraded,omitempty"`        // Indicates fallback search was used
 	SearchedFields []string          `json:"searched_fields,omitempty"` // Fields that were searched
-}
-
-// RichFieldInfo contains detailed information about a rich string field
-type RichFieldInfo struct {
-	Field       string           `json:"field"`
-	Last        string           `json:"last,omitempty"` // When an attestation last carried this field
-	Over        map[string]int64 `json:"over"`           // When it was carried, by the hour
-	SourceTypes []string         `json:"source_types"`   // Type definitions that include this field
 }
 
 // SearchRichStringFields searches for matches in RichStringFields across attestations.
@@ -339,110 +330,6 @@ func (bs *RichStore) getTypeDefinitions(ctx context.Context) (_ map[string][]str
 func (bs *RichStore) GetDiscoveredRichFields() []string {
 	ctx := context.Background()
 	return bs.buildDynamicRichStringFields(ctx)
-}
-
-// GetRichFieldsWithStats returns the rich string fields, each with when an
-// attestation last carried it and when it was carried by the hour, from the
-// earliest of the latest overAtMost hours anything landed in. Every field is
-// cut at that same hour, so a busy one is not drawn shorter than a quiet one.
-// The most recently carried come first: "The axis of time is more useful than
-// a tally."
-func (bs *RichStore) GetRichFieldsWithStats(overAtMost int) ([]RichFieldInfo, error) {
-	ctx := context.Background()
-
-	// Get type definitions with their fields
-	typeFields, err := bs.getTypeDefinitions(ctx)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to get type definitions")
-	}
-
-	// Build a map of field -> source types
-	fieldSources := make(map[string][]string)
-	for typeName, fields := range typeFields {
-		for _, field := range fields {
-			if _, exists := fieldSources[field]; !exists {
-				fieldSources[field] = []string{}
-			}
-			fieldSources[field] = append(fieldSources[field], typeName)
-		}
-	}
-
-	// No hardcoded defaults - only attested fields
-	if len(fieldSources) == 0 {
-		return []RichFieldInfo{}, nil
-	}
-
-	var since sql.NullString
-	if err := bs.db.QueryRowContext(ctx, `
-		SELECT MIN(bucket) FROM (
-			SELECT DISTINCT strftime('%Y-%m-%dT%H', timestamp) AS bucket
-			FROM attestations WHERE bucket IS NOT NULL
-			ORDER BY bucket DESC LIMIT ?)`, overAtMost).Scan(&since); err != nil {
-		return nil, errors.Wrapf(err, "the latest %d hours anything landed in did not answer", overAtMost)
-	}
-
-	result := []RichFieldInfo{}
-	for field, sources := range fieldSources {
-		carried := fmt.Sprintf(`
-			json_extract(attributes, '$.%s') IS NOT NULL
-			AND json_extract(attributes, '$.%s') != ''
-			AND json_extract(attributes, '$.%s') != 'null'`, field, field, field)
-
-		// Log but don't fail - field might not exist in any attestation
-		over, err := bs.carriedOver(ctx, carried, since.String)
-		if err != nil {
-			bs.logger.Errorw("When a field was carried is unavailable; this field will show no usage rather than unknown usage", "field", field, "error", err)
-		}
-		var last sql.NullString
-		if err := bs.db.QueryRowContext(ctx,
-			"SELECT MAX(strftime('%Y-%m-%dT%H:%M:%SZ', timestamp)) FROM attestations WHERE"+carried,
-		).Scan(&last); err != nil {
-			bs.logger.Errorw("When a field was last carried is unavailable; this field will show no usage rather than unknown usage", "field", field, "error", err)
-		}
-
-		// Sort source types for consistent display
-		sort.Strings(sources)
-
-		result = append(result, RichFieldInfo{
-			Field:       field,
-			Last:        last.String,
-			Over:        over,
-			SourceTypes: sources,
-		})
-	}
-
-	// Most recently carried first, a field never carried last, then by name
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Last != result[j].Last {
-			return result[i].Last > result[j].Last
-		}
-		return result[i].Field < result[j].Field
-	})
-
-	return result, nil
-}
-
-// carriedOver is how many attestations matching a condition landed in each
-// hour from the hour since on.
-func (bs *RichStore) carriedOver(ctx context.Context, condition, since string) (_ map[string]int64, err error) {
-	rows, err := bs.db.QueryContext(ctx,
-		"SELECT strftime('%Y-%m-%dT%H', timestamp) AS bucket, COUNT(*) FROM attestations WHERE"+condition+
-			" AND bucket >= ? GROUP BY bucket", since)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = sqlclose.With(err, rows.Close(), "rows for carriedOver") }()
-
-	over := map[string]int64{}
-	for rows.Next() {
-		var bucket string
-		var held int64
-		if err := rows.Scan(&bucket, &held); err != nil {
-			return nil, err
-		}
-		over[bucket] = held
-	}
-	return over, rows.Err()
 }
 
 // buildDynamicRichStringFields creates a list of searchable fields

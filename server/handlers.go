@@ -332,12 +332,13 @@ func (s *QNTXServer) attestationStoreFailing() bool {
 	if s == nil {
 		return false
 	}
-	cached := s.dbStatsCache.Load()
-	if cached == nil {
-		return false
+	if s.attestationWriteFailed.Load() {
+		return true
 	}
-	_, failed := cached.response["error"]
-	return failed
+	c := &s.counted
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !c.at.IsZero() && c.err != nil
 }
 
 // pluginAction is the answer of the plugins signum's pause, resume, restart,
