@@ -230,7 +230,8 @@ func (s *QNTXServer) yearTokenOf(agent *rootAgent) (string, error) {
 		return "", nil
 	}
 	sealed, holds := as.Attributes[keySealed].(string)
-	if !holds {
+	// 「[Opus 5.6] Claude Code says signed in of any token. One whose year is over is none, so what it says is so.」
+	if !holds || !time.Now().Before(as.Timestamp.Add(yearLoginLasts)) {
 		return "", nil
 	}
 	return s.unsealKey(agent.namespace, sealed)

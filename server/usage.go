@@ -97,6 +97,9 @@ type usageWindow struct {
 type usageClaudeSaid struct {
 	Windows []usageWindow `json:"windows"`
 	Why     string        `json:"why,omitempty"`
+	// 「[Opus 5.6] Logins is each namespace's one-year login; LoginsWhy is why they were not read.」
+	Logins    []yearLogin `json:"logins"`
+	LoginsWhy string      `json:"logins_why,omitempty"`
 }
 
 // 「[Fable 5.2] hourOf is which of the last hours at is in, the last the hour now is in; -1 is none of them.」
@@ -389,6 +392,10 @@ func (s *QNTXServer) HandleUsage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Named("usage").Errorw("What Claude Code says of its week was not read for the Usage element", "error", err)
 		claude = usageClaudeSaid{Windows: []usageWindow{}, Why: err.Error()}
+	}
+	if claude.Logins, err = s.yearLogins(now); err != nil {
+		s.logger.Named("usage").Errorw("The logins to Claude were not read for the Usage element", "error", err)
+		claude.Logins, claude.LoginsWhy = []yearLogin{}, err.Error()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude})
 }
