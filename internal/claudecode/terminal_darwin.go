@@ -16,7 +16,7 @@ func openTerminal() (master, slave *os.File, err error) {
 	if err != nil {
 		return nil, nil, errors.Wrap(err, "this node gave no terminal")
 	}
-	// What TIOCPTYGNAME writes is at most 128 bytes, its size in the request itself.
+	// 「[Opus 5.6] What TIOCPTYGNAME writes is at most 128 bytes, its size in the request itself.」
 	var name [128]byte
 	err = control(master, func(fd int) error {
 		for _, ask := range []struct {
