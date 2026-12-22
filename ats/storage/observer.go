@@ -84,6 +84,42 @@ func NotifyObservers(namespace string, as *types.As) {
 	}
 }
 
+// 「[Opus 5.5] ManyObserver is an observer that takes what was written together as the」
+// 「[Opus 5.5] batch it is, in the order it was written.」
+type ManyObserver interface {
+	OnAttestationsCreated(ases []*types.As)
+}
+
+// "a powerful primitive maybe, or in a way more cohered with QNTX or ATS itself, like very core"
+//
+// 「[Opus 5.5] NotifyObserversMany tells each observer of a namespace of a batch written」
+// 「[Opus 5.5] together, from one goroutine for that observer. A batch started one for each」
+// 「[Opus 5.5] row and each observer; on K, 22 Dec 05:03, 694 of them waited in the touches store.」
+// 「[Opus 5.5] An observer that is no ManyObserver is told of each row in turn, and a row its」
+// 「[Opus 5.5] handler panics on is said and the rows after it are still told.」
+func NotifyObserversMany(namespace string, ases []*types.As) {
+	if len(ases) == 0 {
+		return
+	}
+	for _, observer := range watching(namespace) {
+		name := fmt.Sprintf("observer.%T of %s", observer, namespace)
+		if many, ok := observer.(ManyObserver); ok {
+			sacred.Go(name, func() {
+				many.OnAttestationsCreated(ases)
+			})
+			continue
+		}
+		sacred.Go(name, func() {
+			for _, as := range ases {
+				func() {
+					defer sacred.Said(name)
+					observer.OnAttestationCreated(as)
+				}()
+			}
+		})
+	}
+}
+
 // NotifyObserversSync calls them synchronously in the caller's goroutine.
 // Use for batch operations where spawning per-attestation goroutines would starve the write lock.
 func NotifyObserversSync(namespace string, as *types.As) {

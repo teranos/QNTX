@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -91,5 +94,122 @@ func TestStandingObserverNamesItsNamespace(t *testing.T) {
 	o.OnAttestationCreated(&types.As{ID: "c", Predicates: []string{watcher.CIPushedPredicate}})
 	if len(f.namespaces) != 1 || f.namespaces[0] != "ground" {
 		t.Errorf("the built-in ran in %v, not in the namespace the row landed in", f.namespaces)
+	}
+}
+
+// 「[Opus 5.5] waitingBuiltins holds every built-in until let go, and says how many wait at once.」
+type waitingBuiltins struct {
+	release chan struct{}
+	mu      sync.Mutex
+	waiting int
+}
+
+func (w *waitingBuiltins) ExecuteBuiltin(context.Context, string, *types.As) error {
+	w.mu.Lock()
+	w.waiting++
+	w.mu.Unlock()
+	<-w.release
+	return nil
+}
+
+func (w *waitingBuiltins) now() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.waiting
+}
+
+// 「[Opus 5.5] Two CI pushes in one batch are watched at once: the first push's watch, which」
+// 「[Opus 5.5] waits up to ciWatchCeiling, does not hold the second. A row no standing filter」
+// 「[Opus 5.5] names starts nothing.」
+func TestABatchRunsEachStandingBuiltInOnItsOwn(t *testing.T) {
+	w := &waitingBuiltins{release: make(chan struct{})}
+	defer close(w.release)
+	o := &standingObserver{ctx: context.Background(), builtins: func() watcher.BuiltinExecutor { return w }, logger: zap.NewNop().Sugar()}
+
+	o.OnAttestationsCreated([]*types.As{
+		{ID: "push-1", Predicates: []string{watcher.CIPushedPredicate}},
+		{ID: "nothing-watches-this", Predicates: []string{"something-else"}},
+		{ID: "push-2", Predicates: []string{watcher.CIPushedPredicate}},
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for w.now() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := w.now(); got != 2 {
+		t.Fatalf("%d built-ins waited at once; wanted both pushes watched together", got)
+	}
+}
+
+// 「[Opus 5.5] manyBuiltins takes many for one handler, and records what each path was handed.」
+type manyBuiltins struct {
+	takes   string
+	mu      sync.Mutex
+	one     []string
+	batches [][]string
+}
+
+func (m *manyBuiltins) ExecuteBuiltin(_ context.Context, name string, as *types.As) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.one = append(m.one, name+" "+as.ID)
+	return nil
+}
+
+func (m *manyBuiltins) TakesMany(name string) bool { return name == m.takes }
+
+func (m *manyBuiltins) ExecuteBuiltinMany(_ context.Context, name string, ases []*types.As) error {
+	ids := []string{name}
+	for _, as := range ases {
+		ids = append(ids, as.ID)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.batches = append(m.batches, ids)
+	return nil
+}
+
+func (m *manyBuiltins) seen() ([]string, [][]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.one...), append([][]string(nil), m.batches...)
+}
+
+// 「[Opus 5.5] A built-in that takes many is handed the rows of a batch it fired on at once, in」
+// 「[Opus 5.5] the order written; a CI push in the same batch is still watched on its own.」
+func TestABatchIsHandedWholeToABuiltInThatTakesMany(t *testing.T) {
+	if err := watcher.Stand(storage.Watcher{
+		ID:                "test-standing-takes-many",
+		Filter:            types.AxFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{"test:takes-many"}},
+		ActionType:        storage.ActionTypeBuiltinExecute,
+		ActionData:        `{"handler_name":"test.many"}`,
+		Enabled:           true,
+		MaxFiresPerSecond: 10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := &manyBuiltins{takes: "test.many"}
+	o := &standingObserver{ctx: context.Background(), builtins: func() watcher.BuiltinExecutor { return m }, logger: zap.NewNop().Sugar()}
+
+	o.OnAttestationsCreated([]*types.As{
+		{ID: "m1", Predicates: []string{"test:takes-many"}},
+		{ID: "push", Predicates: []string{watcher.CIPushedPredicate}},
+		{ID: "m2", Predicates: []string{"test:takes-many"}},
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		one, batches := m.seen()
+		if len(one) == 1 && len(batches) == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	one, batches := m.seen()
+	if len(batches) != 1 || strings.Join(batches[0], " ") != "test.many m1 m2" {
+		t.Fatalf("the built-in that takes many was handed %v; wanted [test.many m1 m2] once", batches)
+	}
+	if len(one) != 1 || one[0] != watcher.CIWatchHandlerName+" push" {
+		t.Fatalf("one at a time: %v; wanted the push watched on its own", one)
 	}
 }
