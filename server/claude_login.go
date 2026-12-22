@@ -9,7 +9,9 @@ import (
 	"github.com/teranos/QNTX/internal/claudecode"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	errors "github.com/teranos/sacred-error"
 )
 
 // Signing an agent in to Claude Code is Claude Code's own flow, carried by the
@@ -104,8 +106,21 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 		}
 		err := pending.Finish(code)
 		cancel()
+		// 「[Opus 5.6] A token made is kept, whatever failed after it: it is printed once.」
+		if pending.Token != "" {
+			if kept := s.keepYearToken(ctx, agent.namespace, pending.Token); kept != nil {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: errors.WithSecondaryError(kept, err).Error()}
+			}
+		}
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Param: "code", Says: err.Error()}
+		}
+		// 「[Opus 5.6] Claude Code runs on a token before any other sign-in, so one held from」
+		// 「[Opus 5.6] before would run what the Console was just signed in to pay for.」
+		if pending.Token == "" {
+			if err := s.dropYearToken(ctx, agent); err != nil {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "signed in, and the token " + agent.namespace + " signed in with before was not dropped: " + err.Error()}
+			}
 		}
 		return s.signedIn(ctx, binary, agent, "")
 	}
@@ -125,7 +140,8 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 	// Under the node's own context, not the caller's: the caller leaves, and
 	// the process waits for the code until the window ends.
 	window, cancel := context.WithTimeout(s.ctx, signInWindow)
-	in, err := claudecode.SignIn{Binary: binary, Home: agent.home, Login: agent.login, Billing: sent["billing"]}.Begin(window)
+	in, err := claudecode.SignIn{Binary: binary, Home: agent.home, Login: agent.login, Billing: sent["billing"],
+		Year: agent.login != "" && sent["billing"] != claudecode.BillingConsole}.Begin(window)
 	if err != nil {
 		cancel()
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in did not begin: " + err.Error()}
@@ -159,5 +175,63 @@ func (s *QNTXServer) signedIn(ctx context.Context, binary string, agent *rootAge
 func (s *QNTXServer) claudeStatus(ctx context.Context, binary string, agent *rootAgent) (claudecode.Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, statusWindow)
 	defer cancel()
-	return claudecode.StatusOf(ctx, binary, agent.home, agent.login)
+	token, err := s.yearTokenOf(agent)
+	if err != nil {
+		return claudecode.Status{}, err
+	}
+	return claudecode.StatusOf(ctx, binary, agent.home, agent.login, token)
+}
+
+// 「[Opus 5.6] claudeKeyName is the namespace's key (ADR-051) that is its sign-in to Claude Code for a year.」
+const claudeKeyName = "claude"
+
+// 「[Opus 5.6] keepYearToken seals the token as a key of the namespace, set by whoever signed in.」
+func (s *QNTXServer) keepYearToken(ctx context.Context, namespace, token string) error {
+	admitted, gated := auth.AdmissionFrom(ctx)
+	if !gated {
+		return errors.Newf("the sign-in of %s came through no gate, so nobody is known to have set it", namespace)
+	}
+	sealed, err := s.sealKey(namespace, token)
+	if err != nil {
+		return err
+	}
+	if err := s.setKeyLine(admitted, namespace, claudeKeyName, map[string]any{keySealed: sealed}); err != nil {
+		return err
+	}
+	s.logger.Infow("a namespace signed in to Claude Code for a year", "namespace", namespace, "by", admitted.Identity)
+	return nil
+}
+
+// 「[Opus 5.6] dropYearToken drops the token agent's namespace holds, if it holds one.」
+func (s *QNTXServer) dropYearToken(ctx context.Context, agent *rootAgent) error {
+	held, err := s.yearTokenOf(agent)
+	if err != nil || held == "" {
+		return err
+	}
+	admitted, gated := auth.AdmissionFrom(ctx)
+	if !gated {
+		return errors.Newf("the sign-in of %s came through no gate, so nobody is known to have dropped it", agent.namespace)
+	}
+	return s.setKeyLine(admitted, agent.namespace, claudeKeyName, map[string]any{keyDropped: true})
+}
+
+// 「[Opus 5.6] yearTokenOf is the token agent's namespace signed in with for a year, or empty where」
+// 「[Opus 5.6] it holds none: then its agent runs on the sign-in kept for it (loginHome).」
+func (s *QNTXServer) yearTokenOf(agent *rootAgent) (string, error) {
+	if agent.login == "" {
+		return "", nil
+	}
+	newest, err := s.newestKeys(agent.namespace)
+	if err != nil {
+		return "", err
+	}
+	as, set := newest[claudeKeyName]
+	if !set {
+		return "", nil
+	}
+	sealed, holds := as.Attributes[keySealed].(string)
+	if !holds {
+		return "", nil
+	}
+	return s.unsealKey(agent.namespace, sealed)
 }

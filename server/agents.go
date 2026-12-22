@@ -524,7 +524,9 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 	login := s.loginSigil()
 	login.sigil.Takes = with(login.sigil.Takes...)
 	login.sigil.Http = &protocol.Endpoint{Method: http.MethodPost, Path: at + "/login"}
-	login.sigil.Does = "Signs the namespace's agent in to Claude Code, by Claude Code's own flow, on the subscription of whoever sets it up. " + login.sigil.Does
+	login.sigil.Does = "Signs the namespace's agent in to Claude Code, by Claude Code's own flow, on the subscription of whoever sets it up. Called without a code it begins a sign-in and gives the URL to sign in at; " +
+		"called with the code shown there it finishes the sign-in. On a subscription it lasts a year, sealed as the namespace's key " + claudeKeyName + ", and is never answered. " +
+		"Done by the namespace's owner, ROOT or SUPER."
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "agents",
@@ -692,6 +694,18 @@ func (s *QNTXServer) agentsAm(ctx context.Context, sent sigil.Sent) (any, *proto
 }
 
 func (s *QNTXServer) agentsLogin(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+	// 「[Opus 5.6] The sign-in is the namespace's own, as its keys are: who signs it in is who may」
+	// 「[Opus 5.6] set its agent, and is asked before a token is made that could not be kept.」
+	asked, refused := agentNamespaceOf(ctx, sent)
+	if refused != nil {
+		return nil, refused
+	}
+	if refused := s.mayHandle(asked.admitted, asked.namespace, "the agent of "+asked.namespace+" is signed in"); refused != nil {
+		return nil, refused
+	}
+	if _, err := s.held.Write(asked.admitted, asked.namespace); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a sign-in of " + asked.namespace + " could not be kept: " + err.Error()}
+	}
 	held, refused := s.namespaceAgent(ctx, sent)
 	return then(held, refused, func(held anAgentHeld) (any, *protocol.Refusal) {
 		return s.loginAgent(ctx, s.claudeHarness(), held.agent, sent)

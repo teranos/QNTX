@@ -58,6 +58,21 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		// read on stdin and kept in the config dir. Status reads what is kept.
 		// 「[Opus 5.6] The sign-in is kept where CLAUDE_SECURESTORAGE_CONFIG_DIR says, as 2.1.322 keeps it.」
 		"login=\"${CLAUDE_SECURESTORAGE_CONFIG_DIR:-$CLAUDE_CONFIG_DIR}\"\n" +
+		// 「[Opus 5.6] For a year, in a terminal and nowhere else, as 2.1.322 does it: a code refused」
+		// 「[Opus 5.6] is asked for again, and the token is printed and kept nowhere.」
+		"if [ \"$1\" = setup-token ]; then\n" +
+		"  [ -t 0 ] || exit 0\n" +
+		"  printf '\\033[2G\\033[1mThis\\033[7Gwill\\033[22m\\r\\n\\033[38;5;246m" + standInSignInURL + "\\033[39m\\r\\n'\n" +
+		"  printf 'Paste\\033[8Gcode here if prompted >\\r\\n'\n" +
+		"  read code\n" +
+		"  if [ \"$code\" = bad-code ]; then printf '\\033[38;5;211mOAuth error: Invalid code\\033[39m\\r\\n'; read again; exit 1; fi\n" +
+		"  printf '\\033[33m" + standInToken + "%s\\033[39m\\r\\n' \"$code\"\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"if [ \"$1\" = auth ] && [ \"$2\" = status ] && [ -n \"$CLAUDE_CODE_OAUTH_TOKEN\" ]; then\n" +
+		"  echo '{\"loggedIn\":true,\"authMethod\":\"oauth_token\",\"apiProvider\":\"firstParty\"}'\n" +
+		"  exit 0\n" +
+		"fi\n" +
 		"if [ \"$1\" = auth ]; then\n" +
 		"  if [ \"$2\" = login ]; then\n" +
 		"    echo 'Opening browser to sign in…'\n" +
