@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -271,6 +272,34 @@ func TestASignInKeptUnderAModelBecomesTheNamespaces(t *testing.T) {
 	assert.Equal(t, "the newest", string(kept))
 	assert.NoFileExists(t, newest, "one sign-in is kept in two places")
 	assert.FileExists(t, older, "a sign-in that was not taken was removed")
+}
+
+// 「[Opus 5.6] Asked for by many at once, as after a restart, the newest is still the one kept.」
+func TestTheNewestSignInIsKeptHoweverManyAskAtOnce(t *testing.T) {
+	s, _, _ := runningNamespaceAgents(t)
+	for round := range 20 {
+		namespace := fmt.Sprintf("garden-%d", round)
+		of := filepath.Join(s.agentsDir, namespace)
+		for age, model := range []string{"claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5"} {
+			kept := filepath.Join(of, model, "claude", ".credentials.json")
+			require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+			require.NoError(t, os.WriteFile(kept, []byte(model), 0o600))
+			at := time.Now().Add(-time.Duration(age) * time.Hour)
+			require.NoError(t, os.Chtimes(kept, at, at))
+		}
+		var asked sync.WaitGroup
+		failed := make([]error, 8)
+		for n := range failed {
+			asked.Go(func() { _, failed[n] = s.loginHome(namespace) })
+		}
+		asked.Wait()
+		for _, err := range failed {
+			require.NoError(t, err)
+		}
+		kept, err := os.ReadFile(filepath.Join(of, ".claude-login", ".credentials.json"))
+		require.NoError(t, err)
+		assert.Equal(t, "claude-opus-5-6", string(kept))
+	}
 }
 
 // 「[Opus 5.6] It is signed in through claude login, as its namespace, and what is said to」

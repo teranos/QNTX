@@ -106,6 +106,10 @@ func (s *QNTXServer) loginHome(namespace string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// 「[Opus 5.6] One at a time: a second call that looked before the first moved the newest」
+	// 「[Opus 5.6] would move an older sign-in over it.」
+	s.loginMoves.Lock()
+	defer s.loginMoves.Unlock()
 	login := filepath.Join(of, loginDir)
 	kept := filepath.Join(login, claudecode.Credentials)
 	if _, err := os.Stat(kept); err == nil {
