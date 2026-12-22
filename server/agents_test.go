@@ -240,10 +240,87 @@ func TestAnotherModelIsSignedInAsItsNamespaceIs(t *testing.T) {
 	env := ranWith(t, ran, theRunSaying(t, ran), "env")
 	assert.Contains(t, env, "CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"), "its sessions and settings are its own")
 	assert.Contains(t, env, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+filepath.Join(s.agentsDir, "garden", ".claude-login"))
+	assert.Contains(t, env, "CLAUDE_CODE_OAUTH_TOKEN="+standInToken+"the-code-shown")
 
 	orchard, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "orchard", "harness": "claude", "model": "claude-opus-5-5", "effort": "high", "permission_mode": "dontAsk"})
 	require.Nil(t, refused)
 	assert.False(t, orchard.GetAgent().GetSignedIn(), "one namespace's sign-in is another's")
+}
+
+// "Do you want me to build that next, so a namespace logs in once a year instead of once a month?" "yes"
+//
+// 「[Opus 5.6] The token is a key of the namespace, sealed, and no sigil answers it.」
+func TestANamespaceSignsInForAYear(t *testing.T) {
+	s, ran, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	begun, refused := rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
+	require.Nil(t, refused)
+	assert.Equal(t, standInSignInURL, begun["url"])
+	assert.Equal(t, []string{"setup-token"}, ranWith(t, ran, "0", "args"))
+
+	finished, refused := rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
+	require.Nil(t, refused)
+	assert.Equal(t, true, finished["signed_in"])
+	assert.Equal(t, "oauth_token", finished["auth_method"])
+	assert.NotContains(t, fmt.Sprint(finished), standInToken, "the token was answered")
+
+	kept, err := s.keyValue("garden", claudeKeyName)
+	require.NoError(t, err)
+	assert.Equal(t, standInToken+"the-code-shown", kept)
+	lines, err := s.newestKeys("garden")
+	require.NoError(t, err)
+	assert.NotContains(t, fmt.Sprint(lines[claudeKeyName].Attributes), standInToken, "the token was kept unsealed")
+}
+
+// 「[Opus 5.6] A code refused is said in Claude Code's words, and the sign-in held stays.」
+func TestACodeRefusedForAYearLeavesTheSignInHeld(t *testing.T) {
+	s, _, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	for _, code := range []string{"the-code-shown", "bad-code"} {
+		_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
+		require.Nil(t, refused)
+		_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": code})
+	}
+	require.NotNil(t, refused)
+	assert.Contains(t, refused.GetSays(), "OAuth error: Invalid code")
+	kept, err := s.keyValue("garden", claudeKeyName)
+	require.NoError(t, err)
+	assert.Equal(t, standInToken+"the-code-shown", kept)
+}
+
+// 「[Opus 5.6] The Console pays once it is signed in to: a token held from before is dropped.」
+func TestTheConsoleSignedInToTakesOverFromAYear(t *testing.T) {
+	s, _, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	for _, billing := range []string{"subscription", "console"} {
+		_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "billing": billing})
+		require.Nil(t, refused)
+		_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
+		require.Nil(t, refused)
+	}
+	_, err := s.keyValue("garden", claudeKeyName)
+	assert.ErrorContains(t, err, "was dropped")
+	am, refused := rootAsksAm(s, "am", sigil.Sent{"namespace": "garden", "harness": "claude"})
+	require.Nil(t, refused)
+	assert.Equal(t, "claude.ai", am.GetAgent().GetAuthMethod())
+}
+
+// 「[Opus 5.6] Who acts in a namespace and does not own it signs nobody in there.」
+func TestWhoDoesNotOwnANamespaceDoesNotSignItIn(t *testing.T) {
+	s, ran, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	before, err := os.ReadDir(ran)
+	require.NoError(t, err)
+	_, refused = answeredAs(s, visitor, auth.LevelUser, []string{"garden"}, "login", sigil.Sent{"namespace": "garden"})
+	require.NotNil(t, refused)
+	assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
+	after, err := os.ReadDir(ran)
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a sign-in was begun for somebody who may not")
 }
 
 var opusGarden = sigil.Sent{"namespace": "garden", "harness": "claude", "model": "claude-opus-5-5", "effort": "high", "permission_mode": "dontAsk"}

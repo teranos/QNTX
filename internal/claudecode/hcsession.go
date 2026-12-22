@@ -3,6 +3,8 @@ package claudecode
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -121,6 +123,18 @@ func (s Said) doors() string {
 	return strings.Join(urls, " ")
 }
 
+// 「[Opus 5.6] SignInLabel is the label a session's terminal keeps of the token it was started on:」
+// 「[Opus 5.6] the start of its hash, so a session goes on on the token its namespace holds now.」
+const SignInLabel = "qntx-sign-in"
+
+func (s Said) signIn() string {
+	if s.Token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(s.Token))
+	return hex.EncodeToString(sum[:6])
+}
+
 // 「[Opus 5.5] endedToResume is whether a live session is ended between turns and resumed:」
 // 「[Opus 5.5] one started before the node started that was given other doors than it is」
 // 「[Opus 5.5] now, or one herdr-core never had a status from.」
@@ -190,7 +204,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
 	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
 	doors := s.doors()
-	if live && endedToResume(term, doors, nodeStarted, s.Reached) {
+	if live && (endedToResume(term, doors, nodeStarted, s.Reached) || term.Labels[SignInLabel] != s.signIn()) {
 		if err := core.Call(ctx, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
 			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
@@ -255,7 +269,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, SignInLabel: s.signIn()}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
