@@ -54,19 +54,19 @@ type SigningIn struct {
 	once   sync.Once
 }
 
-// Credentials is the file Claude Code keeps a sign-in in.
+// 「[Opus 5.6] Credentials is the file Claude Code keeps a sign-in in.」
 const Credentials = ".credentials.json"
 
-// loginDirKey names the directory Claude Code keeps its sign-in in, apart from
-// its config dir.
+// 「[Opus 5.6] loginDirKey names the directory Claude Code keeps its sign-in in, apart from」
+// 「[Opus 5.6] its config dir.」
 //
 // 「[Opus 5.6] code.claude.com does not document it. Measured on q in Claude Code 2.1.322,」
 // 「[Opus 5.6] 2026-12-22: two config dirs with one such directory are both signed in by the」
 // 「[Opus 5.6] one .credentials.json there.」
 const loginDirKey = "CLAUDE_SECURESTORAGE_CONFIG_DIR="
 
-// LoginIn is the environment that has Claude Code keep its sign-in in login:
-// nothing for an agent whose sign-in is in its own config dir.
+// 「[Opus 5.6] LoginIn is the environment that has Claude Code keep its sign-in in login:」
+// 「[Opus 5.6] nothing for an agent whose sign-in is in its own config dir.」
 func LoginIn(login string) []string {
 	if login == "" {
 		return nil
@@ -75,7 +75,7 @@ func LoginIn(login string) []string {
 }
 
 // environment is what the process starts with: what a process needs on the
-// box, this agent's own config dir, and where its sign-in is kept.
+// 「[Opus 5.6] box, this agent's own config dir, and where its sign-in is kept.」
 func environment(home, login string) []string {
 	return append(append(agentenv.Carried(), "CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"), "DISABLE_AUTOUPDATER=1"), LoginIn(login)...)
 }
@@ -209,8 +209,8 @@ type Status struct {
 	APIProvider string `json:"apiProvider"`
 }
 
-// StatusOf asks Claude Code whether the agent under home is signed in, its
-// sign-in kept in login, or in its config dir when login is empty. Signed
+// 「[Opus 5.6] StatusOf asks Claude Code whether the agent under home is signed in, its」
+// 「[Opus 5.6] sign-in kept in login, or in its config dir when login is empty. Signed」
 // out, Claude Code says so and exits 1: that exit with its answer is the
 // answer, and an exit 1 with no answer is still a failure.
 func StatusOf(ctx context.Context, binary, home, login string) (Status, error) {
