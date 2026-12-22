@@ -273,7 +273,7 @@ func TestASignInKeptUnderAModelBecomesTheNamespaces(t *testing.T) {
 	assert.FileExists(t, older, "a sign-in that was not taken was removed")
 }
 
-// It is signed in through claude login, as its namespace, and what is said to
+// 「[Opus 5.6] It is signed in through claude login, as its namespace, and what is said to」
 // it is run as the line says and written in the namespace, signed by its own
 // DID: nothing of it lands in system (ADR-026, nothing crosses).
 func TestWhatIsSaidToANamespaceAgentIsWrittenInTheNamespace(t *testing.T) {
