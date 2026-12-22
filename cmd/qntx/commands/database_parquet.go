@@ -683,9 +683,9 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	// What each reader has asked the location for is said where every store
 	// 「[Opus 5.5] that reaches it can be reached: server.saySpend. Said per namespace here, it covered the record stores and」
 	// none of the others.
-	// A send that compacts is the interval's. One that does not is a namespace
-	// closing, or a file's worth waiting: compaction rewrites the namespace's
-	// merged file, and every read and write of it waits meanwhile (ADR-024).
+	// 「[Opus 5.5] A send that compacts is the interval's. One that does not is a namespace」
+	// 「[Opus 5.5] closing, or a file's worth waiting: compaction rewrites the namespace's」
+	// 「[Opus 5.5] merged file, and every read and write of it waits meanwhile (ADR-024).」
 	sendOnce := func(compacts bool) {
 		defer sacred.Said("parquet.send." + name)
 		sends := sendLast

@@ -46,11 +46,7 @@ func (s *RustBackedStore) CreateAttestations(attestations []*types.As) ([]error,
 	if err != nil {
 		return nil, err
 	}
-	for i, as := range attestations {
-		if answers[i] == nil {
-			NotifyObservers(s.namespace, as)
-		}
-	}
+	NotifyObserversMany(s.namespace, written(attestations, answers))
 	return answers, nil
 }
 
@@ -210,9 +206,7 @@ func (s *RustBackedStore) BatchGenerateAndCreateAttestations(ctx context.Context
 		return created, err
 	}
 
-	for _, as := range attestations {
-		NotifyObservers(s.namespace, as)
-	}
+	NotifyObserversMany(s.namespace, attestations)
 
 	return created, nil
 }
