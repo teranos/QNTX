@@ -44,6 +44,11 @@ func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
 	} else {
 		own = append(own, a2a)
 	}
+	if rns, err := s.rnsSignum(); err != nil {
+		s.logger.Errorw("a signum is not served", "signum", "rns", "error", err)
+	} else {
+		own = append(own, rns)
+	}
 	if rooms {
 		own = append(own, s.roomsSignum())
 	}
