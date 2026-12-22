@@ -4,11 +4,13 @@ package server
 // itself (ADR-043). Each change is a new line and the newest line holds.
 
 import (
+	"slices"
 	"time"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -41,6 +43,20 @@ type GitHubSettings struct {
 	RunnerEnabled bool   `json:"runner_enabled"`
 	// WebhookPath is where the App's webhook URL points on the node.
 	WebhookPath string `json:"webhook_path"`
+	// "--> work get's placed into etcd"
+	// 「[Fable 5.2] Backlog is ROOT's line that this node places each job GitHub says waits for」
+	// 「[Fable 5.2] a machine into etcd (github_backlog.go). Off until ROOT turns it on.」
+	Backlog bool `json:"backlog"`
+	// "it was the resource aware part that was really like, important here"
+	// 「[Opus 5.5] Runs is ROOT's line that this node starts runners of one job each, at」
+	// 「[Opus 5.5] RunnerPath, for jobs that wait in etcd (github_runs.go). Off until ROOT turns it on.」
+	Runs bool `json:"runs"`
+	// 「[Opus 5.5] RunsLabels are the labels this machine serves, besides self-hosted.」
+	RunsLabels []string `json:"runs_labels"`
+	// 「[Opus 5.5] RunsUser is who a runner runs as, and RunsSlice the slice it runs in; empty is」
+	// 「[Opus 5.5] the node's own user, and its own slice.」
+	RunsUser  string `json:"runs_user"`
+	RunsSlice string `json:"runs_slice"`
 }
 
 // NodeRecords reads and writes the GITHUB lines.
@@ -61,38 +77,27 @@ func newestLines(s *QNTXServer, subject, kept string) (map[string]*types.As, err
 	if err != nil {
 		return nil, err
 	}
-	newest := map[string]*types.As{}
-	for _, as := range found {
-		if len(as.Predicates) == 0 {
-			continue
-		}
-		name := as.Predicates[0]
-		if held, ok := newest[name]; ok && !as.Timestamp.After(held.Timestamp) {
-			continue
-		}
-		newest[name] = as
-	}
+	newest, _ := newestAndFirst(found)
 	return newest, nil
 }
 
-// 「[Opus 5.5] firstTimes is when each predicate's first line under subject was written.」
-func firstTimes(s *QNTXServer, subject, kept string) (map[string]time.Time, error) {
-	found, err := linesOf(s, subject, kept)
-	if err != nil {
-		return nil, err
-	}
+// 「[Opus 5.5] newestAndFirst is, per predicate of lines, its newest line and when its first was written.」
+func newestAndFirst(lines []*types.As) (map[string]*types.As, map[string]time.Time) {
+	newest := map[string]*types.As{}
 	first := map[string]time.Time{}
-	for _, as := range found {
+	for _, as := range lines {
 		if len(as.Predicates) == 0 {
 			continue
 		}
 		name := as.Predicates[0]
-		if held, ok := first[name]; ok && !as.Timestamp.Before(held) {
-			continue
+		if held, ok := newest[name]; !ok || as.Timestamp.After(held.Timestamp) {
+			newest[name] = as
 		}
-		first[name] = as.Timestamp
+		if held, ok := first[name]; !ok || as.Timestamp.Before(held) {
+			first[name] = as.Timestamp
+		}
 	}
-	return first, nil
+	return newest, first
 }
 
 // 「[Opus 5.5] linesOf is every line the node wrote under subject.」
@@ -133,6 +138,12 @@ func (r NodeRecords) nodeRecord(actor, subject, predicate, context string, attri
 	}); err != nil {
 		return errors.Wrapf(err, "the %s line about %s was not written", subject, predicate)
 	}
+	if subject == activitiesSubject {
+		r.s.activitiesHeld.wrote()
+	}
+	if slices.Contains(watcher.ApprovalPredicates, predicate) {
+		r.s.approvalsHeld.wrote()
+	}
 	measure.Count(measure.AttestationsWritten, 1)
 	return nil
 }
@@ -160,6 +171,28 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 	}
 	if path, ok := as.Attributes["webhook_path"].(string); ok && path != "" {
 		settings.WebhookPath = path
+	}
+	if on, ok := as.Attributes["backlog"].(bool); ok {
+		settings.Backlog = on
+	}
+	if on, ok := as.Attributes["runs"].(bool); ok {
+		settings.Runs = on
+	}
+	switch labels := as.Attributes["runs_labels"].(type) {
+	case []string:
+		settings.RunsLabels = append(settings.RunsLabels, labels...)
+	case []any:
+		for _, label := range labels {
+			if said, ok := label.(string); ok && said != "" {
+				settings.RunsLabels = append(settings.RunsLabels, said)
+			}
+		}
+	}
+	if user, ok := as.Attributes["runs_user"].(string); ok {
+		settings.RunsUser = user
+	}
+	if slice, ok := as.Attributes["runs_slice"].(string); ok {
+		settings.RunsSlice = slice
 	}
 	return settings, nil
 }
@@ -195,6 +228,11 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"runner_path":    settings.RunnerPath,
 		"runner_enabled": settings.RunnerEnabled,
 		"webhook_path":   settings.WebhookPath,
+		"backlog":        settings.Backlog,
+		"runs":           settings.Runs,
+		"runs_labels":    settings.RunsLabels,
+		"runs_user":      settings.RunsUser,
+		"runs_slice":     settings.RunsSlice,
 	})
 }
 

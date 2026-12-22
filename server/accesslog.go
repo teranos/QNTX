@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -117,12 +118,20 @@ func RoutineSpan(s sdktrace.ReadOnlySpan) bool {
 		if status >= http.StatusInternalServerError || (method != http.MethodGet && method != http.MethodHead) {
 			return false
 		}
-		return heartbeatPaths[path] || strings.HasPrefix(path, "/comet/")
+		return heartbeatPaths[path] || polledReads[path] || strings.HasPrefix(path, "/comet/")
 	case trace.SpanKindConsumer:
 		return routineJobs[s.Name()]
 	}
 	return false
 }
+
+// "Optimise efficiency, throughput, performance, stability, dependability."
+//
+// 「[Opus 5.5] polledReads are reads a client polls on purpose that still each get an access line: ramen」
+// 「[Opus 5.5] asks /api/attestations every second and every two, and reads those lines for what took long.」
+// 「[Opus 5.5] As spans, kept one save each, they were all of what T wrote at rest: 1,954 of its newest」
+// 「[Opus 5.5] 2,000 spans, 4,016 KiB in 30 s (2026-12-22).」
+var polledReads = map[string]bool{"/api/attestations": true}
 
 // 「[Sonnet 5.5, Opus 5.5] The attributes otelhttp names a server span's request and answer by.」
 const (
@@ -242,6 +251,7 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 		// one this layer holds never learns it. The sink is where it is written.
 		ctx, seen := auth.WithAdmissionSink(r.Context())
 		ctx, said := withRefusalSaid(ctx)
+		ctx, held := answering.WithHeld(ctx)
 		next(recorder, r.WithContext(withStarted(ctx, start)))
 
 		took := time.Since(start)
@@ -257,6 +267,12 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 
 		// A refusal Sentry is told of is said there, bounded, and not again here.
 		if said.Load() {
+			return
+		}
+
+		// 「[Sonnet 5.5] A node asked for a credential it does not serve answers 404 each time」
+		// 「[Sonnet 5.5] by design: that is the caller's fallback, not the node's fault.」
+		if r.URL.Path == "/api/github/credential" && recorder.status == http.StatusNotFound {
 			return
 		}
 
@@ -281,7 +297,7 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 		// The level and not the identity. Who was admitted is attested into the
 		// system namespace (ADR-030), where it is one record of one admission —
 		// not a provider account id on every request the node ever answers.
-		s.logger.Infow(fmt.Sprintf("http %s %s %d", r.Method, r.URL.Path, recorder.status),
+		fields := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"status", recorder.status,
@@ -290,6 +306,13 @@ func (s *QNTXServer) accessLog(next http.HandlerFunc) http.HandlerFunc {
 			"ip", clientIP(r),
 			"level", seen.LevelName(),
 			"user_agent", r.UserAgent(),
-		)
+		}
+		// 「[Opus 5.5] Why the request was answered no is the Error the line that said no made, held」
+		// 「[Opus 5.5] for this request (answering.Held): its title, its why, and its id in the node's」
+		// 「[Opus 5.5] own record of its errors. Not where it was said: that is in the record by the id.」
+		if made, any := held.Made(); any {
+			fields = append(fields, "error", made.Title(), "why", made.Why(), "error_id", made.ID())
+		}
+		s.logger.Infow(fmt.Sprintf("http %s %s %d", r.Method, r.URL.Path, recorder.status), fields...)
 	}
 }

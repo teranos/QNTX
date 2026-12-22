@@ -276,6 +276,34 @@ func TestASlowOperationalStoreIsWaitedOnAndROOTIsTold(t *testing.T) {
 	}
 }
 
+// 「[Fable 5.2] On k, 2026-12-18, every connection was held by the node's own writers waiting」
+// 「[Fable 5.2] for one slow write, the watch's question waited behind them, and the node ended」
+// 「[Fable 5.2] itself with its store answering (k.sbvh.nl k-down-h006). The watch asks on a」
+// 「[Fable 5.2] connection of its own, and a pool that is taken is not a store that is gone.」
+func TestCallersHoldingEveryConnectionDoNotStopANodeWhoseStoreAnswers(t *testing.T) {
+	s, _ := watchedNode(t)
+	s.nodeDB.SetMaxOpenConns(4)
+	clock, stopped := watching(t, s)
+
+	for range 4 {
+		held, err := s.nodeDB.Conn(context.Background())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, held.Close()) }()
+	}
+	require.Equal(t, s.nodeDB.Stats().MaxOpenConnections, s.nodeDB.Stats().InUse, "a connection is free, and the pool is not taken")
+
+	// 「[Fable 5.2, Opus 5.5] Past the time a store that does not answer is given up on.」
+	for waited := time.Duration(0); waited <= shortPatience.die; waited += shortPatience.every {
+		clock.step(t, shortPatience.every)
+	}
+
+	select {
+	case reason := <-stopped:
+		t.Fatalf("a node whose store answers was stopped because its callers held every connection: %v", reason)
+	default:
+	}
+}
+
 // A store that has not answered in a minute is given up on, and ROOT is told
 // before the process ends.
 func TestAStoreThatDoesNotAnswerInAMinuteStopsTheNodeAndROOTIsTold(t *testing.T) {
@@ -435,4 +463,24 @@ func TestTheHeaviestConnectorIsTurnedAwayWhileTheStoreIsSlow(t *testing.T) {
 		t.Fatalf("ROOT was not told the heaviest connector was let back in: %v", box.subjects())
 	}
 	assert.Equal(t, http.StatusOK, send(heavy), "the heaviest connector was still turned away once the store answered in time")
+}
+
+// "K can be healthy and stable and i know it"
+func TestHealthAsksTheStoreWhileEveryConnectionIsHeld(t *testing.T) {
+	s, _ := watchedNode(t)
+	s.nodeDB.SetMaxOpenConns(4)
+	_, stopped := watching(t, s)
+	require.Eventually(t, func() bool { return s.storeOwn.Load() != nil }, 5*time.Second, time.Millisecond)
+
+	for range 4 {
+		held, err := s.nodeDB.Conn(context.Background())
+		require.NoError(t, err)
+		defer func() { require.NoError(t, held.Close()) }()
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	status, state := s.health(ctx)
+	assert.Equal(t, http.StatusOK, status)
+	assert.NotEqual(t, "down", state)
+	assert.Empty(t, stopped)
 }

@@ -19,6 +19,7 @@ type Config struct {
 	Node       NodeConfig       `mapstructure:"node"`
 	Nodes      NodesConfig      `mapstructure:"nodes"`
 	Laye       LayeConfig       `mapstructure:"laye"`
+	RNS        RNSConfig        `mapstructure:"rns"`
 	Agent      AgentConfig      `mapstructure:"agent"`
 	Collected  CollectedConfig  `mapstructure:"collected"`
 	Etcd       EtcdConfig       `mapstructure:"etcd"`
@@ -62,6 +63,9 @@ type CollectedConfig struct {
 
 type AgentConfig struct {
 	Root NodeAgentConfig `mapstructure:"root"`
+	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
+	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
+	Ground string `mapstructure:"ground"`
 }
 
 // "Let's say that I don't like how it's putting Claude on a pedestal."
@@ -256,6 +260,15 @@ type LayeConfig struct {
 	Origin string `mapstructure:"origin"`
 }
 
+// "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
+
+// 「[Opus 5.5] RNSConfig is the remote-notification-service the rns signum asks」
+// 「[Opus 5.5] (teranos/ios-common proto/rns/v1/rns.proto). Empty, the signum refuses.」
+type RNSConfig struct {
+	// 「[Opus 5.5] Origin is where the service answers, and the audience each call is signed for.」
+	Origin string `mapstructure:"origin"`
+}
+
 // PeerConfig is one peer of the primary.
 type PeerConfig struct {
 	Name string `mapstructure:"name"` // What it is called here.
@@ -311,10 +324,11 @@ type SentryConfig struct {
 	Project      string `mapstructure:"project"`      // The project's slug or id
 
 	// "QNTX can distribute error sentry projects because everything gets sent there anyways"
-	// 「[Opus 5.5] Projects is the DSN of each source's own project (island, page, laye); a source not in it goes to dsn.」
+	// 「[Opus 5.5] Projects is the DSN of each source's own project; a source not in it goes to dsn (sentry_projects.go).」
 	Projects map[string]string `mapstructure:"projects"`
 	// "Set daily limit of 100 errors for the island per day owned by QNTX"
-	// 「[Opus 5.5] PerDay is the most errors a Sentry project takes in a UTC day, by slug, over the node's own (100 each); 0 is none.」
+	// 「[Opus 5.5] PerDay is the most errors a project takes in a UTC day, by the name am.toml gives it (SentryProjects),」
+	// 「[Opus 5.5] over SentryPerDayDefault; 0 is none.」
 	PerDay map[string]int `mapstructure:"per_day"`
 }
 

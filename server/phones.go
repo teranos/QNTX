@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
@@ -204,16 +205,65 @@ func shownAs(shown waitsShown) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// "make the readings and writes about them / 1. less stupid / 2. in mem"
+// 「[Opus 5.5] activitiesHeld is the Live Activities as last read. Every ACTIVITIES line is」
+// 「[Opus 5.5] written by this node through nodeRecord, which lets go of what is held.」
+type activitiesHeld struct {
+	mu sync.Mutex
+	// 「[Opus 5.5] written counts the ACTIVITIES lines written: a read that began before one is not held.」
+	written uint64
+	live    map[string]started
+	held    bool
+}
+
+// 「[Opus 5.5] wrote lets go of what is held, an ACTIVITIES line having been written.」
+func (h *activitiesHeld) wrote() {
+	h.mu.Lock()
+	h.written++
+	h.live, h.held = nil, false
+	h.mu.Unlock()
+}
+
+// 「[Opus 5.5] copyOf is live as a map of the caller's own, which it may change.」
+func copyOf(live map[string]started) map[string]started {
+	out := make(map[string]started, len(live))
+	for token, one := range live {
+		out[token] = one
+	}
+	return out
+}
+
 // activities is every started Live Activity that is not over, by its own token.
 func (s *QNTXServer) activities() (map[string]started, error) {
-	newest, err := newestLines(s, activitiesSubject, "Live Activities")
+	h := &s.activitiesHeld
+	h.mu.Lock()
+	if h.held {
+		live := copyOf(h.live)
+		h.mu.Unlock()
+		return live, nil
+	}
+	began := h.written
+	h.mu.Unlock()
+
+	live, err := s.activitiesRead()
 	if err != nil {
 		return nil, err
 	}
-	first, err := firstTimes(s, activitiesSubject, "Live Activities")
+	h.mu.Lock()
+	if h.written == began {
+		h.live, h.held = copyOf(live), true
+	}
+	h.mu.Unlock()
+	return live, nil
+}
+
+// 「[Opus 5.5] activitiesRead is activities from the ACTIVITIES lines, read once.」
+func (s *QNTXServer) activitiesRead() (map[string]started, error) {
+	lines, err := linesOf(s, activitiesSubject, "Live Activities")
 	if err != nil {
 		return nil, err
 	}
+	newest, first := newestAndFirst(lines)
 	live := map[string]started{}
 	for token, line := range newest {
 		if gone, _ := line.Attributes["gone"].(bool); gone {

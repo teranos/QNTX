@@ -16,7 +16,9 @@ import (
 	"unsafe"
 
 	"github.com/stretchr/testify/assert"
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/server/auth"
+	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -353,6 +355,7 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		served(http.MethodGet, "/am/statusline", 200, 20*time.Millisecond, false),
 		served(http.MethodGet, "/am/version", 200, time.Millisecond, false),
 		served(http.MethodGet, "/api/plugins", 200, time.Millisecond, false),
+		served(http.MethodGet, "/api/attestations", 200, time.Millisecond, false),
 		served(http.MethodGet, "/comet/teranos/QNTX/aarch64-darwin/1", 404, time.Millisecond, false),
 		served(http.MethodHead, "/comet/teranos/QNTX/aarch64-darwin/1", 200, time.Millisecond, false),
 		job("process plugin.update", 300*time.Millisecond, false),
@@ -364,6 +367,8 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		served(http.MethodGet, "/am/statusline", 500, 20*time.Millisecond, true),
 		served(http.MethodGet, "/am/statusline", 200, 3*time.Second, false),
 		served(http.MethodGet, "/api/collected", 200, time.Millisecond, false),
+		served(http.MethodGet, "/api/attestations", 200, 2*time.Second, false),
+		served(http.MethodGet, "/api/attestations", 500, time.Millisecond, true),
 		served(http.MethodPost, "/comet/teranos/QNTX/aarch64-darwin", 200, time.Millisecond, false),
 		served(http.MethodPost, "/api/plugins", 200, time.Millisecond, false),
 		job("process plugin.update", 300*time.Millisecond, true),
@@ -371,5 +376,46 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		job("process vault.sync", time.Millisecond, false),
 	} {
 		assert.False(t, RoutineSpan(sent), "%s was dropped", sent.Name())
+	}
+}
+
+// "for this logline we aren't really saying anything"
+// 「[Opus 5.5] A refusal is one line: the access line, with the request, and with the why the」
+// 「[Opus 5.5] line that said no made of it. Not where it was said: the record has that, by id.」
+func TestARefusalIsSaidOnceWithItsRequestAndItsWhy(t *testing.T) {
+	core, written := observer.New(zapcore.DebugLevel)
+	s := &QNTXServer{pluginRegistry: plugin.GetDefaultRegistry(), logger: zap.New(core).Sugar()}
+
+	made := answering.With("peer", errors.WithDetail(errors.New("K did not answer"), "dial tcp 10.88.0.2:8770: connect: connection refused"), http.StatusBadGateway)
+	handler := s.accessLog(func(w http.ResponseWriter, r *http.Request) {
+		answering.Hold(r.Context(), made)
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/n/K/api/files/", nil))
+
+	if written.Len() != 1 {
+		t.Fatalf("a refusal wrote %d lines, want 1: %v", written.Len(), written.All())
+	}
+	line := written.All()[0]
+	assert.Equal(t, "http GET /n/K/api/files/ 502", line.Message)
+	said := line.ContextMap()
+	assert.Equal(t, "K did not answer", said["error"])
+	assert.Equal(t, "dial tcp 10.88.0.2:8770: connect: connection refused", said["why"])
+	assert.Equal(t, made.ID(), said["error_id"])
+	assert.NotContains(t, said, "location")
+}
+
+// 「[Opus 5.5] A refusal nothing held says what the access line always said, and nothing more.」
+func TestARefusalNothingHeldSaysNoWhy(t *testing.T) {
+	core, written := observer.New(zapcore.DebugLevel)
+	s := &QNTXServer{pluginRegistry: plugin.GetDefaultRegistry(), logger: zap.New(core).Sugar()}
+	handler := s.accessLog(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	handler(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/x", nil))
+
+	if written.Len() != 1 {
+		t.Fatalf("wrote %d lines, want 1", written.Len())
+	}
+	for _, key := range []string{"error", "why", "error_id"} {
+		assert.NotContains(t, written.All()[0].ContextMap(), key)
 	}
 }

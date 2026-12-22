@@ -466,16 +466,6 @@
         "ROOT"
       ]
     },
-    "/api/humans/looked": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
-    "/api/humans/unread": {
-      "x-qntx-reach": [
-        "ROOT"
-      ]
-    },
     "/api/keys/{namespace}": {
       "x-qntx-reach": [
         "ROOT",
@@ -733,6 +723,21 @@
       ]
     },
     "/api/search/semantic": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/skills": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/skills/file": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/skills/read": {
       "x-qntx-reach": [
         "ROOT"
       ]

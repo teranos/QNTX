@@ -75,3 +75,55 @@ func TestBuiltinExecutorNotesAFailureForTheRow(t *testing.T) {
 		t.Fatalf("failure not noted for the row: %+v", failed)
 	}
 }
+
+// 「[Opus 5.5] manyHandler is a handler that takes many, and records each batch's ids.」
+type manyHandler struct {
+	recordingHandler
+	batches [][]string
+}
+
+func (h *manyHandler) ExecuteMany(_ context.Context, jobs []*async.Job) error {
+	var ids []string
+	for _, job := range jobs {
+		var as types.As
+		if err := json.Unmarshal(job.Payload, &as); err != nil {
+			return err
+		}
+		ids = append(ids, as.ID)
+	}
+	h.batches = append(h.batches, ids)
+	return h.refuse
+}
+
+// 「[Opus 5.5] A built-in that takes many is handed a batch's attestations as jobs, in one call and」
+// 「[Opus 5.5] in order; one that does not is not said to, and a failure is noted once for the batch.」
+func TestBuiltinExecutorHandsABatchToAHandlerThatTakesMany(t *testing.T) {
+	reg := async.NewHandlerRegistry()
+	many := &manyHandler{recordingHandler: recordingHandler{name: "test.many"}}
+	reg.Register(many)
+	reg.Register(&recordingHandler{name: "test.one"})
+	var failed []statusline.HandlerFailure
+	ex := &builtinExecutor{registry: reg, noteFailure: func(f statusline.HandlerFailure) { failed = append(failed, f) }}
+
+	if !ex.TakesMany("test.many") || ex.TakesMany("test.one") || ex.TakesMany("nobody.home") {
+		t.Fatal("TakesMany said wrong of test.many, test.one or nobody.home")
+	}
+	ases := []*types.As{{ID: "as-1"}, {ID: "as-2"}, {ID: "as-3"}}
+	if err := ex.ExecuteBuiltinMany(context.Background(), "test.many", ases); err != nil {
+		t.Fatalf("ExecuteBuiltinMany: %v", err)
+	}
+	if len(many.batches) != 1 || len(many.batches[0]) != 3 || many.batches[0][0] != "as-1" || many.batches[0][2] != "as-3" {
+		t.Fatalf("handed %v; wanted [[as-1 as-2 as-3]]", many.batches)
+	}
+	if err := ex.ExecuteBuiltinMany(context.Background(), "test.one", ases); err == nil {
+		t.Fatal("a built-in that does not take many was handed a batch")
+	}
+
+	many.refuse = errors.New("the store is gone")
+	if err := ex.ExecuteBuiltinMany(context.Background(), "test.many", ases); err == nil {
+		t.Fatal("a batch that failed was answered as kept")
+	}
+	if len(failed) != 1 || failed[0].Handler != "test.many" {
+		t.Fatalf("failures noted: %+v; wanted one for test.many", failed)
+	}
+}

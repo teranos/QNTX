@@ -18,6 +18,7 @@ import (
 	"github.com/teranos/QNTX/internal/db/rustdriver"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/nodedid"
+	"github.com/teranos/QNTX/internal/otlp"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -30,7 +31,7 @@ var driverOnce sync.Once
 // it, and a call that holds one names its statement.
 func registerDriver(rustStore *sqlitecgo.RustStore) {
 	driverOnce.Do(func() {
-		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead())
+		rustdriver.Register(rustStore.StorePtr(), rustStore.ReadConnPtr(), rustStore.Mu(), rustStore.MuRead(), rustStore)
 		rustdriver.OnSlowCall(time.Second, func(c rustdriver.SlowCall) {
 			said := []any{"conn", c.Conn, "caller", c.Caller, "waited", c.Waited, "ran", c.Ran, "sql", c.SQL}
 			if c.BegunBy != "" {
@@ -40,8 +41,40 @@ func registerDriver(rustStore *sqlitecgo.RustStore) {
 				said = append(said, "called_by", c.CalledBy)
 			}
 			logger.Logger.Warnw("A call into the store was slow", said...)
+			// "and it can just be qntx-native idea of spants following what sentry and otel gives us."
+			//
+			// 「[Opus 5.5] The slow call is a span the node keeps, beside the request it was slow in.」
+			otlp.KeepOwn(storeCallSpan(c))
 		})
 	})
+}
+
+// 「[Opus 5.5] storeCallSpan is a slow call as a span: from when it asked for its mutex to」
+// 「[Opus 5.5] when Rust was done, with the wait and the run apart, named by its connection.」
+func storeCallSpan(c rustdriver.SlowCall) otlp.Ended {
+	span := otlp.Ended{
+		Name:    "store " + c.Conn,
+		Kind:    "internal",
+		Started: c.Asked,
+		Ended:   c.Asked.Add(c.Waited + c.Ran),
+		Status:  "Unset",
+		Attributes: map[string]any{
+			"db.system.name":       "sqlite",
+			"db.query.text":        c.SQL,
+			"qntx.store.caller":    c.Caller,
+			"qntx.store.waited_ns": c.Waited.Nanoseconds(),
+			"qntx.store.ran_ns":    c.Ran.Nanoseconds(),
+		},
+	}
+	if c.BegunBy != "" {
+		span.Attributes["qntx.store.begun_by"] = c.BegunBy
+		span.Attributes["qntx.store.statements"] = c.Statements
+		span.Attributes["qntx.store.in_statements_ns"] = c.InStatements.Nanoseconds()
+	}
+	if c.CalledBy != "" {
+		span.Attributes["qntx.store.called_by"] = c.CalledBy
+	}
+	return span
 }
 
 // openSqliteDatabase creates the SQLite-backed setup: Rust owns the SQLite
@@ -66,8 +99,8 @@ func openSqliteDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attesta
 
 	// Open *sql.DB through the Rust driver.
 	// MaxOpenConns(4) lets multiple goroutines reach the driver concurrently.
-	// The driver's RustConn is stateless (Close is a no-op) — all connections
-	// delegate to the same Rust store with muWrite/muRead mutex serialization.
+	// 「[Fable 5.2, Opus 5.5] The driver's RustConn is stateless (Close is a no-op): writes go through」
+	// 「[Fable 5.2, Opus 5.5] the store's one write connection, reads through its pool of them.」
 	// With MaxOpenConns(1), reads and writes queue behind each other at the Go
 	// pool layer even though the driver can handle them in parallel via separate
 	// read/write connections (WAL mode). 4 slots eliminate the pool bottleneck.

@@ -62,8 +62,11 @@ func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.T
 		call = s.sentryToolCall
 	}
 	arguments := map[string]any{
-		"dataset": "errors", "projectSlug": project, "interval": "1h",
+		"dataset": "errors", "interval": "1h",
 		"start": first.Format(time.RFC3339), "end": now.Format(time.RFC3339),
+	}
+	if project != everySentryProject {
+		arguments["projectSlug"] = s.sentryIDOf(project)
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -149,7 +152,7 @@ func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now t
 		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
 	if project != everySentryProject {
-		arguments["projectSlug"] = project
+		arguments["projectSlug"] = s.sentryIDOf(project)
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -254,31 +257,31 @@ func runsOutSaid(took int, perHour float64, now time.Time) string {
 // "Slot 1 right side of symbol, leftside of camera inset. / Here is space for two rows of short text"
 // "Sentry Usage / 1200/2000" and, right of the camera, "140 per day / 6 days till quota"
 // 「[Fable 5.2] usageSaid is slot 1 of the expanded island (ios-common, head and side): left of the camera what」
-// 「[Fable 5.2] Sentry took of the quota period, 12 characters a line at most; right of it the rate now by the day」
-// 「[Fable 5.2] and how long until the quota at that rate, 18 at most.」
-func usageSaid(took int, perHour float64, now time.Time) (head, side []string) {
+// 「[Fable 5.2] Sentry took of the quota period, 12 characters a line at most; right of it what Sentry took of」
+// 「[Opus 5.5] the whole organization in the last 24 hours, and how long until the quota at that, 18 at most.」
+func usageSaid(took, perDay int, now time.Time) (head, side []string) {
 	now = now.UTC()
 	_, whole := sentryPeriod(now)
 	again := fmt.Sprintf("%d %s", whole.Day(), whole.Month().String()[:3])
 	head = []string{"Sentry Usage", fmt.Sprintf("%d/%d", took, logger.SentryPerMonth)}
-	perDay := fmt.Sprintf("%.0f per day", perHour*24)
+	said := fmt.Sprintf("%d per day", perDay)
 	left := logger.SentryPerMonth - took
 	switch {
 	case left <= 0:
-		return head, []string{perDay, "out until " + again}
-	case perHour <= 0:
-		return head, []string{perDay, "lasts to " + again}
+		return head, []string{said, "out until " + again}
+	case perDay <= 0:
+		return head, []string{said, "lasts to " + again}
 	}
-	in := time.Duration(float64(left) / perHour * float64(time.Hour))
+	in := time.Duration(float64(left) / float64(perDay) * float64(24*time.Hour))
 	switch {
 	case !now.Add(in).Before(whole):
-		return head, []string{perDay, "lasts to " + again}
+		return head, []string{said, "lasts to " + again}
 	case in < time.Hour:
-		return head, []string{perDay, "out within 1 hour"}
+		return head, []string{said, "out within 1 hour"}
 	case in < 48*time.Hour:
-		return head, []string{perDay, fmt.Sprintf("%d h till quota", int(in.Hours()))}
+		return head, []string{said, fmt.Sprintf("%d h till quota", int(in.Hours()))}
 	}
-	return head, []string{perDay, fmt.Sprintf("%d days till quota", int(in.Hours()/24))}
+	return head, []string{said, fmt.Sprintf("%d days till quota", int(in.Hours()/24))}
 }
 
 // 「[Fable 5.2] perHourNow is a project's rate now: what Sentry took of it over the latest sentryRateOver hours,」
@@ -297,7 +300,7 @@ func perHourNow(hours [sentryHoursDrawn]int, now time.Time) float64 {
 // 「[Fable 5.2] sentryRateOver hours, the fastest now first.」
 func (s *QNTXServer) projectsSending(ctx context.Context, now time.Time) ([]projectSending, error) {
 	sending := []projectSending{}
-	for project := range logger.SentryPerDay() {
+	for _, project := range s.sentryCapped() {
 		hours, err := s.sentryHours(ctx, project, now)
 		if err != nil {
 			return nil, err

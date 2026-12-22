@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/teranos/QNTX/server/auth"
@@ -91,6 +92,18 @@ func (s *QNTXServer) speaksForAPerson(did string) bool {
 type agentDoor struct {
 	url   string
 	grant atomicGrant
+	// 「[Fable 5.2] reached is whether the agent's Claude Code asked for the node's MCP here」
+	// 「[Fable 5.2] since the node started: one that gave up on the node asks no more.」
+	reached atomic.Bool
+}
+
+// 「[Fable 5.2] agentReached is whether the Claude Code of the agent with did reached the node」
+// 「[Fable 5.2] at its door since the node started.」
+func (s *QNTXServer) agentReached(did string) bool {
+	s.doors.mu.Lock()
+	defer s.doors.mu.Unlock()
+	door, open := s.doors.byDID[did]
+	return open && door.reached.Load()
 }
 
 // atomicGrant is the grant a door admits, replaced when the agent is named again.
@@ -171,6 +184,9 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 			if s.served == nil {
 				http.Error(w, "the node does not serve yet", http.StatusServiceUnavailable)
 				return
+			}
+			if r.URL.Path == "/mcp" && strings.HasPrefix(r.UserAgent(), "claude-code/") {
+				door.reached.Store(true)
 			}
 			ctx := auth.ThroughDoor(r.Context(), held)
 			if s.speaksForAPerson(held.DID) {

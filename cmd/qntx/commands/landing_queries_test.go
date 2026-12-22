@@ -4,6 +4,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -92,4 +93,79 @@ func requireAxFinds(t *testing.T, landing *landed, u *namespaces.Universe) {
 	require.NoError(t, err)
 	require.Len(t, found, 1, "the attestation is in %s's file and ax did not find it", u.Name())
 	require.Equal(t, "AS-RIPPLE", found[0].ID)
+}
+
+// 「[Opus 5.5] asksAfter is a record that counts how often it was asked to do what follows a send.」
+type asksAfter struct {
+	parquetRecord
+	asked int
+}
+
+func (r *asksAfter) afterSend(name string) error {
+	r.asked++
+	return r.parquetRecord.afterSend(name)
+}
+
+// 「[Opus 5.5] A namespace that closes has sent what it held, and compacted nothing. A send of a」
+// 「[Opus 5.5] namespace that stays open compacts.」
+func TestAClosingNamespaceSendsAndDoesNotCompact(t *testing.T) {
+	h := openedParquetNode(t)
+	landing := h.landings[duckdbcgo.NamespaceDefault()]
+	kept := &asksAfter{parquetRecord: parquetRecord{h.records[duckdbcgo.NamespaceDefault()]}}
+	says := func(id string) *types.As {
+		return &types.As{
+			ID: id, Subjects: []string{"pond"}, Predicates: []string{"ripples"}, Contexts: []string{"dawn"},
+			Actors: []string{"heron"}, Timestamp: time.Date(2026, 12, 19, 1, 2, 0, 0, time.UTC), Source: "test",
+		}
+	}
+
+	require.NoError(t, landing.CreateAttestation(says("AS-CLOSES")))
+	ended, end := context.WithCancel(context.Background())
+	end()
+	sendEvery(ended, landing, kept, "default", nil)
+	require.Zero(t, landing.unsent.Load())
+	count, err := kept.FileCount()
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	require.Zero(t, kept.asked)
+
+	require.NoError(t, landing.CreateAttestation(says("AS-STAYS")))
+	require.NoError(t, sendAndCompact(landing, kept))
+	require.Equal(t, 1, kept.asked)
+}
+
+// 「[Opus 5.5] A landing file sends once a file's worth waits, and not before: it does not wait for the interval, and compacts nothing.」
+func TestALandingFileSendsOnceAFilesWorthWaits(t *testing.T) {
+	h := openedParquetNode(t)
+	landing := h.landings[duckdbcgo.NamespaceDefault()]
+	record := parquetRecord{h.records[duckdbcgo.NamespaceDefault()]}
+	rows := func(from, n int) []*types.As {
+		many := make([]*types.As, 0, n)
+		for i := from; i < from+n; i++ {
+			many = append(many, &types.As{
+				ID: fmt.Sprintf("AS-%05d", i), Subjects: []string{"pond"}, Predicates: []string{"ripples"}, Contexts: []string{"dawn"},
+				Actors: []string{"heron"}, Timestamp: time.Date(2026, 12, 21, 22, 18, 0, 0, time.UTC), Source: "test",
+			})
+		}
+		return many
+	}
+
+	_, err := landing.CreateAttestations(rows(0, storage.SendBatch-1))
+	require.NoError(t, err)
+	require.Empty(t, landing.filled, "one row short of a file, the sender was told to send")
+	require.NoError(t, landing.CreateAttestation(rows(storage.SendBatch-1, 1)[0]))
+	require.Len(t, landing.filled, 1, "a file's worth waits and the sender was not told")
+
+	running, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	kept := &asksAfter{parquetRecord: record}
+	go sendEvery(running, landing, kept, "default", done)
+	require.Eventually(t, func() bool { return landing.unsent.Load() == 0 }, 60*time.Second, 100*time.Millisecond,
+		"a file's worth waited and was not sent before the interval")
+	stop()
+	<-done
+	count, err := record.FileCount()
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	require.Zero(t, kept.asked, "a file's worth sent, and the namespace was compacted")
 }

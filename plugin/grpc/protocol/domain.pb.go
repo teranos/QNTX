@@ -344,8 +344,11 @@ type InitializeRequest struct {
 	// github_endpoint: GitHubService (github.proto, ADR-043), as the namespace the plugin stands in.
 	// Each call carries auth_token as its authorization metadata, a bearer token.
 	GithubEndpoint *ServiceEndpoint `protobuf:"bytes,21,opt,name=github_endpoint,json=githubEndpoint,proto3" json:"github_endpoint,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 「[Opus 5.5] sigil_endpoint: SigilService (sigils.proto), every sigil the node serves.」
+	// 「[Opus 5.5] Each call carries auth_token.」
+	SigilEndpoint *ServiceEndpoint `protobuf:"bytes,22,opt,name=sigil_endpoint,json=sigilEndpoint,proto3" json:"sigil_endpoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InitializeRequest) Reset() {
@@ -465,6 +468,13 @@ func (x *InitializeRequest) GetMailEndpoint() *ServiceEndpoint {
 func (x *InitializeRequest) GetGithubEndpoint() *ServiceEndpoint {
 	if x != nil {
 		return x.GithubEndpoint
+	}
+	return nil
+}
+
+func (x *InitializeRequest) GetSigilEndpoint() *ServiceEndpoint {
+	if x != nil {
+		return x.SigilEndpoint
 	}
 	return nil
 }
@@ -3275,7 +3285,7 @@ const file_plugin_grpc_protocol_domain_proto_rawDesc = "" +
 	"\fqntx_version\x18\x03 \x01(\tR\vqntxVersion\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x16\n" +
 	"\x06author\x18\x05 \x01(\tR\x06author\x12\x18\n" +
-	"\alicense\x18\x06 \x01(\tR\alicense\"\xd3\x06\n" +
+	"\alicense\x18\x06 \x01(\tR\alicense\"\x95\a\n" +
 	"\x11InitializeRequest\x12,\n" +
 	"\x12ats_store_endpoint\x18\x01 \x01(\tR\x10atsStoreEndpoint\x12%\n" +
 	"\x0equeue_endpoint\x18\x02 \x01(\tR\rqueueEndpoint\x12\x1d\n" +
@@ -3290,7 +3300,8 @@ const file_plugin_grpc_protocol_domain_proto_rawDesc = "" +
 	"\x0fsearch_endpoint\x18\x12 \x01(\v2\x19.protocol.ServiceEndpointR\x0esearchEndpoint\x12@\n" +
 	"\x0efetch_endpoint\x18\x13 \x01(\v2\x19.protocol.ServiceEndpointR\rfetchEndpoint\x12>\n" +
 	"\rmail_endpoint\x18\x14 \x01(\v2\x19.protocol.ServiceEndpointR\fmailEndpoint\x12B\n" +
-	"\x0fgithub_endpoint\x18\x15 \x01(\v2\x19.protocol.ServiceEndpointR\x0egithubEndpoint\x1a9\n" +
+	"\x0fgithub_endpoint\x18\x15 \x01(\v2\x19.protocol.ServiceEndpointR\x0egithubEndpoint\x12@\n" +
+	"\x0esigil_endpoint\x18\x16 \x01(\v2\x19.protocol.ServiceEndpointR\rsigilEndpoint\x1a9\n" +
 	"\vConfigEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\a\x10\x0eJ\x04\b\x11\x10\x12\"Y\n" +
@@ -3634,57 +3645,58 @@ var file_plugin_grpc_protocol_domain_proto_depIdxs = []int32{
 	6,  // 5: protocol.InitializeRequest.fetch_endpoint:type_name -> protocol.ServiceEndpoint
 	6,  // 6: protocol.InitializeRequest.mail_endpoint:type_name -> protocol.ServiceEndpoint
 	6,  // 7: protocol.InitializeRequest.github_endpoint:type_name -> protocol.ServiceEndpoint
-	9,  // 8: protocol.HTTPRequest.headers:type_name -> protocol.HTTPHeader
-	9,  // 9: protocol.HTTPResponse.headers:type_name -> protocol.HTTPHeader
-	1,  // 10: protocol.WebSocketMessage.type:type_name -> protocol.WebSocketMessage.Type
-	39, // 11: protocol.WebSocketMessage.headers:type_name -> protocol.WebSocketMessage.HeadersEntry
-	40, // 12: protocol.HealthResponse.details:type_name -> protocol.HealthResponse.DetailsEntry
-	41, // 13: protocol.ConfigSchemaResponse.fields:type_name -> protocol.ConfigSchemaResponse.FieldsEntry
-	13, // 14: protocol.ConfigFieldSchema.unbounded_below:type_name -> protocol.Unbounded
-	13, // 15: protocol.ConfigFieldSchema.unbounded_above:type_name -> protocol.Unbounded
-	15, // 16: protocol.InitializeResponse.schedules:type_name -> protocol.ScheduleInfo
-	18, // 17: protocol.InitializeResponse.watchers:type_name -> protocol.WatcherRegistration
-	17, // 18: protocol.InitializeResponse.http_routes:type_name -> protocol.RouteInfo
-	44, // 19: protocol.InitializeResponse.signa:type_name -> protocol.Signum
-	0,  // 20: protocol.InitializeResponse.sigils_from:type_name -> protocol.SigilsFrom
-	20, // 21: protocol.ExecuteJobRequest.caller:type_name -> protocol.JobCaller
-	22, // 22: protocol.ExecuteJobResponse.log_entries:type_name -> protocol.JobLogEntry
-	24, // 23: protocol.ElementDefResponse.elements:type_name -> protocol.ElementDef
-	25, // 24: protocol.PluginElements.elements:type_name -> protocol.PluginElement
-	45, // 25: protocol.SigilRow.takes:type_name -> protocol.Param
-	46, // 26: protocol.SigilRow.gives:type_name -> protocol.Field
-	42, // 27: protocol.SigilRow.reach:type_name -> protocol.SigilRow.ReachEntry
-	43, // 28: protocol.PluginInfo.details:type_name -> protocol.PluginInfo.DetailsEntry
-	29, // 29: protocol.PluginInfo.sigils:type_name -> protocol.SigilRow
-	30, // 30: protocol.PluginsList.plugins:type_name -> protocol.PluginInfo
-	31, // 31: protocol.PluginsList.health:type_name -> protocol.PluginHealthProbe
-	33, // 32: protocol.PluginRoute.endpoints:type_name -> protocol.RouteEndpoint
-	34, // 33: protocol.PluginRoutes.routes:type_name -> protocol.PluginRoute
-	14, // 34: protocol.ConfigSchemaResponse.FieldsEntry.value:type_name -> protocol.ConfigFieldSchema
-	28, // 35: protocol.SigilRow.ReachEntry.value:type_name -> protocol.SigilReach
-	2,  // 36: protocol.DomainPluginService.Metadata:input_type -> protocol.Empty
-	5,  // 37: protocol.DomainPluginService.Initialize:input_type -> protocol.InitializeRequest
-	2,  // 38: protocol.DomainPluginService.Shutdown:input_type -> protocol.Empty
-	7,  // 39: protocol.DomainPluginService.HandleHTTP:input_type -> protocol.HTTPRequest
-	10, // 40: protocol.DomainPluginService.HandleWebSocket:input_type -> protocol.WebSocketMessage
-	2,  // 41: protocol.DomainPluginService.Health:input_type -> protocol.Empty
-	2,  // 42: protocol.DomainPluginService.ConfigSchema:input_type -> protocol.Empty
-	2,  // 43: protocol.DomainPluginService.RegisterElements:input_type -> protocol.Empty
-	19, // 44: protocol.DomainPluginService.ExecuteJob:input_type -> protocol.ExecuteJobRequest
-	4,  // 45: protocol.DomainPluginService.Metadata:output_type -> protocol.MetadataResponse
-	16, // 46: protocol.DomainPluginService.Initialize:output_type -> protocol.InitializeResponse
-	3,  // 47: protocol.DomainPluginService.Shutdown:output_type -> protocol.ShutdownResponse
-	8,  // 48: protocol.DomainPluginService.HandleHTTP:output_type -> protocol.HTTPResponse
-	10, // 49: protocol.DomainPluginService.HandleWebSocket:output_type -> protocol.WebSocketMessage
-	11, // 50: protocol.DomainPluginService.Health:output_type -> protocol.HealthResponse
-	12, // 51: protocol.DomainPluginService.ConfigSchema:output_type -> protocol.ConfigSchemaResponse
-	23, // 52: protocol.DomainPluginService.RegisterElements:output_type -> protocol.ElementDefResponse
-	21, // 53: protocol.DomainPluginService.ExecuteJob:output_type -> protocol.ExecuteJobResponse
-	45, // [45:54] is the sub-list for method output_type
-	36, // [36:45] is the sub-list for method input_type
-	36, // [36:36] is the sub-list for extension type_name
-	36, // [36:36] is the sub-list for extension extendee
-	0,  // [0:36] is the sub-list for field type_name
+	6,  // 8: protocol.InitializeRequest.sigil_endpoint:type_name -> protocol.ServiceEndpoint
+	9,  // 9: protocol.HTTPRequest.headers:type_name -> protocol.HTTPHeader
+	9,  // 10: protocol.HTTPResponse.headers:type_name -> protocol.HTTPHeader
+	1,  // 11: protocol.WebSocketMessage.type:type_name -> protocol.WebSocketMessage.Type
+	39, // 12: protocol.WebSocketMessage.headers:type_name -> protocol.WebSocketMessage.HeadersEntry
+	40, // 13: protocol.HealthResponse.details:type_name -> protocol.HealthResponse.DetailsEntry
+	41, // 14: protocol.ConfigSchemaResponse.fields:type_name -> protocol.ConfigSchemaResponse.FieldsEntry
+	13, // 15: protocol.ConfigFieldSchema.unbounded_below:type_name -> protocol.Unbounded
+	13, // 16: protocol.ConfigFieldSchema.unbounded_above:type_name -> protocol.Unbounded
+	15, // 17: protocol.InitializeResponse.schedules:type_name -> protocol.ScheduleInfo
+	18, // 18: protocol.InitializeResponse.watchers:type_name -> protocol.WatcherRegistration
+	17, // 19: protocol.InitializeResponse.http_routes:type_name -> protocol.RouteInfo
+	44, // 20: protocol.InitializeResponse.signa:type_name -> protocol.Signum
+	0,  // 21: protocol.InitializeResponse.sigils_from:type_name -> protocol.SigilsFrom
+	20, // 22: protocol.ExecuteJobRequest.caller:type_name -> protocol.JobCaller
+	22, // 23: protocol.ExecuteJobResponse.log_entries:type_name -> protocol.JobLogEntry
+	24, // 24: protocol.ElementDefResponse.elements:type_name -> protocol.ElementDef
+	25, // 25: protocol.PluginElements.elements:type_name -> protocol.PluginElement
+	45, // 26: protocol.SigilRow.takes:type_name -> protocol.Param
+	46, // 27: protocol.SigilRow.gives:type_name -> protocol.Field
+	42, // 28: protocol.SigilRow.reach:type_name -> protocol.SigilRow.ReachEntry
+	43, // 29: protocol.PluginInfo.details:type_name -> protocol.PluginInfo.DetailsEntry
+	29, // 30: protocol.PluginInfo.sigils:type_name -> protocol.SigilRow
+	30, // 31: protocol.PluginsList.plugins:type_name -> protocol.PluginInfo
+	31, // 32: protocol.PluginsList.health:type_name -> protocol.PluginHealthProbe
+	33, // 33: protocol.PluginRoute.endpoints:type_name -> protocol.RouteEndpoint
+	34, // 34: protocol.PluginRoutes.routes:type_name -> protocol.PluginRoute
+	14, // 35: protocol.ConfigSchemaResponse.FieldsEntry.value:type_name -> protocol.ConfigFieldSchema
+	28, // 36: protocol.SigilRow.ReachEntry.value:type_name -> protocol.SigilReach
+	2,  // 37: protocol.DomainPluginService.Metadata:input_type -> protocol.Empty
+	5,  // 38: protocol.DomainPluginService.Initialize:input_type -> protocol.InitializeRequest
+	2,  // 39: protocol.DomainPluginService.Shutdown:input_type -> protocol.Empty
+	7,  // 40: protocol.DomainPluginService.HandleHTTP:input_type -> protocol.HTTPRequest
+	10, // 41: protocol.DomainPluginService.HandleWebSocket:input_type -> protocol.WebSocketMessage
+	2,  // 42: protocol.DomainPluginService.Health:input_type -> protocol.Empty
+	2,  // 43: protocol.DomainPluginService.ConfigSchema:input_type -> protocol.Empty
+	2,  // 44: protocol.DomainPluginService.RegisterElements:input_type -> protocol.Empty
+	19, // 45: protocol.DomainPluginService.ExecuteJob:input_type -> protocol.ExecuteJobRequest
+	4,  // 46: protocol.DomainPluginService.Metadata:output_type -> protocol.MetadataResponse
+	16, // 47: protocol.DomainPluginService.Initialize:output_type -> protocol.InitializeResponse
+	3,  // 48: protocol.DomainPluginService.Shutdown:output_type -> protocol.ShutdownResponse
+	8,  // 49: protocol.DomainPluginService.HandleHTTP:output_type -> protocol.HTTPResponse
+	10, // 50: protocol.DomainPluginService.HandleWebSocket:output_type -> protocol.WebSocketMessage
+	11, // 51: protocol.DomainPluginService.Health:output_type -> protocol.HealthResponse
+	12, // 52: protocol.DomainPluginService.ConfigSchema:output_type -> protocol.ConfigSchemaResponse
+	23, // 53: protocol.DomainPluginService.RegisterElements:output_type -> protocol.ElementDefResponse
+	21, // 54: protocol.DomainPluginService.ExecuteJob:output_type -> protocol.ExecuteJobResponse
+	46, // [46:55] is the sub-list for method output_type
+	37, // [37:46] is the sub-list for method input_type
+	37, // [37:37] is the sub-list for extension type_name
+	37, // [37:37] is the sub-list for extension extendee
+	0,  // [0:37] is the sub-list for field type_name
 }
 
 func init() { file_plugin_grpc_protocol_domain_proto_init() }

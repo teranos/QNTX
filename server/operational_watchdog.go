@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/sacred"
+	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	errors "github.com/teranos/sacred-error"
 )
@@ -82,6 +83,15 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 	// being waited on, so reading them when it does not answer waits too.
 	sacred.Go("operational.root", func() { s.rememberRoot(root, p.every, clock) })
 
+	own := s.watchConnection()
+	if own != nil {
+		defer func() { sqlclose.Log(own.conn.Close(), s.logger, "the watch's connection to the operational store") }()
+		s.storeOwn.Store(own)
+		defer s.storeOwn.Store(nil)
+	}
+	var queued bool                // What asks the store waits for a connection to it, and that was said.
+	var waitedBefore time.Duration // What the pool's callers had waited in all at the last tick.
+
 	var stalled time.Time // When the store stopped answering within p.sentry; zero while it does.
 	var longest time.Duration
 	var told bool            // ROOT was mailed that the store is not answering, so is mailed when it does.
@@ -94,7 +104,7 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 		}
 
 		asked := clock.Now()
-		took, mailed, err := s.askOperationalStore(p, clock, asked, root.Load, &lastMailed)
+		took, mailed, err := s.askOperationalStore(p, clock, asked, own, root.Load, &lastMailed)
 		told = told || mailed
 		if s.ctx.Err() != nil {
 			return
@@ -111,6 +121,10 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 			}
 			stop(err)
 			return
+		}
+
+		if own != nil {
+			queued, waitedBefore = s.sayTheQueue(p, queued, waitedBefore)
 		}
 
 		if took >= p.sentry {
@@ -137,10 +151,92 @@ func (s *QNTXServer) watchOperationalStore(stop func(reason error), p operationa
 	}
 }
 
-// askOperationalStore pings the operational store and waits up to p.die for
+// 「[Fable 5.2, Opus 5.5] storeConnection is a connection to the operational store that only questions」
+// 「[Fable 5.2, Opus 5.5] of whether it answers are asked on, one at a time.」
+type storeConnection struct {
+	conn  *sql.Conn
+	asked chan struct{}
+}
+
+// 「[Fable 5.2, Opus 5.5] watchConnection is the connection the watch asks the store on, one more than」
+// 「[Fable 5.2, Opus 5.5] the pool had, so that what used the pool has what it had.」
+//
+// 「[Fable 5.2] On k, 2026-12-18, the node ended itself seven times in forty minutes with the」
+// 「[Fable 5.2] store answering. Its four connections were held by keepIssues, keepErrors, the」
+// 「[Fable 5.2] room comments' outbox and the watcher queue, each waiting for the one write a」
+// 「[Fable 5.2] build on the same disk had made slow, and the watch's question waited for a」
+// 「[Fable 5.2] connection behind 40 others for the minute (k.sbvh.nl k-down-h006). The store」
+// 「[Fable 5.2] was never asked: the question ended at the pool.」
+//
+// 「[Fable 5.2, Opus 5.5] A store opened with one connection has none to spare, and is asked through」
+// 「[Fable 5.2, Opus 5.5] the pool as before.」
+func (s *QNTXServer) watchConnection() *storeConnection {
+	had := s.nodeDB.Stats().MaxOpenConnections
+	if had == 1 {
+		return nil
+	}
+	if had > 1 {
+		s.nodeDB.SetMaxOpenConns(had + 1)
+	}
+	own, err := s.nodeDB.Conn(s.ctx)
+	if err != nil {
+		s.logger.Errorw("The watch has no connection of its own to the operational store, and asks through the pool",
+			"error", err, "pool", s.operationalPool().String())
+		return nil
+	}
+	// 「[Opus 5.5] A connection of the pool's is not one of the store's: the driver reads every one through」
+	// 「[Opus 5.5] the store's read connections. This one reads through the one nothing else does.」
+	if err := own.Raw(func(c any) error {
+		if r, ok := c.(interface{ Reserve() }); ok {
+			r.Reserve()
+		}
+		return nil
+	}); err != nil {
+		s.logger.Errorw("The watch's connection to the operational store was not reserved, and waits behind every read", "error", err)
+	}
+	return &storeConnection{conn: own, asked: make(chan struct{}, 1)}
+}
+
+// 「[Fable 5.2, Opus 5.5] askTheStore asks the operational store what it holds, which opens a read on」
+// 「[Fable 5.2, Opus 5.5] it. Through the pool the question is whether a connection comes free: the」
+// 「[Fable 5.2, Opus 5.5] driver has no ping, and nothing is asked of the store.」
+func (s *QNTXServer) askTheStore(ctx context.Context, own *storeConnection) error {
+	if own == nil {
+		return s.nodeDB.PingContext(ctx)
+	}
+	// 「[Fable 5.2, Opus 5.5] One question at a time: health asks on this connection too.」
+	select {
+	case own.asked <- struct{}{}:
+		defer func() { <-own.asked }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	var tables int
+	return own.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master").Scan(&tables)
+}
+
+// 「[Fable 5.2, Opus 5.5] sayTheQueue says when what asks the store has waited p.sentry or more for a」
+// 「[Fable 5.2, Opus 5.5] connection since the last tick, and when that is over. The store answering」
+// 「[Fable 5.2, Opus 5.5] the watch says nothing of them, and they are who a request waits behind.」
+func (s *QNTXServer) sayTheQueue(p operationalPatience, queued bool, before time.Duration) (bool, time.Duration) {
+	pool := s.operationalPool()
+	waited := pool.stats.WaitDuration - before
+	switch {
+	case waited >= p.sentry && !queued:
+		s.logger.Errorw("What asks the operational store waits for a connection to it",
+			"waited_since_last_asked", waited, "pool", pool.String(), "in_the_pool", inThePool())
+		return true, pool.stats.WaitDuration
+	case waited == 0 && queued:
+		s.logger.Infow("What asks the operational store has a connection again", "pool", pool.String())
+		return false, pool.stats.WaitDuration
+	}
+	return queued, pool.stats.WaitDuration
+}
+
+// 「[Fable 5.2, Opus 5.5] askOperationalStore asks the operational store and waits up to p.die for」
 // the answer, saying so at p.sentry and mailing ROOT every p.mailEvery. It says
 // whether ROOT was mailed.
-func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock, asked time.Time, root func() *services.MailRecipient, lastMailed *time.Time) (time.Duration, bool, error) {
+func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock, asked time.Time, own *storeConnection, root func() *services.MailRecipient, lastMailed *time.Time) (time.Duration, bool, error) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 
@@ -149,7 +245,7 @@ func (s *QNTXServer) askOperationalStore(p operationalPatience, clock watchClock
 		var err error
 		defer func() { answered <- err }()
 		defer sacred.Recovered("operational.ping", &err)
-		err = s.nodeDB.PingContext(ctx)
+		err = s.askTheStore(ctx, own)
 	})
 
 	die := clock.After(p.die)

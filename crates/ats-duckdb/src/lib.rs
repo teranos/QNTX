@@ -340,6 +340,11 @@ const COMPACT_AT: usize = 16;
 /// over several runs, each leaving fewer than it found.
 const MERGE_AT_MOST: usize = 250;
 
+/// 「[Opus 5.5] From how many bytes a file is full, and no merge takes it: ADR-024 rewrites the one」
+/// 「[Opus 5.5] file "until that file reaches 1 GB". k's Ground went on past it: every sixteenth small」
+/// 「[Opus 5.5] file had 1.9 GB read and written again, two to three minutes each time.」
+const FULL_AT: u64 = 1_000_000_000;
+
 /// Where the record of a compaction underway sits: beside the files it is
 /// merging, under a name `parquet_glob` skips, so a reader opens the files
 /// alone.
@@ -503,9 +508,16 @@ impl DuckdbStore {
             "CREATE TEMP TABLE IF NOT EXISTS handed AS SELECT * FROM attestations LIMIT 0;
              DELETE FROM handed;",
         )?;
-        for attestation in attestations {
-            self.insert("handed", attestation)?;
+        // 「[Opus 5.5] One transaction and one statement for the file's rows. One INSERT each,」
+        // 「[Opus 5.5] each its own commit, was a third of a send's time on k: ~11 s a file.」
+        let handing = self.conn.unchecked_transaction()?;
+        {
+            let mut statement = handing.prepare(&insert_into("handed"))?;
+            for attestation in attestations {
+                insert_with(&mut statement, attestation)?;
+            }
         }
+        handing.commit()?;
         let file = format!("{}/{}.parquet", self.prefix, self.stamp()?);
         self.conn.execute_batch(&format!(
             "COPY (SELECT {COLUMNS} FROM handed) TO '{file}' (FORMAT PARQUET);
@@ -516,48 +528,38 @@ impl DuckdbStore {
 
     /// One attestation into `table`, which has the attestations table's shape.
     fn insert(&self, table: &str, attestation: &Attestation) -> Result<()> {
-        let attributes_json = if attestation.attributes.is_empty() {
-            None
-        } else {
-            Some(serde_json::to_string(&attestation.attributes)?)
-        };
-        self.conn.execute(
-            &format!(
-                "INSERT INTO {table}
-                 ({COLUMNS})
-                 VALUES (
-                     ?,
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     CAST(? AS VARCHAR[]),
-                     ?, ?, ?, ?, ?, ?
-                 )"
-            ),
-            duckdb::params![
-                attestation.id,
-                str_list_json(&attestation.subjects)?,
-                str_list_json(&attestation.predicates)?,
-                str_list_json(&attestation.contexts)?,
-                str_list_json(&attestation.actors)?,
-                attestation.timestamp,
-                attestation.source,
-                attributes_json,
-                attestation.created_at,
-                attestation.signature,
-                attestation.signer_did,
-            ],
-        )?;
-        Ok(())
+        insert_with(&mut self.conn.prepare(&insert_into(table))?, attestation)
     }
 
     /// Compaction as ADR-024 declares it: on a threshold, per namespace.
     pub fn compact_when_crowded(&self) -> Result<Merged> {
+        self.compact_crowd_under(FULL_AT)
+    }
+
+    /// 「[Opus 5.5] The threshold counts the files a merge may take, so a full one does not bring the」
+    /// 「[Opus 5.5] next merge nearer. The sizes are asked only once there are files enough.」
+    fn compact_crowd_under(&self, full: u64) -> Result<Merged> {
         self.finish_any_compaction()?;
-        if self.parquet_files()?.len() < COMPACT_AT {
+        let files = self.parquet_files()?;
+        if files.len() < COMPACT_AT {
             return Ok(Merged::default());
         }
-        self.compact()
+        let open = self.not_full(files, full)?;
+        if open.len() < COMPACT_AT {
+            return Ok(Merged::default());
+        }
+        self.merge(open)
+    }
+
+    /// 「[Opus 5.5] The files a merge may take: those under `full` bytes, in the order they came.」
+    fn not_full(&self, files: Vec<String>, full: u64) -> Result<Vec<String>> {
+        let mut open = Vec::with_capacity(files.len());
+        for path in files {
+            if self.objects.size(Object::ParquetFiles, &path)? < full {
+                open.push(path);
+            }
+        }
+        Ok(open)
     }
 
     /// How many Parquet files this namespace holds. Against S3, one listing.
@@ -581,7 +583,11 @@ impl DuckdbStore {
     ///
     /// This works on files. Rows in the buffer reach one through `flush`.
     pub fn compact(&self) -> Result<Merged> {
-        let mut sources = self.parquet_files()?;
+        self.merge(self.not_full(self.parquet_files()?, FULL_AT)?)
+    }
+
+    /// 「[Opus 5.5] Merges `sources`, oldest first, into one file.」
+    fn merge(&self, mut sources: Vec<String>) -> Result<Merged> {
         // Oldest first, so a run leaves the newest behind for the next one.
         sources.truncate(MERGE_AT_MOST);
         if sources.len() < 2 {
@@ -1041,6 +1047,45 @@ impl Drop for DuckdbStore {
     }
 }
 
+/// 「[Opus 5.5] The INSERT of one attestation into `table`, which has the attestations table's shape.」
+fn insert_into(table: &str) -> String {
+    format!(
+        "INSERT INTO {table}
+         ({COLUMNS})
+         VALUES (
+             ?,
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             CAST(? AS VARCHAR[]),
+             ?, ?, ?, ?, ?, ?
+         )"
+    )
+}
+
+/// 「[Opus 5.5] One attestation through a statement `insert_into` prepared.」
+fn insert_with(statement: &mut duckdb::Statement<'_>, attestation: &Attestation) -> Result<()> {
+    let attributes_json = if attestation.attributes.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&attestation.attributes)?)
+    };
+    statement.execute(duckdb::params![
+        attestation.id,
+        str_list_json(&attestation.subjects)?,
+        str_list_json(&attestation.predicates)?,
+        str_list_json(&attestation.contexts)?,
+        str_list_json(&attestation.actors)?,
+        attestation.timestamp,
+        attestation.source,
+        attributes_json,
+        attestation.created_at,
+        attestation.signature,
+        attestation.signer_did,
+    ])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1235,6 +1280,27 @@ mod tests {
         assert_eq!(store.count().unwrap(), 3);
     }
 
+    // 「[Opus 5.5] How long one file's worth takes to write: a send of a landing file is」
+    // 「[Opus 5.5] files of SendBatch rows. Run by hand, with --ignored --nocapture.」
+    #[test]
+    #[ignore]
+    fn a_files_worth_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(&dir);
+        let rows: Vec<Attestation> = (0..5000)
+            .map(|i| {
+                let mut a = sample_attestation(&format!("AS-{i}"));
+                a.attributes
+                    .insert("text".to_string(), serde_json::json!("x".repeat(300)));
+                a
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        assert_eq!(store.write_file(&rows).unwrap(), 5000);
+        println!("5000 rows written in {:?}", started.elapsed());
+        assert_eq!(store.count().unwrap(), 5000);
+    }
+
     #[test]
     fn nothing_handed_in_writes_no_file() {
         let dir = tempfile::tempdir().unwrap();
@@ -1308,6 +1374,35 @@ mod tests {
         assert_eq!(store.compact_when_crowded().unwrap().files, COMPACT_AT);
         assert_eq!(store.parquet_files().unwrap().len(), 1);
         assert_eq!(store.count().unwrap(), COMPACT_AT);
+    }
+
+    // 「[Opus 5.5] A full file stays as it is: it is not read, and does not count for the threshold.」
+    #[test]
+    fn a_full_file_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(&dir);
+        written_one_at_a_time(&mut store, 40);
+        store.compact().unwrap();
+        let big = store.parquet_files().unwrap();
+        assert_eq!(big.len(), 1);
+        let full = store.objects.size(Object::ParquetFiles, &big[0]).unwrap();
+
+        for i in 1..COMPACT_AT {
+            store
+                .put(sample_attestation(&format!("AS-after-{i}")))
+                .unwrap();
+            store.flush().unwrap();
+        }
+        assert_eq!(store.parquet_files().unwrap().len(), COMPACT_AT);
+        assert_eq!(store.compact_crowd_under(full).unwrap(), Merged::default());
+
+        store.put(sample_attestation("AS-one-more")).unwrap();
+        store.flush().unwrap();
+        assert_eq!(store.compact_crowd_under(full).unwrap().files, COMPACT_AT);
+        let left = store.parquet_files().unwrap();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0], big[0]);
+        assert_eq!(store.count().unwrap(), 40 + COMPACT_AT);
     }
 
     // A merge wants two files, and answers zero below that.

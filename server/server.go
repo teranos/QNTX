@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/sacred"
 
@@ -36,12 +37,17 @@ type QNTXServer struct {
 	// nodeDB is what the node knows about itself: its identity, the passkeys at
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
-	nodeDB                *sql.DB
+	nodeDB *sql.DB
+	// 「[Fable 5.2, Opus 5.5] storeOwn is the connection the watch asks the operational store on, and」
+	// 「[Fable 5.2, Opus 5.5] health with it; nil until the watch runs.」
+	storeOwn              atomic.Pointer[storeConnection]
 	issuesSeeded          atomic.Bool         // today's issues_seen was read into the ledger, so a write may replace its rows
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
+	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again
+	approvalsHeld         approvalsHeld       // the open approvals as last read, until the node writes an approval line again
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
 	rooms                 roomsSwitch         // Whether the node offers rooms (ADR-057), as the ROOMS line says
 	startedAt             time.Time           // When this process began answering; zero until New runs
@@ -57,6 +63,7 @@ type QNTXServer struct {
 	authHandler           *auth.Handler       // nil when auth.enabled = false
 	authEnabled           bool                // resolved at init, never changes
 	nodeDID               *nodedid.Handler    // node's decentralized identity
+	cluster               *cluster.Cluster    // 「[Fable 5.2] The cluster's key as this node holds it; nil on a node that shares no etcd (cluster_key.go)」
 	harnessBinaries       harnessesHeld       // Each harness the Node Agent runs in, as this node holds its binary, by the harness's name (ADR-048)
 	nodeAgent             *rootAgent          // The Node Agent this node runs; nil when am.toml names none (ADR-048)
 	taskEnds              sync.Mutex          // A Task of the Node Agent ends once: by its turn, a restart or a cancel, whichever is first
@@ -81,10 +88,11 @@ type QNTXServer struct {
 	identityTokensRenewed identityTokens      // Each ROOT agent home whose identity token is renewed
 	collected             *collection         // What agents said to an agent, collected until it is delivered together (collected.go)
 	collectedOnce         sync.Once
-	collectedKeys         collectedKeeper               // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	collectedKeys         collectedKeeper // 「[Opus 5.5] Where what is collected is kept a key for each agent, for a reader to watch (collected_keys_etcd.go); nil is the node's own, or none」
+	backlogKept           backlogKeeper   // 「[Fable 5.2] Where work waits in etcd for a machine (github_backlog.go): the node's etcd once asked for, a stand-in in a test; nil where it names none」
+	backlogOnce           sync.Once
 	shows                 shower                        // How this node reaches a phone (phones.go); Apple's once asked for, a stand-in in a test
 	underGround           groundHomes                   // The homes of the agents that run under ground, built once the node knows its own URL (ADR-050)
-	scrubWith             scrubber                      // A test's scanner in place of ground's (fixtures.go); nil is ground's
 	daemon                *async.WorkerPool             // Background job processor (daemon)
 	scheduleStore         *schedule.Store               // Schedule persistence (shared with ticker)
 	tickerCfg             schedule.TickerConfig         // Ticker configuration (resolved at init)
@@ -130,6 +138,10 @@ type QNTXServer struct {
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
+	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
+	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
+	usage     githubUsage
+	usageAsks usageAsker
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
@@ -183,10 +195,6 @@ type QNTXServer struct {
 	// naming is held from reading who holds a name to writing down who now
 	// does (i name), so two agents asking for one name at once do not both get it.
 	naming sync.Mutex
-	// 「[Fable 5.2] humansLooking is held from reading whose a conversation is to writing down」
-	// 「[Fable 5.2] whose it now is (humans looked), so two looks at once make one human of one」
-	// 「[Fable 5.2] conversation.」
-	humansLooking sync.Mutex
 	// "AND LAYE OWNS IDENTITY"
 	// names is laye's etcd, where names are kept when am.toml names one; nil
 	// keeps them as the node's own lines. seeding brings those lines into it
@@ -288,9 +296,11 @@ type QNTXServer struct {
 	landingReporter    LandingReporter    // The database per namespace a read is answered from (ADR-037)
 	onReady            func()             // Called once when server is fully ready (routes, DB, listeners)
 
-	// Cached database stats — refreshed every 30s in the background.
-	// Element opens return instantly from cache instead of blocking on 4+ queries.
-	dbStatsCache atomic.Pointer[cachedDBStats]
+	// 「[Opus 5.5] The last count of what the node holds, counted when asked (attestations_counted.go).」
+	counted counted
+	// 「[Opus 5.5] Whether the last attestation the node was asked to write failed to be」
+	// 「[Opus 5.5] stored: health says degraded from what writing found, not from a sweep.」
+	attestationWriteFailed atomic.Bool
 
 	// Probed on a ticker rather than per request, and stamped with when.
 	pluginHealthCache atomic.Pointer[cachedPluginHealth]

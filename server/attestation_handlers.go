@@ -868,12 +868,14 @@ func (s *QNTXServer) answerPut(w http.ResponseWriter, createErr error, req *atte
 		return false
 	}
 	if err := createErr; err != nil {
+		s.attestationWriteFailed.Store(true)
 		writeWrappedError(w, s.logger, err,
 			fmt.Sprintf("failed to create attestation %s (subjects: %v, predicates: %v, source: %s)",
 				req.ID, req.Subjects, req.Predicates, req.Source),
 			http.StatusInternalServerError)
 		return false
 	}
+	s.attestationWriteFailed.Store(false)
 	return true
 }
 

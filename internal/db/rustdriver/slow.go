@@ -28,6 +28,9 @@ type SlowCall struct {
 	Waited time.Duration
 	// Ran is the time spent inside Rust, or a transaction's whole hold.
 	Ran time.Duration
+	// 「[Opus 5.5] Asked is when the call asked for its connection's mutex, or when a」
+	// 「[Opus 5.5] transaction took hold of it.」
+	Asked time.Time
 
 	// "why wont you do you fucking job"
 	//
@@ -77,7 +80,7 @@ func timed(conn, caller, sql string, asked, held, done time.Time) {
 	if waited < w.after && ran < w.after {
 		return
 	}
-	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran,
+	w.tell(SlowCall{Conn: conn, Caller: caller, SQL: sql, Waited: waited, Ran: ran, Asked: asked,
 		CalledBy: calledBy(outsideDriver())})
 }
 
@@ -92,7 +95,7 @@ func timedTx(caller, sql string, tx *txHold, done time.Time) {
 	if ran < w.after {
 		return
 	}
-	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran,
+	w.tell(SlowCall{Conn: "write", Caller: caller, SQL: sql, Ran: ran, Asked: tx.held,
 		BegunBy: calledBy(tx.begunBy), Statements: tx.statements, InStatements: tx.inStatements})
 }
 
