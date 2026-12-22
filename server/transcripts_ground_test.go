@@ -99,7 +99,7 @@ func TestATranscriptIsReadByNameFromTheGroundNamespace(t *testing.T) {
 func TestASessionTheGroundNamespaceDoesNotHoldIsReadHere(t *testing.T) {
 	ask, asked := groundsNode(t, holding(t))
 	assert.Equal(t, []string{"s-1"}, sessionsRead(t, ask("?session=s-1")))
-	require.NotEmpty(t, *asked)
+	require.Len(t, *asked, 1)
 	assert.Equal(t, "s-1", (*asked)[0].Query().Get("session"), "the ground namespace is asked first")
 }
 
@@ -131,7 +131,7 @@ func TestAnAnswerThatIsNoErrorIsSaidWhole(t *testing.T) {
 	})
 	w := ask("?session=s-1")
 	assert.Equal(t, http.StatusInternalServerError, w.Code, "a ground namespace that did not answer is not one that holds nothing")
-	assert.Contains(t, w.Body.String(), "K answered 502: the proxy is out")
+	assert.Contains(t, w.Body.String(), "K/Ground answered 502: the proxy is out")
 }
 
 // 「[Opus 5.6] A node with no such peer refuses a name it cannot look up.」

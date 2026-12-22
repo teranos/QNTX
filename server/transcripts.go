@@ -13,6 +13,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -214,14 +215,14 @@ func (s *QNTXServer) transcriptsOfGround(caller *http.Request, peer auth.Client,
 	}
 	asked := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, groundTranscriptsPath+"?"+asking.Encode(), transcriptAskWithin, transcriptAskBytes)
 	if asked.Err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: asked.Err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: peer.Label + "/" + groundNamespace + ": " + asked.Err.Error()}
 	}
 	if asked.Status != http.StatusOK {
 		return nil, refusedByPeer(asked)
 	}
 	held := &protocol.Transcripts{}
 	if err := protojson.Unmarshal(asked.Body, held); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: peer.Label + " answered what is no transcript: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: peer.Label + "/" + groundNamespace + " answered what is no transcript: " + err.Error()}
 	}
 	return held, nil
 }
@@ -232,7 +233,7 @@ func refusedByPeer(asked auth.PeerAnswer) *protocol.Refusal {
 	why := whyOf(int32(asked.Status))
 	var made errors.Error
 	if err := json.Unmarshal(asked.Body, &made); err != nil {
-		return &protocol.Refusal{Why: why, Says: asked.Name + " answered " + strconv.Itoa(asked.Status) + ": " + string(asked.Body)}
+		return &protocol.Refusal{Why: why, Says: asked.Name + "/" + groundNamespace + " answered " + strconv.Itoa(asked.Status) + ": " + string(asked.Body)}
 	}
 	if code, coded := made.Code(); coded && slices.Contains(kindsOfNo, code.Reason) {
 		why = code.Reason
@@ -262,6 +263,10 @@ func (s *QNTXServer) transcriptAtPeers(caller *http.Request, session string) (an
 	var unasked []string
 	for _, peer := range s.authHandler.Peers() {
 		for _, namespace := range peer.Namespaces {
+			// 「[Opus 5.6] It was asked first (transcriptsOfGround), and holds none.」
+			if slug.Of(namespace) == slug.Of(groundNamespace) {
+				continue
+			}
 			asked := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, namespace, path, transcriptAskWithin, transcriptAskBytes)
 			if asked.Err != nil {
 				unasked = append(unasked, peer.Label+"/"+namespace+": "+asked.Err.Error())
