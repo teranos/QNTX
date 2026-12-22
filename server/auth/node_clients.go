@@ -225,10 +225,14 @@ func peerOrigin(did, field, written string) (*url.URL, error) {
 }
 
 // peerNamed is the peer nodes.peers calls name, or false.
+//
+// "to me it feels like k should own my Media Assets"
+// 「[Fable 5.2] A peer is found by its name in any case. Q calls the peer K, l held 17 files for k, and」
+// 「[Fable 5.2] every ten minutes Q answered each "no peer is called k" (2026-12-22): none was brought.」
 func (h *Handler) peerNamed(name string) (Client, bool) {
 	// By the name nodes.peers gives it, or by its did:key.
 	for _, peer := range h.nodes {
-		if peer.Label == name || peer.DID == name {
+		if strings.EqualFold(peer.Label, name) || peer.DID == name {
 			return peer, true
 		}
 	}

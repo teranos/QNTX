@@ -140,8 +140,11 @@ func (h *Handler) BringFileToPeer(ctx context.Context, to, filename string, cont
 	if err != nil {
 		return 0, nil, errors.Wrapf(err, "the primary named no origin for %s", to)
 	}
-	if direct, named := h.direct[to]; named {
-		origin = direct
+	// 「[Fable 5.2] The way of its own is found as the primary finds the peer: by its name in any case.」
+	for name, direct := range h.direct {
+		if strings.EqualFold(name, to) {
+			origin = direct
+		}
 	}
 
 	var body bytes.Buffer
