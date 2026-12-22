@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,7 +66,13 @@ func loggedIn(t *testing.T, s *QNTXServer, in gardens, namespace, who string, at
 	t.Helper()
 	sealed, err := s.sealKey(namespace, standInToken+at.Format(time.RFC3339))
 	require.NoError(t, err)
-	require.NoError(t, in.store[namespace].CreateAttestation(&types.As{ID: "AS-" + namespace + at.Format("20060102150405"),
+	loggedInOn(t, in, namespace, who, sealed, at)
+}
+
+// 「[Opus 5.6] loggedInOn is the line of a login that holds sealed.」
+func loggedInOn(t *testing.T, in gardens, namespace, who, sealed string, at time.Time) {
+	t.Helper()
+	require.NoError(t, in.store[strings.ToLower(namespace)].CreateAttestation(&types.As{ID: "AS-" + namespace + at.Format("20060102150405"),
 		Subjects: []string{keyLineSubject}, Predicates: []string{claudeKeyName}, Contexts: []string{namespace}, Actors: []string{who},
 		Timestamp: at, CreatedAt: at, Source: "keys", Attributes: map[string]any{keySealed: sealed}}))
 }
@@ -166,4 +173,29 @@ func TestALoginThatEndedIsNoLogin(t *testing.T) {
 	assert.False(t, signedIn())
 	loggedIn(t, s, in, "garden", gardener, time.Now().Add(-yearLoginLasts+time.Hour))
 	assert.True(t, signedIn())
+}
+
+// 「[Opus 5.6] Clean logged in on 2026-12-22 and was asked for as clean after a restart: it said it was not signed in.」
+func TestALoginIsItsNamespacesHoweverTheNameIsWritten(t *testing.T) {
+	s, _, in := mailingAboutLogins(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	loggedIn(t, s, in, "Garden", gardener, time.Now())
+	am, refused := rootAsksAm(s, "am", sigil.Sent{"namespace": "garden", "harness": "claude"})
+	require.Nil(t, refused)
+	assert.Empty(t, am.GetAgent().GetNotReady())
+	assert.True(t, am.GetAgent().GetSignedIn())
+}
+
+// 「[Opus 5.6] A login that does not open is no sign-out: the agent says why it is not known.」
+func TestALoginThatDoesNotOpenIsSaid(t *testing.T) {
+	s, _, in := mailingAboutLogins(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	sealed, err := s.sealKey("orchard", standInToken)
+	require.NoError(t, err)
+	loggedInOn(t, in, "garden", gardener, sealed, time.Now())
+	am, refused := rootAsksAm(s, "am", sigil.Sent{"namespace": "garden", "harness": "claude"})
+	require.Nil(t, refused)
+	assert.Contains(t, am.GetAgent().GetNotReady(), "opens under neither this node's key")
 }

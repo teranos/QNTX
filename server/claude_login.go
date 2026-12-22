@@ -234,5 +234,5 @@ func (s *QNTXServer) yearTokenOf(agent *rootAgent) (string, error) {
 	if !holds || !time.Now().Before(as.Timestamp.Add(yearLoginLasts)) {
 		return "", nil
 	}
-	return s.unsealKey(agent.namespace, sealed)
+	return s.openedKey(as, sealed)
 }
