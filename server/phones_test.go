@@ -2,14 +2,18 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/ats/identity"
+	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/server/auth"
 )
@@ -474,4 +478,43 @@ func TestAPhoneNamedLaterHasWhatIsPendingStartedOnIt(t *testing.T) {
 		}
 	}
 	assert.Equal(t, []string{aPhone, anotherPhone}, starts, "a phone named later was kept from what waits, or the first was started on again")
+}
+
+// "make the readings and writes about them / 1. less stupid / 2. in mem"
+// 「[Opus 5.5] The Live Activities are read once, and held until the node writes of one again.」
+func TestTheLiveActivitiesAreReadOnceUntilTheNodeWritesOfOne(t *testing.T) {
+	srv, _ := namedOverA2A(t)
+	code, said := handsOver(t, srv, inROOTsSession(), startedOf(anActivity))
+	require.Equal(t, http.StatusOK, code, said)
+	live, err := srv.activities()
+	require.NoError(t, err)
+	require.Contains(t, live, anActivity)
+	since := live[anActivity].Since
+	assert.False(t, since.IsZero())
+
+	// 「[Opus 5.5] What the caller does to its answer is its own: the held one is not changed.」
+	delete(live, anActivity)
+
+	// 「[Opus 5.5] A line the node did not write through nodeRecord is not read: what was read is held.」
+	store := srv.held.TheNodesOwnRecords()
+	id, err := identity.GenerateASUIDWithRetry("AS", activitiesSubject, anotherPhone, "_", store.AttestationExists)
+	require.NoError(t, err)
+	at := time.Now()
+	require.NoError(t, store.CreateAttestation(&types.As{
+		ID: id, Subjects: []string{activitiesSubject}, Predicates: []string{anotherPhone}, Contexts: []string{"_"},
+		Actors: []string{"a test"}, Timestamp: at, CreatedAt: at, Source: pluginSource,
+		Attributes: map[string]any{"platform": "ios", "gone": false, "waits": "collected/did:key:z6Mkhazel", "phone": ""},
+	}))
+	live, err = srv.activities()
+	require.NoError(t, err)
+	assert.Equal(t, []string{anActivity}, slices.Sorted(maps.Keys(live)), "the store was read again with nothing written by the node")
+
+	// 「[Opus 5.5] The node writes of one: everything is read again, and it is first written when it was.」
+	code, said = handsOver(t, srv, inROOTsSession(), "{\"token\":\""+anActivity+"\",\"platform\":\"ios\",\"waits\":\"collected/did:key:z6Mkbirch\",\"gone\":true}")
+	require.Equal(t, http.StatusOK, code, said)
+	live, err = srv.activities()
+	require.NoError(t, err)
+	assert.Equal(t, []string{anotherPhone}, slices.Sorted(maps.Keys(live)))
+	assert.Equal(t, "collected/did:key:z6Mkhazel", live[anotherPhone].Waits)
+	assert.WithinDuration(t, at, live[anotherPhone].Since, time.Millisecond)
 }

@@ -211,7 +211,7 @@ func TestAMarkNamingARowTheFileDoesNotHoldIsRefused(t *testing.T) {
 
 func TestMoreThanABatchIsSentAsSeveralFilesMarkingEach(t *testing.T) {
 	first := newLanded()
-	for i := 0; i <= sendBatch; i++ {
+	for i := 0; i <= SendBatch; i++ {
 		first.land(at(fmt.Sprintf("AS-%05d", i), 0))
 	}
 	record := &filesWritten{}
@@ -219,11 +219,11 @@ func TestMoreThanABatchIsSentAsSeveralFilesMarkingEach(t *testing.T) {
 
 	sent, err := SendOut(first, record, mark)
 	require.NoError(t, err)
-	assert.Equal(t, sendBatch+1, sent)
+	assert.Equal(t, SendBatch+1, sent)
 	require.Len(t, record.files, 2)
-	assert.Len(t, record.files[0], sendBatch)
-	assert.Equal(t, []string{fmt.Sprintf("AS-%05d", sendBatch)}, record.files[1])
-	assert.Equal(t, fmt.Sprintf("AS-%05d", sendBatch), mark.id)
+	assert.Len(t, record.files[0], SendBatch)
+	assert.Equal(t, []string{fmt.Sprintf("AS-%05d", SendBatch)}, record.files[1])
+	assert.Equal(t, fmt.Sprintf("AS-%05d", SendBatch), mark.id)
 }
 
 func TestMarkAllSentMarksTheNewestLandedRow(t *testing.T) {

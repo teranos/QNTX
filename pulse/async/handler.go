@@ -38,6 +38,12 @@ type JobHandler interface {
 	Name() string
 }
 
+// 「[Opus 5.5] ManyHandler is a handler that takes the jobs of a batch written together at once,」
+// 「[Opus 5.5] in the order written: one call, where Execute would be called for each.」
+type ManyHandler interface {
+	ExecuteMany(ctx context.Context, jobs []*Job) error
+}
+
 // HandlerRegistry manages job handlers by name.
 // Thread-safe for concurrent handler registration and lookup.
 //

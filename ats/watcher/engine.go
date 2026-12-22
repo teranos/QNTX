@@ -60,6 +60,13 @@ type BuiltinExecutor interface {
 	ExecuteBuiltin(ctx context.Context, handlerName string, as *types.As) error
 }
 
+// 「[Opus 5.5] ManyBuiltinExecutor is a BuiltinExecutor that hands the rows of a batch a built-in」
+// 「[Opus 5.5] fired on to that built-in at once, when it takes many (async.ManyHandler).」
+type ManyBuiltinExecutor interface {
+	TakesMany(handlerName string) bool
+	ExecuteBuiltinMany(ctx context.Context, handlerName string, ases []*types.As) error
+}
+
 // AttestationReader provides read access to attestations. The contract is a
 // filter, not SQL: a watcher already holds one, every backend can answer one,
 // and SQL here would be a seam only SQLite fits.
