@@ -97,7 +97,7 @@ func (o *standingObserver) fire(as *types.As, run func(name string, fn func())) 
 		}
 		run("standing "+action.HandlerName+" of "+as.ID, func() {
 			if err := exec.ExecuteBuiltin(namespaces.WithNamespace(o.ctx, o.namespace), action.HandlerName, as); err != nil {
-				// The executor has noted it for the row already; this is the log's copy.
+				// 「[Opus 5.5] The executor has noted it for the row already; this is the log's copy.」
 				o.logger.Warnw("A standing built-in failed",
 					"watcher_id", w.ID, "attestation_id", as.ID, "handler", action.HandlerName, "error", err)
 			}
