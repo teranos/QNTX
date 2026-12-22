@@ -39,8 +39,8 @@ func (b *builtinExecutor) ExecuteBuiltin(ctx context.Context, handlerName string
 
 	start := time.Now()
 	if err := handler.Execute(ctx, job); err != nil {
-		// The row reads this the way it reads a scheduled handler's failure:
-		// same log, same slot.
+		// 「[Opus 5.5] The row reads this the way it reads a scheduled handler's failure:」
+		// 「[Opus 5.5] same log, same slot.」
 		if b.noteFailure != nil {
 			b.noteFailure(statusline.HandlerFailure{
 				Handler:     handlerName,
