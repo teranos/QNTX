@@ -125,10 +125,11 @@ type SentMark interface {
 	Write(id string) error
 }
 
-// sendBatch is how many rows one file takes. Six hours of a namespace taking
+// 「[Opus 5.5] SendBatch is how many rows one file takes, and how many a landing file」
+// 「[Opus 5.5] holds unsent before it sends. Six hours of a namespace taking」
 // a gigabyte a month is 1224 rows, so a send is one file until an outage
 // leaves more behind.
-const sendBatch = 5000
+const SendBatch = 5000
 
 // pastTheMark is every column the landing file holds, in landing order, from
 // the row after the one the mark names.
@@ -170,9 +171,9 @@ func SendOut(first Landed, record FileWriter, mark SentMark) (int, error) {
 	for {
 		var batch []*types.As
 		if marked {
-			batch, err = first.QueryAttestationsRaw(pastTheMark, []any{last, sendBatch})
+			batch, err = first.QueryAttestationsRaw(pastTheMark, []any{last, SendBatch})
 		} else {
-			batch, err = first.QueryAttestationsRaw(fromTheStart, []any{sendBatch})
+			batch, err = first.QueryAttestationsRaw(fromTheStart, []any{SendBatch})
 		}
 		if err != nil {
 			return sent, errors.Wrap(err, "the landing file did not say what it holds past the send mark")
