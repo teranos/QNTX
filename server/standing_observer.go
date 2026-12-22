@@ -80,7 +80,7 @@ func (o *standingObserver) OnAttestationsCreated(ases []*types.As) {
 		h := many[handler]
 		sacred.Go("standing "+handler+" of a batch", func() {
 			if err := h.exec.ExecuteBuiltinMany(namespaces.WithNamespace(o.ctx, o.namespace), handler, h.rows); err != nil {
-				// The executor has noted it already; this is the log's copy.
+				// 「[Opus 5.5] The executor has noted it already; this is the log's copy.」
 				o.logger.Warnw("A standing built-in failed on a batch",
 					"handler", handler, "first", h.rows[0].ID, "rows", len(h.rows), "error", err)
 			}
