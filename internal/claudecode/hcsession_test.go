@@ -322,7 +322,10 @@ func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
 // 「[Opus 5.5] ended and resumed.」
 func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 	started := time.UnixMilli(2000)
-	doors := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}, {Name: "sentry", URL: "https://mcp.example/mcp"}}}.doors()
+	given := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}, {Name: "sentry", URL: "https://mcp.example/mcp"}}}
+	elsewhere := given.doors()
+	given.Env = LoginIn("/agents/garden/.claude-login")
+	doors := given.doors()
 	assert.Equal(t, "http://127.0.0.1:42259/mcp https://mcp.example/mcp", doors)
 	heard := &herdr.Status{State: "idle"}
 	for _, c := range []struct {
@@ -334,6 +337,7 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 		{"its doors are where they were", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, false, false},
 		{"a door it was given moved", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: "http://127.0.0.1:34859/mcp https://mcp.example/mcp"}}, false, true},
 		{"it was started before doors were kept on it", hcTerminal{CreatedMS: 1000, Status: heard}, false, true},
+		{"its sign-in was kept elsewhere", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: elsewhere}}, false, true},
 		{"it gave up on the node while it was away", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, true, true},
 		{"it was started by this node, and has not asked it anything", hcTerminal{CreatedMS: 3000, Status: heard}, true, false},
 		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false, false},

@@ -35,7 +35,9 @@ var Billings = []string{BillingSubscription, BillingConsole}
 type SignIn struct {
 	Binary string
 	// Home is the agent's own directory; its config dir is Home/claude.
-	Home    string
+	Home string
+	// 「[Opus 5.6] Login is the directory the sign-in is kept in, or empty for the config dir.」
+	Login   string
 	Billing string
 }
 
@@ -52,18 +54,43 @@ type SigningIn struct {
 	once   sync.Once
 }
 
+// Credentials is the file Claude Code keeps a sign-in in.
+const Credentials = ".credentials.json"
+
+// loginDirKey names the directory Claude Code keeps its sign-in in, apart from
+// its config dir.
+//
+// 「[Opus 5.6] code.claude.com does not document it. Measured on q in Claude Code 2.1.322,」
+// 「[Opus 5.6] 2026-12-22: two config dirs with one such directory are both signed in by the」
+// 「[Opus 5.6] one .credentials.json there.」
+const loginDirKey = "CLAUDE_SECURESTORAGE_CONFIG_DIR="
+
+// LoginIn is the environment that has Claude Code keep its sign-in in login:
+// nothing for an agent whose sign-in is in its own config dir.
+func LoginIn(login string) []string {
+	if login == "" {
+		return nil
+	}
+	return []string{loginDirKey + login}
+}
+
 // environment is what the process starts with: what a process needs on the
-// box, and this agent's own config dir.
-func environment(home string) []string {
-	return append(agentenv.Carried(), "CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"), "DISABLE_AUTOUPDATER=1")
+// box, this agent's own config dir, and where its sign-in is kept.
+func environment(home, login string) []string {
+	return append(append(agentenv.Carried(), "CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"), "DISABLE_AUTOUPDATER=1"), LoginIn(login)...)
 }
 
 // Begin starts the sign-in and reads until the URL is printed. The process
 // stays, waiting for the code, until Finish or Abandon, or until ctx ends.
 func (s SignIn) Begin(ctx context.Context) (*SigningIn, error) {
 	config := filepath.Join(s.Home, "claude")
-	if err := os.MkdirAll(config, 0o700); err != nil {
-		return nil, errors.Wrapf(err, "could not create %s", config)
+	for _, dir := range []string{config, s.Login} {
+		if dir == "" {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, errors.Wrapf(err, "could not create %s", dir)
+		}
 	}
 	args := []string{"auth", "login"}
 	switch s.Billing {
@@ -79,7 +106,7 @@ func (s SignIn) Begin(ctx context.Context) (*SigningIn, error) {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, binary, argv...)
-	cmd.Dir, cmd.Env = s.Home, environment(s.Home)
+	cmd.Dir, cmd.Env = s.Home, environment(s.Home, s.Login)
 	stderr := &bytes.Buffer{}
 	cmd.Stderr = stderr
 	stdin, err := cmd.StdinPipe()
@@ -182,16 +209,17 @@ type Status struct {
 	APIProvider string `json:"apiProvider"`
 }
 
-// StatusOf asks Claude Code whether the agent under home is signed in. Signed
+// StatusOf asks Claude Code whether the agent under home is signed in, its
+// sign-in kept in login, or in its config dir when login is empty. Signed
 // out, Claude Code says so and exits 1: that exit with its answer is the
 // answer, and an exit 1 with no answer is still a failure.
-func StatusOf(ctx context.Context, binary, home string) (Status, error) {
+func StatusOf(ctx context.Context, binary, home, login string) (Status, error) {
 	run, argv, err := Invocation(binary, []string{"auth", "status", "--json"})
 	if err != nil {
 		return Status{}, err
 	}
 	cmd := exec.CommandContext(ctx, run, argv...)
-	cmd.Dir, cmd.Env = home, environment(home)
+	cmd.Dir, cmd.Env = home, environment(home, login)
 	out, exitErr := cmd.Output()
 	if exitErr != nil {
 		var exit *exec.ExitError

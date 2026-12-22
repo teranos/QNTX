@@ -106,10 +106,17 @@ func (t inSession) core() herdr.Core {
 const DoorsLabel = "qntx-doors"
 
 // 「[Opus 5.5] doors is each MCP server's URL the turn is said with, in one line.」
+// 「[Opus 5.6] And where its sign-in is kept, when that is not its config dir: a session」
+// 「[Opus 5.6] started on a sign-in kept elsewhere is ended between turns and resumed.」
 func (s Said) doors() string {
 	urls := make([]string, 0, len(s.MCP))
 	for _, server := range s.MCP {
 		urls = append(urls, server.URL)
+	}
+	for _, kv := range s.Env {
+		if strings.HasPrefix(kv, loginDirKey) {
+			urls = append(urls, kv)
+		}
 	}
 	return strings.Join(urls, " ")
 }

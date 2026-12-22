@@ -56,6 +56,9 @@ type rootAgent struct {
 	turn chan struct{}
 	// signingIn is its sign-in to Claude Code begun and not finished.
 	signingIn signingIn
+	// 「[Opus 5.6] login is the directory its sign-in to Claude Code is kept in: the namespace's」
+	// 「[Opus 5.6] for a namespace agent (loginHome), empty for one signed in under its own home.」
+	login string
 	// namespace is the namespace this agent stands in: system for ROOT's,
 	// whose sessions are the node's own record (ADR-048).
 	namespace string
@@ -269,7 +272,7 @@ func (s *QNTXServer) claudeHarness() *harness {
 			// 「[Opus 5.5] (part), so am does not either: a chat following a turn asks am」
 			// 「[Opus 5.5] every two seconds, and each ask started a Claude Code of its own.」
 			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil && spec.TokenRef == "" {
-				if status, err := s.claudeStatus(s.ctx, binary, agent.home); err == nil {
+				if status, err := s.claudeStatus(s.ctx, binary, agent); err == nil {
 					am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
 				}
 			}
@@ -379,7 +382,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			// The claude plugin's Claude Code is the plugin's to have signed in
 			// (ADR-059): the node holds no binary to ask.
 			if _, pluginRuns := s.harnessBackend(agentLineClaude); plan == "" && !pluginRuns {
-				status, err := s.claudeStatus(ctx, binary, agent.home)
+				status, err := s.claudeStatus(ctx, binary, agent)
 				if err != nil {
 					return false, &protocol.Refusal{Why: sigil.Failed, Says: "Claude Code did not say whether the agent is signed in: " + err.Error()}
 				}
@@ -410,6 +413,15 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}
 			if err := s.saidInItsCore(agent, &said); err != nil {
 				return nil, err
+			}
+			if agent.login != "" {
+				said.Env = append(slices.Clone(said.Env), claudecode.LoginIn(agent.login)...)
+				// 「[Opus 5.6] The node signs in as its own user, and the turn runs as qntx-agents.」
+				if said.Agents {
+					if err := herdr.GiveToAgents(agent.login); err != nil {
+						return nil, err
+					}
+				}
 			}
 			if reach := s.reachOf(agent); reach != "" {
 				said.MCP = []claudecode.MCPServer{{Name: nodeAgentMCP, URL: reach + "/mcp"}}
