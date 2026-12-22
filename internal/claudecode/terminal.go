@@ -22,7 +22,7 @@ type terminal struct {
 	mu    sync.Mutex
 	said  strings.Builder
 	ended bool
-	// heard holds one value whenever more was said, or it ended.
+	// 「[Opus 5.6] heard holds one value whenever more was said, or it ended.」
 	heard chan struct{}
 }
 
@@ -177,7 +177,7 @@ func plain(said string) string {
 		case '[':
 			for i++; i < len(said) && (said[i] < 0x40 || said[i] > 0x7e); i++ {
 			}
-			// A color ends in m and stands inside a word; a move of the cursor stands between two.
+			// 「[Opus 5.6] A color ends in m and stands inside a word; a move of the cursor stands between two.」
 			if i < len(said) && said[i] != 'm' {
 				words.WriteByte(' ')
 			}
