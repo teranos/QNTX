@@ -118,12 +118,20 @@ func RoutineSpan(s sdktrace.ReadOnlySpan) bool {
 		if status >= http.StatusInternalServerError || (method != http.MethodGet && method != http.MethodHead) {
 			return false
 		}
-		return heartbeatPaths[path] || strings.HasPrefix(path, "/comet/")
+		return heartbeatPaths[path] || polledReads[path] || strings.HasPrefix(path, "/comet/")
 	case trace.SpanKindConsumer:
 		return routineJobs[s.Name()]
 	}
 	return false
 }
+
+// "Optimise efficiency, throughput, performance, stability, dependability."
+//
+// 「[Opus 5.5] polledReads are reads a client polls on purpose that still each get an access line: ramen」
+// 「[Opus 5.5] asks /api/attestations every second and every two, and reads those lines for what took long.」
+// 「[Opus 5.5] As spans, kept one save each, they were all of what T wrote at rest: 1,954 of its newest」
+// 「[Opus 5.5] 2,000 spans, 4,016 KiB in 30 s (2026-12-22).」
+var polledReads = map[string]bool{"/api/attestations": true}
 
 // 「[Sonnet 5.5, Opus 5.5] The attributes otelhttp names a server span's request and answer by.」
 const (
