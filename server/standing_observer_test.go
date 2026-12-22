@@ -95,7 +95,7 @@ func TestStandingObserverNamesItsNamespace(t *testing.T) {
 	}
 }
 
-// waitingBuiltins holds every built-in until let go, and says how many wait at once.
+// 「[Opus 5.5] waitingBuiltins holds every built-in until let go, and says how many wait at once.」
 type waitingBuiltins struct {
 	release chan struct{}
 	mu      sync.Mutex
