@@ -155,7 +155,7 @@ func (s *QNTXServer) signedIn(ctx context.Context, binary string, agent *rootAge
 	return map[string]any{"url": url, "signed_in": status.SignedIn, "auth_method": status.AuthMethod, "api_provider": status.APIProvider}, nil
 }
 
-// claudeStatus asks Claude Code whether agent is signed in.
+// 「[Opus 5.6] claudeStatus asks Claude Code whether agent is signed in.」
 func (s *QNTXServer) claudeStatus(ctx context.Context, binary string, agent *rootAgent) (claudecode.Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, statusWindow)
 	defer cancel()
