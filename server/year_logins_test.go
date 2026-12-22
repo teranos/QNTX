@@ -88,6 +88,7 @@ func TestALoginThatEndsIsMailedOnEachOfItsLastFourDays(t *testing.T) {
 		"tim@example.com: garden's Claude login ends in 2 days, on 22 December 2027",
 		"tim@example.com: garden's Claude login ends within a day, on 22 December 2027",
 	}, box.subjects())
+	assert.Contains(t, box.mails[0].Bodies.First().Content, "Log in again with agents login")
 }
 
 // "if its not set again"
@@ -124,6 +125,7 @@ func TestALoginByNobodyKnownIsMailedToRoot(t *testing.T) {
 	loggedIn(t, s, in, "orchard", "https://example.org/gone", loggedInAt)
 	require.NoError(t, s.mailYearLogins(context.Background(), loggedInAt.Add(yearLoginLasts-time.Hour)))
 	assert.Equal(t, []string{"ada@example.com: orchard's Claude login ends within a day, on 22 December 2027"}, box.subjects())
+	assert.Contains(t, box.mails[0].Bodies.First().Content, "Log in again in Usage")
 }
 
 // "so you can see how your 1y logins are on different namespaces and if action is needed."

@@ -153,11 +153,11 @@ func (s *QNTXServer) mailYearLogins(ctx context.Context, now time.Time) error {
 }
 
 func (s *QNTXServer) mailYearLogin(ctx context.Context, login yearLogin, now time.Time) error {
-	mail := yearLoginMail(login, now)
 	to, err := s.whoLoggedIn(login)
 	if err != nil {
 		return err
 	}
+	mail := yearLoginMail(login, to, now)
 	told, err := s.mailedBefore(to.ID, mail)
 	if err != nil || told {
 		return err
@@ -202,7 +202,12 @@ func (s *QNTXServer) mailedBefore(user string, mail services.NodeMail) (bool, er
 	}), nil
 }
 
-func yearLoginMail(login yearLogin, now time.Time) services.NodeMail {
+func yearLoginMail(login yearLogin, to auth.User, now time.Time) services.NodeMail {
+	// 「[Opus 5.6] Usage is ROOT's alone: anybody else is told the way that is theirs.」
+	where := "with agents login, from Claude"
+	if to.Level == auth.LevelRoot {
+		where = "in Usage, under Claude Code"
+	}
 	left := fmt.Sprintf("in %d days", login.daysLeft(now))
 	if login.daysLeft(now) == 1 {
 		left = "within a day"
@@ -211,6 +216,6 @@ func yearLoginMail(login yearLogin, now time.Time) services.NodeMail {
 	return services.DrawnNodeMail(yearLoginMailName,
 		fmt.Sprintf("%s's Claude login ends %s, on %s", login.Namespace, left, ends.Format("2 January 2006")),
 		fmt.Sprintf("The one-year login of %s to Claude ends on %s UTC. After that its agent answers nothing until somebody logs in again.\n\n"+
-			"Log in again in Usage, under Claude Code, or with agents login. It lasts a year from then.",
-			login.Namespace, ends.Format("2 January 2006 at 15:04")))
+			"Log in again %s. It lasts a year from then.",
+			login.Namespace, ends.Format("2 January 2006 at 15:04"), where))
 }
