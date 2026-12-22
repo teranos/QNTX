@@ -77,7 +77,33 @@ const A2AResolveSays = "a2aclient/agentcard.Resolver.Resolve"
 // interface carries the service's and each method's. resolver is
 // a2aclient/agentcard/resolver.go, whose Resolve says what discovery does.
 func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
-	file := a2apb.File_a2av1_proto
+	says, err := GoSays(a2apb.File_a2av1_proto, "A2AService", "A2AServiceClient", true, pb, grpc)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := parser.ParseFile(token.NewFileSet(), "resolver.go", resolver, parser.ParseComments)
+	if err != nil {
+		return nil, errors.Wrap(err, "resolver.go did not parse")
+	}
+	for _, decl := range parsed.Decls {
+		if fn, isFunc := decl.(*ast.FuncDecl); isFunc && fn.Recv != nil && fn.Name.Name == "Resolve" {
+			if said := words(withoutToolLines(fn.Doc.Text())); said != "" {
+				says[A2AResolveSays] = said
+			}
+		}
+	}
+	if says[A2AResolveSays] == "" {
+		return nil, errors.New("a2a-go's card resolver says nothing of Resolve")
+	}
+	return says, nil
+}
+
+// 「[Opus 5.5] GoSays is what a .proto's generated Go says of each message, field, service」
+// 「[Opus 5.5] and method of file, by full name: protoc-gen-go keeps a .proto's comments as」
+// 「[Opus 5.5] Go's. pb is the messages' Go, and clientGo the Go whose interface named clientName」
+// 「[Opus 5.5] carries each method's comment; serviceSays is whether that interface's own」
+// 「[Opus 5.5] comment ends in the service's words, as protoc-gen-go-grpc writes it.」
+func GoSays(file protoreflect.FileDescriptor, serviceName, clientName string, serviceSays bool, pb, clientGo []byte) (map[string]string, error) {
 	messages := map[string]protoreflect.MessageDescriptor{}
 	var named func(protoreflect.MessageDescriptors, string)
 	named = func(all protoreflect.MessageDescriptors, parent string) {
@@ -99,9 +125,9 @@ func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
 			says[string(name)] = said
 		}
 	}
-	parsed, err := parser.ParseFile(token.NewFileSet(), "a2av1.pb.go", pb, parser.ParseComments)
+	parsed, err := parser.ParseFile(token.NewFileSet(), file.Path()+".pb.go", pb, parser.ParseComments)
 	if err != nil {
-		return nil, errors.Wrap(err, "a2av1.pb.go did not parse")
+		return nil, errors.Wrapf(err, "the Go of %s did not parse", file.Path())
 	}
 	for _, decl := range parsed.Decls {
 		gen, isGen := decl.(*ast.GenDecl)
@@ -139,13 +165,13 @@ func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
 		}
 	}
 
-	service := file.Services().ByName("A2AService")
+	service := file.Services().ByName(protoreflect.Name(serviceName))
 	if service == nil {
-		return nil, errors.New("a2a-go compiles in no A2AService")
+		return nil, errors.Newf("%s holds no %s", file.Path(), serviceName)
 	}
-	parsed, err = parser.ParseFile(token.NewFileSet(), "a2av1_grpc.pb.go", grpc, parser.ParseComments)
+	parsed, err = parser.ParseFile(token.NewFileSet(), clientName+".go", clientGo, parser.ParseComments)
 	if err != nil {
-		return nil, errors.Wrap(err, "a2av1_grpc.pb.go did not parse")
+		return nil, errors.Wrapf(err, "the Go of %s did not parse", clientName)
 	}
 	for _, decl := range parsed.Decls {
 		gen, isGen := decl.(*ast.GenDecl)
@@ -155,14 +181,16 @@ func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
 		for _, spec := range gen.Specs {
 			typed := spec.(*ast.TypeSpec)
 			client, isInterface := typed.Type.(*ast.InterfaceType)
-			if !isInterface || typed.Name.Name != "A2AServiceClient" {
+			if !isInterface || typed.Name.Name != clientName {
 				continue
 			}
 			// protoc-gen-go-grpc says what the interface is before the
 			// service's own words, a paragraph each.
-			paragraphs := strings.Split(strings.TrimSpace(gen.Doc.Text()), "\n\n")
-			if said := words(withoutToolLines(paragraphs[len(paragraphs)-1])); said != "" {
-				says[string(service.FullName())] = said
+			if serviceSays {
+				paragraphs := strings.Split(strings.TrimSpace(gen.Doc.Text()), "\n\n")
+				if said := words(withoutToolLines(paragraphs[len(paragraphs)-1])); said != "" {
+					says[string(service.FullName())] = said
+				}
 			}
 			for _, method := range client.Methods.List {
 				if len(method.Names) != 1 {
@@ -173,18 +201,6 @@ func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
 				}
 			}
 		}
-	}
-	parsed, err = parser.ParseFile(token.NewFileSet(), "resolver.go", resolver, parser.ParseComments)
-	if err != nil {
-		return nil, errors.Wrap(err, "resolver.go did not parse")
-	}
-	for _, decl := range parsed.Decls {
-		if fn, isFunc := decl.(*ast.FuncDecl); isFunc && fn.Recv != nil && fn.Name.Name == "Resolve" {
-			keep(A2AResolveSays, fn.Doc)
-		}
-	}
-	if says[A2AResolveSays] == "" {
-		return nil, errors.New("a2a-go's card resolver says nothing of Resolve")
 	}
 	return says, nil
 }

@@ -19,6 +19,7 @@ type Config struct {
 	Node       NodeConfig       `mapstructure:"node"`
 	Nodes      NodesConfig      `mapstructure:"nodes"`
 	Laye       LayeConfig       `mapstructure:"laye"`
+	RNS        RNSConfig        `mapstructure:"rns"`
 	Agent      AgentConfig      `mapstructure:"agent"`
 	Collected  CollectedConfig  `mapstructure:"collected"`
 	Etcd       EtcdConfig       `mapstructure:"etcd"`
@@ -256,6 +257,15 @@ type LayeConfig struct {
 	DID string `mapstructure:"did"` // laye's did:key, which carries a session to this node.
 	// Origin is where laye answers. What a connector says to a session is
 	// handed there, and collected by laye. Empty, the node keeps it.
+	Origin string `mapstructure:"origin"`
+}
+
+// "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
+
+// 「[Opus 5.5] RNSConfig is the remote-notification-service the rns signum asks」
+// 「[Opus 5.5] (teranos/ios-common proto/rns/v1/rns.proto). Empty, the signum refuses.」
+type RNSConfig struct {
+	// 「[Opus 5.5] Origin is where the service answers, and the audience each call is signed for.」
 	Origin string `mapstructure:"origin"`
 }
 
