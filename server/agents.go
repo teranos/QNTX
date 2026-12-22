@@ -23,6 +23,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,6 +33,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/claudecode"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/herdr"
@@ -64,17 +66,87 @@ func agentPurpose(namespace, model string) string {
 // agentHome is where the node keeps a namespace's agent: beside ROOT's, by the
 // namespace and the model. The agent subsystem sets this directory even when no Node Agent is named.
 func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
+	of, err := s.agentsOf(namespace)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(of, slug.Of(model)), nil
+}
+
+// 「[Opus 5.6] agentsOf is where the node keeps every agent of a namespace, whatever its model.」
+func (s *QNTXServer) agentsOf(namespace string) (string, error) {
 	// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent lives where」
 	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's:」
 	// 「[Opus 5.5] whether the core serves yet is not asked, so one held while the node」
 	// 「[Opus 5.5] boots is not kept in root's home for as long as the node runs.」
 	if s.agentsCore {
-		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace), slug.Of(model)), nil
+		return filepath.Join(herdr.AgentsHomes(), slug.Of(namespace)), nil
 	}
 	if s.agentsDir == "" {
 		return "", errors.Newf("this node keeps agents nowhere: the agent subsystem has not initialized its directory")
 	}
-	return filepath.Join(s.agentsDir, slug.Of(namespace), slug.Of(model)), nil
+	return filepath.Join(s.agentsDir, slug.Of(namespace)), nil
+}
+
+// 「[Opus 5.6] loginDir is the directory in agentsOf a namespace's sign-in to Claude Code is」
+// 「[Opus 5.6] kept in, beside its models.」
+const loginDir = ".claude-login"
+
+// "people have better things to do with their lives than to have to keep logging in"
+//
+// 「[Opus 5.6] loginHome is where namespace is signed in to Claude Code, whichever model its」
+// 「[Opus 5.6] agent is.」 "it should, this is the idea"
+//
+// 「[Opus 5.6] A namespace signed in before it had one was signed in under a model: the」
+// 「[Opus 5.6] newest of those sign-ins is moved here, once, so nobody signs in again. Moved」
+// 「[Opus 5.6] and not copied: a sign-in is renewed with a token that works once, and two」
+// 「[Opus 5.6] copies of it would each spend the other's.」
+func (s *QNTXServer) loginHome(namespace string) (string, error) {
+	of, err := s.agentsOf(namespace)
+	if err != nil {
+		return "", err
+	}
+	// 「[Opus 5.6] One at a time: a second call that looked before the first moved the newest」
+	// 「[Opus 5.6] would move an older sign-in over it.」
+	s.loginMoves.Lock()
+	defer s.loginMoves.Unlock()
+	login := filepath.Join(of, loginDir)
+	kept := filepath.Join(login, claudecode.Credentials)
+	if _, err := os.Stat(kept); err == nil {
+		return login, nil
+	} else if !os.IsNotExist(err) {
+		return "", errors.Wrapf(err, "whether %s is signed in to Claude Code was not read", namespace)
+	}
+	if err := os.MkdirAll(login, 0o700); err != nil {
+		return "", errors.Wrapf(err, "could not create %s", login)
+	}
+	models, err := os.ReadDir(of)
+	if err != nil {
+		return "", errors.Wrapf(err, "the agents of %s were not listed", namespace)
+	}
+	var newest string
+	var at time.Time
+	for _, model := range models {
+		held := filepath.Join(of, model.Name(), "claude", claudecode.Credentials)
+		is, err := os.Stat(held)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return "", errors.Wrapf(err, "the sign-in %s was not read", held)
+		}
+		if newest == "" || is.ModTime().After(at) {
+			newest, at = held, is.ModTime()
+		}
+	}
+	if newest == "" {
+		return login, nil
+	}
+	if err := os.Rename(newest, kept); err != nil {
+		return "", errors.Wrapf(err, "the sign-in of %s was not moved from %s", namespace, newest)
+	}
+	s.logger.Infow("a namespace's sign-in to Claude Code is the namespace's now, not its model's", "namespace", namespace, "from", newest, "to", kept)
+	return login, nil
 }
 
 // agentLine is a namespace's agent as its newest AGENT line says it.
@@ -348,6 +420,9 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
 	}
 	agent.namespace, agent.called = namespace, "the agent of "+namespace
+	if agent.login, err = s.loginHome(namespace); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+	}
 	// Its door is what keeps it in its namespace at the gate. A node without
 	// auth has no gate to hold it, and would admit it as the node's one caller,
 	// everywhere: it runs no namespace agent.

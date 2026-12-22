@@ -107,7 +107,7 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Param: "code", Says: err.Error()}
 		}
-		return s.signedIn(ctx, binary, agent.home, "")
+		return s.signedIn(ctx, binary, agent, "")
 	}
 
 	// A sign-in begun over one not finished ends the first: one URL is live.
@@ -125,7 +125,7 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 	// Under the node's own context, not the caller's: the caller leaves, and
 	// the process waits for the code until the window ends.
 	window, cancel := context.WithTimeout(s.ctx, signInWindow)
-	in, err := claudecode.SignIn{Binary: binary, Home: agent.home, Billing: sent["billing"]}.Begin(window)
+	in, err := claudecode.SignIn{Binary: binary, Home: agent.home, Login: agent.login, Billing: sent["billing"]}.Begin(window)
 	if err != nil {
 		cancel()
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in did not begin: " + err.Error()}
@@ -143,21 +143,21 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 			agent.signingIn.pending, agent.signingIn.cancel = nil, nil
 		}
 	})
-	return s.signedIn(ctx, binary, agent.home, in.URL)
+	return s.signedIn(ctx, binary, agent, in.URL)
 }
 
 // signedIn is login's answer: the URL live, if any, and what Claude Code says.
-func (s *QNTXServer) signedIn(ctx context.Context, binary, home, url string) (any, *protocol.Refusal) {
-	status, err := s.claudeStatus(ctx, binary, home)
+func (s *QNTXServer) signedIn(ctx context.Context, binary string, agent *rootAgent, url string) (any, *protocol.Refusal) {
+	status, err := s.claudeStatus(ctx, binary, agent)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "Claude Code did not say whether the agent is signed in: " + err.Error()}
 	}
 	return map[string]any{"url": url, "signed_in": status.SignedIn, "auth_method": status.AuthMethod, "api_provider": status.APIProvider}, nil
 }
 
-// claudeStatus asks Claude Code whether the agent under home is signed in.
-func (s *QNTXServer) claudeStatus(ctx context.Context, binary, home string) (claudecode.Status, error) {
+// 「[Opus 5.6] claudeStatus asks Claude Code whether agent is signed in.」
+func (s *QNTXServer) claudeStatus(ctx context.Context, binary string, agent *rootAgent) (claudecode.Status, error) {
 	ctx, cancel := context.WithTimeout(ctx, statusWindow)
 	defer cancel()
-	return claudecode.StatusOf(ctx, binary, home)
+	return claudecode.StatusOf(ctx, binary, agent.home, agent.login)
 }
