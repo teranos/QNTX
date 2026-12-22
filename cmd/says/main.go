@@ -110,4 +110,37 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("%d bindings a2a-go ships a server for, written to %s\n", len(served), parity.A2AServesFile)
+
+	// What the remote-notification-service contract's generated Go says of rns.v1.
+	module, err = exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/teranos/ios-common/rns").Output()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", errors.Wrap(err, "the contract's module was not found"))
+		os.Exit(1)
+	}
+	contract := filepath.Join(strings.TrimSpace(string(module)), "v1")
+	pb, err = os.ReadFile(filepath.Join(contract, "rns.pb.go"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", err)
+		os.Exit(1)
+	}
+	connect, err := os.ReadFile(filepath.Join(contract, "rnsv1connect", "rns.connect.go"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", err)
+		os.Exit(1)
+	}
+	rns, err := parity.RNSGoSays(pb, connect)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", err)
+		os.Exit(1)
+	}
+	body, err = parity.WriteProtocolSays(rns)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", err)
+		os.Exit(1)
+	}
+	if err := os.WriteFile(parity.RNSSaysFile, body, 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "says: %v\n", errors.Wrapf(err, "failed to write %s", parity.RNSSaysFile))
+		os.Exit(1)
+	}
+	fmt.Printf("%d messages, fields and methods of the remote-notification-service contract say something of themselves, written to %s\n", len(rns), parity.RNSSaysFile)
 }

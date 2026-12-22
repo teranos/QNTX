@@ -281,6 +281,20 @@ Once the document is written from the signa this may stop being a sigil.
 | --- | --- |
 | document | done |
 
+## rns
+
+"this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
+
+The calls of the remote-notification-service's ActivityService ([teranos/ios-common `proto/rns/v1/rns.proto`](https://github.com/teranos/ios-common/blob/main/proto/rns/v1/rns.proto)), each agent its own caller.
+
+| sigil | mark |
+| --- | --- |
+| Start | done |
+| Feed | done |
+| Ask | done |
+| Answer | done |
+| End | done |
+
 ## Routes, not sigils
 
 Decided in ADR-039. No signum holds them and no tool is made for them.
