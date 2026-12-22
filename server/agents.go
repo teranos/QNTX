@@ -73,7 +73,7 @@ func (s *QNTXServer) agentHome(namespace, model string) (string, error) {
 	return filepath.Join(of, slug.Of(model)), nil
 }
 
-// agentsOf is where the node keeps every agent of a namespace, whatever its model.
+// 「[Opus 5.6] agentsOf is where the node keeps every agent of a namespace, whatever its model.」
 func (s *QNTXServer) agentsOf(namespace string) (string, error) {
 	// 「[Opus 5.5] Where the node keeps an agents' core, a namespace's agent lives where」
 	// 「[Opus 5.5] qntx-agents can enter, as the turns it runs there are that user's:」
@@ -88,8 +88,8 @@ func (s *QNTXServer) agentsOf(namespace string) (string, error) {
 	return filepath.Join(s.agentsDir, slug.Of(namespace)), nil
 }
 
-// loginDir is the directory in agentsOf a namespace's sign-in to Claude Code is
-// kept in, beside its models.
+// 「[Opus 5.6] loginDir is the directory in agentsOf a namespace's sign-in to Claude Code is」
+// 「[Opus 5.6] kept in, beside its models.」
 const loginDir = ".claude-login"
 
 // "people have better things to do with their lives than to have to keep logging in"
