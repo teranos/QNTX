@@ -37,35 +37,35 @@ import (
 //
 // "1. agents"
 //
-// Each sigil is a call of the contract's ActivityService
-// (teranos/ios-common proto/rns/v1/rns.proto): its name, what it takes and
-// what it answers are the contract's, and its generated client speaks it.
-// Each agent is its own caller, signing with a key the node derives for it.
+// 「[Opus 5.5] Each sigil is a call of the contract's ActivityService」
+// 「[Opus 5.5] (teranos/ios-common proto/rns/v1/rns.proto): its name, what it takes and」
+// 「[Opus 5.5] what it answers are the contract's, and its generated client speaks it.」
+// 「[Opus 5.5] Each agent is its own caller, signing with a key the node derives for it.」
 
 //go:embed rns.says.json
 var rnsSaysJSON []byte
 
-// rnsSays is what the contract says of each message, field and method, as
-// make says read it from the generated Go.
+// 「[Opus 5.5] rnsSays is what the contract says of each message, field and method, as」
+// 「[Opus 5.5] make says read it from the generated Go.」
 var rnsSays = sync.OnceValues(func() (map[string]string, error) {
 	says := map[string]string{}
 	if err := json.Unmarshal(rnsSaysJSON, &says); err != nil {
 		return nil, errors.Wrap(err, "rns.says.json did not read")
 	}
-	// What each response's fields give is said where the node reads what a sigil gives.
+	// 「[Opus 5.5] What each response's fields give is said where the node reads what a sigil gives.」
 	parity.AlsoSays(says)
 	return says, nil
 })
 
-// rnsCall is one call of ActivityService, spoken through the contract's client.
+// 「[Opus 5.5] rnsCall is one call of ActivityService, spoken through the contract's client.」
 type rnsCall struct {
 	rpc string
-	// request is the call's request, empty, to be read into.
+	// 「[Opus 5.5] request is the call's request, empty, to be read into.」
 	request func() proto.Message
 	call    func(context.Context, rnsv1connect.ActivityServiceClient, proto.Message) (proto.Message, error)
 }
 
-// rnsCalls are ActivityService's calls, in the contract's order.
+// 「[Opus 5.5] rnsCalls are ActivityService's calls, in the contract's order.」
 var rnsCalls = []rnsCall{
 	rnsSpeaks("Start", rnsv1connect.ActivityServiceClient.Start),
 	rnsSpeaks("Feed", rnsv1connect.ActivityServiceClient.Feed),
@@ -74,7 +74,7 @@ var rnsCalls = []rnsCall{
 	rnsSpeaks("End", rnsv1connect.ActivityServiceClient.End),
 }
 
-// rnsSpeaks is the call that reads its request into In and speaks it with call.
+// 「[Opus 5.5] rnsSpeaks is the call that reads its request into In and speaks it with call.」
 func rnsSpeaks[T any, In interface {
 	*T
 	proto.Message
@@ -88,11 +88,11 @@ func rnsSpeaks[T any, In interface {
 	}
 }
 
-// rnsPurpose is what an agent's key for the service is derived for: one
-// purpose per agent, by its own DID.
+// 「[Opus 5.5] rnsPurpose is what an agent's key for the service is derived for: one」
+// 「[Opus 5.5] purpose per agent, by its own DID.」
 const rnsPurpose = "rns:"
 
-// rnsSignum is ActivityService's calls, each a sigil as the contract states it.
+// 「[Opus 5.5] rnsSignum is ActivityService's calls, each a sigil as the contract states it.」
 func (s *QNTXServer) rnsSignum() (sigil.Signum, error) {
 	says, err := rnsSays()
 	if err != nil {
@@ -104,7 +104,7 @@ func (s *QNTXServer) rnsSignum() (sigil.Signum, error) {
 	}
 	signum := &protocol.Signum{
 		Name: "rns",
-		// The contract's words of ActivityService, which its generated Go does not keep.
+		// 「[Opus 5.5] The contract's words of ActivityService, which its generated Go does not keep.」
 		Description: "ActivityService is what a caller asks. A caller is known by its signature. An activity belongs to the caller that started it; callers never meet.",
 		Tags:        []string{"agent", "rns"},
 	}
@@ -126,9 +126,9 @@ func (s *QNTXServer) rnsSignum() (sigil.Signum, error) {
 	return sigil.Signum{Signum: signum, Answers: answers}, nil
 }
 
-// rnsTakes is what a call takes: the fields of its request as the contract
-// says them. A field the contract says nothing of where it is says it where
-// Start takes it: activity is the caller's name for it in every call.
+// 「[Opus 5.5] rnsTakes is what a call takes: the fields of its request as the contract」
+// 「[Opus 5.5] says them. A field the contract says nothing of where it is says it where」
+// 「[Opus 5.5] Start takes it: activity is the caller's name for it in every call.」
 func rnsTakes(method protoreflect.MethodDescriptor, says map[string]string) []*protocol.Param {
 	start := rnsv1.File_rns_v1_rns_proto.Messages().ByName("StartRequest")
 	var takes []*protocol.Param
@@ -146,7 +146,7 @@ func rnsTakes(method protoreflect.MethodDescriptor, says map[string]string) []*p
 	return takes
 }
 
-// rnsOrigin is where the service answers: am.toml's [rns] origin.
+// 「[Opus 5.5] rnsOrigin is where the service answers: am.toml's [rns] origin.」
 func (s *QNTXServer) rnsOrigin() string {
 	if s.deps == nil || s.deps.cfg == nil {
 		return ""
@@ -154,8 +154,8 @@ func (s *QNTXServer) rnsOrigin() string {
 	return strings.TrimSuffix(strings.TrimSpace(s.deps.cfg.RNS.Origin), "/")
 }
 
-// rnsCalled answers a call: what was sent read as the contract's request, the
-// service asked as the agent asking here, and the contract's response given.
+// 「[Opus 5.5] rnsCalled answers a call: what was sent read as the contract's request, the」
+// 「[Opus 5.5] service asked as the agent asking here, and the contract's response given.」
 func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescriptor) sigil.Answer {
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		origin := s.rnsOrigin()
@@ -194,7 +194,7 @@ func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescripto
 	}
 }
 
-// rnsAgentOf is the DID of the agent asking in ctx, or why what asks is no agent.
+// 「[Opus 5.5] rnsAgentOf is the DID of the agent asking in ctx, or why what asks is no agent.」
 func rnsAgentOf(ctx context.Context) (string, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
@@ -211,8 +211,8 @@ func rnsAgentOf(ctx context.Context) (string, *protocol.Refusal) {
 	return did, nil
 }
 
-// rnsTimestampsQuoted is sent with each Timestamp the contract takes quoted,
-// so ends is sent as RFC 3339 as it is written.
+// 「[Opus 5.5] rnsTimestampsQuoted is sent with each Timestamp the contract takes quoted,」
+// 「[Opus 5.5] so ends is sent as RFC 3339 as it is written.」
 func rnsTimestampsQuoted(input protoreflect.MessageDescriptor, sent sigil.Sent) sigil.Sent {
 	quoted := sigil.Sent{}
 	for name, value := range sent {
@@ -230,8 +230,8 @@ func rnsTimestampsQuoted(input protoreflect.MessageDescriptor, sent sigil.Sent) 
 	return quoted
 }
 
-// rnsSigned signs each request to the service with the agent's key, for the
-// service's origin, once, for a minute.
+// 「[Opus 5.5] rnsSigned signs each request to the service with the agent's key, for the」
+// 「[Opus 5.5] service's origin, once, for a minute.」
 type rnsSigned struct {
 	key    ed25519.PrivateKey
 	origin string
@@ -247,9 +247,9 @@ func (t rnsSigned) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// rnsRefusal is the service's refusal as the sigil's: the Connect code read
-// as a kind of no, and the Error whole in what it says, its reason the
-// contract's Reason and its Error as the service wrote it.
+// 「[Opus 5.5] rnsRefusal is the service's refusal as the sigil's: the Connect code read」
+// 「[Opus 5.5] as a kind of no, and the Error whole in what it says, its reason the」
+// 「[Opus 5.5] contract's Reason and its Error as the service wrote it.」
 func rnsRefusal(rpc string, key ed25519.PrivateKey, err error) *protocol.Refusal {
 	var refused *connect.Error
 	if !errors.As(err, &refused) {
@@ -283,7 +283,7 @@ func rnsRefusal(rpc string, key ed25519.PrivateKey, err error) *protocol.Refusal
 			says += "; the Error " + string(whole)
 		}
 	}
-	// The service knows a caller by its DID among its callers: this is the one it did not know.
+	// 「[Opus 5.5] The service knows a caller by its DID among its callers: this is the one it did not know.」
 	if refused.Code() == connect.CodeUnauthenticated {
 		says += "; this agent asks the service as " + access.EncodeDIDKey(key.Public().(ed25519.PublicKey))
 	}

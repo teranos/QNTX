@@ -98,11 +98,11 @@ func A2AGoSays(pb, grpc, resolver []byte) (map[string]string, error) {
 	return says, nil
 }
 
-// GoSays is what a .proto's generated Go says of each message, field, service
-// and method of file, by full name: protoc-gen-go keeps a .proto's comments as
-// Go's. pb is the messages' Go, and clientGo the Go whose interface named clientName
-// carries each method's comment; serviceSays is whether that interface's own
-// comment ends in the service's words, as protoc-gen-go-grpc writes it.
+// 「[Opus 5.5] GoSays is what a .proto's generated Go says of each message, field, service」
+// 「[Opus 5.5] and method of file, by full name: protoc-gen-go keeps a .proto's comments as」
+// 「[Opus 5.5] Go's. pb is the messages' Go, and clientGo the Go whose interface named clientName」
+// 「[Opus 5.5] carries each method's comment; serviceSays is whether that interface's own」
+// 「[Opus 5.5] comment ends in the service's words, as protoc-gen-go-grpc writes it.」
 func GoSays(file protoreflect.FileDescriptor, serviceName, clientName string, serviceSays bool, pb, clientGo []byte) (map[string]string, error) {
 	messages := map[string]protoreflect.MessageDescriptor{}
 	var named func(protoreflect.MessageDescriptors, string)

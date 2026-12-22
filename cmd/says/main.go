@@ -111,7 +111,7 @@ func main() {
 	}
 	fmt.Printf("%d bindings a2a-go ships a server for, written to %s\n", len(served), parity.A2AServesFile)
 
-	// What the remote-notification-service contract's generated Go says of rns.v1.
+	// 「[Opus 5.5] What the remote-notification-service contract's generated Go says of rns.v1.」
 	module, err = exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/teranos/ios-common/rns").Output()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "says: %v\n", errors.Wrap(err, "the contract's module was not found"))
