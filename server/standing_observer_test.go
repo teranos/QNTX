@@ -141,7 +141,7 @@ func TestABatchRunsEachStandingBuiltInOnItsOwn(t *testing.T) {
 	}
 }
 
-// manyBuiltins takes many for one handler, and records what each path was handed.
+// 「[Opus 5.5] manyBuiltins takes many for one handler, and records what each path was handed.」
 type manyBuiltins struct {
 	takes   string
 	mu      sync.Mutex
