@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
@@ -91,5 +92,49 @@ func TestStandingObserverNamesItsNamespace(t *testing.T) {
 	o.OnAttestationCreated(&types.As{ID: "c", Predicates: []string{watcher.CIPushedPredicate}})
 	if len(f.namespaces) != 1 || f.namespaces[0] != "ground" {
 		t.Errorf("the built-in ran in %v, not in the namespace the row landed in", f.namespaces)
+	}
+}
+
+// waitingBuiltins holds every built-in until let go, and says how many wait at once.
+type waitingBuiltins struct {
+	release chan struct{}
+	mu      sync.Mutex
+	waiting int
+}
+
+func (w *waitingBuiltins) ExecuteBuiltin(context.Context, string, *types.As) error {
+	w.mu.Lock()
+	w.waiting++
+	w.mu.Unlock()
+	<-w.release
+	return nil
+}
+
+func (w *waitingBuiltins) now() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.waiting
+}
+
+// 「[Opus 5.5] Two CI pushes in one batch are watched at once: the first push's watch, which」
+// 「[Opus 5.5] waits up to ciWatchCeiling, does not hold the second. A row no standing filter」
+// 「[Opus 5.5] names starts nothing.」
+func TestABatchRunsEachStandingBuiltInOnItsOwn(t *testing.T) {
+	w := &waitingBuiltins{release: make(chan struct{})}
+	defer close(w.release)
+	o := &standingObserver{ctx: context.Background(), builtins: func() watcher.BuiltinExecutor { return w }, logger: zap.NewNop().Sugar()}
+
+	o.OnAttestationsCreated([]*types.As{
+		{ID: "push-1", Predicates: []string{watcher.CIPushedPredicate}},
+		{ID: "nothing-watches-this", Predicates: []string{"something-else"}},
+		{ID: "push-2", Predicates: []string{watcher.CIPushedPredicate}},
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for w.now() < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := w.now(); got != 2 {
+		t.Fatalf("%d built-ins waited at once; wanted both pushes watched together", got)
 	}
 }

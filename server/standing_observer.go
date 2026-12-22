@@ -7,6 +7,7 @@ import (
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
+	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/statusline"
 	"go.uber.org/zap"
@@ -48,6 +49,20 @@ func (o *standingObserver) failed(handler, why string, as *types.As) {
 // OnAttestationCreated runs every standing built-in whose filter names the
 // row. A standing tell is the engine's to broadcast and is not run here.
 func (o *standingObserver) OnAttestationCreated(as *types.As) {
+	o.fire(as, func(_ string, run func()) { run() })
+}
+
+// 「[Opus 5.5] OnAttestationsCreated matches a batch's rows in the order written, and runs each」
+// 「[Opus 5.5] built-in that fires on its own (builtin_executor.go: a handler that waits on a CI」
+// 「[Opus 5.5] run waits there, up to ciWatchCeiling); a row that fires none starts nothing.」
+func (o *standingObserver) OnAttestationsCreated(ases []*types.As) {
+	for _, as := range ases {
+		o.fire(as, sacred.Go)
+	}
+}
+
+// 「[Opus 5.5] fire runs, through run, every standing built-in whose filter names the row.」
+func (o *standingObserver) fire(as *types.As, run func(name string, fn func())) {
 	if o == nil || as == nil {
 		return
 	}
@@ -80,11 +95,13 @@ func (o *standingObserver) OnAttestationCreated(as *types.As) {
 			o.failed(action.HandlerName, "a push matched the standing row and no executor was wired to run it", as)
 			continue
 		}
-		if err := exec.ExecuteBuiltin(namespaces.WithNamespace(o.ctx, o.namespace), action.HandlerName, as); err != nil {
-			// The executor has noted it for the row already; this is the log's copy.
-			o.logger.Warnw("A standing built-in failed",
-				"watcher_id", w.ID, "attestation_id", as.ID, "handler", action.HandlerName, "error", err)
-		}
+		run("standing "+action.HandlerName+" of "+as.ID, func() {
+			if err := exec.ExecuteBuiltin(namespaces.WithNamespace(o.ctx, o.namespace), action.HandlerName, as); err != nil {
+				// The executor has noted it for the row already; this is the log's copy.
+				o.logger.Warnw("A standing built-in failed",
+					"watcher_id", w.ID, "attestation_id", as.ID, "handler", action.HandlerName, "error", err)
+			}
+		})
 	}
 }
 
