@@ -110,7 +110,7 @@ func TestAPeerIsFoundByItsNameInAnyCase(t *testing.T) {
 	assert.Equal(t, http.StatusOK, status, string(said))
 	assert.True(t, brought, "the file went to the peer the primary calls K")
 
-	// Two peers are not told apart by case alone.
+	// 「[Fable 5.2] Two peers are not told apart by case alone.」
 	_, otherDID := otherNode(t)
 	err = primary.DeclarePeer("k", otherDID, []string{"Elsewhere"}, whereThePrimaryReachesK, whereThePrimaryReachesK)
 	require.Error(t, err)
