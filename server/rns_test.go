@@ -28,8 +28,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-// theService is the contract served as the remote-notification-service serves
-// it, keeping who signed each call and what it was asked.
+// 「[Opus 5.5] theService is the contract served as the remote-notification-service serves」
+// 「[Opus 5.5] it, keeping who signed each call and what it was asked.」
 type theService struct {
 	rnsv1connect.UnimplementedActivityServiceHandler
 	mu      sync.Mutex
@@ -44,8 +44,8 @@ func (f *theService) Start(_ context.Context, asked *rnsv1.StartRequest) (*rnsv1
 	return &rnsv1.StartResponse{Start: "the-start"}, nil
 }
 
-// Ask refuses as the service refuses: the Connect code, the Reason as an
-// ErrorInfo and the Error whole as a Struct.
+// 「[Opus 5.5] Ask refuses as the service refuses: the Connect code, the Reason as an」
+// 「[Opus 5.5] ErrorInfo and the Error whole as a Struct.」
 func (f *theService) Ask(context.Context, *rnsv1.AskRequest) (*rnsv1.AskResponse, error) {
 	refused := connect.NewError(connect.CodeFailedPrecondition, "no feed was displayed since the last proposal")
 	info, err := connectproto.NewErrorDetail(&errdetails.ErrorInfo{Reason: rnsv1.Reason_REASON_NO_FEED.String(), Domain: "rns"})
@@ -63,8 +63,8 @@ func (f *theService) Ask(context.Context, *rnsv1.AskRequest) (*rnsv1.AskResponse
 	return nil, refused.WithDetail(info).WithDetail(error)
 }
 
-// serve is the service at an origin, keeping the issuer of each call's
-// signature once it verifies for that origin.
+// 「[Opus 5.5] serve is the service at an origin, keeping the issuer of each call's」
+// 「[Opus 5.5] signature once it verifies for that origin.」
 func (f *theService) serve(t *testing.T) string {
 	server := connect.NewServer()
 	rnsv1connect.RegisterActivityServiceHandler(server, f)
@@ -80,7 +80,7 @@ func (f *theService) serve(t *testing.T) string {
 	return listening.URL
 }
 
-// signerOf is the did:key that signed authorization for origin.
+// 「[Opus 5.5] signerOf is the did:key that signed authorization for origin.」
 func signerOf(t *testing.T, authorization, origin string) string {
 	signed, ok := strings.CutPrefix(authorization, "Signed ")
 	require.True(t, ok, "the call carries no signature: %q", authorization)
@@ -121,7 +121,7 @@ func asTheAgent(did string) context.Context {
 func rnsAnswer(t *testing.T, s *QNTXServer, name string) sigil.Answer {
 	signum, err := s.rnsSignum()
 	require.NoError(t, err)
-	// Served as the node serves its signa: what each sigil gives read from its answer, and checked.
+	// 「[Opus 5.5] Served as the node serves its signa: what each sigil gives read from its answer, and checked.」
 	signum, err = answeredOf(signum)
 	require.NoError(t, err)
 	require.NoError(t, signum.Check())
@@ -130,8 +130,8 @@ func rnsAnswer(t *testing.T, s *QNTXServer, name string) sigil.Answer {
 
 // "1. agents"
 //
-// Each agent is its own caller: the node signs each agent's call with a key
-// it derives for that agent, so two agents are two callers, and never meet.
+// 「[Opus 5.5] Each agent is its own caller: the node signs each agent's call with a key」
+// 「[Opus 5.5] it derives for that agent, so two agents are two callers, and never meet.」
 func TestEachAgentStartsAsItsOwnCaller(t *testing.T) {
 	service := &theService{}
 	s := rnsNode(t, service.serve(t))
@@ -156,7 +156,7 @@ func TestEachAgentStartsAsItsOwnCaller(t *testing.T) {
 	assert.Equal(t, []string{keyOf("did:key:a"), keyOf("did:key:b")}, service.signers)
 	assert.NotEqual(t, service.signers[0], service.signers[1], "two agents are two callers")
 
-	// What the agent set is what the service is told: its A2UI as it wrote it, its end as it wrote it.
+	// 「[Opus 5.5] What the agent set is what the service is told: its A2UI as it wrote it, its end as it wrote it.」
 	asked := service.started[0]
 	assert.Equal(t, "Cumulus", asked.GetWord())
 	require.Len(t, asked.GetA2Ui(), 1)
@@ -164,7 +164,7 @@ func TestEachAgentStartsAsItsOwnCaller(t *testing.T) {
 	assert.Equal(t, "2026-12-22T18:00:00Z", asked.GetEnds().AsTime().UTC().Format("2006-01-02T15:04:05Z"))
 }
 
-// What the service refuses reaches the agent whole: its Reason, and its Error as the service wrote it.
+// 「[Opus 5.5] What the service refuses reaches the agent whole: its Reason, and its Error as the service wrote it.」
 func TestTheServicesRefusalReachesTheAgentWhole(t *testing.T) {
 	s := rnsNode(t, (&theService{}).serve(t))
 	_, refused := rnsAnswer(t, s, "Ask")(asTheAgent("did:key:a"), sigil.Sent{"activity": "Perf", "proposal": "merge", "of": "f1"})
@@ -175,7 +175,7 @@ func TestTheServicesRefusalReachesTheAgentWhole(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), `"title":"the proposal was not asked"`)
 }
 
-// A person is no caller: an activity is an agent's.
+// 「[Opus 5.5] A person is no caller: an activity is an agent's.」
 func TestAPersonAsksNoActivity(t *testing.T) {
 	service := &theService{}
 	s := rnsNode(t, service.serve(t))
@@ -187,7 +187,7 @@ func TestAPersonAsksNoActivity(t *testing.T) {
 	assert.Empty(t, service.signers, "the service was asked")
 }
 
-// A node that names no service says so.
+// 「[Opus 5.5] A node that names no service says so.」
 func TestANodeThatNamesNoServiceSaysSo(t *testing.T) {
 	_, refused := rnsAnswer(t, rnsNode(t, ""), "End")(asTheAgent("did:key:a"), sigil.Sent{"activity": "Perf"})
 	require.NotNil(t, refused)
