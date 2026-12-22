@@ -281,11 +281,11 @@ Once the document is written from the signa this may stop being a sigil.
 | --- | --- |
 | document | done |
 
-## rns
+## 「[Opus 5.5] rns」
 
 "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
 
-The calls of the remote-notification-service's ActivityService ([teranos/ios-common `proto/rns/v1/rns.proto`](https://github.com/teranos/ios-common/blob/main/proto/rns/v1/rns.proto)), each agent its own caller.
+「[Opus 5.5] The calls of the remote-notification-service's ActivityService ([teranos/ios-common `proto/rns/v1/rns.proto`](https://github.com/teranos/ios-common/blob/main/proto/rns/v1/rns.proto)), each agent its own caller.」
 
 | sigil | mark |
 | --- | --- |
