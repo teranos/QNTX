@@ -77,12 +77,19 @@ func (s *AtsStore) CreateAttestations(attestations []*types.As) ([]error, error)
 	if err != nil {
 		return nil, err
 	}
+	NotifyObserversMany(s.namespace, written(attestations, answers))
+	return answers, nil
+}
+
+// 「[Opus 5.5] written is the attestations of a batch that were written, in their order.」
+func written(attestations []*types.As, answers []error) []*types.As {
+	out := make([]*types.As, 0, len(attestations))
 	for i, as := range attestations {
 		if answers[i] == nil {
-			NotifyObservers(s.namespace, as)
+			out = append(out, as)
 		}
 	}
-	return answers, nil
+	return out
 }
 
 // createMany signs each attestation and writes those it could sign: through
