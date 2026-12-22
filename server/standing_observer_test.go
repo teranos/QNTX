@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -136,5 +138,78 @@ func TestABatchRunsEachStandingBuiltInOnItsOwn(t *testing.T) {
 	}
 	if got := w.now(); got != 2 {
 		t.Fatalf("%d built-ins waited at once; wanted both pushes watched together", got)
+	}
+}
+
+// manyBuiltins takes many for one handler, and records what each path was handed.
+type manyBuiltins struct {
+	takes   string
+	mu      sync.Mutex
+	one     []string
+	batches [][]string
+}
+
+func (m *manyBuiltins) ExecuteBuiltin(_ context.Context, name string, as *types.As) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.one = append(m.one, name+" "+as.ID)
+	return nil
+}
+
+func (m *manyBuiltins) TakesMany(name string) bool { return name == m.takes }
+
+func (m *manyBuiltins) ExecuteBuiltinMany(_ context.Context, name string, ases []*types.As) error {
+	ids := []string{name}
+	for _, as := range ases {
+		ids = append(ids, as.ID)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.batches = append(m.batches, ids)
+	return nil
+}
+
+func (m *manyBuiltins) seen() ([]string, [][]string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.one...), append([][]string(nil), m.batches...)
+}
+
+// 「[Opus 5.5] A built-in that takes many is handed the rows of a batch it fired on at once, in」
+// 「[Opus 5.5] the order written; a CI push in the same batch is still watched on its own.」
+func TestABatchIsHandedWholeToABuiltInThatTakesMany(t *testing.T) {
+	if err := watcher.Stand(storage.Watcher{
+		ID:                "test-standing-takes-many",
+		Filter:            types.AxFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{"test:takes-many"}},
+		ActionType:        storage.ActionTypeBuiltinExecute,
+		ActionData:        `{"handler_name":"test.many"}`,
+		Enabled:           true,
+		MaxFiresPerSecond: 10,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := &manyBuiltins{takes: "test.many"}
+	o := &standingObserver{ctx: context.Background(), builtins: func() watcher.BuiltinExecutor { return m }, logger: zap.NewNop().Sugar()}
+
+	o.OnAttestationsCreated([]*types.As{
+		{ID: "m1", Predicates: []string{"test:takes-many"}},
+		{ID: "push", Predicates: []string{watcher.CIPushedPredicate}},
+		{ID: "m2", Predicates: []string{"test:takes-many"}},
+	})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		one, batches := m.seen()
+		if len(one) == 1 && len(batches) == 1 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	one, batches := m.seen()
+	if len(batches) != 1 || strings.Join(batches[0], " ") != "test.many m1 m2" {
+		t.Fatalf("the built-in that takes many was handed %v; wanted [test.many m1 m2] once", batches)
+	}
+	if len(one) != 1 || one[0] != watcher.CIWatchHandlerName+" push" {
+		t.Fatalf("one at a time: %v; wanted the push watched on its own", one)
 	}
 }
