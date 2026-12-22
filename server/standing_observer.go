@@ -49,20 +49,47 @@ func (o *standingObserver) failed(handler, why string, as *types.As) {
 // OnAttestationCreated runs every standing built-in whose filter names the
 // row. A standing tell is the engine's to broadcast and is not run here.
 func (o *standingObserver) OnAttestationCreated(as *types.As) {
-	o.fire(as, func(_ string, run func()) { run() })
+	o.fire(as, func(_ string, _ watcher.BuiltinExecutor, run func()) { run() })
 }
 
-// 「[Opus 5.5] OnAttestationsCreated matches a batch's rows in the order written, and runs each」
-// 「[Opus 5.5] built-in that fires on its own (builtin_executor.go: a handler that waits on a CI」
-// 「[Opus 5.5] run waits there, up to ciWatchCeiling); a row that fires none starts nothing.」
+// 「[Opus 5.5] OnAttestationsCreated matches a batch's rows in the order written. A built-in that」
+// 「[Opus 5.5] takes many is handed the rows it fired on at once, from one goroutine; every other」
+// 「[Opus 5.5] runs each fire on its own (builtin_executor.go: a handler that waits on a CI run」
+// 「[Opus 5.5] waits there, up to ciWatchCeiling). A row that fires none starts nothing.」
 func (o *standingObserver) OnAttestationsCreated(ases []*types.As) {
+	type handed struct {
+		exec watcher.ManyBuiltinExecutor
+		rows []*types.As
+	}
+	many := map[string]*handed{}
+	var order []string
 	for _, as := range ases {
-		o.fire(as, sacred.Go)
+		o.fire(as, func(handler string, exec watcher.BuiltinExecutor, run func()) {
+			if m, ok := exec.(watcher.ManyBuiltinExecutor); ok && m.TakesMany(handler) {
+				if many[handler] == nil {
+					many[handler] = &handed{exec: m}
+					order = append(order, handler)
+				}
+				many[handler].rows = append(many[handler].rows, as)
+				return
+			}
+			sacred.Go("standing "+handler+" of "+as.ID, run)
+		})
+	}
+	for _, handler := range order {
+		h := many[handler]
+		sacred.Go("standing "+handler+" of a batch", func() {
+			if err := h.exec.ExecuteBuiltinMany(namespaces.WithNamespace(o.ctx, o.namespace), handler, h.rows); err != nil {
+				// The executor has noted it already; this is the log's copy.
+				o.logger.Warnw("A standing built-in failed on a batch",
+					"handler", handler, "first", h.rows[0].ID, "rows", len(h.rows), "error", err)
+			}
+		})
 	}
 }
 
 // 「[Opus 5.5] fire runs, through run, every standing built-in whose filter names the row.」
-func (o *standingObserver) fire(as *types.As, run func(name string, fn func())) {
+func (o *standingObserver) fire(as *types.As, run func(handler string, exec watcher.BuiltinExecutor, fn func())) {
 	if o == nil || as == nil {
 		return
 	}
@@ -95,9 +122,9 @@ func (o *standingObserver) fire(as *types.As, run func(name string, fn func())) 
 			o.failed(action.HandlerName, "a push matched the standing row and no executor was wired to run it", as)
 			continue
 		}
-		run("standing "+action.HandlerName+" of "+as.ID, func() {
+		run(action.HandlerName, exec, func() {
 			if err := exec.ExecuteBuiltin(namespaces.WithNamespace(o.ctx, o.namespace), action.HandlerName, as); err != nil {
-				// The executor has noted it for the row already; this is the log's copy.
+				// 「[Opus 5.5] The executor has noted it for the row already; this is the log's copy.」
 				o.logger.Warnw("A standing built-in failed",
 					"watcher_id", w.ID, "attestation_id", as.ID, "handler", action.HandlerName, "error", err)
 			}
