@@ -262,10 +262,10 @@ type LayeConfig struct {
 
 // "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
 
-// RNSConfig is the remote-notification-service the rns signum asks
-// (teranos/ios-common proto/rns/v1/rns.proto). Empty, the signum refuses.
+// 「[Opus 5.5] RNSConfig is the remote-notification-service the rns signum asks」
+// 「[Opus 5.5] (teranos/ios-common proto/rns/v1/rns.proto). Empty, the signum refuses.」
 type RNSConfig struct {
-	// Origin is where the service answers, and the audience each call is signed for.
+	// 「[Opus 5.5] Origin is where the service answers, and the audience each call is signed for.」
 	Origin string `mapstructure:"origin"`
 }
 
