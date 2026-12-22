@@ -322,10 +322,7 @@ func TestStoppingATurnInASessionPressesHerdrCoresStopKey(t *testing.T) {
 // 「[Opus 5.5] ended and resumed.」
 func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 	started := time.UnixMilli(2000)
-	given := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}, {Name: "sentry", URL: "https://mcp.example/mcp"}}}
-	elsewhere := given.doors()
-	given.Env = LoginIn("/agents/garden/.claude-login")
-	doors := given.doors()
+	doors := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}, {Name: "sentry", URL: "https://mcp.example/mcp"}}}.doors()
 	assert.Equal(t, "http://127.0.0.1:42259/mcp https://mcp.example/mcp", doors)
 	heard := &herdr.Status{State: "idle"}
 	for _, c := range []struct {
@@ -337,7 +334,6 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 		{"its doors are where they were", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, false, false},
 		{"a door it was given moved", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: "http://127.0.0.1:34859/mcp https://mcp.example/mcp"}}, false, true},
 		{"it was started before doors were kept on it", hcTerminal{CreatedMS: 1000, Status: heard}, false, true},
-		{"its sign-in was kept elsewhere", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: elsewhere}}, false, true},
 		{"it gave up on the node while it was away", hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: doors}}, true, true},
 		{"it was started by this node, and has not asked it anything", hcTerminal{CreatedMS: 3000, Status: heard}, true, false},
 		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false, false},
@@ -345,4 +341,16 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 	} {
 		assert.Equal(t, c.ended, endedToResume(c.term, doors, started, !c.unreached), c.why)
 	}
+}
+
+// 「[Opus 5.6] A session started before its sign-in was its namespace's is resumed on it.」
+func TestASessionOnASignInKeptElsewhereIsResumed(t *testing.T) {
+	said := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}}}
+	heard := &herdr.Status{}
+	before := hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: said.doors()}}
+	said.Env = LoginIn("/agents/garden/.claude-login")
+	on := hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: said.doors()}}
+
+	assert.True(t, endedToResume(before, said.doors(), time.UnixMilli(2000), true))
+	assert.False(t, endedToResume(on, said.doors(), time.UnixMilli(2000), true))
 }
