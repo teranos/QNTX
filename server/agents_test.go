@@ -257,7 +257,8 @@ func TestANamespaceSignsInForAYear(t *testing.T) {
 	begun, refused := rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
 	require.Nil(t, refused)
 	assert.Equal(t, standInSignInURL, begun["url"])
-	assert.Equal(t, []string{"setup-token"}, ranWith(t, ran, "0", "args"))
+	// 「[Opus 5.6] Setting the agent asked whether it is signed in first.」
+	assert.Equal(t, []string{"setup-token"}, ranWith(t, ran, "1", "args"))
 
 	finished, refused := rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
 	require.Nil(t, refused)
@@ -433,8 +434,13 @@ func TestWhatIsSaidToANamespaceAgentIsWrittenInTheNamespace(t *testing.T) {
 	assert.Contains(t, strings.Join(env, "\n"), "PATH="+filepath.Dir(comet.AgentGround(home))+":")
 
 	// Written in garden by the agent, signed as itself; not in system, not in orchard.
+	// 「[Opus 5.6] Before it stand the lines ROOT wrote: the agent it opted into, and its sign-in.」
+	written := in.store["garden"].rows
+	require.Greater(t, len(written), 2)
+	assert.Equal(t, []string{keyLineSubject}, written[1].Subjects)
+	assert.Equal(t, []string{claudeKeyName}, written[1].Predicates)
 	var session []string
-	for _, row := range in.store["garden"].rows[1:] {
+	for _, row := range written[2:] {
 		assert.Equal(t, am.GetAgent().GetDid(), row.SignerDID)
 		require.NoError(t, signing.Verify(row))
 		session = append(session, row.Predicates[0])
