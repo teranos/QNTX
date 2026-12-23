@@ -275,6 +275,20 @@ func TestANodeThatLeavesAnswersWhatItWasAsked(t *testing.T) {
 	require.ErrorIs(t, err, ErrNowhere, "a node that left is asked another way")
 }
 
+// 「[Opus 5.6] Whatever a node was built from, NATS takes its version, and the node starts.」
+func TestEveryBuildHasAVersionNATSTakes(t *testing.T) {
+	for built, said := range map[string]string{
+		"v0.57.0": "0.57.0", "v0.57.0-2107-g75b96c0cb": "0.57.0-2107-g75b96c0cb",
+		"dev": "0.0.0-build-dev", "": "0.0.0-build-", "0123456": "0.0.0-build-0123456", "75b96c0+dirty": "0.0.0-build-75b96c0-dirty", "v01.2.3": "0.0.0-build-01-2-3",
+	} {
+		assert.Equal(t, said, semver(built))
+		_, kKey := aKey(2)
+		kDID, _ := aKey(2)
+		k := linked(t, onNATS(t, kKey), kDID, kKey)
+		require.NoError(t, k.Serve(built, http.NotFoundHandler()), built)
+	}
+}
+
 // 「[Opus 5.6] Any tool of NATS finds the node as a service, and reads there what it answered and what」
 // 「[Opus 5.6] failed. What it refuses is an error to that tool too, in the headers NATS has for one.」
 func TestANodeIsAServiceAnyToolOfNATSReads(t *testing.T) {

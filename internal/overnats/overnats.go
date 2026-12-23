@@ -184,17 +184,27 @@ func (l *Link) Close() {
 	l.conn.Close()
 }
 
-// 「[Opus 5.6] semver is version as a service of NATS says one: v0.57.0-12-gabc is 0.57.0-12-gabc, and」
-// 「[Opus 5.6] a build with no version is 0.0.0 under its own word.」
+// 「[Opus 5.6] semver is version as a service of NATS says one: v0.57.0-12-gabc is 0.57.0-12-gabc. A」
+// 「[Opus 5.6] build that has a word or a commit for its version is 0.0.0 under that: NATS takes no other」
+// 「[Opus 5.6] form, and a node starts whatever it was built from.」
 func semver(version string) string {
 	version = strings.TrimPrefix(version, "v")
-	if version == "" {
-		return "0.0.0"
+	core, _, _ := strings.Cut(version, "-")
+	numbers := strings.Split(core, ".")
+	isRelease := len(numbers) == 3
+	for _, number := range numbers {
+		n, err := strconv.ParseUint(number, 10, 64)
+		isRelease = isRelease && err == nil && strconv.FormatUint(n, 10) == number
 	}
-	if version[0] < '0' || version[0] > '9' {
-		return "0.0.0-" + version
+	if isRelease {
+		return version
 	}
-	return version
+	return "0.0.0-build-" + strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '-'
+	}, version)
 }
 
 // 「[Opus 5.6] Serve has what is asked of this node answered by served, which holds the gate.」
