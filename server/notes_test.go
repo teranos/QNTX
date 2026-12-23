@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/ed25519"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	"github.com/teranos/QNTX/server/subsystem"
 )
 
 // 「[Opus 5.6] vaultsNode is a node whose peer K keeps the vault: how to ask it, and what K was asked.」
@@ -46,7 +48,7 @@ func vaultsNode(t *testing.T, answers http.HandlerFunc) (ask func(path string) *
 // 「[Opus 5.6] Who asks names the note alone, and is answered by whichever node keeps the vault.」
 func TestANoteIsReadWithoutNamingANode(t *testing.T) {
 	ask, asked := vaultsNode(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == vaultNotesPath {
+		if r.URL.Path == vaultPath+vaultNotes {
 			_, _ = w.Write([]byte(`{"notes":["ramen/SPEC.md"]}`))
 			return
 		}
@@ -61,7 +63,7 @@ func TestANoteIsReadWithoutNamingANode(t *testing.T) {
 	assert.JSONEq(t, `{"notes":["ramen/SPEC.md"]}`, w.Body.String())
 
 	require.Len(t, *asked, 2)
-	assert.Equal(t, vaultNotePath, (*asked)[0].Path)
+	assert.Equal(t, vaultPath+vaultNote, (*asked)[0].Path)
 	assert.Equal(t, url.Values{"path": {"spec"}}, (*asked)[0].Query(), "a vault that was not named is not sent as an empty one")
 	assert.Equal(t, url.Values{"place": {"ramen"}}, (*asked)[1].Query())
 }
@@ -75,5 +77,75 @@ func TestANoteRefusedThereIsRefusedInItsWords(t *testing.T) {
 	w := ask("/api/notes/read?note=Nowhere")
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), refusal.GetSays())
+	assert.Contains(t, w.Body.String(), `"/note"`)
+}
+
+// 「[Opus 5.6] keepsVault is linkedForTest with the vault's two sigils a note is read by.」
+type keepsVault struct {
+	linkedForTest
+	sent []sigil.Sent
+}
+
+func (k *keepsVault) Declare() *protocol.Subsystem {
+	declared := k.linkedForTest.Declare()
+	read := func(name string) *protocol.Sigil {
+		return &protocol.Sigil{
+			Name:  name,
+			Does:  "Reads the vault, for a test.",
+			Takes: []*protocol.Param{{Name: "name", Says: "The vault."}, {Name: "path", Says: "The note."}, {Name: "place", Says: "The folder."}},
+			Gives: []*protocol.Field{{Name: "text", Says: "What it says."}},
+			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: vaultPath + name},
+		}
+	}
+	declared.Signa = append(declared.Signa, &protocol.Signum{
+		Name: vaultSignumName, Description: "a vault, for a test", Sigils: []*protocol.Sigil{read(vaultNote), read(vaultNotes)},
+	})
+	return declared
+}
+
+func (k *keepsVault) Answers() map[string]map[string]sigil.Answer {
+	answers := k.linkedForTest.Answers()
+	answers[vaultSignumName] = map[string]sigil.Answer{
+		vaultNote: func(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+			k.sent = append(k.sent, sent)
+			if sent["path"] == "Nowhere" {
+				return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "path", Says: "the vault has no note Nowhere"}
+			}
+			return map[string]any{"text": "# SPEC"}, nil
+		},
+		vaultNotes: func(context.Context, sigil.Sent) (any, *protocol.Refusal) {
+			return map[string]any{"notes": []any{"ramen/SPEC.md"}}, nil
+		},
+	}
+	return answers
+}
+
+// "but i dont want nodes to matter"
+//
+// 「[Opus 5.6] The node that keeps the vault starts, and answers its notes by the same name every other」
+// 「[Opus 5.6] node does. The tablet grants /api/notes on each of them, and a node that did not answer」
+// 「[Opus 5.6] there did not start.」
+func TestTheNodeThatKeepsTheVaultAnswersNotesToo(t *testing.T) {
+	keeps := &keepsVault{}
+	require.NoError(t, subsystem.Register(keeps))
+	t.Cleanup(func() { subsystem.Withdraw(linkedName) })
+	srv, tokens := pluginServingServer(t, "other")
+	ask := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		srv.served.ServeHTTP(w, asBearer(http.MethodGet, path, tokens[auth.LevelRoot]))
+		return w
+	}
+
+	w := ask("/api/notes/read?note=spec")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"text":"# SPEC"}`, w.Body.String())
+	assert.Equal(t, "spec", keeps.sent[0]["path"])
+
+	w = ask("/api/notes")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"notes":["ramen/SPEC.md"]}`, w.Body.String())
+
+	w = ask("/api/notes/read?note=Nowhere")
+	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"/note"`)
 }

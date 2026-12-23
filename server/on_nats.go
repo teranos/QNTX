@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/teranos/QNTX/internal/overnats"
+	"github.com/teranos/QNTX/internal/version"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -31,5 +32,5 @@ func (s *QNTXServer) goOnNATS(served http.Handler) error {
 	// 「[Opus 5.6] Before anything is served, so nothing asks a peer while this is written.」
 	s.authHandler.SetOverNATS(link)
 	s.overNATS = link
-	return link.Serve(served)
+	return link.Serve(version.VersionTag, served)
 }
