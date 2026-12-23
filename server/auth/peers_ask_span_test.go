@@ -50,17 +50,21 @@ func TestAnAskOfAPeerSaysTheWayItWentAndHowItEnded(t *testing.T) {
 	carried := ask()
 	primary.SetOverNATS(natsThat{err: errors.New("it broke")})
 	broke := ask()
+	primary.SetOverNATS(natsThat{answer: overnats.Answer{Status: 200, Body: make([]byte, 1<<20+1)}})
+	tooLong := ask()
 
-	for span, way := range map[sdktrace.ReadOnlySpan]string{over: "nats", carried: "http", broke: "nats"} {
+	for span, way := range map[sdktrace.ReadOnlySpan]string{over: "nats", carried: "http", broke: "nats", tooLong: "nats"} {
 		said := attribute.NewSet(span.Attributes()...)
 		got, _ := said.Value("network.protocol.name")
 		assert.Equal(t, way, got.AsString())
 		path, _ := said.Value("url.path")
 		assert.Equal(t, "/api/notes", path.AsString())
 		assert.NotContains(t, span.Name(), "people")
+		assert.NotContains(t, span.Status().Description, "people")
 		assert.Equal(t, trace.SpanKindClient, span.SpanKind())
 	}
 	assert.Equal(t, codes.Error, broke.Status().Code)
+	assert.Contains(t, tooLong.Status().Description, "/api/notes with more than")
 	assert.NotEqual(t, codes.Error, over.Status().Code)
 
 	var collected metricdata.ResourceMetrics
@@ -78,7 +82,7 @@ func TestAnAskOfAPeerSaysTheWayItWentAndHowItEnded(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, map[string]uint64{"nats answered": 1, "http refused": 1, "nats failed": 1}, counted)
+	assert.Equal(t, map[string]uint64{"nats answered": 1, "http refused": 1, "nats failed": 2}, counted)
 }
 
 type natsThat struct {
