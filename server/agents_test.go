@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -214,7 +216,93 @@ func TestANamespaceAgentIsSaidNothingUntilItRunsUnderGround(t *testing.T) {
 	assert.Contains(t, refused.Says, "the agent of garden is said nothing until it runs under ground")
 }
 
-// It is signed in through claude login, in its own home, and what is said to
+// "people have better things to do with their lives than to have to keep logging in"
+//
+// 「[Opus 5.6] The sign-in is the namespace's: the agent of another model has it, is run」
+// 「[Opus 5.6] on it, and no other namespace does.」
+func TestAnotherModelIsSignedInAsItsNamespaceIs(t *testing.T) {
+	s, ran, _ := runningNamespaceAgents(t)
+	_, refused := rootAsksAm(s, "set", sonnetGarden)
+	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
+	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
+	require.Nil(t, refused)
+
+	opus, refused := rootAsksAm(s, "set", opusGarden)
+	require.Nil(t, refused)
+	assert.True(t, opus.GetAgent().GetSignedIn(), "a different model asked for another sign-in")
+
+	home := filepath.Join(s.agentsDir, "garden", "claude-opus-5-5")
+	underGround(t, home)
+	_, refused = answeredAs(s, visitor, auth.LevelUser, []string{"garden"}, "say", sigil.Sent{"namespace": "garden", "harness": "claude", "says": "how long has the box been up?"})
+	require.Nil(t, refused)
+	env := ranWith(t, ran, theRunSaying(t, ran), "env")
+	assert.Contains(t, env, "CLAUDE_CONFIG_DIR="+filepath.Join(home, "claude"), "its sessions and settings are its own")
+	assert.Contains(t, env, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+filepath.Join(s.agentsDir, "garden", ".claude-login"))
+
+	orchard, refused := rootAsksAm(s, "set", sigil.Sent{"namespace": "orchard", "harness": "claude", "model": "claude-opus-5-5", "effort": "high", "permission_mode": "dontAsk"})
+	require.Nil(t, refused)
+	assert.False(t, orchard.GetAgent().GetSignedIn(), "one namespace's sign-in is another's")
+}
+
+var opusGarden = sigil.Sent{"namespace": "garden", "harness": "claude", "model": "claude-opus-5-5", "effort": "high", "permission_mode": "dontAsk"}
+
+// 「[Opus 5.6] A namespace signed in under its models before the sign-in was its own keeps the」
+// 「[Opus 5.6] newest of them, and is not asked to sign in again.」
+func TestASignInKeptUnderAModelBecomesTheNamespaces(t *testing.T) {
+	s, _, _ := runningNamespaceAgents(t)
+	of := filepath.Join(s.agentsDir, "garden")
+	under := func(model, code string, at time.Time) string {
+		kept := filepath.Join(of, model, "claude", ".credentials.json")
+		require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+		require.NoError(t, os.WriteFile(kept, []byte(code), 0o600))
+		require.NoError(t, os.Chtimes(kept, at, at))
+		return kept
+	}
+	now := time.Now()
+	newest := under("claude-haiku-5-5", "the newest", now)
+	older := under("claude-sonnet-5-5", "the older", now.Add(-time.Hour))
+
+	am, refused := rootAsksAm(s, "set", opusGarden)
+	require.Nil(t, refused)
+	assert.True(t, am.GetAgent().GetSignedIn())
+	kept, err := os.ReadFile(filepath.Join(of, ".claude-login", ".credentials.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "the newest", string(kept))
+	assert.NoFileExists(t, newest, "one sign-in is kept in two places")
+	assert.FileExists(t, older, "a sign-in that was not taken was removed")
+}
+
+// 「[Opus 5.6] Asked for by many at once, as after a restart, the newest is still the one kept.」
+func TestTheNewestSignInIsKeptHoweverManyAskAtOnce(t *testing.T) {
+	s, _, _ := runningNamespaceAgents(t)
+	for round := range 20 {
+		namespace := fmt.Sprintf("garden-%d", round)
+		of := filepath.Join(s.agentsDir, namespace)
+		for age, model := range []string{"claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5"} {
+			kept := filepath.Join(of, model, "claude", ".credentials.json")
+			require.NoError(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+			require.NoError(t, os.WriteFile(kept, []byte(model), 0o600))
+			at := time.Now().Add(-time.Duration(age) * time.Hour)
+			require.NoError(t, os.Chtimes(kept, at, at))
+		}
+		var asked sync.WaitGroup
+		failed := make([]error, 8)
+		for n := range failed {
+			asked.Go(func() { _, failed[n] = s.loginHome(namespace) })
+		}
+		asked.Wait()
+		for _, err := range failed {
+			require.NoError(t, err)
+		}
+		kept, err := os.ReadFile(filepath.Join(of, ".claude-login", ".credentials.json"))
+		require.NoError(t, err)
+		assert.Equal(t, "claude-opus-5-6", string(kept))
+	}
+}
+
+// 「[Opus 5.6] It is signed in through claude login, as its namespace, and what is said to」
 // it is run as the line says and written in the namespace, signed by its own
 // DID: nothing of it lands in system (ADR-026, nothing crosses).
 func TestWhatIsSaidToANamespaceAgentIsWrittenInTheNamespace(t *testing.T) {

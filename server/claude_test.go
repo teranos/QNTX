@@ -56,6 +56,8 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"pwd > '" + ran + "'/$n/cwd\n" +
 		// Signing in, as Claude Code does it headless: the URL, then the code
 		// read on stdin and kept in the config dir. Status reads what is kept.
+		// 「[Opus 5.6] The sign-in is kept where CLAUDE_SECURESTORAGE_CONFIG_DIR says, as 2.1.322 keeps it.」
+		"login=\"${CLAUDE_SECURESTORAGE_CONFIG_DIR:-$CLAUDE_CONFIG_DIR}\"\n" +
 		"if [ \"$1\" = auth ]; then\n" +
 		"  if [ \"$2\" = login ]; then\n" +
 		"    echo 'Opening browser to sign in…'\n" +
@@ -63,11 +65,11 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"    printf 'Paste code here if prompted > '\n" +
 		"    read code\n" +
 		"    if [ \"$code\" = bad-code ]; then echo 'Invalid code' >&2; exit 1; fi\n" +
-		"    printf '%s\\n' \"$code\" > \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n" +
+		"    printf '%s\\n' \"$code\" > \"$login/.credentials.json\"\n" +
 		"    exit 0\n" +
 		"  fi\n" +
 		// Signed out, Claude Code 2.1.289 says so and exits 1.
-		"  if [ -f \"$CLAUDE_CONFIG_DIR/.credentials.json\" ]; then\n" +
+		"  if [ -f \"$login/.credentials.json\" ]; then\n" +
 		"    echo '{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\"}'\n" +
 		"    exit 0\n" +
 		"  fi\n" +
