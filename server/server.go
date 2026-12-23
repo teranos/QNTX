@@ -12,6 +12,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/overnats"
 	"github.com/teranos/QNTX/internal/sacred"
 
 	"github.com/teranos/QNTX/ats/watcher"
@@ -143,6 +144,8 @@ type QNTXServer struct {
 	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
 	usage     githubUsage
 	usageAsks usageAsker
+	// 「[Opus 5.6] What Claude Code used in the weeks before (usage.go).」
+	usageBefore usageBefore
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
@@ -184,6 +187,7 @@ type QNTXServer struct {
 	// built from the lines in its table.
 	answering map[string]reach.Answering
 	served    *reach.Served
+	overNATS  *overnats.Link // 「[Opus 5.6] The node's place on NATS. Nil when am.toml names none.」
 	// 「[Opus 5.5] declaredReach is auth.reach: the REACH lines am.toml says, served」
 	// 「[Opus 5.5] beside the store's (declared_reach.go). Held under opening.」
 	declaredReach []reach.Line

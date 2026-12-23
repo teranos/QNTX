@@ -22,8 +22,9 @@ import (
 // 「[Opus 5.6] (QNTX-Provenance, vault/vault.go).」
 const (
 	vaultSignumName = "vault"
-	vaultNotePath   = "/api/vault/note"
-	vaultNotesPath  = "/api/vault/notes"
+	vaultPath       = "/api/vault/"
+	vaultNote       = "note"
+	vaultNotes      = "notes"
 )
 
 // 「[Opus 5.6] How long the node that keeps the vault is given, and the most of an answer read back.」
@@ -32,8 +33,8 @@ const (
 	noteAskBytes  = 32 << 20
 )
 
-// 「[Opus 5.6] notesSignum is the person's notes, offered by a node that keeps no vault itself. Who」
-// 「[Opus 5.6] asks names a note, and never the node that has it.」
+// 「[Opus 5.6] notesSignum is the person's notes, offered by every node, the one that keeps the vault」
+// 「[Opus 5.6] too. Who asks names a note, and never the node that has it.」
 func (s *QNTXServer) notesSignum() sigil.Signum {
 	vault := &protocol.Param{Name: "vault", Says: "The vault, as Obsidian Sync names it; the only one when not sent."}
 	return sigil.Signum{
@@ -71,18 +72,34 @@ func (s *QNTXServer) notesSignum() sigil.Signum {
 		},
 		Answers: map[string]sigil.Answer{
 			"read": func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-				return s.notesAsked(ctx, vaultNotePath, map[string]string{"name": sent["vault"], "path": sent["note"]})
+				return s.notesAsked(ctx, vaultNote, map[string]string{"name": sent["vault"], "path": sent["note"]})
 			},
 			"list": func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-				return s.notesAsked(ctx, vaultNotesPath, map[string]string{"name": sent["vault"], "place": sent["place"]})
+				return s.notesAsked(ctx, vaultNotes, map[string]string{"name": sent["vault"], "place": sent["place"]})
 			},
 		},
 	}
 }
 
-// 「[Opus 5.6] notesAsked is what the node that keeps the vault answers at path, asked as the caller.」
-// 「[Opus 5.6] What it refuses is refused here in its own words.」
-func (s *QNTXServer) notesAsked(ctx context.Context, path string, asked map[string]string) (any, *protocol.Refusal) {
+// 「[Opus 5.6] vaultHere is what answers a sigil of the vault on this node, if it keeps the vault itself.」
+func (s *QNTXServer) vaultHere(name string) (sigil.Answer, bool) {
+	for _, signum := range s.linkedSigna() {
+		if signum.GetName() == vaultSignumName {
+			answer, held := signum.Answers[name]
+			return answer, held
+		}
+	}
+	return nil, false
+}
+
+// 「[Opus 5.6] notesAsked is what the vault's sigil of that name answers: here, on a node that keeps the」
+// 「[Opus 5.6] vault itself, and else from the node that does, asked as the caller. What it refuses is」
+// 「[Opus 5.6] refused here in its own words.」
+func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[string]string) (any, *protocol.Refusal) {
+	if answer, here := s.vaultHere(name); here {
+		held, refusal := answer(ctx, sigil.Sent(asked))
+		return held, asNote(refusal)
+	}
 	caller := sigil.Caller(ctx)
 	if caller == nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this asking carried no request"}
@@ -101,12 +118,12 @@ func (s *QNTXServer) notesAsked(ctx context.Context, path string, asked map[stri
 			query.Set(name, value)
 		}
 	}
-	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, path+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
 	if answer.Err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
 	}
 	if answer.Status != http.StatusOK {
-		return nil, noteRefused(answer)
+		return nil, asNote(refusedByPeer(answer))
 	}
 	var held map[string]any
 	if err := json.Unmarshal(answer.Body, &held); err != nil {
@@ -115,9 +132,8 @@ func (s *QNTXServer) notesAsked(ctx context.Context, path string, asked map[stri
 	return held, nil
 }
 
-// 「[Opus 5.6] noteRefused is the refusal as it was made there, its param by the name it has here.」
-func noteRefused(answer auth.PeerAnswer) *protocol.Refusal {
-	refused := refusedByPeer(answer)
+// 「[Opus 5.6] asNote is the refusal as the vault made it, its param by the name it has here.」
+func asNote(refused *protocol.Refusal) *protocol.Refusal {
 	switch refused.GetParam() {
 	case "path":
 		refused.Param = "note"

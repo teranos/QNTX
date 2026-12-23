@@ -86,17 +86,23 @@ type usageGitHubSaid struct {
 
 // 「[Fable 5.2] usageWindow is a week of Claude Code: how much of it is used, and what each of the last hours added.」
 type usageWindow struct {
-	Name   string                   `json:"name"`
-	Used   float64                  `json:"used"`
-	PerDay float64                  `json:"per_day"`
-	Until  string                   `json:"until"`
-	ReadAt string                   `json:"read_at"`
-	Hours  [usageHoursDrawn]float64 `json:"hours"`
+	Name   string  `json:"name"`
+	Used   float64 `json:"used"`
+	PerDay float64 `json:"per_day"`
+	// "what we want to see, is not a simple per day, but compared to previous weeks"
+	// 「[Opus 5.6] Baseline is what a day of the weeks before used; not said where none of them was read.」
+	Baseline *float64                 `json:"baseline,omitempty"`
+	Until    string                   `json:"until"`
+	ReadAt   string                   `json:"read_at"`
+	Hours    [usageHoursDrawn]float64 `json:"hours"`
 }
 
 type usageClaudeSaid struct {
 	Windows []usageWindow `json:"windows"`
 	Why     string        `json:"why,omitempty"`
+	// 「[Opus 5.6] Logins is each namespace's one-year login; LoginsWhy is why they were not read.」
+	Logins    []yearLogin `json:"logins"`
+	LoginsWhy string      `json:"logins_why,omitempty"`
 }
 
 // 「[Fable 5.2] hourOf is which of the last hours at is in, the last the hour now is in; -1 is none of them.」
@@ -369,6 +375,107 @@ func usageClaudeNow(store ats.AttestationStore, now time.Time) ([]usageWindow, e
 	return windows, nil
 }
 
+const (
+	usageWeekLong = 7 * 24 * time.Hour
+	// 「[Opus 5.6] A baseline is of the last usageWeeksBefore weeks that were read, looked for usageWeeksBack weeks back.」
+	usageWeeksBefore = 4
+	usageWeeksBack   = 12
+	// 「[Opus 5.6] usageWeekEnds is how near its end a week was last read to say what it used: a read walks every row in」
+	// 「[Opus 5.6] its span, and a week read on its first day alone says nothing of the week.」
+	usageWeekEnds = 48 * time.Hour
+	// 「[Opus 5.6] usageBeforeKept is how long a baseline stands: a week that is over changes only by a row that lands late.」
+	usageBeforeKept = time.Hour
+)
+
+// 「[Opus 5.6] usageBefore is what a day of the weeks before used, by the store and the end of the present week.」
+type usageBefore struct {
+	mu   sync.Mutex
+	kept map[usageBeforeOf]usageBeforeSaid
+}
+
+type usageBeforeOf struct {
+	store  ats.AttestationStore
+	window string
+}
+
+type usageBeforeSaid struct {
+	until  string
+	at     time.Time
+	perDay *float64
+}
+
+// 「[Opus 5.6] into says the baseline of each week.」
+func (b *usageBefore) into(store ats.AttestationStore, windows []usageWindow, now time.Time) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range windows {
+		window := ""
+		for _, one := range usageClaude {
+			if one.name == windows[i].Name {
+				window = one.window
+			}
+		}
+		of := usageBeforeOf{store, window}
+		said, known := b.kept[of]
+		if !known || said.until != windows[i].Until || now.Sub(said.at) >= usageBeforeKept {
+			perDay, err := usageDayBefore(store, window, windows[i].Until)
+			if err != nil {
+				return err
+			}
+			said = usageBeforeSaid{until: windows[i].Until, at: now, perDay: perDay}
+			if b.kept == nil {
+				b.kept = map[usageBeforeOf]usageBeforeSaid{}
+			}
+			b.kept[of] = said
+		}
+		windows[i].Baseline = said.perDay
+	}
+	return nil
+}
+
+// 「[Opus 5.6] usageDayBefore is what a day used in the weeks before the one that ends at until: each as it was last」
+// 「[Opus 5.6] read, over the days it had run by then. nil is that none was read near its end.」
+func usageDayBefore(store ats.AttestationStore, window, until string) (*float64, error) {
+	if until == "" {
+		return nil, nil
+	}
+	ends, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return nil, errors.Wrapf(err, "the week of %s ends at %q, which is no time", window, until)
+	}
+	total, weeks := 0.0, 0
+	for back := 1; back <= usageWeeksBack && weeks < usageWeeksBefore; back++ {
+		end := ends.Add(-time.Duration(back) * usageWeekLong)
+		near := end.Add(-usageWeekEnds)
+		found, err := store.GetAttestations(ats.AttestationFilter{Subjects: []string{window}, Predicates: []string{ugReadingPredicate}, Actors: []string{ugActor},
+			TimeStart: types.BoundAt(near), TimeEnd: types.BoundAt(end), Limit: ats.EveryRow})
+		if err != nil {
+			return nil, errors.Wrapf(err, "the week of %s that ended %s was not read", window, end.Format(time.DateOnly))
+		}
+		var last time.Time
+		used := 0.0
+		for _, as := range found {
+			if len(as.Subjects) == 0 || as.Subjects[0] != window || len(as.Predicates) == 0 || as.Predicates[0] != ugReadingPredicate ||
+				as.Timestamp.Before(near) || !as.Timestamp.Before(end) || !as.Timestamp.After(last) {
+				continue
+			}
+			if says, ok := as.Attributes["used_percentage"].(float64); ok {
+				last, used = as.Timestamp, says
+			}
+		}
+		if last.IsZero() {
+			continue
+		}
+		total += used / (last.Sub(end.Add(-usageWeekLong)).Hours() / 24)
+		weeks++
+	}
+	if weeks == 0 {
+		return nil, nil
+	}
+	day := total / float64(weeks)
+	return &day, nil
+}
+
 // 「[Fable 5.2] HandleUsage is what GitHub bills and what Claude Code says: GET. One that did not read says why, and」
 // 「[Fable 5.2] the other stands. No line names these paths, so ROOT alone reaches them.」
 func (s *QNTXServer) HandleUsage(w http.ResponseWriter, r *http.Request) {
@@ -389,6 +496,13 @@ func (s *QNTXServer) HandleUsage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Named("usage").Errorw("What Claude Code says of its week was not read for the Usage element", "error", err)
 		claude = usageClaudeSaid{Windows: []usageWindow{}, Why: err.Error()}
+	} else if err = s.usageBefore.into(store, claude.Windows, now); err != nil {
+		s.logger.Named("usage").Errorw("What Claude Code used in the weeks before was not read for the Usage element", "error", err)
+		claude.Why = err.Error()
+	}
+	if claude.Logins, err = s.yearLogins(now); err != nil {
+		s.logger.Named("usage").Errorw("The logins to Claude were not read for the Usage element", "error", err)
+		claude.Logins, claude.LoginsWhy = []yearLogin{}, err.Error()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude})
 }

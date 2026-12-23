@@ -326,6 +326,7 @@ func (s *QNTXServer) setupCheckpointSchedule() {
 	s.keepSentryRefusal()
 	s.keepErrors()
 	s.keepSpansKept()
+	s.keepYearLogins()
 }
 
 // ensureCheckpointSchedule creates the checkpoint job, or moves the one this
