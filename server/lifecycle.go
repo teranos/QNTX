@@ -170,6 +170,9 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	if s.onReady != nil {
 		sacred.Go("server.onReady", s.onReady)
 	}
+	if s.integrityChecker != nil {
+		sacred.Go("store.integrity", s.keepCheckingIntegrity)
+	}
 
 	sacred.Go("server.pprof", func() { s.servePprof(s.deps.cfg.Server.PprofPort) })
 	s.startResting(s.deps.cfg.Server.NamespaceIdle)
