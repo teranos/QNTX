@@ -15,25 +15,25 @@ import (
 // 「[Opus 5.6] that was 11 min 3 s for 600 MB on 2026-12-23, and mycelia restarts T for every version.」
 // 「[Opus 5.6] Damage found is said in the log either way, so nothing waits for it.」
 
-// IntegrityChecker is a store that can read itself whole and say what is
-// damaged: the one line "ok" when nothing is.
+// 「[Opus 5.6] IntegrityChecker is a store that can read itself whole and say what is」
+// 「[Opus 5.6] damaged: the one line "ok" when nothing is.」
 type IntegrityChecker interface {
 	IntegrityCheck() ([]string, error)
 }
 
-// integrityEvery is how long a check that found nothing stands.
+// 「[Opus 5.6] integrityEvery is how long a check that found nothing stands.」
 const integrityEvery = 7 * 24 * time.Hour
 
-// SetIntegrityChecker sets the store the running node checks.
+// 「[Opus 5.6] SetIntegrityChecker sets the store the running node checks.」
 func (s *QNTXServer) SetIntegrityChecker(c IntegrityChecker) {
 	s.integrityChecker = c
 }
 
-// integrityFile is the file whose time is when the store was last found whole.
+// 「[Opus 5.6] integrityFile is the file whose time is when the store was last found whole.」
 func integrityFile(dbPath string) string { return dbPath + ".whole" }
 
-// integrityDueIn is how long until the store is checked again: now for one
-// never found whole.
+// 「[Opus 5.6] integrityDueIn is how long until the store is checked again: now for one」
+// 「[Opus 5.6] never found whole.」
 func integrityDueIn(dbPath string, now time.Time) (time.Duration, error) {
 	info, err := os.Stat(integrityFile(dbPath))
 	if errors.Is(err, os.ErrNotExist) {
@@ -45,9 +45,9 @@ func integrityDueIn(dbPath string, now time.Time) (time.Duration, error) {
 	return max(0, info.ModTime().Add(integrityEvery).Sub(now)), nil
 }
 
-// keepCheckingIntegrity checks the store beside the running node, and again
-// each integrityEvery. The node's stop does not wait for it: closing the store
-// ends the read, and the next start checks anew.
+// 「[Opus 5.6] keepCheckingIntegrity checks the store beside the running node, and again」
+// 「[Opus 5.6] each integrityEvery. The node's stop does not wait for it: closing the store」
+// 「[Opus 5.6] ends the read, and the next start checks anew.」
 func (s *QNTXServer) keepCheckingIntegrity() {
 	for {
 		due, err := integrityDueIn(s.dbPath, time.Now())
@@ -60,7 +60,7 @@ func (s *QNTXServer) keepCheckingIntegrity() {
 		case <-time.After(due):
 		}
 		if !s.checkIntegrity() {
-			// Said in the log. It is not read again and again for the same answer.
+			// 「[Opus 5.6] Said in the log. It is not read again and again for the same answer.」
 			select {
 			case <-s.ctx.Done():
 				return
@@ -70,8 +70,8 @@ func (s *QNTXServer) keepCheckingIntegrity() {
 	}
 }
 
-// checkIntegrity runs one check, says what it found, and answers whether the
-// store was found whole and that is written down.
+// 「[Opus 5.6] checkIntegrity runs one check, says what it found, and answers whether the」
+// 「[Opus 5.6] store was found whole and that is written down.」
 func (s *QNTXServer) checkIntegrity() bool {
 	start := time.Now()
 	lines, err := s.integrityChecker.IntegrityCheck()
