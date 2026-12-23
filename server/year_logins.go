@@ -32,11 +32,15 @@ const (
 	yearLoginMailName = "claude-login"
 )
 
-// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. Ends is empty where」
-// 「[Opus 5.6] the namespace's agent runs in Claude Code and it holds none.」
+// "show the login option there, and who's login it is."
+//
+// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. By is what whoever」
+// 「[Opus 5.6] logged in calls themselves, or the route they came in by where they are no User here.」
 type yearLogin struct {
 	Namespace string `json:"namespace"`
 	Ends      string `json:"ends,omitempty"`
+	By        string `json:"by,omitempty"`
+	Mail      string `json:"mail,omitempty"`
 	// 「[Opus 5.6] Act is whether somebody has to log in again: it ends within the days it is mailed about, or ended.」
 	Act bool   `json:"act"`
 	Why string `json:"why,omitempty"`
@@ -50,8 +54,10 @@ func (y yearLogin) daysLeft(now time.Time) int {
 	return int(math.Ceil(float64(y.ends.Sub(now)) / float64(24*time.Hour)))
 }
 
-// 「[Opus 5.6] yearLogins is the login of each namespace in service whose agent runs in Claude Code, or that holds」
-// 「[Opus 5.6] one, the one that ends first on top. A namespace not read says why, and the others stand.」
+// "I would be able to see it for all namespaces in case they need to be logged into and by whom."
+//
+// 「[Opus 5.6] yearLogins is the login of each namespace in service that holds one, the one that ends first on top.」
+// 「[Opus 5.6] A namespace not read says why, and the others stand.」
 func (s *QNTXServer) yearLogins(now time.Time) ([]yearLogin, error) {
 	logins := []yearLogin{}
 	known := s.held.Known()
@@ -75,6 +81,9 @@ func (s *QNTXServer) yearLogins(now time.Time) ([]yearLogin, error) {
 		}
 		if !login.ends.IsZero() {
 			login.Ends, login.Act = login.ends.UTC().Format(time.RFC3339), login.daysLeft(now) <= yearLoginMails
+			if login.By, login.Mail, err = s.calledWhoLoggedIn(login); err != nil {
+				login.Why = "who logged in was not read: " + err.Error()
+			}
 		}
 		logins = append(logins, login)
 	}
@@ -93,22 +102,18 @@ func (s *QNTXServer) yearLogins(now time.Time) ([]yearLogin, error) {
 	return logins, nil
 }
 
-// 「[Opus 5.6] yearLoginIn is the login the namespace holds: a year from when its key was set. False is a namespace」
-// 「[Opus 5.6] with neither a login nor an agent in Claude Code.」
+// 「[Opus 5.6] yearLoginIn is the login the namespace holds: a year from when its key was set. False is none.」
 func (s *QNTXServer) yearLoginIn(namespace string) (yearLogin, bool, error) {
 	newest, err := s.newestKeys(namespace)
 	if err != nil {
 		return yearLogin{}, false, err
 	}
-	login := yearLogin{Namespace: namespace}
 	if as, set := newest[claudeKeyName]; set {
 		if _, holds := as.Attributes[keySealed].(string); holds {
-			login.ends, login.by = as.Timestamp.Add(yearLoginLasts), as.Actors
-			return login, true, nil
+			return yearLogin{Namespace: namespace, ends: as.Timestamp.Add(yearLoginLasts), by: as.Actors}, true, nil
 		}
 	}
-	_, _, runs, err := s.newestAgentLine(namespace, agentLineClaude)
-	return login, runs, err
+	return yearLogin{}, false, nil
 }
 
 // 「[Opus 5.6] keepYearLogins mails about the logins that end, every yearLoginsAsked while the node runs.」
@@ -182,6 +187,23 @@ func (s *QNTXServer) whoLoggedIn(login yearLogin) (auth.User, error) {
 		err = errors.New("nobody has claimed this node, so there is no ROOT User to mail")
 	}
 	return root, err
+}
+
+// "i want to see the name of the user and its email"
+//
+// 「[Opus 5.6] calledWhoLoggedIn is the name and the mail address of whoever logged in. Of somebody who is no User」
+// 「[Opus 5.6] here there is only the route they came in by.」
+func (s *QNTXServer) calledWhoLoggedIn(login yearLogin) (name, mail string, err error) {
+	users, err := s.authHandler.Users()
+	if err != nil {
+		return "", "", err
+	}
+	for _, user := range users {
+		if slices.ContainsFunc(login.by, user.Reaches) && (user.DisplayName != "" || user.PrimaryEmail() != "") {
+			return user.DisplayName, user.PrimaryEmail(), nil
+		}
+	}
+	return strings.Join(login.by, ", "), "", nil
 }
 
 // 「[Opus 5.6] mailedBefore is whether the mail went to the User already, as the node keeps what it mailed: its」

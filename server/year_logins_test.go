@@ -47,7 +47,7 @@ func mailingAboutLogins(t *testing.T) (*QNTXServer, *postbox, gardens) {
 	users, _, err := auth.OpenUserTable(db, nil)
 	require.NoError(t, err)
 	require.NoError(t, users.Put(auth.User{ID: "USroot", Level: auth.LevelRoot, EmailAddresses: []string{"ada@example.com"}}))
-	require.NoError(t, users.Put(auth.User{ID: "USgardener", Level: auth.LevelUser, EmailAddresses: []string{"tim@example.com"},
+	require.NoError(t, users.Put(auth.User{ID: "USgardener", DisplayName: "Tim", Level: auth.LevelUser, EmailAddresses: []string{"tim@example.com"},
 		Accounts: []auth.UserAccount{{CanonicalID: gardener}}}))
 	s.authHandler, err = auth.New(nil, "localhost", nil, 8770, 8820, 24, zap.NewNop().Sugar(),
 		func(next http.HandlerFunc) http.HandlerFunc { return next },
@@ -146,12 +146,14 @@ func TestUsageSaysEachLoginAndWhichNeedsSomebody(t *testing.T) {
 		}
 		return logins
 	}
-	assert.Empty(t, said(loggedInAt), "a namespace with no login and no agent in Claude Code has nothing to say")
-
 	_, refused := rootAsksAm(s, "set", sonnetGarden)
 	require.Nil(t, refused)
+	assert.Empty(t, said(loggedInAt), "an agent nobody logged in for a year has no login to say")
+
 	loggedIn(t, s, in, "orchard", gardener, loggedInAt)
-	assert.Equal(t, []yearLogin{{Namespace: "orchard", Ends: "2027-12-22T22:16:25Z"}, {Namespace: "garden"}}, said(loggedInAt))
+	loggedIn(t, s, in, "garden", "https://example.org/gone", loggedInAt.Add(time.Hour))
+	assert.Equal(t, []yearLogin{{Namespace: "orchard", Ends: "2027-12-22T22:16:25Z", By: "Tim", Mail: "tim@example.com"},
+		{Namespace: "garden", Ends: "2027-12-22T23:16:25Z", By: "https://example.org/gone"}}, said(loggedInAt))
 
 	ends := loggedInAt.Add(yearLoginLasts)
 	assert.False(t, said(ends.Add(-97 * time.Hour))[0].Act)
