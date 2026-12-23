@@ -184,7 +184,7 @@ func TestEachOfGroundsBinariesIsBuiltByItsGoal(t *testing.T) {
 func TestASandForAnotherPlatformIsCompiledAloneAndLinkedWithNothing(t *testing.T) {
 	assert.Equal(t, []string{"ldc2", "-betterC", "--lowmem", "-mtriple=arm64-apple-macos14.0", "-O", "-release",
 		"-fvisibility=hidden", "--function-sections", "--data-sections",
-		"-I=source", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d"},
+		"-I=source", "-I=libpbt", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d"},
 		sandCompiled("aarch64-darwin"))
 	assert.Contains(t, sandCompiled("x86_64-linux"), "-relocation-model=pic")
 	assert.NotContains(t, sandCompiled("aarch64-darwin"), "-relocation-model=pic")
@@ -418,6 +418,11 @@ func TestAnEngineWhoseABIIsNotKeptHasItsCometBuiltFromItsOwnGround(t *testing.T)
 	h := handler()
 	h.Builder = Builder{Node: node, NixBin: "/nix/bin"}
 	h.Ctx = context.Background()
+	// "and Comet not working is pretty serious if you ask me."
+	// 「[Fable 5.2] A comet that did not build is the node's own to raise, once for the build, and not only an」
+	// 「[Fable 5.2] answer to the sky that asks after it.」
+	failed := make(chan string, 4)
+	h.Failed = func(n Name, rev string, err error) { failed <- n.Key() + " from " + rev + ": " + err.Error() }
 
 	first := httptest.NewRecorder()
 	h.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/comet/abcd-nl/grove/x86_64-linux/8?digest&ground=23a58f7", nil))
@@ -445,6 +450,14 @@ func TestAnEngineWhoseABIIsNotKeptHasItsCometBuiltFromItsOwnGround(t *testing.T)
 	}
 	assert.Contains(t, said, "ground 23a58f7 did not build")
 	assert.Contains(t, said, "no GitHub in a test")
+	select {
+	case raised := <-failed:
+		assert.Contains(t, raised, "abcd-nl/grove/x86_64-linux/8 from 23a58f7: ")
+		assert.Contains(t, raised, "no GitHub in a test")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the build failed and the node raised nothing")
+	}
+	assert.Empty(t, failed, "raised once")
 	select {
 	case asked := <-node.asked:
 		t.Fatalf("a second build asked for %v", asked)

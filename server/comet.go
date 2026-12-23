@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/internal/forge"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/sacred"
@@ -22,6 +23,7 @@ import (
 	"github.com/teranos/QNTX/server/comet"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
 )
 
 // HandleComet is the comet route (ADR-050); package comet answers it.
@@ -37,7 +39,28 @@ func (s *QNTXServer) cometHandler() comet.Handler {
 		Refuse:  writeError,
 		Respond: func(w http.ResponseWriter, status int, data any) { respond(w, s.logger, status, data) },
 		Log:     s.logger.Named("comet").Infow,
+		Failed:  func(n comet.Name, rev string, err error) { cometFailed(s.logger, n, rev, err) },
 	}
+}
+
+// "and Comet not working is pretty serious if you ask me."
+// "An error belongs to whoever's intention failed."
+// 「[Fable 5.2] cometFailed is a comet this node did not build: the node's own intention, kept as its Error as a」
+// 「[Fable 5.2] follow it did not dispatch is (followFailed). Its title names the comet and no ground, so the」
+// 「[Fable 5.2] same comet failing from the next ground is the same Error.」
+func cometFailed(logger *zap.SugaredLogger, n comet.Name, rev string, err error) {
+	why := err.Error()
+	if rev != "" {
+		why = "from ground " + rev + ": " + why
+	}
+	made := node.Make(errors.What{
+		Severity: errors.Err,
+		Context:  errors.Context{Surface: "comet"},
+		Title:    "the comet of " + n.Base() + " did not build",
+		Why:      why,
+	})
+	answering.Seen(made, answering.Where("cometFailed"))
+	logger.Errorw("A comet did not build", "comet", n.Key(), "ground", rev, "error_id", made.ID(), "error", why)
 }
 
 // 「[Fable 5.2] groundPutAt is where am.toml says mycelia puts ground on this machine, or empty.」
