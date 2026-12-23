@@ -15,9 +15,9 @@ import (
 
 // "governance needs to be observable"
 //
-// 「[Opus 5.6] governance is all a harness is handed on a turn that governs its agent, taken where it is handed」
+// 「[Opus 5.6] governed is all a harness is handed on a turn that governs its agent, taken where it is handed」
 // 「[Opus 5.6] over and as it is: what the node's code tells it (isSaidToBe), the pbt its ground holds, and what it may do.」
-type governance struct {
+type governed struct {
 	harness string
 	// told is what it is told it is and how it is to act, whole.
 	told string
@@ -29,15 +29,15 @@ type governance struct {
 }
 
 // inClaudeCode is what governs a turn said to Claude Code on this machine.
-func inClaudeCode(said claudecode.Said) governance {
-	return governance{told: said.System, limits: [][2]string{
+func inClaudeCode(said claudecode.Said) governed {
+	return governed{told: said.System, limits: [][2]string{
 		{"permission mode", said.Mode}, {"allowed tools", strings.Join(said.Allow, ", ")}, {"model", said.Model}, {"effort", said.Effort},
 	}}
 }
 
 // atAnthropic is what governs a turn an element's agent runs at Anthropic (managedElement).
-func atAnthropic(agent *rootAgent, model string) governance {
-	return governance{harness: "Anthropic", told: managedIsSaidToBe(agent), limits: [][2]string{
+func atAnthropic(agent *rootAgent, model string) governed {
+	return governed{harness: "Anthropic", told: managedIsSaidToBe(agent), limits: [][2]string{
 		{"allowed tools", "agent_toolset_20260401, mcp__" + nodeAgentMCP + "__*"}, {"model", model},
 	}}
 }
@@ -46,7 +46,7 @@ func atAnthropic(agent *rootAgent, model string) governance {
 const governedPredicate = "Governed"
 
 // said is the whole of it, as a transcript reads it.
-func (g governance) said() string {
+func (g governed) said() string {
 	var out strings.Builder
 	if g.told == "" {
 		out.WriteString("Told by the node: nothing.\n")
@@ -75,14 +75,14 @@ func (g governance) said() string {
 }
 
 // digest names it: two turns under the same are governed the same.
-func (g governance) digest() string {
+func (g governed) digest() string {
 	sum := sha256.Sum256([]byte(g.harness + "\x00" + g.said()))
 	return hex.EncodeToString(sum[:])
 }
 
 // 「[Opus 5.6] governedInSession writes down in the agent's session what governs it, where that is not what the」
 // 「[Opus 5.6] session said last: a transcript says it once, and again when it changed.」
-func (s *QNTXServer) governedInSession(agent *rootAgent, file, session string, is governance, writes sessionWriter, write func([]*types.As, error), unwritten func() string) {
+func (s *QNTXServer) governedInSession(agent *rootAgent, file, session string, is governed, writes sessionWriter, write func([]*types.As, error), unwritten func() string) {
 	kept, now := file+".governed", session+" "+is.digest()
 	if held, err := os.ReadFile(filepath.Join(agent.home, kept)); err == nil && strings.TrimSpace(string(held)) == now {
 		return

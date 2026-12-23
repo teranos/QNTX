@@ -14,6 +14,7 @@ import (
 	"github.com/teranos/QNTX/internal/acp"
 	"github.com/teranos/QNTX/internal/agy"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -50,7 +51,7 @@ func (s *QNTXServer) agyHarness() *harness {
 		name: agentLineAgy, called: "agy", file: agySessionFile,
 		named:    func() bool { return named().Named() },
 		absent:   s.thereIsNoAgy,
-		fetching: "agy is still being fetched",
+		fetching: governance.Say("agy-is-still-being-fetched"),
 		spec:     func() agentSpec { return agentSpec{} },
 		part: func(_ context.Context, _ sigil.Sent, agent *rootAgent, _ agentSpec) (aTurn, *protocol.Refusal) {
 			return s.agyPart(named(), agent)
@@ -91,9 +92,9 @@ func (s *QNTXServer) thereIsNoAgy() *protocol.Refusal {
 		return s.thereIsNoNodeAgent()
 	}
 	if !s.deps.cfg.Agent.Root.Agy.Named() {
-		return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no agy for the Node Agent ([agent.root.agy]), so it does not run in agy"}
+		return &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-nodes-am-toml-names-no-agy")}
 	}
-	return &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no agy, so the Node Agent does not run in it"}
+	return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-holds-no-agy-so-the")}
 }
 
 // 「[Opus 5.5] connectGoogleAgy lets the node's account call Vertex AI on ROOT's token: its own」
@@ -136,14 +137,14 @@ func (s *QNTXServer) agyAsTheNode(agent *rootAgent) (*agy.Google, *protocol.Refu
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if !held {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "agy runs as the node at Google Cloud, and this node is not connected to it: ROOT connects it from Node Connectors"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("agy-runs-as-the-node-at-google")}
 	}
 	let, err := s.googleAgyWired()
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if !let {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "this node may not call Vertex AI yet: ROOT presses Connect agy under Google Cloud in Node Connectors"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-node-may-not-call-vertex-ai")}
 	}
 	dir := filepath.Dir(agyTokenFile(agent))
 	tokenFile, credentials := agyTokenFile(agent), filepath.Join(dir, "external-account.json")
@@ -229,13 +230,13 @@ func (s *QNTXServer) agyPart(named appcfg.AgyConfig, agent *rootAgent) (aTurn, *
 			var refused *protocol.Refusal
 			// "everything that costs anything needs to be halted until the budget frees up"
 			if halted, why := s.googleItemHalted(googleNodeItem); halted {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "what costs at Google Cloud is halted, so agy does not run: " + why}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-costs-at-google-cloud-is-halted", "why", why)}
 			}
 			if google, refused = s.agyAsTheNode(agent); refused != nil {
 				return false, refused
 			}
 			if binary, err = s.harnessHeldBy(agentLineAgy).Path(ctx); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no agy to run: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-agy-to-run", "error", err.Error())}
 			}
 			if refused := agyUnderGround(agent); refused != nil {
 				return false, refused
@@ -256,7 +257,7 @@ func (s *QNTXServer) agyPart(named appcfg.AgyConfig, agent *rootAgent) (aTurn, *
 // 「[Opus 5.5] and agy's hooks running it.」
 func agyUnderGround(agent *rootAgent) *protocol.Refusal {
 	if err := comet.Under(agent.home); err != nil {
-		return &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground: " + err.Error()}
+		return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-said-nothing-until-it-runs-under", "called", agent.called, "error", err.Error())}
 	}
 	if err := comet.AgentAgyHooks(agent.home); err != nil {
 		return &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
@@ -276,7 +277,7 @@ func agyConversationOf(home string) string {
 // 「[Opus 5.5] agyTurn runs said, writes its ACP updates down as the session's rows, and keeps」
 // 「[Opus 5.5] the session agy answered in.」
 func (s *QNTXServer) agyTurn(t turnRun, agent *rootAgent, said agy.Said) (*protocol.AgySaid, error) {
-	t.governs(governance{limits: [][2]string{{"model", said.Model}}})
+	t.governs(governed{limits: [][2]string{{"model", said.Model}}})
 	// 「[Opus 5.5] A silent turn is told from beside the turn's own updates.」
 	var writing sync.Mutex
 	write := func(rows []*types.As, err error) {

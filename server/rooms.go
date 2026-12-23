@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -23,52 +24,52 @@ import (
 const roomsPath = "/api/rooms"
 
 func (s *QNTXServer) roomsSignum() sigil.Signum {
-	provider := &protocol.Param{Name: "provider", Says: "The plugin that holds the room, by its name. Not sent, the one plugin that holds rooms."}
-	room := &protocol.Param{Name: "room", Required: true, Says: "The room, as its provider names it."}
-	thread := &protocol.Param{Name: "thread", Says: "The thread inside the room to answer in. Empty is the room itself."}
+	provider := &protocol.Param{Name: "provider", Says: governance.Say("rooms-provider")}
+	room := &protocol.Param{Name: "room", Required: true, Says: governance.Say("rooms-room")}
+	thread := &protocol.Param{Name: "thread", Says: governance.Say("rooms-thread")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "rooms",
-			Description: "The rooms the node's plugins hold (ADR-057): what is said in each, and who is woken there.",
+			Description: governance.Say("rooms"),
 			Tags:        []string{"rooms", "agents"},
 			Oasf:        []string{"ai_ml_engineering/agent_orchestration/multi_agent_coordination"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every room a plugin holds.",
+					Does:   governance.Say("rooms-list"),
 					Takes:  []*protocol.Param{provider},
 					Answer: "protocol.ListRoomsResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: roomsPath},
 				},
 				{
 					Name:   "get",
-					Does:   "One room: what it is, what it is connected to, and the agents in it.",
+					Does:   governance.Say("rooms-get"),
 					Takes:  []*protocol.Param{room, provider},
 					Answer: "protocol.GetRoomResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: roomsPath + "/{room}"},
 				},
 				{
 					Name:   "read",
-					Does:   "What was said in a room, oldest first.",
+					Does:   governance.Say("rooms-read"),
 					Takes: []*protocol.Param{room, provider,
-						{Name: "limit", Kind: sigil.Count, Says: "The most to answer."},
-						{Name: "since", Says: "Only what was said at or after this, RFC3339."},
-						{Name: "before", Says: "Only what was said before this, RFC3339."},
+						{Name: "limit", Kind: sigil.Count, Says: governance.Say("rooms-read-limit")},
+						{Name: "since", Says: governance.Say("rooms-read-since")},
+						{Name: "before", Says: governance.Say("rooms-read-before")},
 					},
 					Answer: "protocol.ReadRoomResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: roomsPath + "/{room}/read"},
 				},
 				{
 					Name:   "post",
-					Does:   "Says something in a room, as whoever asks: an agent by its token, a person as no agent.",
-					Takes:  []*protocol.Param{room, provider, {Name: "body", Required: true, Says: "What is said."}, thread},
+					Does:   governance.Say("rooms-post"),
+					Takes:  []*protocol.Param{room, provider, {Name: "body", Required: true, Says: governance.Say("rooms-post-body")}, thread},
 					Answer: "protocol.PostToRoomResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: roomsPath + "/{room}/post"},
 				},
 				{
 					Name:   "wake",
-					Does:   "Wakes agents in a room with what is said to them, and answers whether each wake arrives. A woken Node Agent runs a turn on the node, and its answer is posted into the room as it.",
-					Takes:  []*protocol.Param{room, provider, {Name: "agents", Required: true, Says: "The agents to wake, by the names the room holds them under, comma-separated."}, {Name: "says", Says: "What they are woken with."}, thread},
+					Does:   governance.Say("rooms-wake"),
+					Takes:  []*protocol.Param{room, provider, {Name: "agents", Required: true, Says: governance.Say("rooms-wake-agents")}, {Name: "says", Says: governance.Say("rooms-wake-says")}, thread},
 					Answer: "protocol.WakeInRoomResponse",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: roomsPath + "/{room}/wake"},
 				},
@@ -91,7 +92,7 @@ type roomsHolder struct {
 func (s *QNTXServer) roomsHolders() ([]roomsHolder, *protocol.Refusal) {
 	pm, err := s.getPluginManager()
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no plugin holds rooms on this node: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-plugin-holds-rooms-on-this-node", "error", err.Error())}
 	}
 	var holders []roomsHolder
 	for _, p := range pm.GetAllPlugins() {
@@ -103,7 +104,7 @@ func (s *QNTXServer) roomsHolders() ([]roomsHolder, *protocol.Refusal) {
 	}
 	slices.SortFunc(holders, func(a, b roomsHolder) int { return strings.Compare(a.name, b.name) })
 	if len(holders) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "no plugin holds rooms on this node: a plugin holds them by declaring rooms_provider"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-plugin-holds-rooms-on-this-node-2")}
 	}
 	return holders, nil
 }
@@ -123,13 +124,13 @@ func (s *QNTXServer) roomsOf(name string) (string, protocol.RoomsServiceClient, 
 	}
 	if name == "" {
 		if len(holders) > 1 {
-			return "", nil, &protocol.Refusal{Why: sigil.Invalid, Param: "provider", Says: "several plugins hold rooms: " + strings.Join(holders, ", ") + "; name one"}
+			return "", nil, &protocol.Refusal{Why: sigil.Invalid, Param: "provider", Says: governance.Say("several-plugins-hold-rooms-name-one", "holders", strings.Join(holders, ", "))}
 		}
 		name = holders[0]
 	}
 	client, holds := clients[name]
 	if !holds {
-		return "", nil, &protocol.Refusal{Why: sigil.NotFound, Param: "provider", Says: name + " holds no rooms; " + strings.Join(holders, ", ") + " does"}
+		return "", nil, &protocol.Refusal{Why: sigil.NotFound, Param: "provider", Says: governance.Say("holds-no-rooms-does", "name", name, "holders", strings.Join(holders, ", "))}
 	}
 	return name, client, nil
 }
@@ -185,7 +186,7 @@ func (s *QNTXServer) roomsList(ctx context.Context, sent sigil.Sent) (any, *prot
 	for _, holder := range holders {
 		answer, err := holder.rooms.ListRooms(ctx, &protocol.ListRoomsRequest{Provider: holder.name, By: roomsBy(ctx)})
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: holder.name + " did not list its rooms: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("did-not-list-its-rooms", "name", holder.name, "error", err.Error())}
 		}
 		all.List = append(all.List, answer.GetList()...)
 	}
@@ -219,7 +220,7 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 	if sent["limit"] != "" {
 		var err error
 		if limit, err = strconv.Atoi(sent["limit"]); err != nil || limit < 0 || limit > math.MaxInt32 {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: "limit is a whole number from 0 to " + strconv.Itoa(math.MaxInt32) + ", and " + sent["limit"] + " is not"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: governance.Say("limit-is-a-whole-number-from-0", "max-int32", strconv.Itoa(math.MaxInt32), "sent", sent["limit"])}
 		}
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -234,7 +235,7 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "posting in a room"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("posting-in-a-room")); refused != nil {
 		return nil, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -249,7 +250,7 @@ func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "waking agents in a room"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("waking-agents-in-a-room")); refused != nil {
 		return nil, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -263,7 +264,7 @@ func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *prot
 		}
 	}
 	if len(agents) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "agents", Says: "name at least one agent to wake"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "agents", Says: governance.Say("name-at-least-one-agent-to-wake")}
 	}
 	answer, err := rooms.WakeInRoom(ctx, &protocol.WakeInRoomRequest{Provider: provider, By: roomsBy(ctx), Room: sent["room"], Agents: agents, Says: sent["says"], Thread: sent["thread"]})
 	if err != nil {

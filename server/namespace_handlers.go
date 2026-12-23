@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -20,64 +21,64 @@ import (
 // default.
 
 func (s *QNTXServer) namespacesSignum() sigil.Signum {
-	name := &protocol.Param{Name: "name", Required: true, Says: "The namespace, by its name."}
+	name := &protocol.Param{Name: "name", Required: true, Says: governance.Say("namespace-handlers-name")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "namespaces",
-			Description: "The namespaces the node keeps, who owns each, whether it is switched on and where it keeps its attestations: listed, made, given storage, switched off and on, ended, and default emptied.",
+			Description: governance.Say("namespaces"),
 			Tags:        []string{"namespaces", "tenancy", "ownership"},
 			Oasf:        []string{"cybersecurity/identity_access_management/identity_administration"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every namespace the node keeps, with who owns it, whether it is switched on, and the kinds it holds.",
+					Does:   governance.Say("namespaces-list"),
 					Answer: "protocol.NamespacesList",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/namespaces"},
 				},
 				{
 					Name:   "create",
-					Does:   "Make a namespace, switched on, owned by whoever asked.",
-					Takes:  []*protocol.Param{{Name: "name", Required: true, Says: "The new namespace's name: one path segment."}},
+					Does:   governance.Say("namespaces-create"),
+					Takes:  []*protocol.Param{{Name: "name", Required: true, Says: governance.Say("namespaces-create-name")}},
 					Answer: "protocol.Namespace",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces"},
 				},
 				{
 					Name: "store",
-					Does: "Give a namespace its storage: sqlite, parquet or postgres. A namespace begins with none, and is given storage once.",
+					Does: governance.Say("namespaces-store"),
 					Takes: []*protocol.Param{
 						name,
-						{Name: "kind", Required: true, Says: "Where its attestations are kept.", OneOf: []string{
+						{Name: "kind", Required: true, Says: governance.Say("namespaces-store-kind"), OneOf: []string{
 							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres),
 						}},
-						{Name: "url", Says: "For postgres, its connection string as an ssm:// or env: reference, never the password itself."},
+						{Name: "url", Says: governance.Say("namespaces-store-url")},
 					},
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces/{name}/store"},
 				},
 				{
 					Name:   "disable",
-					Does:   "Switch a namespace off. Not system or default, and not the one the caller stands in.",
+					Does:   governance.Say("namespaces-disable"),
 					Takes:  []*protocol.Param{name},
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces/{name}/disable"},
 				},
 				{
 					Name:   "enable",
-					Does:   "Switch a namespace back on.",
+					Does:   governance.Say("namespaces-enable"),
 					Takes:  []*protocol.Param{name},
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces/{name}/enable"},
 				},
 				{
 					Name:   "delete",
-					Does:   "End a switched-off namespace, draining what it held into default. ROOT's, standing in system.",
+					Does:   governance.Say("namespaces-delete"),
 					Takes:  []*protocol.Param{name},
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodDelete, Path: "/api/namespaces/{name}"},
 				},
 				{
 					Name:   "nuke",
-					Does:   "Empty default without ending it: the one place data leaves. Reached standing in system.",
+					Does:   governance.Say("namespaces-nuke"),
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces/default/nuke"},
 				},
@@ -143,7 +144,7 @@ func (s *QNTXServer) namespacesCreate(ctx context.Context, sent sigil.Sent) (any
 	// nobody to own what it would create.
 	asked := askedBy(ctx)
 	if asked == "" {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this request carries no identity, so there is nobody to own a namespace"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-request-carries-no-identity-so-there")}
 	}
 
 	// Who asked is the owner. It does not come from the request, because a
@@ -194,12 +195,12 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 	switch kind {
 	case storage.RecordSQLite, storage.RecordParquet:
 		if named {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: "only a postgres record names a url, and this is " + string(kind)}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-postgres-record-names-a-url", "kind", string(kind))}
 		}
 	case storage.RecordPostgres:
 		if !strings.HasPrefix(url, secretref.SchemeSSM) && !strings.HasPrefix(url, secretref.SchemeEnv) {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url",
-				Says: "a postgres record names its connection string as a " + secretref.SchemeSSM + " or " + secretref.SchemeEnv + " reference, since it carries the password"}
+				Says: governance.Say("a-postgres-record-names-its-connection-string", "scheme-ssm", secretref.SchemeSSM, "scheme-env", secretref.SchemeEnv)}
 		}
 		if err := secretref.Validate(url); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: err.Error()}
@@ -208,7 +209,7 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 	case storage.RecordNone:
 		// OneOf refuses it before this is asked: a namespace begins with none,
 		// and giving it none gives it nothing.
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "kind", Says: "a namespace begins with none; giving it none gives it nothing"}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "kind", Says: governance.Say("a-namespace-begins-with-none-giving-it")}
 	}
 
 	return s.actOn(ctx, name, func(namespaces storage.Namespaces) error {
@@ -248,16 +249,16 @@ func (s *QNTXServer) namespacesDelete(ctx context.Context, sent sigil.Sent) (any
 	// "that you need to stand in system for it and you also need to be root for it"
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated || !admitted.MayEndNamespaces() {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "ending a namespace is ROOT's"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("ending-a-namespace-is-roots")}
 	}
 	standing, stands := s.namespaceOf(admitted)
 	if !stands {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "ending a namespace is reached from " + auth.NamespaceSystem + ", and you stand in no namespace"}
+			Says: governance.Say("ending-a-namespace-is-reached-from-and", "namespace-system", auth.NamespaceSystem)}
 	}
 	if standing != auth.NamespaceSystem {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "ending a namespace is reached from " + auth.NamespaceSystem + ", and you are standing in " + standing}
+			Says: governance.Say("ending-a-namespace-is-reached-from-and-2", "namespace-system", auth.NamespaceSystem, "standing", standing)}
 	}
 
 	// The door closes first. Its last flush writes what is still buffered, so
@@ -292,7 +293,7 @@ func (s *QNTXServer) namespacesNuke(ctx context.Context, _ sigil.Sent) (any, *pr
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if standing, stands := s.namespaceOf(admitted); !gated || !stands || standing != auth.NamespaceSystem {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "nuking " + auth.NamespaceDefault() + " is reached from " + auth.NamespaceSystem}
+			Says: governance.Say("nuking-is-reached-from", "namespace-default", auth.NamespaceDefault(), "namespace-system", auth.NamespaceSystem)}
 	}
 	if err := namespaces.Nuke(); err != nil {
 		s.logger.Errorw("default was not nuked", "error", err)
@@ -315,7 +316,7 @@ func (s *QNTXServer) notStandingIn(ctx context.Context, name string) *protocol.R
 	}
 	if standing, stands := s.namespaceOf(admitted); stands && slug.Of(standing) == slug.Of(name) {
 		return &protocol.Refusal{Why: sigil.NotAllowed, Param: "name",
-			Says: "you are standing in " + standing + "; step somewhere else first"}
+			Says: governance.Say("you-are-standing-in-step-somewhere-else", "standing", standing)}
 	}
 	return nil
 }
@@ -328,10 +329,9 @@ func (s *QNTXServer) superNamespaces(ctx context.Context) (storage.Namespaces, *
 		// Which store is running is the whole of the answer: nothing the caller
 		// can send makes this work. See ADR-026 — the reference stays in the
 		// source, where somebody can go and read it.
-		said := "namespaces exist only on the parquet backend, and this node keeps every attestation in one namespace"
+		said := governance.Say("namespaces-exist-only-on-the-parquet-backend")
 		if s.store != "" {
-			said = "namespaces exist only on the parquet backend; this node runs the " + s.store +
-				" backend, which keeps every attestation in one namespace"
+			said = governance.Say("namespaces-exist-only-on-the-parquet-backend-2", "store", s.store)
 		}
 		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: said}
 	}
@@ -339,7 +339,7 @@ func (s *QNTXServer) superNamespaces(ctx context.Context) (storage.Namespaces, *
 	// Which levels reach this is server/reach's. No caller means the sigil was
 	// asked outside the gate, which is a wiring mistake rather than a refusal.
 	if _, ok := auth.AdmissionFrom(ctx); !ok {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "refused"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("refused")}
 	}
 	return known, nil
 }

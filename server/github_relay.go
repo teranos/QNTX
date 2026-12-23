@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
@@ -210,11 +211,11 @@ func relayOrigin(raw string) (string, error) {
 func githubRelaySigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "relay",
-		Does: "Set the node this node's subsystems ask GitHub through, for a node that does not hold the App. An empty url turns it off.",
+		Does: governance.Say("github-relay-relay"),
 		Takes: []*protocol.Param{
-			{Name: "url", Says: "The origin of the node holding the App, which this node asks as itself. Empty turns the relay off."},
+			{Name: "url", Says: governance.Say("relay-url")},
 		},
-		Gives: []*protocol.Field{{Name: "relay", Says: "The relay as it now stands."}},
+		Gives: []*protocol.Field{{Name: "relay", Says: governance.Say("relay-relay")}},
 		Http:  &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/relay"},
 	}
 }

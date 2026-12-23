@@ -7,6 +7,8 @@ import (
 	"net/http"
 
 	"github.com/go-webauthn/webauthn/protocol"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // Walking back out of the door, and taking the device with you.
@@ -20,12 +22,12 @@ import (
 // POST /auth/forget/begin
 func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	route, ok := h.presented(r).Admitted()
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no session", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-session"), nil)
 		return
 	}
 
@@ -40,18 +42,18 @@ func (h *Handler) handleForgetBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "door", arrived.namespace, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), shown{err})
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, r, http.StatusBadRequest, "no credentials", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-credentials"), nil)
 		return
 	}
 
 	options, session, err := arrived.rp.BeginLogin(&passkeyUser{credentials: creds})
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginLogin failed for a forget", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not started", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-was-not-started"), shown{err})
 		return
 	}
 
@@ -70,20 +72,20 @@ type forgetRequest struct {
 // POST /auth/forget
 func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	p := h.presented(r)
 	route, ok := p.Admitted()
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no session", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-session"), nil)
 		return
 	}
 
 	session, held := h.ceremonies.finish(forgetting(p))
 	if !held {
-		h.writeError(w, r, http.StatusBadRequest, "no forget ceremony", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-forget-ceremony"), nil)
 		return
 	}
 
@@ -95,31 +97,31 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials for a forget", "route", route, "door", arrived.namespace, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), shown{err})
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, r, http.StatusBadRequest, "no credentials", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-credentials"), nil)
 		return
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body was not read", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-was-not-read"), err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("the forget response did not parse", "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the assertion did not parse", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-assertion-did-not-parse"), err)
 		return
 	}
 
 	credential, err := h.validateAssertion(arrived.rp, *session, parsed, creds)
 	if err != nil {
 		h.logger.Errorw("the forget assertion did not validate", "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the assertion did not validate", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-assertion-did-not-validate"), err)
 		return
 	}
 
@@ -127,13 +129,13 @@ func (h *Handler) handleForget(w http.ResponseWriter, r *http.Request) {
 	owners, err := h.creds.ownersOf(credential.ID)
 	if err != nil {
 		h.logger.Errorw("could not read the devices a credential being forgotten stood on", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), shown{err})
 		return
 	}
 
 	if err := h.creds.forget(credential.ID); err != nil {
 		h.logger.Errorw("could not delete a credential", "route", route, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential was not deleted", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-was-not-deleted"), shown{err})
 		return
 	}
 

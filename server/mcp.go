@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -152,16 +153,16 @@ func mcpServerRefuses(r *http.Request) (int, string) {
 	// and is the node's like anyone but a connector (ADR-038).
 	if known && admitted.ClientDID != "" && !admitted.IsRoot() {
 		if len(admitted.Namespaces) != 1 {
-			return http.StatusForbidden, fmt.Sprintf("a connector acts in one namespace, and this one names %d", len(admitted.Namespaces))
+			return http.StatusForbidden, governance.Say("a-connector-acts-in-one-namespace-and", "namespaces", fmt.Sprintf("%d", len(admitted.Namespaces)))
 		}
 		if own := admitted.Namespaces[0]; !namesOne || named != own {
-			return http.StatusNotFound, fmt.Sprintf("this connector was minted in %s: its MCP server is /mcp/%s", own, own)
+			return http.StatusNotFound, governance.Say("this-connector-was-minted-in-its-mcp", "own", fmt.Sprintf("%s", own))
 		}
 		return 0, ""
 	}
 	// Anyone but a connector is the node's.
 	if namesOne {
-		return http.StatusNotFound, fmt.Sprintf("/mcp/%s serves a connector minted in %s, and this caller is none: the node's MCP server is /mcp", named, named)
+		return http.StatusNotFound, governance.Say("mcp-serves-a-connector-minted-in-and", "named", fmt.Sprintf("%s", named))
 	}
 	return 0, ""
 }
@@ -187,12 +188,12 @@ func (s *QNTXServer) HandleMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, int64(most)+1))
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "the MCP request body did not read: "+err.Error())
+			writeError(w, http.StatusBadRequest, governance.Say("the-mcp-request-body-did-not-read", "error", err.Error()))
 			return
 		}
 		if len(body) > most {
 			writeError(w, http.StatusRequestEntityTooLarge,
-				fmt.Sprintf("the MCP request body is more than the %d bytes %s takes", most, r.URL.Path))
+				governance.Say("the-mcp-request-body-is-more-than", "most", fmt.Sprintf("%d", most), "path", fmt.Sprintf("%s", r.URL.Path)))
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -291,14 +292,14 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 				args := map[string]any{}
 				if len(req.Params.Arguments) > 0 {
 					if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-						return refused("the arguments to %s did not read: %v", held.sigil.GetName(), err), nil
+						return refused("%s", governance.Say("the-arguments-to-did-not-read", "sigil", fmt.Sprintf("%s", held.sigil.GetName()), "err", fmt.Sprintf("%v", err))), nil
 					}
 				}
 				if refusal, taken := takenAsSaid(schema, toolNameOf(held.signum, held.sigil), args); !taken {
 					return refusal, nil
 				}
 				if s.served == nil {
-					return refused("the node is not serving, so %s cannot be asked", held.sigil.GetName()), nil
+					return refused("%s", governance.Say("the-node-is-not-serving-so-cannot", "sigil", fmt.Sprintf("%s", held.sigil.GetName()))), nil
 				}
 				// Who reaches it is asked again on the call, so a line written
 				// since the list was drawn holds, and a listed tool is still gated.
@@ -337,7 +338,7 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 			var in calledThrough
 			if len(req.Params.Arguments) > 0 {
 				if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
-					return refused("the arguments to %s did not read: %v", toolName(path), err), nil
+					return refused("%s", governance.Say("the-arguments-to-did-not-read-2", "path", fmt.Sprintf("%s", toolName(path)), "err", fmt.Sprintf("%v", err))), nil
 				}
 			}
 			// Nothing says which methods a route answers, so the method is one
@@ -359,10 +360,10 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 func takenAsSaid(schema map[string]any, tool string, arguments any) (*mcp.CallToolResult, bool) {
 	sent, err := json.Marshal(arguments)
 	if err != nil {
-		return refused("the arguments to %s do not marshal: %v", tool, err), false
+		return refused("%s", governance.Say("the-arguments-to-do-not-marshal", "tool", fmt.Sprintf("%s", tool), "err", fmt.Sprintf("%v", err))), false
 	}
 	if err := heldTo(schema, sent); err != nil {
-		return refused("%s (arguments): %s does not take what was sent: %v", sigil.Invalid, tool, err), false
+		return refused("%s", governance.Say("arguments-does-not-take-what-was-sent", "invalid", fmt.Sprintf("%s", sigil.Invalid), "tool", fmt.Sprintf("%s", tool), "err", fmt.Sprintf("%v", err))), false
 	}
 	return nil, true
 }
@@ -374,7 +375,7 @@ func describe(path string, prefix bool) string {
 	if prefix {
 		route += " (and every path under it)"
 	}
-	return "Calls " + route + " on this node's HTTP API. No sigil answers it yet, so what it takes and answers is not stated."
+	return governance.Say("calls-on-this-nodes-http-api-no", "route", route)
 }
 
 // callThrough asks the served API what the tool was asked, as the caller.
@@ -384,11 +385,11 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 		path = in.Path
 	}
 	if !answersOn(op, path) {
-		return refused("%s is not a path %s %s answers", path, op.Method, op.Path)
+		return refused("%s", governance.Say("is-not-a-path-answers", "path", fmt.Sprintf("%s", path), "method", fmt.Sprintf("%s", op.Method), "path2", fmt.Sprintf("%s", op.Path)))
 	}
 	// A route naming a segment answers any path, so the one asked is checked too.
 	if admitted, _ := auth.AdmissionFrom(asked.Context()); namespaced(admitted, path) {
-		return refused("%s is not a path %s %s answers", path, op.Method, op.Path)
+		return refused("%s", governance.Say("is-not-a-path-answers", "path", fmt.Sprintf("%s", path), "method", fmt.Sprintf("%s", op.Method), "path2", fmt.Sprintf("%s", op.Path)))
 	}
 
 	target := path
@@ -408,7 +409,7 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 
 	req, err := http.NewRequestWithContext(ctx, op.Method, target, body)
 	if err != nil {
-		return refused("%s %s could not be asked: %v", op.Method, target, err)
+		return refused("%s", governance.Say("could-not-be-asked-2", "method", fmt.Sprintf("%s", op.Method), "target", fmt.Sprintf("%s", target), "err", fmt.Sprintf("%v", err)))
 	}
 	req.Host = asked.Host
 	req.RemoteAddr = asked.RemoteAddr
@@ -430,7 +431,7 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 	}
 	said := answer.body.String()
 	if status >= http.StatusBadRequest {
-		return refused("%s %s answered %d: %s", op.Method, target, status, strings.TrimSpace(said))
+		return refused("%s", governance.Say("answered-2", "method", fmt.Sprintf("%s", op.Method), "target", fmt.Sprintf("%s", target), "status", fmt.Sprintf("%d", status), "said", fmt.Sprintf("%s", strings.TrimSpace(said))))
 	}
 	if said == "" {
 		said = fmt.Sprintf("%s %s answered %d", op.Method, target, status)

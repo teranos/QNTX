@@ -12,6 +12,8 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv/taskstore"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // The SDK keeps the Tasks of an agent the node hosts on its TASK lines: each
@@ -38,7 +40,7 @@ func withA2ACall(ctx context.Context, call a2aCall) context.Context {
 func a2aCallFrom(ctx context.Context) (a2aCall, error) {
 	call, held := ctx.Value(a2aCallKey{}).(a2aCall)
 	if !held {
-		return a2aCall{}, a2aRefusal(a2asdk.ErrInternalError, "an A2A call reached the node's tasks with no agent it reaches")
+		return a2aCall{}, a2aRefusal(a2asdk.ErrInternalError, governance.Say("an-a2a-call-reached-the-nodes-tasks"))
 	}
 	return call, nil
 }
@@ -143,13 +145,13 @@ func (t tasksOnLines) Get(ctx context.Context, id a2asdk.TaskID) (*taskstore.Sto
 		if exchange, at := a2aExchangeFrom(ctx); at && exchange.operation == "GetTask" {
 			kept, collected, err := t.s.layesTask(ctx, call.agent, string(id))
 			if err != nil {
-				return nil, a2aRefusal(a2asdk.ErrInternalError, "task "+string(id)+" is none the node holds, and laye was not asked after it: "+err.Error())
+				return nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("task-is-none-the-node-holds-and", "id", string(id), "error", err.Error()))
 			}
 			if collected {
 				return &taskstore.StoredTask{Task: kept, Version: taskstore.TaskVersion(1)}, nil
 			}
 		}
-		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, "task "+string(id)+" is no task of "+call.agent.called)
+		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("task-is-no-task-of-2", "id", string(id), "called", call.agent.called))
 	}
 	return &taskstore.StoredTask{Task: task, Version: taskstore.TaskVersion(version)}, nil
 }
@@ -256,12 +258,12 @@ func cursorOf(token string) (*cursor, error) {
 	}
 	said, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidParams, "pageToken "+token+" is no page token this node gave: "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("pagetoken-is-no-page-token-this-node", "token", token, "error", err.Error()))
 	}
 	nanos, id, cut := strings.Cut(string(said), ":")
 	at, err := strconv.ParseInt(nanos, 10, 64)
 	if !cut || err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidParams, "pageToken "+token+" is no page token this node gave")
+		return nil, a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("pagetoken-is-no-page-token-this-node-2", "token", token))
 	}
 	return &cursor{at: time.Unix(0, at), id: id}, nil
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/roomcomments"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -400,7 +401,7 @@ func (s *QNTXServer) tellAgentTheRoom(target roomcomments.Target, agent, speaker
 	}
 	digest := roomcomments.Digest(said, short)
 	if more {
-		digest += "\n(More was said after this. It is told with the next wake.)\n"
+		digest += "\n" + governance.Say("room-more-after") + "\n"
 	}
 	took, err := s.answerInRoom(request, target.Provider, rooms, target.Room, "", agent, "GitHub", digest)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -216,12 +217,12 @@ func (s *QNTXServer) answerFile(root *os.Root, name string, left int) (*protocol
 // An answer that did not reach the room is an error, and no turn taken.
 func (s *QNTXServer) answerInRoom(caller *http.Request, provider string, rooms protocol.RoomsServiceClient, room, thread, harness, waker, says string) (took bool, err error) {
 	lifetime := s.lifetime()
-	turn := "In the " + nodeRoomName + ", " + waker + " woke you (" + harness + ") with:\n\n" + says +
-		"\n\nWhat you answer is posted into the room as " + harness + "."
+	turn := governance.Together("\n\n", governance.Say("room-wake", "room", nodeRoomName, "waker", waker, "harness", harness), says,
+		governance.Say("room-wake-answer", "harness", harness))
 	dir, err := os.MkdirTemp("", "room-answer-")
 	if err == nil {
 		defer os.RemoveAll(dir)
-		turn += " A file you write into " + dir + " is posted with it."
+		turn = governance.Together(" ", turn, governance.Say("room-wake-files", "folder", dir))
 	}
 	// A wake of this room, so what is collected of it is known to be the room's.
 	caller = caller.WithContext(withRoom(caller.Context(), provider+"/"+room))

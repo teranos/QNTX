@@ -10,6 +10,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "can k make use of the github integration setup on q ?"
@@ -86,31 +88,31 @@ func (h *Handler) handleGitHubLocationForPeers(w http.ResponseWriter, r *http.Re
 // asks for; or the refusal written, and false.
 func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return "", false
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return "", false
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, r, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-node-asks-by-signing-as-its"), nil)
 		return "", false
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, r, http.StatusUnauthorized, "the asking node did not prove itself", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-asking-node-did-not-prove-itself"), err)
 		h.logger.Infow("GitHub ask refused", "client", r.PostFormValue("client_id"), "path", r.URL.Path, "error", err)
 		return "", false
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, r, http.StatusUnauthorized, "only a node asks GitHub through this one", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("only-a-node-asks-github-through-this"), nil)
 		return "", false
 	}
 	target := r.PostForm.Get("url")
 	if !strings.HasPrefix(target, peersGitHubAPI) {
-		h.writeError(w, r, http.StatusBadRequest, "this node asks "+peersGitHubAPI+" for a peer and nothing else", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("this-node-asks-for-a-peer-and", "peers-git-hub-api", peersGitHubAPI), nil)
 		return "", false
 	}
 	return target, true

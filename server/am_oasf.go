@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/parity"
@@ -34,10 +35,10 @@ const (
 func amOASFSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "oasf",
-		Does: "What the node says of itself as an OASF Record, read through the pinned OASF: the skills the signa on the asker's card name, that card and the MCP tools the asker is shown as its modules, and what it leaves empty that OASF requires.",
+		Does: governance.Say("am-oasf-oasf"),
 		Gives: []*protocol.Field{
-			{Name: "record", Says: "The record, as the pinned OASF shapes it.", Message: oasfRecord},
-			{Name: "missing", Says: "Every attribute OASF requires of a Record that it leaves empty, by its name."},
+			{Name: "record", Says: governance.Say("oasf-record"), Message: oasfRecord},
+			{Name: "missing", Says: governance.Say("oasf-missing")},
 		},
 		Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/am/oasf"},
 	}
@@ -52,7 +53,7 @@ type amOASF struct {
 func (s *QNTXServer) amOASF(ctx context.Context, _ sigil.Sent) (any, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the record carries the card its caller would be given, and this asking carried no request"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-record-carries-the-card-its-caller")}
 	}
 	record, refused := s.oasfRecordFor(ctx, caller)
 	if refused != nil {

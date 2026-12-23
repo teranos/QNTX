@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // ipLimiter tracks a per-IP token bucket and when it was last used.
@@ -96,7 +98,7 @@ func clientIP(r *http.Request) string {
 // denyRateLimit writes a 429 response with Retry-After header.
 func denyRateLimit(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "1")
-	http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+	http.Error(w, governance.Say("rate-limit-exceeded"), http.StatusTooManyRequests)
 }
 
 // rateLimitMiddleware applies the read or write rate limit group based on HTTP method.

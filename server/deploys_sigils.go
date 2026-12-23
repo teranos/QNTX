@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -47,26 +48,26 @@ func (s *QNTXServer) deploysSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "deploys",
-			Description: "A deploy asked of a node of the cluster: the mycelia of the machine it runs on puts a project's pull request, or what its pbt follows again.",
+			Description: governance.Say("deploys"),
 			Tags:        []string{"deploy", "mycelia", "etcd"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "ask",
-					Does: "Asks a node to deploy a pull request of a project, or main again, and waits to say what came of it. The mycelia of the machine that runs the node takes the ask from the cluster's etcd; mycelia runs, on that machine, says what was put.",
+					Does: governance.Say("deploys-ask"),
 					Takes: []*protocol.Param{
-						{Name: "node", Required: true, Says: "The node, by its name: the name a machine's pbt gives the project's service there, devkq, or the machine's own name, T."},
-						{Name: "project", Required: true, Says: "The project, as owner/name on GitHub: teranos/QNTX."},
-						{Name: "pull", Required: true, Says: "The pull request's number, or main for what the node's pbt follows."},
+						{Name: "node", Required: true, Says: governance.Say("deploys-ask-node")},
+						{Name: "project", Required: true, Says: governance.Say("deploys-ask-project")},
+						{Name: "pull", Required: true, Says: governance.Say("deploys-ask-pull")},
 					},
 					Gives: []*protocol.Field{
-						{Name: "key", Says: "The key in etcd the ask was written to."},
-						{Name: "asked", Says: "The number, or main."},
-						{Name: "id", Says: "The asking's id, which what came of it carries."},
-						{Name: "taken", Says: "Whether the machine's mycelia took the ask within the wait. Not taken, the ask stays in etcd until it does."},
-						{Name: "done", Says: "Whether mycelia does what was asked."},
-						{Name: "said", Says: "What mycelia said of it, or why it was not taken."},
-						{Name: "machine", Says: "The machine whose mycelia took it."},
-						{Name: "at", Says: "When it took it, in UTC."},
+						{Name: "key", Says: governance.Say("deploys-ask-key")},
+						{Name: "asked", Says: governance.Say("deploys-ask-asked")},
+						{Name: "id", Says: governance.Say("deploys-ask-id")},
+						{Name: "taken", Says: governance.Say("deploys-ask-taken")},
+						{Name: "done", Says: governance.Say("deploys-ask-done")},
+						{Name: "said", Says: governance.Say("deploys-ask-said")},
+						{Name: "machine", Says: governance.Say("deploys-ask-machine")},
+						{Name: "at", Says: governance.Say("deploys-ask-at")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodPost, Path: deploysPath},
 				},
@@ -103,20 +104,20 @@ type deployOutcome struct {
 func (s *QNTXServer) deploysAsk(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	node, project, pull := strings.TrimSpace(sent["node"]), strings.TrimSpace(sent["project"]), strings.TrimSpace(sent["pull"])
 	if !deployNamed(node) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "node", Says: strconv.Quote(node) + " is no node's name"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "node", Says: governance.Say("is-no-nodes-name", "node", strconv.Quote(node))}
 	}
 	owner, name, two := strings.Cut(project, "/")
 	if !two || !deployNamed(owner) || !deployNamed(name) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "project", Says: strconv.Quote(project) + " is not owner/name"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "project", Says: governance.Say("is-not-owner-name", "project", strconv.Quote(project))}
 	}
 	if pull != "main" {
 		if n, err := strconv.ParseUint(pull, 10, 32); err != nil || n == 0 || pull[0] == '0' || len(pull) > 9 {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "pull", Says: strconv.Quote(pull) + " is neither a pull request's number nor main"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "pull", Says: governance.Say("is-neither-a-pull-requests-number-nor", "pull", strconv.Quote(pull))}
 		}
 	}
 	idBytes := make([]byte, 8)
 	if _, err := rand.Read(idBytes); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no id was made for the asking: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-id-was-made-for-the-asking", "error", err.Error())}
 	}
 	id := hex.EncodeToString(idBytes)
 	keys, err := deployKeysOf(s)

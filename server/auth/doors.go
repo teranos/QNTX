@@ -7,6 +7,8 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // A door is a domain people arrive at, and the namespace they arrive in
@@ -215,7 +217,7 @@ func (h *Handler) atDoor(w http.ResponseWriter, r *http.Request) (*door, bool) {
 	if !ok {
 		came, _ := arrivedAt(r)
 		h.logger.Infow("Ceremony refused", "origin", came, "reason", "no door answers there")
-		h.writeError(w, r, http.StatusUnauthorized, "refused", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("refused"), nil)
 		return nil, false
 	}
 	return arrived, true

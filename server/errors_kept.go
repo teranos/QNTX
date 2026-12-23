@@ -22,6 +22,7 @@ import (
 	"time"
 
 	answering "github.com/teranos/QNTX/internal/answered"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/logger"
 	errors "github.com/teranos/sacred-error"
 )
@@ -290,7 +291,7 @@ type errorKept struct {
 // 「[Opus 5.5] DELETE empties the table. /api/errors/{key} DELETE takes one row away.」
 func (s *QNTXServer) HandleErrors(w http.ResponseWriter, r *http.Request) {
 	if s.nodeDB == nil {
-		writeError(w, http.StatusServiceUnavailable, "this node keeps no errors: it has no database of its own")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("this-node-keeps-no-errors-it-has"))
 		return
 	}
 	key := strings.Trim(strings.TrimPrefix(r.URL.Path, errorsPath), "/")
@@ -300,7 +301,7 @@ func (s *QNTXServer) HandleErrors(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodDelete:
 		s.deleteErrors(w, r, key)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, errorsPath+" answers GET and DELETE, and "+errorsPath+"/{key} answers DELETE")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-get-and-delete-and-key-answers", "errors-path", errorsPath))
 	}
 }
 
@@ -315,7 +316,7 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 		FROM errors_kept k LEFT JOIN errors_kept_days d ON d.key = k.key AND d.day = ?
 		ORDER BY k.last_seen DESC LIMIT ?`, today, errorsListed)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to read errors_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-errors-kept"), http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -324,7 +325,7 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 		var row errorKept
 		var said string
 		if err := rows.Scan(&row.Key, &row.Count, &row.Today, &row.FirstSeen, &row.LastSeen, &said); err != nil {
-			writeWrappedError(w, s.logger, err, "failed to read a row of errors_kept", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-a-row-of-errors"), http.StatusInternalServerError)
 			return
 		}
 		row.Error = json.RawMessage(said)
@@ -337,12 +338,12 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {
-		writeWrappedError(w, s.logger, err, "failed to read every row of errors_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-every-row-of-errors"), http.StatusInternalServerError)
 		return
 	}
 	ladder, err := s.ladder(r.Context(), time.Now())
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to read where the month stands with Sentry", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-where-the-month-stands"), http.StatusInternalServerError)
 		return
 	}
 	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept), "day": today, "sentry": ladder})
@@ -379,14 +380,14 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 		return n, errors.Wrap(tx.Commit(), "failed to commit what was deleted from errors_kept")
 	}()
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "the errors were not deleted", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("the-errors-were-not-deleted"), http.StatusInternalServerError)
 		return
 	}
 	if s.errorsSeen != nil {
 		s.errorsSeen.forget(key)
 	}
 	if key != "" && n == 0 {
-		writeError(w, http.StatusNotFound, "no error is kept under "+key)
+		writeError(w, http.StatusNotFound, governance.Say("no-error-is-kept-under", "key", key))
 		return
 	}
 	respond(w, s.logger, http.StatusOK, map[string]any{"deleted": n})

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "to me it feels like k should own my Media Assets"
@@ -49,41 +51,41 @@ type vouchedToPeer struct {
 // the peer it names with. No file comes here.
 func (h *Handler) handleFilesForPeers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, r, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-node-asks-by-signing-as-its"), nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, r, http.StatusUnauthorized, "the asking node did not prove itself", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-asking-node-did-not-prove-itself"), err)
 		h.logger.Infow("Vouching for a peer was refused", "client", r.PostFormValue("client_id"), "error", err)
 		return
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, r, http.StatusUnauthorized, "only a node is vouched for to a peer", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("only-a-node-is-vouched-for-to"), nil)
 		return
 	}
 	to, known := h.peerNamed(r.PostForm.Get("to"))
 	if !known {
-		h.writeError(w, r, http.StatusNotFound, "no peer is called "+r.PostForm.Get("to"), nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-peer-is-called", "", r.PostForm.Get("to")), nil)
 		return
 	}
 	if to.DID == asker.DID {
-		h.writeError(w, r, http.StatusBadRequest, to.Label+" brings a file to itself", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("brings-a-file-to-itself", "label", to.Label), nil)
 		return
 	}
 	// The peer is told which node brings the file, at the one level a node holds.
 	carriedAs, err := h.carriedSignature(asker.DID, asker.Label, LevelPeer, to, to.Namespaces, time.Now())
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "this node did not sign for "+asker.Label+" to "+to.Label, shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("this-node-did-not-sign-for-to", "label", asker.Label, "label2", to.Label), shown{err})
 		return
 	}
 	h.logger.Infow("A peer is vouched for to a peer", "from", asker.Label, "to", to.Label)

@@ -13,6 +13,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -88,7 +89,7 @@ func (p pushesOnLines) Get(ctx context.Context, task a2asdk.TaskID, id string) (
 	if at < 0 {
 		// "The operation MUST fail if the configuration does not exist or the
 		// client lacks access" (§3.1.8).
-		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, "task "+string(task)+" has no push notification config "+id)
+		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("task-has-no-push-notification-config", "task", string(task), "id", id))
 	}
 	return atTenant(pushes[at], call.tenant), nil
 }

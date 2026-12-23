@@ -12,6 +12,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // HandleElementConfig handles plugin element configuration via attestations.
@@ -38,13 +39,13 @@ func (s *QNTXServer) handleGetElementConfig(w http.ResponseWriter, r *http.Reque
 	elementID := r.URL.Query().Get("element_id")
 
 	if plugin == "" || elementID == "" {
-		writeError(w, http.StatusBadRequest, "plugin and element_id query parameters required")
+		writeError(w, http.StatusBadRequest, governance.Say("plugin-and-element-id-query-parameters-required"))
 		return
 	}
 
 	store := s.services.ATSStore()
 	if store == nil {
-		writeError(w, http.StatusServiceUnavailable, "attestation store not available")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("attestation-store-not-available"))
 		return
 	}
 
@@ -56,7 +57,7 @@ func (s *QNTXServer) handleGetElementConfig(w http.ResponseWriter, r *http.Reque
 	})
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			fmt.Sprintf("failed to query element config for %s", subject),
+			governance.Say("failed-to-query-element-config-for", "subject", fmt.Sprintf("%s", subject)),
 			http.StatusInternalServerError)
 		return
 	}
@@ -81,18 +82,18 @@ func (s *QNTXServer) handleSetElementConfig(w http.ResponseWriter, r *http.Reque
 	}
 
 	if req.Plugin == "" || req.ElementID == "" {
-		writeError(w, http.StatusBadRequest, "plugin and element_id are required")
+		writeError(w, http.StatusBadRequest, governance.Say("plugin-and-element-id-are-required"))
 		return
 	}
 
 	if req.Config == nil {
-		writeError(w, http.StatusBadRequest, "config is required")
+		writeError(w, http.StatusBadRequest, governance.Say("config-is-required"))
 		return
 	}
 
 	store := s.services.ATSStore()
 	if store == nil {
-		writeError(w, http.StatusServiceUnavailable, "attestation store not available")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("attestation-store-not-available"))
 		return
 	}
 
@@ -109,7 +110,7 @@ func (s *QNTXServer) handleSetElementConfig(w http.ResponseWriter, r *http.Reque
 
 	if _, err := store.GenerateAndCreateAttestation(r.Context(), cmd); err != nil {
 		writeWrappedError(w, s.logger, err,
-			fmt.Sprintf("failed to save element config for %s", subject),
+			governance.Say("failed-to-save-element-config-for", "subject", fmt.Sprintf("%s", subject)),
 			http.StatusInternalServerError)
 		return
 	}

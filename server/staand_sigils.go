@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -14,70 +15,70 @@ import (
 // What every read of one stand takes.
 func staandMarketParam() *protocol.Param {
 	return &protocol.Param{Name: "market", Required: true,
-		Says: "The market the stand is in. Never system or default."}
+		Says: governance.Say("staand-market")}
 }
 
 func staandSlugParam() *protocol.Param {
-	return &protocol.Param{Name: "slug", Required: true, Says: "The stand, by its slug."}
+	return &protocol.Param{Name: "slug", Required: true, Says: governance.Say("staand-slug")}
 }
 
 func staandSinceParam() *protocol.Param {
 	return &protocol.Param{Name: "since",
-		Says: "Arrivals at or after this, in AX's words: yesterday, last monday, or an ISO stamp. Naming none is the stand's whole life."}
+		Says: governance.Say("staand-since")}
 }
 
 func staandUntilParam() *protocol.Param {
-	return &protocol.Param{Name: "until", Says: "Arrivals at or before this, said the way since is."}
+	return &protocol.Param{Name: "until", Says: governance.Say("staand-until")}
 }
 
 func (s *QNTXServer) staandsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "staands",
-			Description: "Stands: a market's public pixel, created and taken down, and what arrived at each, read as metrics, activity and visits.",
+			Description: governance.Say("staands"),
 			Tags:        []string{"analytics", "pixel", "visits"},
 			Oasf:        []string{"data_engineering_analytics/data_analytics/product_analytics"},
 			Follows:     []*protocol.Follows{staandsFollowUmami()},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "List every stand across all markets, with what arrived at each.",
+					Does:   governance.Say("staands-list"),
 					Takes:  []*protocol.Param{staandSinceParam(), staandUntilParam()},
 					Answer: "protocol.Staands",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/staands"},
 				},
 				{
 					Name:   "create",
-					Does:   "Create a stand in a market. Its pixel starts recording at /s/{market}/{slug}.",
-					Takes:  []*protocol.Param{staandMarketParam(), {Name: "slug", Required: true, Says: "The new stand's slug. No slash."}},
+					Does:   governance.Say("staands-create"),
+					Takes:  []*protocol.Param{staandMarketParam(), {Name: "slug", Required: true, Says: governance.Say("staands-create-slug")}},
 					Answer: "protocol.StaandCreated",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/staands"},
 				},
 				{
 					Name:   "take-down",
-					Does:   "Take a stand down, so its pixel stops recording. What it recorded stays.",
+					Does:   governance.Say("staands-take-down"),
 					Takes:  []*protocol.Param{staandMarketParam(), staandSlugParam()},
 					Answer: "protocol.StaandTakenDown",
 					Http:   &protocol.Endpoint{Method: http.MethodDelete, Path: "/api/staands"},
 				},
 				{
 					Name: "metrics",
-					Does: "One stand's arrivals grouped by one dimension, most first.",
+					Does: governance.Say("staands-metrics"),
 					Takes: []*protocol.Param{staandMarketParam(), staandSlugParam(),
 						{Name: "type", Required: true, OneOf: staandDimensions(),
-							Says: "What to group the arrivals by."},
+							Says: governance.Say("staands-metrics-type")},
 						staandSinceParam(), staandUntilParam(),
-						{Name: "limit", Kind: sigil.Count, Says: "How many rows at most. Naming none is one hundred."},
+						{Name: "limit", Kind: sigil.Count, Says: governance.Say("staands-metrics-limit")},
 					},
 					Answer: "protocol.StaandMetrics",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/staands/metrics"},
 				},
 				{
 					Name: "activity",
-					Does: "What happened at one stand, newest first, as rows. Naming a visit is one sitting, naming a visitor is that person, naming neither is the stand.",
+					Does: governance.Say("staands-activity"),
 					Takes: []*protocol.Param{staandMarketParam(), staandSlugParam(),
-						{Name: "visit", Says: "One sitting, by its id."},
-						{Name: "visitor", Says: "One person, by their id."},
+						{Name: "visit", Says: governance.Say("staands-activity-visit")},
+						{Name: "visitor", Says: governance.Say("staands-activity-visitor")},
 						staandSinceParam(), staandUntilParam(),
 					},
 					Answer: "protocol.StaandActivity",
@@ -85,7 +86,7 @@ func (s *QNTXServer) staandsSignum() sigil.Signum {
 				},
 				{
 					Name:   "visits",
-					Does:   "One stand's sittings, derived from its arrivals every time and stored nowhere.",
+					Does:   governance.Say("staands-visits"),
 					Takes:  []*protocol.Param{staandMarketParam(), staandSlugParam(), staandSinceParam(), staandUntilParam()},
 					Answer: "protocol.StaandVisits",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/staands/visits"},

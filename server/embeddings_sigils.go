@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -19,53 +20,53 @@ import (
 // is a sigil, so a subsystem asks it as a person or an agent does.
 
 func (s *QNTXServer) embeddingsSignum() sigil.Signum {
-	model := &protocol.Param{Name: "model", Says: "The model, by name; none is the embedding provider's first."}
-	clusterID := &protocol.Param{Name: "cluster_id", Required: true, Says: "The cluster, by its id."}
-	limit := &protocol.Param{Name: "limit", Kind: sigil.Count, Says: "How many to answer at most."}
+	model := &protocol.Param{Name: "model", Says: governance.Say("embeddings-model")}
+	clusterID := &protocol.Param{Name: "cluster_id", Required: true, Says: governance.Say("embeddings-cluster-id")}
+	limit := &protocol.Param{Name: "limit", Kind: sigil.Count, Says: governance.Say("embeddings-limit")}
 	sigils := []*protocol.Sigil{
-		{Name: "generate", Does: "Text as a vector, by a model.",
-			Takes:  []*protocol.Param{{Name: "text", Required: true, Says: "The text to embed."}, model},
+		{Name: "generate", Does: governance.Say("embeddings-generate"),
+			Takes:  []*protocol.Param{{Name: "text", Required: true, Says: governance.Say("generate-text")}, model},
 			Answer: "protocol.EmbedResponse", Http: &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/generate"}},
-		{Name: "generate batch", Does: "Texts as vectors, by a model, in the order they were sent.",
-			Takes:  []*protocol.Param{{Name: "texts", Required: true, Kind: sigil.List, Says: "The texts to embed, a list."}, model},
+		{Name: "generate batch", Does: governance.Say("embeddings-generate-batch"),
+			Takes:  []*protocol.Param{{Name: "texts", Required: true, Kind: sigil.List, Says: governance.Say("generate-batch-texts")}, model},
 			Answer: "protocol.BatchEmbedResponse", Http: &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/generate/batch"}},
-		{Name: "batch", Does: "Embed attestations by their ids and keep what was embedded, with how many were and were not.",
-			Takes: []*protocol.Param{{Name: "attestation_ids", Required: true, Kind: sigil.List, Says: "The attestations to embed, by id."}},
+		{Name: "batch", Does: governance.Say("embeddings-batch"),
+			Takes: []*protocol.Param{{Name: "attestation_ids", Required: true, Kind: sigil.List, Says: governance.Say("batch-attestation-ids")}},
 			Http:  &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/batch"}},
-		{Name: "cluster", Does: "Cluster every kept embedding of a model with HDBSCAN, matched against the clusters before so a cluster keeps its id.",
+		{Name: "cluster", Does: governance.Say("embeddings-cluster"),
 			Takes: []*protocol.Param{model,
-				{Name: "min_cluster_size", Kind: sigil.Count, Says: "The fewest members a cluster holds."},
-				{Name: "cluster_threshold", Says: "How similar a new embedding is to a centroid to be put in its cluster."},
-				{Name: "cluster_match_threshold", Says: "How similar a cluster is to one before to keep its id."}},
+				{Name: "min_cluster_size", Kind: sigil.Count, Says: governance.Say("cluster-min-cluster-size")},
+				{Name: "cluster_threshold", Says: governance.Say("cluster-cluster-threshold")},
+				{Name: "cluster_match_threshold", Says: governance.Say("cluster-cluster-match-threshold")}},
 			Http: &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/cluster"}},
-		{Name: "clusters", Does: "The clusters that stand: each with its label, members, status and when it was first and last seen.",
+		{Name: "clusters", Does: governance.Say("embeddings-clusters"),
 			Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/clusters"}},
-		{Name: "samples", Does: "Texts sampled from one cluster.",
-			Takes: []*protocol.Param{clusterID, {Name: "size", Kind: sigil.Count, Says: "How many texts to sample."}},
+		{Name: "samples", Does: governance.Say("embeddings-samples"),
+			Takes: []*protocol.Param{clusterID, {Name: "size", Kind: sigil.Count, Says: governance.Say("samples-size")}},
 			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/clusters/samples"}},
-		{Name: "members", Does: "The newest attestations in one cluster.",
+		{Name: "members", Does: governance.Say("embeddings-members"),
 			Takes: []*protocol.Param{clusterID, limit},
 			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/clusters/members"}},
-		{Name: "memberships", Does: "Which cluster each of some attestations is in.",
-			Takes: []*protocol.Param{{Name: "ids", Required: true, Says: "The attestations, by id, separated by commas."}},
+		{Name: "memberships", Does: governance.Say("embeddings-memberships"),
+			Takes: []*protocol.Param{{Name: "ids", Required: true, Says: governance.Say("memberships-ids")}},
 			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/clusters/memberships"}},
-		{Name: "by-source", Does: "The kept embeddings of some attestations: each vector with its model and dimensions.",
-			Takes: []*protocol.Param{{Name: "source_ids", Required: true, Kind: sigil.List, Says: "The attestations, by id."}},
+		{Name: "by-source", Does: governance.Say("embeddings-by-source"),
+			Takes: []*protocol.Param{{Name: "source_ids", Required: true, Kind: sigil.List, Says: governance.Say("by-source-source-ids")}},
 			Http:  &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/by-source"}},
-		{Name: "timeline", Does: "How the clusters changed, run by run.",
+		{Name: "timeline", Does: governance.Say("embeddings-timeline"),
 			Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/cluster-timeline"}},
-		{Name: "info", Does: "Whether embedding is served, by which models, how much is embedded and how far behind it is.",
+		{Name: "info", Does: governance.Say("embeddings-info"),
 			Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/info"}},
-		{Name: "unembedded", Does: "Attestations with text that nothing has embedded yet, by id.",
+		{Name: "unembedded", Does: governance.Say("embeddings-unembedded"),
 			Takes: []*protocol.Param{limit},
 			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/unembedded"}},
-		{Name: "project", Does: "Project every kept embedding of a model into two dimensions, by each method the node is set to.",
+		{Name: "project", Does: governance.Say("embeddings-project"),
 			Takes: []*protocol.Param{model,
-				{Name: "n_neighbors", Says: "UMAP's neighbours."},
-				{Name: "min_dist", Says: "UMAP's least distance."},
-				{Name: "perplexity", Says: "t-SNE's perplexity."}},
+				{Name: "n_neighbors", Says: governance.Say("project-n-neighbors")},
+				{Name: "min_dist", Says: governance.Say("project-min-dist")},
+				{Name: "perplexity", Says: governance.Say("project-perplexity")}},
 			Http: &protocol.Endpoint{Method: http.MethodPost, Path: "/api/embeddings/project"}},
-		{Name: "projections", Does: "The kept embeddings in two dimensions, by method, with their clusters.",
+		{Name: "projections", Does: governance.Say("embeddings-projections"),
 			Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/api/embeddings/projections"}},
 	}
 	for _, held := range sigils {
@@ -81,7 +82,7 @@ func (s *QNTXServer) embeddingsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "embeddings",
-			Description: "Embedding, a service a plugin provides (ADR-017), and what the node keeps of what it embedded, clustered and projected.",
+			Description: governance.Say("embeddings"),
 			Tags:        []string{"embeddings", "vectors", "clusters"},
 			Sigils:      sigils,
 		},
@@ -108,16 +109,16 @@ func (s *QNTXServer) searchSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "search",
-			Description: "Attestations found by what their text means: the query embedded, its nearest kept embeddings found by vector search.",
+			Description: governance.Say("search"),
 			Tags:        []string{"search", "semantic", "embeddings"},
 			Sigils: []*protocol.Sigil{{
 				Name: "semantic",
-				Does: "The attestations whose text is nearest in meaning to a query, as similar as a threshold or more, within the caller's read scope.",
+				Does: governance.Say("search-semantic"),
 				Takes: []*protocol.Param{
-					{Name: "q", Required: true, Says: "What to search for, in words."},
-					{Name: "limit", Kind: sigil.Count, Says: "How many to answer at most; 10 when none."},
-					{Name: "threshold", Says: "The least similarity, from 0 to 1; 0.7 when none."},
-					{Name: "cluster_id", Says: "Only within this cluster, by its id."},
+					{Name: "q", Required: true, Says: governance.Say("search-semantic-q")},
+					{Name: "limit", Kind: sigil.Count, Says: governance.Say("search-semantic-limit")},
+					{Name: "threshold", Says: governance.Say("search-semantic-threshold")},
+					{Name: "cluster_id", Says: governance.Say("search-semantic-cluster-id")},
 				},
 				Http:     &protocol.Endpoint{Method: http.MethodGet, Path: "/api/search/semantic"},
 				Surfaces: providedSurfaces,
@@ -159,7 +160,7 @@ func (s *QNTXServer) throughHandler(name, method, path string, takes []*protocol
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		handler := s.embeddingsRoute(name)
 		if handler == nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "embeddings are not served on this node yet"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("embeddings-are-not-served-on-this-node")}
 		}
 		arrived := countsAsNumbers(sigil.Arrived(ctx), sent, takes)
 		query := url.Values{}
@@ -179,7 +180,7 @@ func (s *QNTXServer) throughHandler(name, method, path string, takes []*protocol
 		if carriesBody(method) {
 			raw, err := json.Marshal(arrived)
 			if err != nil {
-				return nil, &protocol.Refusal{Why: sigil.Invalid, Says: "what was sent to " + name + " does not write as JSON: " + err.Error()}
+				return nil, &protocol.Refusal{Why: sigil.Invalid, Says: governance.Say("what-was-sent-to-does-not-write", "name", name, "error", err.Error())}
 			}
 			body = bytes.NewReader(raw)
 		}
@@ -189,7 +190,7 @@ func (s *QNTXServer) throughHandler(name, method, path string, takes []*protocol
 		}
 		req, err := http.NewRequestWithContext(ctx, method, target, body)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: name + " could not be asked: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("could-not-be-asked", "name", name, "error", err.Error())}
 		}
 		req.Header.Set("Content-Type", "application/json")
 		written := &handlerWrote{header: http.Header{}}
