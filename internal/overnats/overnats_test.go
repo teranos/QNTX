@@ -4,18 +4,22 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/micro"
 	"github.com/nats-io/nkeys"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
-
 	"github.com/teranos/QNTX/internal/access"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/zap"
 )
 
 func aKey(seed byte) (string, ed25519.PrivateKey) {
@@ -31,10 +35,13 @@ func onNATS(t *testing.T, keys ...ed25519.PrivateKey) string {
 		named, err := nkeys.Encode(nkeys.PrefixByteUser, key.Public().(ed25519.PublicKey))
 		require.NoError(t, err)
 		// 「[Opus 5.6] As the nats.conf of k lets its node in.」
-		under := &natsserver.SubjectPermission{Allow: []string{"qntx.>"}}
-		opts.Nkeys = append(opts.Nkeys, &natsserver.NkeyUser{Nkey: string(named),
-			Permissions: &natsserver.Permissions{Publish: under, Subscribe: under}})
+		opts.Nkeys = append(opts.Nkeys, &natsserver.NkeyUser{Nkey: string(named), Permissions: &natsserver.Permissions{
+			Publish:   &natsserver.SubjectPermission{Allow: []string{"qntx.>"}},
+			Subscribe: &natsserver.SubjectPermission{Allow: []string{"qntx.>", "$SRV.>"}},
+			Response:  &natsserver.ResponsePermission{MaxMsgs: 1, Expires: time.Minute},
+		}})
 	}
+	opts.Users = []*natsserver.User{{Username: "tool", Password: "tool"}}
 	server, err := natsserver.NewServer(opts)
 	require.NoError(t, err)
 	go server.Start()
@@ -65,7 +72,7 @@ func TestANodeIsAskedOverNATS(t *testing.T) {
 	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
 
 	large := bytes.Repeat([]byte("a note, "), 400_000)
-	require.NoError(t, k.Serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	require.NoError(t, k.Serve("v0.57.0-12-gabc", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Signed by q" {
 			http.Error(w, "nobody", http.StatusUnauthorized)
 			return
@@ -139,7 +146,7 @@ func TestANodeStopsWhenItsAskerLeft(t *testing.T) {
 	url := onNATS(t, qKey, kKey)
 	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
 	reading, stopped := make(chan struct{}), make(chan struct{})
-	require.NoError(t, k.Serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	require.NoError(t, k.Serve("v0.57.0-12-gabc", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(reading)
 		<-r.Context().Done()
 		close(stopped)
@@ -154,6 +161,35 @@ func TestANodeStopsWhenItsAskerLeft(t *testing.T) {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the node asked went on for nobody")
+	}
+}
+
+// 「[Opus 5.6] An answer written part by part stops being sent once its asker left, and whoever writes it」
+// 「[Opus 5.6] is told, so a long read is not made to its end for nobody.」
+func TestAnAnswerIsSentNoFurtherOnceItsAskerLeft(t *testing.T) {
+	qDID, qKey := aKey(1)
+	kDID, kKey := aKey(2)
+	url := onNATS(t, qKey, kKey)
+	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
+	begun, told := make(chan struct{}), make(chan error, 1)
+	require.NoError(t, k.Serve("v0.57.0-12-gabc", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		part := make([]byte, partBytes)
+		_, _ = w.Write(part)
+		close(begun)
+		<-r.Context().Done()
+		_, err := w.Write(part)
+		told <- err
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	ctx, leave := context.WithCancel(context.Background())
+	go func() { <-begun; leave() }()
+	_, err := q.Ask(ctx, kDID, "/api/transcripts", "Signed by q", 64<<20)
+	require.Error(t, err)
+	select {
+	case err := <-told:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("whoever wrote the answer was never told its asker left")
 	}
 }
 
@@ -172,14 +208,17 @@ func TestANodeWhoseNATSIsOffAsksNobody(t *testing.T) {
 	assert.Less(t, time.Since(began), 5*time.Second)
 }
 
-// 「[Opus 5.6] A node that leaves stops what it was answering before its stores close.」
-func TestANodeThatLeavesStopsAnswering(t *testing.T) {
+// 「[Opus 5.6] A node that leaves stops what takes too long before its stores close.」
+func TestANodeThatLeavesStopsWhatTakesTooLong(t *testing.T) {
+	within := closeWithin
+	closeWithin = 100 * time.Millisecond
+	t.Cleanup(func() { closeWithin = within })
 	qDID, qKey := aKey(1)
 	kDID, kKey := aKey(2)
 	url := onNATS(t, qKey, kKey)
 	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
 	reading, stopped := make(chan struct{}), make(chan struct{})
-	require.NoError(t, k.Serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	require.NoError(t, k.Serve("dev", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		close(reading)
 		<-r.Context().Done()
 		close(stopped)
@@ -195,4 +234,153 @@ func TestANodeThatLeavesStopsAnswering(t *testing.T) {
 	default:
 		t.Fatal("the node left with an answer still being made")
 	}
+}
+
+// "i just want to be a compliant NATS consumer"
+//
+// 「[Opus 5.6] As a service of NATS leaves: what it was asked before is answered whole.」
+func TestANodeThatLeavesAnswersWhatItWasAsked(t *testing.T) {
+	qDID, qKey := aKey(1)
+	kDID, kKey := aKey(2)
+	url := onNATS(t, qKey, kKey)
+	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
+	reading, on := make(chan struct{}), make(chan struct{})
+	require.NoError(t, k.Serve("", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(reading)
+		<-on
+		_, _ = w.Write([]byte("whole"))
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	ctx, leave := context.WithTimeout(context.Background(), time.Minute)
+	defer leave()
+	type asked struct {
+		got Answer
+		err error
+	}
+	came := make(chan asked, 1)
+	go func() {
+		got, err := q.Ask(ctx, kDID, "/", "Signed by q", 1<<20)
+		came <- asked{got, err}
+	}()
+	<-reading
+	left := make(chan struct{})
+	go func() { k.Close(); close(left) }()
+	time.Sleep(50 * time.Millisecond)
+	close(on)
+	answer := <-came
+	require.NoError(t, answer.err)
+	assert.Equal(t, "whole", string(answer.got.Body))
+	<-left
+	_, err := q.Ask(ctx, kDID, "/", "Signed by q", 1<<20)
+	require.ErrorIs(t, err, ErrNowhere, "a node that left is asked another way")
+}
+
+// 「[Opus 5.6] Any tool of NATS finds the node as a service, and reads there what it answered and what」
+// 「[Opus 5.6] failed. What it refuses is an error to that tool too, in the headers NATS has for one.」
+func TestANodeIsAServiceAnyToolOfNATSReads(t *testing.T) {
+	kDID, kKey := aKey(2)
+	url := onNATS(t, kKey)
+	k := linked(t, url, kDID, kKey)
+	require.NoError(t, k.Serve("v0.57.0-12-gabc", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/breaks":
+			panic("on purpose")
+		case "/refused":
+			http.Error(w, "nobody", http.StatusUnauthorized)
+		default:
+			_, _ = w.Write([]byte("here"))
+		}
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	tool, err := nats.Connect(url, nats.UserInfo("tool", "tool"))
+	require.NoError(t, err)
+	t.Cleanup(tool.Close)
+
+	var said micro.Info
+	found, err := tool.Request("$SRV.INFO.qntx", nil, 5*time.Second)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(found.Data, &said))
+	assert.Equal(t, "0.57.0-12-gabc", said.Version)
+	assert.Equal(t, kDID, said.Metadata["did"])
+	require.Len(t, said.Endpoints, 1)
+
+	codes := map[string]string{"/": "", "/refused": "401", "/breaks": "500"}
+	for path, code := range codes {
+		// 「[Opus 5.6] A node's answers go under qntx alone, which is all its NATS lets it say.」
+		reply := answered + "tool"
+		sub, err := tool.SubscribeSync(reply)
+		require.NoError(t, err)
+		require.NoError(t, tool.PublishMsg(&nats.Msg{Subject: said.Endpoints[0].Subject, Reply: reply, Header: nats.Header{pathHeader: {path}}}))
+		answer, err := sub.NextMsg(5 * time.Second)
+		require.NoError(t, err, path)
+		assert.Equal(t, code, answer.Header.Get(micro.ErrorCodeHeader), path)
+		assert.Equal(t, code != "", answer.Header.Get(micro.ErrorHeader) != "", path)
+		require.NoError(t, sub.Unsubscribe())
+	}
+
+	require.Eventually(t, func() bool { return k.Stats().Ended == len(codes) }, 5*time.Second, 5*time.Millisecond)
+	var counted micro.Stats
+	found, err = tool.Request("$SRV.STATS.qntx", nil, 5*time.Second)
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(found.Data, &counted))
+	require.Len(t, counted.Endpoints, 1)
+	assert.Equal(t, len(codes), counted.Endpoints[0].NumRequests)
+	var own Stats
+	require.NoError(t, json.Unmarshal(counted.Endpoints[0].Data, &own))
+	assert.Equal(t, 1, own.Errors, "a refusal is no error of the node, and one that broke is")
+	assert.Zero(t, own.Now)
+	assert.Positive(t, own.Took)
+}
+
+// 「[Opus 5.6] No more than partsAhead go before the asker says it has them, so a long answer never lies」
+// 「[Opus 5.6] waiting in the connection others are on.」
+func TestALongAnswerWaitsForItsAsker(t *testing.T) {
+	kDID, kKey := aKey(2)
+	url := onNATS(t, kKey)
+	k := linked(t, url, kDID, kKey)
+	require.NoError(t, k.Serve("dev", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 3*partsAhead*partBytes))
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	tool, err := nats.Connect(url, nats.UserInfo("tool", "tool"))
+	require.NoError(t, err)
+	t.Cleanup(tool.Close)
+	sub, err := tool.SubscribeSync(answered + "tool")
+	require.NoError(t, err)
+	require.NoError(t, tool.PublishMsg(&nats.Msg{Subject: asked + keyOf(kDID), Reply: answered + "tool", Header: nats.Header{pathHeader: {"/"}}}))
+	var part *nats.Msg
+	for range partsAhead {
+		part, err = sub.NextMsg(5 * time.Second)
+		require.NoError(t, err)
+	}
+	require.NotEmpty(t, part.Reply, "it does not ask whether to go on")
+	_, err = sub.NextMsg(200 * time.Millisecond)
+	require.ErrorIs(t, err, nats.ErrTimeout, "it went on unasked")
+	require.NoError(t, part.Respond(nil))
+	_, err = sub.NextMsg(5 * time.Second)
+	require.NoError(t, err)
+}
+
+// 「[Opus 5.6] Who asks and who answers are one trace.」
+func TestATraceGoesOnAtTheNodeAsked(t *testing.T) {
+	before := otel.GetTextMapPropagator()
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	t.Cleanup(func() { otel.SetTextMapPropagator(before) })
+	qDID, qKey := aKey(1)
+	kDID, kKey := aKey(2)
+	url := onNATS(t, qKey, kKey)
+	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
+	heard := make(chan trace.SpanContext, 1)
+	require.NoError(t, k.Serve("dev", http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		heard <- trace.SpanContextFromContext(otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header)))
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	asking := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: trace.FlagsSampled})
+	ctx, done := context.WithTimeout(trace.ContextWithSpanContext(context.Background(), asking), 20*time.Second)
+	defer done()
+	_, err := q.Ask(ctx, kDID, "/", "Signed by q", 1<<20)
+	require.NoError(t, err)
+	got := <-heard
+	assert.Equal(t, asking.TraceID(), got.TraceID())
+	assert.Equal(t, asking.SpanID(), got.SpanID())
 }
