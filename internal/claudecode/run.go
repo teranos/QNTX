@@ -222,9 +222,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	} else {
 		args = append(args, "--session-id", s.Session)
 	}
-	if s.System != "" {
-		args = append(args, "--append-system-prompt", s.System)
-	}
+	args = append(args, s.told()...)
 	env := append(agentenv.Carried(), "CLAUDE_CONFIG_DIR="+config, "DISABLE_AUTOUPDATER=1")
 	env = append(env, s.Env...)
 	if s.Token != "" {
@@ -297,7 +295,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
-		if err := cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "could not start %s", binary), letGo()), handedOver())
 	}
 	// Started, the turn is followed to its end whatever else fails: a failure
@@ -406,3 +404,16 @@ func (s Said) writeMCP() (string, []string, error) {
 
 // 「[Opus 5.5] mcpConfig is where the session's MCP servers are written: the agent's own.」
 func (s Said) mcpConfig() string { return filepath.Join(s.Home, s.Own, "mcp.json") }
+
+// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
+//
+// 「[Opus 5.6] told is what the agent is told it is, as Claude Code is started with it. By default Claude Code」
+// 「[Opus 5.6] records its system prompt on a conversation's first request and says that one again on every resume:」
+// 「[Opus 5.6] on q, 2026-12-23, Clean's agent was handed its repositories and answered that it had none.」
+// 「[Opus 5.6] https://code.claude.com/docs/en/cli-reference#system-prompt-flags-in-resumed-conversations」
+func (s Said) told() []string {
+	if s.System == "" {
+		return nil
+	}
+	return []string{"--append-system-prompt", s.System, "--system-prompt-snapshot", "off"}
+}
