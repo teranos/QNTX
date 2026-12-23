@@ -67,6 +67,14 @@ func TestARowWaitingOnAPluginIsGivenUpAfterADay(t *testing.T) {
 			if fresh != "queued" {
 				t.Errorf("a row waiting under a day is %q, want queued", fresh)
 			}
+			// 「[Opus 5.6] Waiting writes nothing: the row is as it was put in.」
+			var written int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM watcher_execution_queue WHERE status = 'queued' AND updated_at <> created_at`).Scan(&written); err != nil {
+				t.Fatalf("reading the queue failed: %v", err)
+			}
+			if written != 0 {
+				t.Errorf("%d waiting rows were written to while they waited", written)
+			}
 			break
 		}
 		if time.Now().After(deadline) {
