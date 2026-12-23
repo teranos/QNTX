@@ -715,8 +715,8 @@ fn placeholders(n: usize) -> String {
 /// A read walks an index newest first and stops at its LIMIT, so what it
 /// costs is the rows it answers with, not the rows the file holds (082).
 pub fn build_query_sql(filter: &AxFilter) -> (String, Vec<String>) {
-    // Each table with the index that finds one attestation's names, and the
-    // one that holds a name's rows by when they were kept.
+    // 「[Opus 5.6] Each table with the index that finds one attestation's names, and the」
+    // 「[Opus 5.6] one that holds a name's rows by when they were kept.」
     let names: [(&str, &str, &str, &str, &Vec<String>); 4] = [
         (
             "attestation_subjects",
