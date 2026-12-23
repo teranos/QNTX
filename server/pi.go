@@ -72,7 +72,7 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 	// A2A, and the binary is the plugin's own to name.
 	var backend a2apb.A2AServiceClient
 	return aTurn{
-		effort: effort.Floor(thinking),
+		effort: effort.Floor(thinking), withoutGround: true,
 		ready: func(_ context.Context, _ string, kept bool) (bool, *protocol.Refusal) {
 			held, runs := s.harnessBackend(agentLinePi)
 			if !runs {

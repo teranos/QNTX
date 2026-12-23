@@ -47,6 +47,16 @@ func AgentSand(home, url string) (map[string]string, error) {
 		}
 		sand["grove-"+filepath.Base(path)] = string(pbt)
 	}
+	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
+	if len(sand) > 1 {
+		node, _, err := nodeControls()
+		if err != nil {
+			return nil, err
+		}
+		for name, pbt := range node {
+			sand[name] = pbt
+		}
+	}
 	return sand, nil
 }
 
@@ -72,6 +82,20 @@ func AgentSky(home string) string { return filepath.Join(home, "bin", "ground_sk
 // AgentDrive is where the driver of a ritual the agent performs is kept: beside the ground that started it.
 func AgentDrive(home string) string { return filepath.Join(home, "bin", "ground_drive") }
 
+// 「[Opus 5.6] engineNow is the engine an agent is given now: where its binaries are, the commit it is of, and」
+// 「[Opus 5.6] the source a sand for it is built from.」
+func (b Builder) engineNow(ctx context.Context, builds string) (engine, on string, ground Source, err error) {
+	ground = Ground
+	if b.Put == "" {
+		engine, err = b.agentsEngine(ctx, builds)
+		return engine, filepath.Base(engine), ground, err
+	}
+	on, engine, err = b.groundPut()
+	// 「[Fable 5.2] The sand is of the commit its ground is: ground loads the sand of its own ABI alone.」
+	ground.Branch = on
+	return engine, on, ground, err
+}
+
 // 「[Opus 5.5] BuildAgent keeps the ground an agent runs under in its home, for the node's own platform: the」
 // 「[Opus 5.5] agents' one engine (agentsEngine), and the sand of its rituals when it has any. The agent's」
 // 「[Opus 5.5] comet is the box's own (ADR-050, The ROOT agent).」
@@ -83,20 +107,19 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err != nil {
 		return err
 	}
-	sand, err := AgentSand(home, url)
-	if err != nil {
-		return err
-	}
 	builds, err := b.Node.BuildsDir()
 	if err != nil {
 		return err
 	}
-	var engine, put string
-	if b.Put != "" {
-		put, engine, err = b.groundPut()
-	} else {
-		engine, err = b.agentsEngine(ctx, builds)
+	engine, on, ground, err := b.engineNow(ctx, builds)
+	if err != nil {
+		return err
 	}
+	// 「[Opus 5.6] Before the agent is given this ground: it holds the node's controls for the one it has.」
+	if err := b.nodeSand(ctx, builds, on, ground); err != nil {
+		return err
+	}
+	sand, err := AgentSand(home, url)
 	if err != nil {
 		return err
 	}
@@ -112,14 +135,14 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	// No rituals left: the sand this agent's build kept goes, and one another agent kept stays.
 	if len(sand) == 1 {
 		if keptBy(held) != home {
-			return b.keepPut(home, put)
+			return b.keepPut(home, on)
 		}
 		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".agent"} {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return errors.Wrapf(err, "the sand kept for the agent's rituals at %s was not removed when none were left", path)
 			}
 		}
-		return b.keepPut(home, put)
+		return b.keepPut(home, on)
 	}
 	// The engine is built from ground's floor alone (ground dub.json -d-version=Floor): the rituals
 	// reach it as the sand it holds beside it (ground source/sand/load.d holdLanded).
@@ -129,11 +152,6 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
-	}
-	// 「[Fable 5.2] The sand is of the commit its ground is: ground loads the sand of its own ABI alone.」
-	ground := Ground
-	if put != "" {
-		ground.Branch = put
 	}
 	src, env, err := b.prepareFrom(ctx, ground, work, sand, "agent:"+filepath.Base(home))
 	if err != nil {
@@ -151,7 +169,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := os.WriteFile(held+".agent", []byte(home), 0o644); err != nil {
 		return errors.Wrapf(err, "whose the sand at %s is was not written beside it", held)
 	}
-	return b.keepPut(home, put)
+	return b.keepPut(home, on)
 }
 
 // keptBy is the home of the agent whose build kept the sand at held, or empty.
@@ -216,6 +234,14 @@ func SandStands(home, url string) error {
 func Building(home string) bool {
 	last, ok := agentBuilds.Load(home)
 	return ok && strings.HasPrefix(last.(string), "its ground is building")
+}
+
+// 「[Opus 5.6] LastBuild is what the agent in home's last ground build came to, where it did not end well.」
+func LastBuild(home string) string {
+	if last, ok := agentBuilds.Load(home); ok {
+		return last.(string)
+	}
+	return "its ground is built"
 }
 
 // AgentPath is the PATH an agent's turn runs with: its own ground first, which its hooks and a

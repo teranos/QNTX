@@ -14,9 +14,13 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/herdr"
+	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/comet"
+	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -28,7 +32,7 @@ func (s *QNTXServer) HandleComet(w http.ResponseWriter, r *http.Request) {
 // cometHandler is package comet, answering in the node's JSON and building with the node's GitHub App and nix.
 func (s *QNTXServer) cometHandler() comet.Handler {
 	return comet.Handler{
-		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin, Put: s.groundPutAt()},
+		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin, Put: s.groundPutAt(), Controls: s.agentsControls(), Sands: s.agentsSands()},
 		Ctx:     s.ctx,
 		Refuse:  writeError,
 		Respond: func(w http.ResponseWriter, status int, data any) { respond(w, s.logger, status, data) },
@@ -42,6 +46,93 @@ func (s *QNTXServer) groundPutAt() string {
 		return ""
 	}
 	return s.deps.cfg.Agent.Ground
+}
+
+// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
+//
+// 「[Opus 5.6] agentsControls is the repository am.toml names, whose controls/ govern every agent this node runs, or none.」
+func (s *QNTXServer) agentsControls() comet.Source {
+	if s.deps == nil || s.deps.cfg == nil {
+		return comet.Source{}
+	}
+	owner, repo, _ := strings.Cut(s.deps.cfg.Agent.Controls, "/")
+	return comet.Source{Owner: owner, Repo: repo}
+}
+
+// 「[Opus 5.6] agentsSands is where those controls are kept built: beside the agents' Claude Code, root's and」
+// 「[Opus 5.6] readable by all, where agents run as a user of their own, else in the node's home.」
+func (s *QNTXServer) agentsSands() string {
+	if s.agentsCore {
+		return herdr.AgentsSands
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		s.logger.Errorw("The node's home was not found, so its agents' controls are built nowhere", "error", err)
+		return ""
+	}
+	return filepath.Join(home, ".qntx", "agents-sands")
+}
+
+// 「[Opus 5.6] takeControls takes the controls of the node's agents as they are now and builds them, then the」
+// 「[Opus 5.6] ground of each agent that does not hold them. One the node does not hold yet has them from its next turn.」
+// 「[Opus 5.6] Controls that did not come or did not build are said to said.」
+func (s *QNTXServer) takeControls(said func(failed error)) {
+	sacred.Go("comet.controls", func() {
+		builder := s.cometHandler().Builder
+		err := builder.TakeControls(s.ctx)
+		if err == nil {
+			err = builder.BuildNodeSand(s.ctx)
+		}
+		if err != nil {
+			s.logger.Named("comet").Errorw("The controls of this node's agents are not the ones in their repository", "repo", s.agentsControls().String(), "error", err)
+			said(err)
+		}
+		s.groundTheAgents()
+	})
+}
+
+// 「[Opus 5.6] controlsMovedBy is whether the push is to the default branch of the repository whose controls govern this node's agents.」
+func (s *QNTXServer) controlsMovedBy(push forge.Push) bool {
+	controls := s.agentsControls()
+	return controls.Repo != "" && push.Repo.Host == forge.GitHub &&
+		strings.EqualFold(push.Repo.Path, controls.Owner+"/"+controls.Repo) && push.Branch() == push.DefaultBranch
+}
+
+// 「[Opus 5.6] mailControlsFailed mails ROOT, who wrote them, that the controls merged reach no agent, and why, as ground said it.」
+func (s *QNTXServer) mailControlsFailed(failed error) {
+	logger, repo := s.logger.Named("comet"), s.agentsControls()
+	root, found, err := s.authHandler.RootUser()
+	if err != nil || !found {
+		logger.Errorw("The controls of this node's agents failed and there is no ROOT User to mail", "repo", repo.String(), "error", err)
+		return
+	}
+	title := "The pbt in " + repo.Owner + "/" + repo.Repo + " reached no agent"
+	mail := services.DrawnNodeMail("build.failed", title, title+". They hold what they held before.\n\n"+failed.Error()+"\n")
+	if _, _, err := s.nodeMailer.SendAsNode(s.ctx, root.ID, mail); err != nil {
+		logger.Errorw("The controls of this node's agents failed and the mail saying so was not sent", "repo", repo.String(), "error", err)
+	}
+}
+
+// 「[Opus 5.6] governedBy is what a turn of agent names its controls by, in its environment. Controls no sand」
+// 「[Opus 5.6] holds yet are waited for as its ground is, and an agent they do not reach is said nothing.」
+func (s *QNTXServer) governedBy(ctx context.Context, agent *rootAgent) ([]string, *protocol.Refusal) {
+	builder := s.cometHandler().Builder
+	sand, err := builder.TurnSand(agent.home)
+	if err != nil {
+		if !comet.Building(agent.home) {
+			s.groundAgent(agent.home)
+		}
+		if waited := comet.BuildEnded(ctx, agent.home); waited != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing without the controls that govern it: " + waited.Error() + ": " + err.Error()}
+		}
+		if sand, err = builder.TurnSand(agent.home); err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing without the controls that govern it: " + comet.LastBuild(agent.home) + ": " + err.Error()}
+		}
+	}
+	if sand == "" {
+		return nil, nil
+	}
+	return []string{comet.SandVar + "=" + sand}, nil
 }
 
 // "AS AN A2A AGENT, IT ALSO NEEDS TO SHACKLE ITSELF UNDER GROUND"
@@ -116,6 +207,11 @@ func (s *QNTXServer) groundAgent(home string) {
 		build()
 		return
 	}
+	if err := s.cometHandler().Builder.NodeSandStands(home); err != nil {
+		s.logger.Named("comet").Infow("An agent's ground is built again: it does not hold the node's controls", "home", home, "because", err.Error())
+		build()
+		return
+	}
 	// A ground that stands loads from the store a deploy collects (plugin_roots.go): kept, or built again.
 	if err := s.keepAgentGround(home); err != nil {
 		s.logger.Named("comet").Infow("An agent's ground is built again: what it loads from was not kept", "home", home, "because", err.Error())
@@ -184,6 +280,10 @@ func (s *QNTXServer) cometsMovedBy(push forge.Push) []string {
 			s.cometHandler().Builder.GroundAgent(s.ctx, home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 			rebuilding = append(rebuilding, "the ground of the agent in "+home)
 		}
+	}
+	if s.controlsMovedBy(push) {
+		s.takeControls(s.mailControlsFailed)
+		rebuilding = append(rebuilding, "the controls of this node's agents")
 	}
 	for _, n := range comet.MovedBy(kept, push.Repo.Path, push.Branch(), push.DefaultBranch) {
 		if err := s.cometHandler().Start(n); err != nil {

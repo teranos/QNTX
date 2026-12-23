@@ -40,6 +40,10 @@ type Builder struct {
 	NixBin string
 	// 「[Fable 5.2] Put is where mycelia puts ground on this machine; empty, and the node builds it (put.go).」
 	Put string
+	// 「[Opus 5.6] Controls is the repository whose controls/ govern every agent of the node, and Sands where」
+	// 「[Opus 5.6] they are kept built: agents read there and write nothing (node_controls.go).」
+	Controls Source
+	Sands    string
 }
 
 // "one build at a time"

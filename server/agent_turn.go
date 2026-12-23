@@ -25,6 +25,8 @@ import (
 type aTurn struct {
 	// Codex owns its thread ID and process environment; it needs no Claude binary.
 	withoutClaude bool
+	// 「[Opus 5.6] Pi runs none of ground's hooks, so no controls reach a turn in it.」
+	withoutGround bool
 	// Keep the QNTX transcript session even when the first provider turn fails.
 	keepBeforeRun bool
 	in            *inHarness
@@ -146,6 +148,14 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 			path = filepath.Dir(claude) + ":" + path
 		}
 		itsGit = append(itsGit, "PATH="+comet.AgentPath(agent.home, path))
+	}
+
+	if !t.withoutGround {
+		governed, refused := s.governedBy(ctx, agent)
+		if refused != nil {
+			return nil, refused
+		}
+		itsGit = append(itsGit, governed...)
 	}
 
 	if t.keepBeforeRun && !kept {
