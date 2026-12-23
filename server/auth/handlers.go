@@ -11,6 +11,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/teranos/QNTX/internal/answered"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -55,13 +56,13 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	registered, err := h.creds.exists()
 	if err != nil {
 		h.logger.Errorw("Failed to check credential status", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		return
 	}
 
@@ -70,7 +71,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	ownerDID, err := h.creds.owner()
 	if err != nil {
 		h.logger.Errorw("Failed to read the registered owner", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		return
 	}
 
@@ -112,7 +113,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 		hasDevice, err := h.hasDevice(pending)
 		if err != nil {
 			h.logger.Errorw("could not check for a device behind a half-admission", "identity", pending, "error", err)
-			h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 			return
 		}
 		halfAdmitted, next = pending, "enrol"
@@ -137,7 +138,7 @@ func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -162,20 +163,20 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	person, found, err := h.users.ByRoute(route)
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "the User store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-user-store-did-not-answer"), err)
 		h.logger.Errorw("could not read the User a passkey is enrolled for", "route", route, "error", err)
 		return
 	}
 	if !found {
 		h.refusePasskey(w, r, "enrolment", route, "no User holds this route",
-			"nobody is reached by this account", "no User holds "+route)
+			"nobody is reached by this account", governance.Say("no-user-holds", "route", route))
 		return
 	}
 	// Every passkey this person already holds at this door, so an authenticator
 	// holding one makes no second (§5.4 excludeCredentials).
 	held, err := h.devicesOf(arrived.namespace, route)
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		h.logger.Errorw("could not read the passkeys a User already holds", "route", route, "error", err)
 		return
 	}
@@ -191,7 +192,7 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginRegistration failed", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not started", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-was-not-started"), err)
 		return
 	}
 
@@ -201,7 +202,7 @@ func (h *Handler) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -209,7 +210,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 
 	session, ok := h.ceremonies.finish(enrolling(p))
 	if !ok {
-		h.writeError(w, r, http.StatusBadRequest, "no registration ceremony", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-registration-ceremony"), nil)
 		return
 	}
 
@@ -217,14 +218,14 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	// the library consumes the request, so read it once and parse it twice.
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body was not read", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-was-not-read"), err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialCreationResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("WebAuthn registration response did not parse", "error", err)
-		h.writeError(w, r, http.StatusBadRequest, "the attestation did not parse", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-attestation-did-not-parse"), err)
 		return
 	}
 
@@ -238,7 +239,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	credential, err := arrived.rp.CreateCredential(user, *session, parsed)
 	if err != nil {
 		h.logger.Errorw("WebAuthn FinishRegistration failed", "error", err)
-		h.writeError(w, r, http.StatusBadRequest, "the attestation did not validate", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-attestation-did-not-validate"), err)
 		return
 	}
 	if err := createdAsExpected(parsed, credential); err != nil {
@@ -248,11 +249,11 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 
 	// §7.1 step 25.
 	if len(credential.ID) > 1023 {
-		h.writeError(w, r, http.StatusBadRequest, "the credential id is longer than 1023 bytes", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-credential-id-is-longer-than-1023"), nil)
 		return
 	}
 	if len(credential.PublicKey) > 4096 {
-		h.writeError(w, r, http.StatusBadRequest, "the public key is longer than 4096 bytes", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-public-key-is-longer-than-4096"), nil)
 		return
 	}
 
@@ -261,14 +262,14 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	ownerDID, err := verifiedOwnerDID(body, session.Challenge)
 	if err != nil {
 		h.logger.Errorw("User DID proof rejected", "error", err)
-		h.writeError(w, r, http.StatusBadRequest, "user identity proof rejected", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("user-identity-proof-rejected"), err)
 		return
 	}
 	// An authenticator that will not say which key it is has no provenance.
 	if ownerDID == "" {
 		h.logger.Warnw("Passkey enrolment refused: the browser proved no owner key",
 			"reason", "WebAuthn PRF produced nothing")
-		h.writeError(w, r, http.StatusBadRequest, "no owner key was proven", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-owner-key-was-proven"), nil)
 		return
 	}
 
@@ -279,7 +280,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	if !enrolling {
 		h.logger.Warnw("Passkey enrolment refused: the session names no identity",
 			"root_identities", len(h.identities.roots()))
-		h.writeError(w, r, http.StatusForbidden, "no admission", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-admission"), nil)
 		return
 	}
 
@@ -288,7 +289,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	// re-asks for the same reason (ADR-030).
 	if !h.stillAdmitted(admittedAs) {
 		h.refusePasskey(w, r, "enrolment", admittedAs, "no longer listed in auth.root_identities",
-			"the identity this device would speak for is no longer listed", admittedAs+" is not listed")
+			"the identity this device would speak for is no longer listed", governance.Say("is-not-listed", "admitted-as", admittedAs))
 		return
 	}
 	// An enrolment standing on a half-admission re-verifies what admitted it,
@@ -296,7 +297,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	if !p.SessionLive {
 		if err := h.stillProven(p.pending); err != nil {
 			h.refusePasskey(w, r, "enrolment", admittedAs, err.Error(),
-				"what admitted this identity no longer verifies", "the admission no longer holds")
+				"what admitted this identity no longer verifies", governance.Say("the-admission-no-longer-holds"))
 			return
 		}
 	}
@@ -306,7 +307,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	person := h.userFor(admittedAs)
 	if err := h.heldBindingStillCounts(person, admittedAs); err != nil {
 		h.refusePasskey(w, r, "enrolment", admittedAs, err.Error(),
-			"the binding this account was reached by no longer verifies", "the admission no longer holds")
+			"the binding this account was reached by no longer verifies", governance.Say("the-admission-no-longer-holds"))
 		return
 	}
 
@@ -314,13 +315,13 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	// that is not this session's User is a passkey made for somebody else.
 	if string(session.UserID) != person.ID {
 		h.refusePasskey(w, r, "enrolment", admittedAs, "the passkey was made for another User",
-			"the ceremony was begun for somebody else", "the passkey was made for "+string(session.UserID))
+			"the ceremony was begun for somebody else", governance.Say("the-passkey-was-made-for", "user-id", string(session.UserID)))
 		return
 	}
 
 	if err := h.creds.saveAt(*credential, ownerDID, admittedAs, arrived.namespace, person.ID); err != nil {
 		h.logger.Errorw("Failed to save credential", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential was not written", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-was-not-written"), err)
 		return
 	}
 
@@ -337,7 +338,7 @@ func (h *Handler) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("a passkey enrolled but no session could be made for it",
 			"admitted_as", admittedAs, "owner", ownerDID, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the session was not created", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-session-was-not-created"), err)
 		return
 	}
 	h.setSessionCookie(w, token)
@@ -363,14 +364,14 @@ func (h *Handler) finished(w http.ResponseWriter, r *http.Request, token, admitt
 
 func (h *Handler) handleLoginBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	// A passkey is the second half of an admission, never the whole of one.
 	pending, ok := h.presented(r).HalfAdmitted()
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no half-admission", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-half-admission"), nil)
 		return
 	}
 
@@ -383,18 +384,18 @@ func (h *Handler) handleLoginBegin(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, pending)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials to begin a login", "door", arrived.namespace, "identity", pending, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, r, http.StatusBadRequest, "no credentials", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-credentials"), nil)
 		return
 	}
 
 	options, session, err := arrived.rp.BeginLogin(&passkeyUser{credentials: creds})
 	if err != nil {
 		h.logger.Errorw("WebAuthn BeginLogin failed", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not started", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-was-not-started"), err)
 		return
 	}
 
@@ -404,20 +405,20 @@ func (h *Handler) handleLoginBegin(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	p := h.presented(r)
 	pending, ok := p.HalfAdmitted()
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no half-admission", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-half-admission"), nil)
 		return
 	}
 
 	session, ok := h.ceremonies.finish(signingIn(p))
 	if !ok {
-		h.writeError(w, r, http.StatusBadRequest, "no login ceremony", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-login-ceremony"), nil)
 		return
 	}
 
@@ -429,31 +430,31 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	creds, err := h.devicesOf(arrived.namespace, pending)
 	if err != nil {
 		h.logger.Errorw("could not read the credentials to finish a login", "door", arrived.namespace, "identity", pending, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		return
 	}
 	if len(creds) == 0 {
-		h.writeError(w, r, http.StatusBadRequest, "no credentials", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-credentials"), nil)
 		return
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxCeremonyBodyBytes))
 	if err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body was not read", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-was-not-read"), err)
 		return
 	}
 
 	parsed, err := protocol.ParseCredentialRequestResponseBody(bytes.NewReader(body))
 	if err != nil {
 		h.logger.Errorw("WebAuthn login response did not parse", "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the assertion did not parse", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-assertion-did-not-parse"), err)
 		return
 	}
 
 	credential, err := h.validateAssertion(arrived.rp, *session, parsed, creds)
 	if err != nil {
 		h.logger.Errorw("WebAuthn FinishLogin failed", "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the assertion did not validate", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-assertion-did-not-validate"), err)
 		return
 	}
 
@@ -463,7 +464,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	proven, stands, err := h.ownerStands(credential.ID, body, session.Challenge)
 	if err != nil {
 		h.logger.Errorw("The owner key was not proven", "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "no owner key was proven", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("no-owner-key-was-proven"), err)
 		return
 	}
 
@@ -473,7 +474,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	admittedAs, err := h.creds.admittedAs(credential.ID)
 	if err != nil {
 		h.logger.Errorw("Failed to read the credential's admitting identity", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		return
 	}
 
@@ -481,7 +482,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	// was copied. This node does not sign in on one.
 	if credential.Authenticator.CloneWarning {
 		h.refusePasskey(w, r, "login", admittedAs, "the signature counter did not advance",
-			"this passkey's counter went backwards, a sign it was copied", "the passkey's counter did not advance")
+			"this passkey's counter went backwards, a sign it was copied", governance.Say("the-passkeys-counter-did-not-advance"))
 		return
 	}
 
@@ -490,14 +491,14 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		// against, are both answers to a caller who has not been admitted.
 		// The log keeps them; the response says only that the door is shut.
 		h.refusePasskey(w, r, "login", admittedAs, "not listed in auth.root_identities",
-			"the identity this device speaks for is no longer listed", admittedAs+" is not listed")
+			"the identity this device speaks for is no longer listed", governance.Say("is-not-listed", "admitted-as", admittedAs))
 		return
 	}
 	// The half-admission this login stands on is re-verified whole: the
 	// binding that reached the list, its signer, and the list, asked now.
 	if err := h.stillProven(p.pending); err != nil {
 		h.refusePasskey(w, r, "login", admittedAs, err.Error(),
-			"what admitted this identity no longer verifies", "the admission no longer holds")
+			"what admitted this identity no longer verifies", governance.Say("the-admission-no-longer-holds"))
 		return
 	}
 
@@ -507,7 +508,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	person := h.userFor(admittedAs)
 	if err := h.heldBindingStillCounts(person, admittedAs); err != nil {
 		h.refusePasskey(w, r, "login", admittedAs, err.Error(),
-			"the binding this account was reached by no longer verifies", "the admission no longer holds")
+			"the binding this account was reached by no longer verifies", governance.Say("the-admission-no-longer-holds"))
 		return
 	}
 
@@ -518,14 +519,14 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		if err := h.standOn(credential.ID, proven, admittedAs); err != nil {
 			h.logger.Errorw("a passkey answered from a new device and the device was not recorded",
 				"admitted_as", admittedAs, "owner_did", proven, "error", err)
-			h.writeError(w, r, http.StatusInternalServerError, "the device was not recorded", err)
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-device-was-not-recorded"), err)
 			return
 		}
 	}
 
 	// §7.2 step 24, after every check above held.
 	if err := h.creds.answered(*credential); err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "the credential store did not answer", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-credential-store-did-not-answer"), err)
 		h.logger.Errorw("what a passkey answered with was not recorded, so its next counter is read against a stale one", "error", err)
 		return
 	}
@@ -538,7 +539,7 @@ func (h *Handler) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("a passkey answered but no session could be made for it",
 			"admitted_as", admittedAs, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the session was not created", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-session-was-not-created"), err)
 		return
 	}
 	h.setSessionCookie(w, token)
@@ -587,7 +588,7 @@ func (h *Handler) validateAssertion(rp *webauthn.WebAuthn, session webauthn.Sess
 
 func (h *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 

@@ -11,6 +11,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -26,32 +27,32 @@ const reachPath = "/api/reach"
 
 func (s *QNTXServer) reachSignum() sigil.Signum {
 	pathParam := &protocol.Param{Name: "path", Required: true,
-		Says: "What the line is about: a path, a signum, or signum:sigil, optionally after http:, mcp: or a2a:."}
+		Says: governance.Say("reach-path")}
 	toParam := &protocol.Param{Name: "to", Required: true,
-		Says: "A role, or a level (SUPER, TOKEN, ATTESTOR, PUBLIC_REGISTRATION, ANYONE), which opens only a plugin's route or sigil the compiled table does not name."}
+		Says: governance.Say("reach-to")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "reach",
-			Description: "Who reaches what at runtime: the reach lines in the store, granted and revoked, beside what the compiled-in table says.",
+			Description: governance.Say("reach"),
 			Tags:        []string{"reach", "access", "lines"},
 			Oasf:        []string{"cybersecurity/identity_access_management/authorization_access_control"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Who reaches what: every runtime reach line as it was written, newest first, and what the compiled-in table says of each path.",
+					Does:   governance.Say("reach-list"),
 					Answer: "protocol.ReachList",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: reachPath},
 				},
 				{
 					Name:   "grant",
-					Does:   "Open something to a role, or a plugin's route or sigil to a level, by writing a reach line. Served from the next request on.",
+					Does:   governance.Say("reach-grant"),
 					Takes:  []*protocol.Param{pathParam, toParam},
 					Answer: "protocol.ReachWritten",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: reachPath},
 				},
 				{
 					Name:   "revoke",
-					Does:   "Take back what a line opened, by writing the line that revokes it. What the compiled-in table opens stays.",
+					Does:   governance.Say("reach-revoke"),
 					Takes:  []*protocol.Param{pathParam, toParam},
 					Answer: "protocol.ReachWritten",
 					Http:   &protocol.Endpoint{Method: http.MethodDelete, Path: reachPath},
@@ -144,15 +145,15 @@ func (s *QNTXServer) reachRevoke(ctx context.Context, sent sigil.Sent) (any, *pr
 // from the next request on.
 func (s *QNTXServer) writeReachLine(ctx context.Context, path, to string, revokes bool) (any, *protocol.Refusal) {
 	if s.authHandler == nil {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "this node has no login, so nobody reaches anything by a line"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-node-has-no-login-so-nobody")}
 	}
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this sigil was asked without a gate"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-sigil-was-asked-without-a-gate")}
 	}
 	if !s.authHandler.MayGrantRoles(admitted) {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: reach.Subject + " is ROOT's to write, and this admission is " + admitted.LevelName()}
+			Says: governance.Say("is-roots-to-write-and-this-admission-2", "subject", reach.Subject, "level-name", admitted.LevelName())}
 	}
 
 	predicates := []string{path}
@@ -166,11 +167,11 @@ func (s *QNTXServer) writeReachLine(ctx context.Context, path, to string, revoke
 	}
 	if outside := line.Unopenable(s.pluginRoute); len(outside) > 0 {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Param: "path",
-			Says: strings.Join(outside, ", ") + ": a runtime line opens only a plugin's route the compiled table does not name to a level"}
+			Says: governance.Say("a-runtime-line-opens-only-a-plugins", "outside", strings.Join(outside, ", "))}
 	}
 
 	if s.held == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no store to write the line in"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-holds-no-store-to-write")}
 	}
 	store, err := s.held.WriteWhatTheNodeKnowsOfItself()
 	if err != nil {
@@ -189,7 +190,7 @@ func (s *QNTXServer) writeReachLine(ctx context.Context, path, to string, revoke
 		ID: id, Subjects: subjects, Predicates: predicates, Contexts: contexts,
 		Actors: []string{actor}, Timestamp: at, CreatedAt: at,
 	}); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the line was not written: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-line-was-not-written", "error", err.Error())}
 	}
 	measure.Count(measure.AttestationsWritten, 1)
 
@@ -197,7 +198,7 @@ func (s *QNTXServer) writeReachLine(ctx context.Context, path, to string, revoke
 	if s.served != nil {
 		if _, err := s.reopen(); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed,
-				Says: "the line " + id + " is stored and not served; what the node serves is unchanged: " + err.Error()}
+				Says: governance.Say("the-line-is-stored-and-not-served", "id", id, "error", err.Error())}
 		}
 	}
 	return &protocol.ReachWritten{Id: id}, nil

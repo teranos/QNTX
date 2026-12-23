@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/roomcomments"
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -144,7 +145,7 @@ func (g *gitHub) webhookURL(path string) string {
 }
 
 func (g *gitHub) signum() sigil.Signum {
-	enabled := &protocol.Param{Name: "enabled", Required: true, Says: "true or false."}
+	enabled := &protocol.Param{Name: "enabled", Required: true, Says: governance.Say("github-enabled")}
 	var follows []*protocol.Follows
 	if f, err := githubFollowGitHub(); err != nil {
 		g.host.log().Errorw("GitHubService's messages were not read against GitHub's description, so parity cannot hold github", "error", err)
@@ -154,52 +155,52 @@ func (g *gitHub) signum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "github",
-			Description: "The node's GitHub: the GitHubService it spends, the switch that turns GitHub off on the node entirely, and the Actions runner whose builds it runs.",
+			Description: governance.Say("github"),
 			Tags:        []string{"github", "app", "runner"},
 			Follows:     follows,
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "status",
-					Does:   "The node's GitHub: whether it is on, each namespace that has it with whether its token works and where it came from, and the Actions runner.",
+					Does:   governance.Say("github-status"),
 					Answer: "protocol.GitHubStatus",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: githubPath},
 				},
 				{
 					Name:   "webhook",
-					Does:   "Generate the App's webhook secret, replacing the one before, and open the webhook's path. It is shown this once, to set in the App's settings. Given a secret, keep that one instead: a node a delivery is forwarded to holds the secret of the node forwarding it.",
-					Takes:  []*protocol.Param{{Name: "secret", Says: "The webhook secret of the node forwarding deliveries here. Left out, one is generated."}},
+					Does:   governance.Say("github-webhook"),
+					Takes:  []*protocol.Param{{Name: "secret", Says: governance.Say("github-webhook-secret")}},
 					Answer: "protocol.GitHubWebhook",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/webhook"},
 				},
 				{
 					Name:   "webhook_path",
-					Does:   "Set where the App's webhook URL points on this node, under " + githubWebhookPrefix + ". The secret stays as it is.",
-					Takes:  []*protocol.Param{{Name: "path", Required: true, Says: "A path under " + githubWebhookPrefix + "."}},
+					Does:   governance.Say("github-webhook-path", "github-webhook-prefix", githubWebhookPrefix),
+					Takes:  []*protocol.Param{{Name: "path", Required: true, Says: governance.Say("github-webhook-path-path", "github-webhook-prefix", githubWebhookPrefix)}},
 					Answer: "protocol.GitHubWebhookPath",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/webhook/path"},
 				},
 				{
 					Name:   "node",
-					Does:   "Turn GitHub on or off for the node entirely.",
+					Does:   governance.Say("github-node"),
 					Takes:  []*protocol.Param{enabled},
 					Answer: "protocol.GitHubNode",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/node"},
 				},
 				{
 					Name: "from",
-					Does: "Set which GitHub a namespace spends: the system namespace's, or its own.",
+					Does: governance.Say("github-from"),
 					Takes: []*protocol.Param{
-						{Name: "namespace", Required: true, Says: "A namespace the node serves, other than system."},
-						{Name: "from", Required: true, Says: GitHubFromSystem + " or " + GitHubFromNamespace + "."},
+						{Name: "namespace", Required: true, Says: governance.Say("github-from-namespace")},
+						{Name: "from", Required: true, Says: governance.Say("github-from-from", "git-hub-from-system", GitHubFromSystem, "git-hub-from-namespace", GitHubFromNamespace)},
 					},
 					Answer: "protocol.GitHubFrom",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/from"},
 				},
 				{
 					Name: "runner",
-					Does: "Set where the Actions runner is and turn taking its plugin builds on or off. Refused when turned on where there is no runner.",
+					Does: governance.Say("github-runner"),
 					Takes: []*protocol.Param{
-						{Name: "path", Required: true, Says: "The runner's directory, the one holding .runner."},
+						{Name: "path", Required: true, Says: governance.Say("github-runner-path")},
 						enabled,
 					},
 					Answer: "protocol.GitHubRunnerSet",
@@ -329,11 +330,11 @@ func (g *gitHub) githubFrom(ctx context.Context, sent sigil.Sent) (any, *protoco
 	from := strings.TrimSpace(sent["from"])
 	if from != GitHubFromSystem && from != GitHubFromNamespace {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "from",
-			Says: "from is " + GitHubFromSystem + " or " + GitHubFromNamespace + ", and this said " + sent["from"]}
+			Says: governance.Say("from-is-or-and-this-said", "git-hub-from-system", GitHubFromSystem, "git-hub-from-namespace", GitHubFromNamespace, "sent", sent["from"])}
 	}
 	namespace := strings.TrimSpace(sent["namespace"])
 	if namespace == auth.NamespaceSystem {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "namespace", Says: "the system namespace's GitHub is ROOT's own, and comes from nowhere else"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "namespace", Says: governance.Say("the-system-namespaces-github-is-roots-own")}
 	}
 	served, err := g.host.serves(namespace)
 	if err != nil {
@@ -348,7 +349,7 @@ func (g *gitHub) githubFrom(ctx context.Context, sent sigil.Sent) (any, *protoco
 func (g *gitHub) githubNode(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	settings, err := g.host.nodeRecords().GitHub()
 	if err != nil {
@@ -364,11 +365,11 @@ func (g *gitHub) githubNode(ctx context.Context, sent sigil.Sent) (any, *protoco
 func (g *gitHub) githubRunner(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	path := strings.TrimSpace(sent["path"])
 	if path == "" {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "path", Says: "a runner has a path"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "path", Says: governance.Say("a-runner-has-a-path")}
 	}
 	if on {
 		if _, err := grpcplugin.OpenRunner(path); err != nil {
@@ -389,7 +390,7 @@ func (g *gitHub) githubRunner(ctx context.Context, sent sigil.Sent) (any, *proto
 
 func (g *gitHub) githubWebhook(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	if g.host.login() == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no login, so it keeps no webhook secret"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-login-so-it")}
 	}
 	secret := sent["secret"]
 	var err error

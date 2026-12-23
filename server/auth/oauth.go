@@ -18,6 +18,8 @@ import (
 	"github.com/ory/fosite/handler/pkce"
 	enigma "github.com/ory/fosite/token/hmac"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // The authorize endpoint is the homeward journey with a client for a door.
@@ -565,12 +567,12 @@ func clientFor(found Client) *fosite.DefaultClient {
 // `qntx_`-prefixed, found by the lookup every bearer gets.
 func (h *Handler) handleToken(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, r, http.StatusInternalServerError, "no authorization server", nil)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("no-authorization-server"), nil)
 		return
 	}
 	ctx := r.Context()
@@ -670,12 +672,12 @@ func (h *Handler) asTheClient(request fosite.AccessRequester) error {
 // sends them.
 func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, r, http.StatusInternalServerError, "no authorization server", nil)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("no-authorization-server"), nil)
 		return
 	}
 	ctx := r.Context()
@@ -706,7 +708,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	ticket, err := randomTicket()
 	if err != nil {
 		h.logger.Errorw("could not mint a ticket for the way home", "client", request.GetClient().GetID(), "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ticket was not made", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ticket-was-not-made"), err)
 		return
 	}
 	now := time.Now()
@@ -728,30 +730,30 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 // session the passkey made, and they are who the token will speak for.
 func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	ticket := r.URL.Query().Get("home")
 	if ticket == "" {
-		h.writeError(w, r, http.StatusUnauthorized, "no ticket", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("no-ticket"), nil)
 		return
 	}
 	heldVal, heldOK := h.heldSessions.LoadAndDelete(ticket)
 	parkedVal, parkedOK := h.authorizings.LoadAndDelete(ticket)
 	if !heldOK || !parkedOK {
-		h.writeError(w, r, http.StatusNotFound, "no journey for this ticket", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-journey-for-this-ticket"), nil)
 		return
 	}
 	held, ok := heldVal.(heldSession)
 	parked, okToo := parkedVal.(authorizing)
 	if !ok || !okToo || time.Since(held.heldAt) > homewardTTL || time.Since(parked.startedAt) > homewardTTL {
-		h.writeError(w, r, http.StatusNotFound, "no journey for this ticket", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-journey-for-this-ticket"), nil)
 		return
 	}
 
 	provider := h.oauth()
 	if provider == nil {
-		h.writeError(w, r, http.StatusInternalServerError, "no authorization server", nil)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("no-authorization-server"), nil)
 		return
 	}
 	ctx := r.Context()
@@ -762,7 +764,7 @@ func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 		h.logger.Infow("A code was refused at the end of the journey",
 			"admitted_as", held.identity, "client", parked.request.GetClient().GetID(),
 			"reason", "the client no longer answers")
-		h.writeError(w, r, http.StatusUnauthorized, "refused", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("refused"), nil)
 		return
 	}
 	// ROOT's client is sent a code for ROOT and nobody else (ADR-038).
@@ -770,7 +772,7 @@ func (h *Handler) handleAuthorizeDone(w http.ResponseWriter, r *http.Request) {
 		h.logger.Infow("A code was refused at the end of the journey",
 			"admitted_as", held.identity, "client", client.DID,
 			"reason", "ROOT's client and somebody who is not ROOT")
-		h.writeError(w, r, http.StatusUnauthorized, "refused", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("refused"), nil)
 		return
 	}
 

@@ -15,8 +15,8 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 )
 
-// standing is a plugin added from repo, enabled or not, standing in namespace.
-func standing(t *testing.T, s *QNTXServer, repo, name, namespace string, enabled bool) {
+// aPluginIn is a plugin added from repo, enabled or not, standing in namespace.
+func aPluginIn(t *testing.T, s *QNTXServer, repo, name, namespace string, enabled bool) {
 	t.Helper()
 	records := s.pluginRecords()
 	_, err := records.AddPlugin(rootAccount, repo)
@@ -32,9 +32,9 @@ func standing(t *testing.T, s *QNTXServer, repo, name, namespace string, enabled
 // 「[Opus 5.6] GitHub is asked, and so is every token acting there that is not the agent.」
 func TestANamespacesAgentReadsItsOwnRepositoriesAlone(t *testing.T) {
 	s, asked := appHoldingServer(t, "read")
-	standing(t, s, "https://github.com/teranos/QNTX/tree/main/plugins/garden", "garden", "Garden", true)
-	standing(t, s, "https://github.com/teranos/orchard", "orchard", "orchard", true)
-	standing(t, s, "https://github.com/teranos/shed", "shed", "Garden", false)
+	aPluginIn(t, s, "https://github.com/teranos/QNTX/tree/main/plugins/garden", "garden", "Garden", true)
+	aPluginIn(t, s, "https://github.com/teranos/orchard", "orchard", "orchard", true)
+	aPluginIn(t, s, "https://github.com/teranos/shed", "shed", "Garden", false)
 	s.namespaceAgents.hold("agent:garden", &rootAgent{did: "did:key:gardens", namespace: "garden"})
 
 	asks := func(did, owner, repo string) (int, map[string]any) {
@@ -76,7 +76,7 @@ func TestANamespacesAgentReadsItsOwnRepositoriesAlone(t *testing.T) {
 // 「[Opus 5.6] It is told which they are, and its git asks the node at its own door.」
 func TestANamespacesAgentIsToldItsRepositories(t *testing.T) {
 	s, ran, _ := runningNamespaceAgents(t)
-	standing(t, s, "https://github.com/teranos/greenhouse/tree/main/plugin", "plugin", "garden", true)
+	aPluginIn(t, s, "https://github.com/teranos/greenhouse/tree/main/plugin", "plugin", "garden", true)
 	_, refused := rootAsksAm(s, "set", sonnetGarden)
 	require.Nil(t, refused)
 	_, refused = answeredAs(s, "https://example.org/root", auth.LevelRoot, nil, "say", sigil.Sent{"namespace": "garden", "harness": "claude", "says": "what grows?"})

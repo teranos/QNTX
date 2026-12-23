@@ -4,19 +4,21 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // HandleClusterMemberships returns cluster assignments for a list of attestation IDs.
 // GET /api/embeddings/clusters/memberships?ids=ID1,ID2,...
 func (h *Handler) HandleClusterMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	raw := r.URL.Query().Get("ids")
 	if raw == "" {
-		http.Error(w, "ids parameter required (comma-separated attestation IDs)", http.StatusBadRequest)
+		http.Error(w, governance.Say("ids-parameter-required-comma-separated-attestation-ids"), http.StatusBadRequest)
 		return
 	}
 
@@ -25,7 +27,7 @@ func (h *Handler) HandleClusterMemberships(w http.ResponseWriter, r *http.Reques
 	memberships, err := h.Store.GetClusterMemberships(ids)
 	if err != nil {
 		h.Logger.Errorw("Failed to get cluster memberships", "n_ids", len(ids), "error", err)
-		http.Error(w, "Failed to retrieve cluster memberships", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-retrieve-cluster-memberships"), http.StatusInternalServerError)
 		return
 	}
 

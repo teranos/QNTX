@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -390,12 +391,12 @@ func runsCommand(settings GitHubSettings) []string {
 func githubRunsSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "runs",
-		Does: "Turn starting runners of one job each, at the runner's path, for jobs waiting under " + backlogPrefix + " on or off for this node, and say what the machine serves and as whom. Given only enabled, the rest stays as it is. Refused when turned on where the node names no etcd.",
+		Does: governance.Say("github-runs-runs", "backlog-prefix", backlogPrefix),
 		Takes: []*protocol.Param{
-			{Name: "enabled", Required: true, Says: "true or false."},
-			{Name: "labels", Says: "The labels this machine serves besides self-hosted, comma separated."},
-			{Name: "user", Says: "Who a runner runs as; empty is the node's own user."},
-			{Name: "slice", Says: "The systemd slice a runner runs in; empty is the node's own."},
+			{Name: "enabled", Required: true, Says: governance.Say("runs-enabled")},
+			{Name: "labels", Says: governance.Say("runs-labels")},
+			{Name: "user", Says: governance.Say("runs-user")},
+			{Name: "slice", Says: governance.Say("runs-slice")},
 		},
 		Answer: "protocol.GitHubRuns",
 		Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/runs"},
@@ -405,10 +406,10 @@ func githubRunsSigil() *protocol.Sigil {
 func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	if on && g.host.backlogKeys() == nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "this node names no etcd where jobs wait (am.toml [etcd] endpoint)"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("this-node-names-no-etcd-where-jobs")}
 	}
 	settings, err := g.host.nodeRecords().GitHub()
 	if err != nil {

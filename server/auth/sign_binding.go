@@ -14,6 +14,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // A ceremony is a person waiting in front of a provider. Ten minutes is long
@@ -191,11 +193,11 @@ type startBindingRequest struct {
 // answers with the binding.
 func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if h.nodeKey == nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "no node key", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("no-node-key"), nil)
 		return
 	}
 
@@ -207,10 +209,10 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCeremonyBodyBytes)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			h.writeError(w, r, http.StatusRequestEntityTooLarge, "the body is larger than 256 KiB", err)
+			h.writeError(w, r, http.StatusRequestEntityTooLarge, governance.Say("the-body-is-larger-than-256-kib"), err)
 			return
 		}
-		h.writeError(w, r, http.StatusBadRequest, "the body did not parse as JSON", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-did-not-parse-as-json"), nil)
 		return
 	}
 	// Where they arrived, read before the provider is resolved: which OAuth
@@ -223,7 +225,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 
 	p, known := h.providerAt(arrivedAtDoor, req.Provider)
 	if !known {
-		h.writeError(w, r, http.StatusBadRequest, "no provider called "+req.Provider, nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-provider-called", "provider", req.Provider), nil)
 		return
 	}
 	if _, err := decodePeerPubkey(req.PeerPubkeyHex); err != nil {
@@ -243,7 +245,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a binding",
 			"provider", p.ID, "host", host, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony ticket was not made", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-ticket-was-not-made"), err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -254,7 +256,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			h.logger.Infow("binding refused: provider did not confirm the account",
 				"provider", p.ID, "host", host, "error", err)
-			h.writeError(w, r, http.StatusUnauthorized, host+" did not confirm the account", err)
+			h.writeError(w, r, http.StatusUnauthorized, governance.Say("did-not-confirm-the-account", "host", host), err)
 			return
 		}
 		h.finishBinding(w, r, ceremony, p.ID, req.PeerPubkeyHex, acct, arrivedAtDoor)
@@ -264,7 +266,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 		authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 		if err != nil {
 			h.logger.Infow("ceremony could not start", "provider", p.ID, "host", host, "error", err)
-			h.writeError(w, r, http.StatusBadGateway, host+" did not answer", err)
+			h.writeError(w, r, http.StatusBadGateway, governance.Say("did-not-answer-3", "host", host), err)
 			return
 		}
 		state, err := h.bindingFlows.open(flow{
@@ -276,7 +278,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 			door:          arrivedAtDoor,
 		})
 		if err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not recorded", err)
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-was-not-recorded"), err)
 			return
 		}
 		h.writeJSON(w, http.StatusOK, map[string]string{
@@ -297,7 +299,7 @@ func (h *Handler) handleBindingStart(w http.ResponseWriter, r *http.Request) {
 // GET /auth/binding/go?provider=x&peer_pubkey_hex=y
 func (h *Handler) handleBindingGo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if h.nodeKey == nil {
@@ -521,7 +523,7 @@ func (h *Handler) finishBinding(w http.ResponseWriter, r *http.Request, ceremony
 	binding, err := h.signBinding(ceremony, peerPubkeyHex, providerID, acct)
 	if err != nil {
 		h.logger.Errorw("binding could not be signed", "provider", providerID, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the binding was not signed", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-binding-was-not-signed"), err)
 		return
 	}
 	// The handle is the address the provider gave. What was bound is the
@@ -611,17 +613,17 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 		ceremony = r.URL.Query().Get("ceremony")
 	}
 	if ceremony == "" {
-		h.writeError(w, r, http.StatusUnauthorized, "no ceremony cookie", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("no-ceremony-cookie"), nil)
 		return
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
 	if !ok {
-		h.writeError(w, r, http.StatusNotFound, "no binding for this ceremony", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-binding-for-this-ceremony"), nil)
 		return
 	}
 	held, ok := val.(heldBinding)
 	if !ok || time.Since(held.signedAt) > bindingFlowTTL {
-		h.writeError(w, r, http.StatusNotFound, "no binding for this ceremony", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-binding-for-this-ceremony"), nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{

@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
@@ -152,7 +153,7 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 			// names nothing. A Host other than the door's own is a name that
 			// was made to resolve here.
 			if r.Header.Get("Origin") != "" || r.Host != at {
-				http.Error(w, "this door is reached by its agent alone", http.StatusForbidden)
+				http.Error(w, governance.Say("this-door-is-reached-by-its-agent"), http.StatusForbidden)
 				return
 			}
 			held := door.grant.load()
@@ -162,7 +163,7 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 				now, err := s.authHandler.ForRootNow(held)
 				if err != nil {
 					s.logger.Errorw("Who an agent speaks for now was not read", "did", held.DID, "error", err)
-					http.Error(w, "who this agent speaks for was not read: "+err.Error(), http.StatusServiceUnavailable)
+					http.Error(w, governance.Say("who-this-agent-speaks-for-was-not", "error", err.Error()), http.StatusServiceUnavailable)
 					return
 				}
 				if now.MintedBy != held.MintedBy {
@@ -171,18 +172,18 @@ func (s *QNTXServer) openDoor(agent *rootAgent, grant auth.Grant, keepIn string)
 				}
 				held = now
 				if held.Level == auth.LevelRoot && held.MintedBy == "" {
-					http.Error(w, "this node knows no ROOT yet, so its agent speaks for nobody: auth.root_identities names none, and its primary has said none", http.StatusServiceUnavailable)
+					http.Error(w, governance.Say("this-node-knows-no-root-yet-so"), http.StatusServiceUnavailable)
 					return
 				}
 			}
 			if s.authHandler != nil && s.authHandler.SwitchedOff(held.DID) {
-				http.Error(w, "ROOT switched this agent off", http.StatusForbidden)
+				http.Error(w, governance.Say("root-switched-this-agent-off"), http.StatusForbidden)
 				return
 			}
 			// The door opens when the agent is named, which is before the node
 			// serves anything: until it does, the agent is told so.
 			if s.served == nil {
-				http.Error(w, "the node does not serve yet", http.StatusServiceUnavailable)
+				http.Error(w, governance.Say("the-node-does-not-serve-yet"), http.StatusServiceUnavailable)
 				return
 			}
 			if r.URL.Path == "/mcp" && strings.HasPrefix(r.UserAgent(), "claude-code/") {

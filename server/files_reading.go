@@ -17,6 +17,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/ai/provider"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/pulse/schedule"
@@ -48,8 +49,6 @@ const (
 	readPerRound = 20
 	// readPause is the pause between one picture and the next.
 	readPause = 5 * time.Second
-	// readingAsks is what the reader is asked of each picture.
-	readingAsks = "Describe what is in this picture in three sentences. Name the app if it is a screenshot and you can tell."
 	// "well, it makes sense to give a smaller jpeg to gaze always right?"
 	// readSize is the long side, in pixels, of the JPEG the reader is given.
 	readSize = 1024
@@ -184,7 +183,7 @@ func (s *QNTXServer) readOne(ctx context.Context, with string, picture toRead) e
 	picture.lookedFrom = time.Now()
 	s.looking.begin(picture.asset, picture.lookedFrom)
 	defer s.looking.end()
-	ask := provider.ChatRequest{UserPrompt: readingAsks, Attachments: []provider.ContentPart{{
+	ask := provider.ChatRequest{UserPrompt: governance.Say("read-a-picture"), Attachments: []provider.ContentPart{{
 		Type:     "image_url",
 		ImageURL: &provider.ContentPartImage{URL: "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(small)},
 	}}}
@@ -216,7 +215,7 @@ func (s *QNTXServer) attestRead(picture toRead, with, model, said string) error 
 	at := time.Now()
 	attributes := map[string]any{
 		"file_id": picture.fileID,
-		"asked":   readingAsks,
+		"asked":   governance.Say("read-a-picture"),
 		"read_as": fmt.Sprintf("jpeg, %d pixels on the long side", readSize),
 		"said":    said,
 		"read_at": at.UTC().Format(time.RFC3339),

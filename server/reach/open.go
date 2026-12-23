@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
@@ -177,7 +178,7 @@ func (s *Served) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if mux == nil {
 		// Nothing was opened, so nothing is served. Not an empty mux that
 		// would 404 as though the node were up and answering.
-		http.Error(w, "the node is not serving", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("the-node-is-not-serving"), http.StatusServiceUnavailable)
 		return
 	}
 	mux.ServeHTTP(w, r)

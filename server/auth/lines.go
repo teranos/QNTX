@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/slug"
 	errors "github.com/teranos/sacred-error"
@@ -44,27 +45,27 @@ type namespaceLines struct {
 // namespaces it was declared serving and nothing else.
 func (h *Handler) handleLines(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, r, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-node-asks-by-signing-as-its"), nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
-		h.writeError(w, r, http.StatusUnauthorized, "the asking node did not prove itself", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-asking-node-did-not-prove-itself"), err)
 		h.logger.Infow("Lines refused", "client", r.PostFormValue("client_id"), "error", err)
 		h.countLines(r.PostFormValue("client_id"), "refused")
 		return
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, r, http.StatusUnauthorized, "only a node asks for lines", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("only-a-node-asks-for-lines"), nil)
 		h.countLines(asked.GetID(), "refused")
 		return
 	}

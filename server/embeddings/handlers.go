@@ -2,6 +2,7 @@ package embeddings
 
 import (
 	"encoding/json"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"net/http"
 	"strconv"
@@ -63,18 +64,18 @@ type SemanticSearchStats struct {
 // HandleSemanticSearch handles semantic search requests (GET /api/search/semantic)
 func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if h.Service == nil {
-		http.Error(w, "Embedding service not available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("embedding-service-not-available"), http.StatusServiceUnavailable)
 		return
 	}
 
 	query := r.URL.Query().Get("q")
 	if query == "" {
-		http.Error(w, "Query parameter 'q' is required", http.StatusBadRequest)
+		http.Error(w, governance.Say("query-parameter-q-is-required"), http.StatusBadRequest)
 		return
 	}
 
@@ -103,7 +104,7 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	queryResult, err := h.Service.GenerateEmbedding(query, "")
 	if err != nil {
 		h.Logger.Errorw("Failed to generate query embedding", "query", query, "error", err)
-		http.Error(w, "Failed to generate query embedding", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-generate-query-embedding"), http.StatusInternalServerError)
 		return
 	}
 	inferenceMS := time.Since(startInference).Milliseconds()
@@ -112,7 +113,7 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.Logger.Errorw("Failed to serialize query embedding",
 			"query", query, "dimensions", len(queryResult.Embedding), "error", err)
-		http.Error(w, "Failed to serialize embedding", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-serialize-embedding"), http.StatusInternalServerError)
 		return
 	}
 
@@ -121,7 +122,7 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.Logger.Errorw("Failed to perform semantic search",
 			"query", query, "limit", limit, "threshold", threshold, "error", err)
-		http.Error(w, "Failed to perform search: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-perform-search", "error", err.Error()), http.StatusInternalServerError)
 		return
 	}
 	searchMS := time.Since(startSearch).Milliseconds()
@@ -197,23 +198,23 @@ type EmbeddingBatchResponse struct {
 // HandleEmbeddingBatch handles batch embedding generation (POST /api/embeddings/batch)
 func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if h.Service == nil {
-		http.Error(w, "Embedding service not available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("embedding-service-not-available"), http.StatusServiceUnavailable)
 		return
 	}
 
 	var req EmbeddingBatchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		http.Error(w, governance.Say("invalid-request-body-2"), http.StatusBadRequest)
 		return
 	}
 
 	if len(req.AttestationIDs) == 0 {
-		http.Error(w, "AttestationIDs field is required", http.StatusBadRequest)
+		http.Error(w, governance.Say("attestationids-field-is-required"), http.StatusBadRequest)
 		return
 	}
 
@@ -225,7 +226,7 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 	modelInfo, err := h.Service.GetModelInfo("")
 	if err != nil {
 		h.Logger.Errorw("Failed to get model info", "error", err)
-		http.Error(w, "Failed to get model info", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-get-model-info"), http.StatusInternalServerError)
 		return
 	}
 
@@ -351,35 +352,35 @@ type EmbeddingsBySourceResponse struct {
 // POST /api/embeddings/by-source
 func (h *Handler) HandleEmbeddingsBySource(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if h.Service == nil {
-		http.Error(w, "Embedding service not available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("embedding-service-not-available"), http.StatusServiceUnavailable)
 		return
 	}
 
 	var req EmbeddingsBySourceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		http.Error(w, governance.Say("invalid-request-body-2"), http.StatusBadRequest)
 		return
 	}
 
 	if len(req.SourceIDs) == 0 {
-		http.Error(w, "source_ids field is required", http.StatusBadRequest)
+		http.Error(w, governance.Say("source-ids-field-is-required"), http.StatusBadRequest)
 		return
 	}
 
 	if len(req.SourceIDs) > 500 {
-		http.Error(w, "Maximum 500 source_ids per request", http.StatusBadRequest)
+		http.Error(w, governance.Say("maximum-500-source-ids-per-request"), http.StatusBadRequest)
 		return
 	}
 
 	models, err := h.Store.GetBySourceIDs(req.SourceIDs)
 	if err != nil {
 		h.Logger.Errorw("Failed to get embeddings by source IDs", "count", len(req.SourceIDs), "error", err)
-		http.Error(w, "Failed to retrieve embeddings", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-retrieve-embeddings"), http.StatusInternalServerError)
 		return
 	}
 
@@ -444,7 +445,7 @@ type HDBSCANConfig struct {
 // HandleEmbeddingInfo returns embedding service status and counts (GET /api/embeddings/info)
 func (h *Handler) HandleEmbeddingInfo(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -555,7 +556,7 @@ func (h *Handler) HandleEmbeddingInfo(w http.ResponseWriter, r *http.Request) {
 // GET /api/embeddings/unembedded?limit=100
 func (h *Handler) HandleUnembeddedPage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -575,7 +576,7 @@ func (h *Handler) HandleUnembeddedPage(w http.ResponseWriter, r *http.Request) {
 	`, limit)
 	if err != nil {
 		h.Logger.Errorw("Failed to query unembedded attestations", "limit", limit, "error", err)
-		http.Error(w, "Failed to query unembedded attestations", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-query-unembedded-attestations"), http.StatusInternalServerError)
 		return
 	}
 	defer func() { sqlclose.Log(rows.Close(), h.Logger, "unembedded attestation rows") }()
@@ -585,7 +586,7 @@ func (h *Handler) HandleUnembeddedPage(w http.ResponseWriter, r *http.Request) {
 		var id string
 		if err := rows.Scan(&id); err != nil {
 			h.Logger.Errorw("Failed to scan an unembedded attestation id", "error", err)
-			http.Error(w, "Failed to read the unembedded attestations", http.StatusInternalServerError)
+			http.Error(w, governance.Say("failed-to-read-the-unembedded-attestations"), http.StatusInternalServerError)
 			return
 		}
 		ids = append(ids, id)
@@ -594,7 +595,7 @@ func (h *Handler) HandleUnembeddedPage(w http.ResponseWriter, r *http.Request) {
 	// stops early believing it is finished.
 	if err := rows.Err(); err != nil {
 		h.Logger.Errorw("The unembedded attestations stopped partway", "error", err, "read", len(ids))
-		http.Error(w, "Failed to read the unembedded attestations", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-read-the-unembedded-attestations"), http.StatusInternalServerError)
 		return
 	}
 
@@ -610,14 +611,14 @@ func (h *Handler) HandleUnembeddedPage(w http.ResponseWriter, r *http.Request) {
 // GET /api/embeddings/projections
 func (h *Handler) HandleEmbeddingProjections(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	methods, err := h.Store.GetAllProjectionMethods()
 	if err != nil {
 		h.Logger.Errorw("Failed to get projection methods", "error", err)
-		http.Error(w, "Failed to retrieve projection methods", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-retrieve-projection-methods"), http.StatusInternalServerError)
 		return
 	}
 
@@ -626,7 +627,7 @@ func (h *Handler) HandleEmbeddingProjections(w http.ResponseWriter, r *http.Requ
 		projections, err := h.Store.GetProjectionsByMethod(method)
 		if err != nil {
 			h.Logger.Errorw("Failed to get projections", "method", method, "error", err)
-			http.Error(w, "Failed to retrieve projections for "+method, http.StatusInternalServerError)
+			http.Error(w, governance.Say("failed-to-retrieve-projections-for", "method", method), http.StatusInternalServerError)
 			return
 		}
 		result[method] = projections

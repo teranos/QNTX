@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/parser"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -742,7 +743,7 @@ func (s *QNTXServer) staandsList(ctx context.Context, sent sigil.Sent) (any, *pr
 	live, err := s.liveStaands(since, until, func(market string) bool { return seesStaandsOf(ctx, market) })
 	if err != nil {
 		s.logger.Errorw("could not list the stands", "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "cannot list the stands: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("cannot-list-the-stands", "error", err.Error())}
 	}
 	return &protocol.Staands{Staands: live}, nil
 }
@@ -754,15 +755,15 @@ func (s *QNTXServer) staandsCreate(ctx context.Context, sent sigil.Sent) (any, *
 	market, slug := sent["market"], sent["slug"]
 	if !staandMarket(market) {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "market",
-			Says: "a stand namespace is never system or default"}
+			Says: governance.Say("a-stand-namespace-is-never-system-or")}
 	}
 	if strings.Contains(slug, "/") {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "slug",
-			Says: "a stand needs a slug with no slash"}
+			Says: governance.Say("a-stand-needs-a-slug-with-no")}
 	}
 	if err := s.writeStaandDef(ctx, market, slug, staandCreated, nil); err != nil {
 		s.logger.Errorw("could not create a stand", "market", market, "slug", slug, "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "could not create the stand in " + market + ": " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("could-not-create-the-stand-in", "market", market, "error", err.Error())}
 	}
 	return &protocol.StaandCreated{Slug: slug, Url: staandPathPrefix + market + "/" + slug}, nil
 }
@@ -773,11 +774,11 @@ func (s *QNTXServer) staandsTakeDown(ctx context.Context, sent sigil.Sent) (any,
 	market, slug := sent["market"], sent["slug"]
 	if !staandMarket(market) {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "market",
-			Says: "a stand market is never system or default"}
+			Says: governance.Say("a-stand-market-is-never-system-or")}
 	}
 	if err := s.writeStaandDef(ctx, market, slug, staandDeleted, nil); err != nil {
 		s.logger.Errorw("could not remove a stand", "market", market, "slug", slug, "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "could not remove the stand in " + market + ": " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("could-not-remove-the-stand-in", "market", market, "error", err.Error())}
 	}
 	return &protocol.StaandTakenDown{Slug: slug, Status: "removed"}, nil
 }
@@ -1063,7 +1064,7 @@ func (s *QNTXServer) staandArrivals(ctx context.Context, reading, market, slug s
 	if err != nil {
 		s.logger.Errorw("could not read arrivals for "+reading,
 			"market", market, "slug", slug, "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the store did not answer: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-store-did-not-answer", "error", err.Error())}
 	}
 	return arrivals, nil
 }
@@ -1071,7 +1072,7 @@ func (s *QNTXServer) staandArrivals(ctx context.Context, reading, market, slug s
 // 「[Opus 5.6] noMarket is a market that is not there for who asks.」
 func noMarket(market string) *protocol.Refusal {
 	return &protocol.Refusal{Why: sigil.NotFound, Param: "market",
-		Says: "no market " + market + " is served here"}
+		Says: governance.Say("no-market-is-served-here", "market", market)}
 }
 
 // staandVisits derives one sitting per visit id. Nothing writes a Visit — the

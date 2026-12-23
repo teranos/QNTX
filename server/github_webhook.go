@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/roomcomments"
 	"io"
 	"net/http"
@@ -121,7 +122,7 @@ func signed(secret, signature string, body []byte) bool {
 // HandleGitHubWebhook takes the App's webhook deliveries.
 func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "the App's webhook is POST")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("the-apps-webhook-is-post"))
 		return
 	}
 	secret, active := g.gitHubWebhook()
@@ -136,11 +137,11 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, githubWebhookBody))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "the delivery did not read: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("the-delivery-did-not-read", "error", err.Error()))
 		return
 	}
 	if !signed(secret, r.Header.Get("X-Hub-Signature-256"), body) {
-		writeError(w, http.StatusUnauthorized, "the delivery is not signed with the App's webhook secret")
+		writeError(w, http.StatusUnauthorized, governance.Say("the-delivery-is-not-signed-with-the"))
 		return
 	}
 	// TODO(forge): The event names (workflow_run, push, pull_request, check_run, check_suite) are GitHub's. The handler decodes forge events, and the adapter names its own.
@@ -183,7 +184,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	if event == "workflow_run" {
 		var run gitHubWorkflowRun
 		if err := json.Unmarshal(body, &run); err != nil {
-			writeError(w, http.StatusBadRequest, "the workflow_run is not readable JSON: "+err.Error())
+			writeError(w, http.StatusBadRequest, governance.Say("the-workflow-run-is-not-readable-json", "error", err.Error()))
 			return
 		}
 		g.host.islandOfRun(run)
@@ -234,7 +235,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	var push gitHubPush
 	if err := json.Unmarshal(body, &push); err != nil {
-		writeError(w, http.StatusBadRequest, "the push is not readable JSON: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("the-push-is-not-readable-json", "error", err.Error()))
 		return
 	}
 	landed := push.push()

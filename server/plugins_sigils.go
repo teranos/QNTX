@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -12,7 +13,7 @@ import (
 // are, what they serve, and bringing one up or down.
 
 func (s *QNTXServer) pluginsSignum() sigil.Signum {
-	name := &protocol.Param{Name: "name", Required: true, Says: "The plugin, by the name it reports."}
+	name := &protocol.Param{Name: "name", Required: true, Says: governance.Say("plugins-name")}
 	action := func(verb, does string) *protocol.Sigil {
 		return &protocol.Sigil{
 			Name:   verb,
@@ -25,49 +26,49 @@ func (s *QNTXServer) pluginsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "plugins",
-			Description: "The plugins this node runs: what each serves and how healthy it is; added from a repository after it is checked, enabled, disabled, paused, resumed, restarted and archived.",
+			Description: governance.Say("plugins"),
 			Tags:        []string{"plugins", "extensions", "health"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every plugin this node knows: its metadata, its last probed health, its state and the sigils it serves, and every enabled one that failed to load.",
+					Does:   governance.Say("plugins-list"),
 					Answer: "protocol.PluginsList",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/plugins"},
 				},
 				{
 					Name:   "routes",
-					Does:   "What each running plugin serves: its HTTP and socket paths, the roles it plays, its handlers, schedules and watchers, and the core endpoints its roles are asked through.",
+					Does:   governance.Say("plugins-routes"),
 					Answer: "protocol.PluginRoutes",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/plugins/routes"},
 				},
 				{
 					Name:   "elements",
-					Does:   "The canvas elements running plugins define, with where each one's content, style and module are served.",
+					Does:   governance.Say("plugins-elements"),
 					Answer: "protocol.PluginElements",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/plugins/elements"},
 				},
 				{
 					Name: "add",
-					Does: "Add a plugin by its repository URL. It starts disabled; its config is set and it is enabled from the plugin element.",
+					Does: governance.Say("plugins-add"),
 					Takes: []*protocol.Param{{Name: "repo", Required: true,
-						Says: "The repository URL, or a tree URL naming a plugin inside one. Its last segment is the plugin's name."}},
+						Says: governance.Say("plugins-add-repo")}},
 					Answer: "protocol.PluginAdded",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/plugins"},
 				},
 				{
 					Name: "check",
-					Does: "Whether a repository URL is there on GitHub, and the plugin's directory in it, asked as the node, before adding it; with its README when it has one. Nothing is written or installed.",
+					Does: governance.Say("plugins-check"),
 					Takes: []*protocol.Param{{Name: "repo", Required: true,
-						Says: "The repository URL, or a tree URL naming a plugin inside one."}},
+						Says: governance.Say("plugins-check-repo")}},
 					Answer: "protocol.PluginChecked",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/plugins/check"},
 				},
-				action("pause", "Pause a running plugin. Paused is intended, so it stays healthy."),
-				action("resume", "Resume a paused plugin."),
-				action("restart", "Restart an enabled plugin with its config read again. It answers at once; the restart completes after."),
-				action("enable", "Enable a plugin and start it from its build. With no build yet, it says why, and it starts when its build lands under the runner."),
-				action("disable", "Disable a plugin, stop it, and remove its handlers and watchers."),
-				action("archive", "Archive a plugin: disable and stop it, and take it off the node. Its record stays; it is listed no more, and its name can be added again."),
+				action("pause", governance.Say("plugins-pause")),
+				action("resume", governance.Say("plugins-resume")),
+				action("restart", governance.Say("plugins-restart")),
+				action("enable", governance.Say("plugins-enable")),
+				action("disable", governance.Say("plugins-disable")),
+				action("archive", governance.Say("plugins-archive")),
 			},
 		},
 		Answers: map[string]sigil.Answer{

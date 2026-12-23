@@ -10,6 +10,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/watcher"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
@@ -248,14 +249,14 @@ func (h linkedHost) Ask(ctx context.Context, signum, name string, arrived map[st
 				continue
 			}
 			if !onSurface(held, reach.OverSubsystem) {
-				return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: signum + " " + name + " is not asked over the subsystem surface"}
+				return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("is-not-asked-over-the-subsystem-surface", "signum", signum, "name", name)}
 			}
 			answer, answers := served.Answers[name]
 			if !answers {
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: signum + " " + name + " has nothing that answers it"}
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("has-nothing-that-answers-it", "signum", signum, "name", name)}
 			}
 			return sigil.Within(ctx, held, answer, arrived)
 		}
 	}
-	return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "the node serves no sigil " + name + " of " + signum}
+	return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("the-node-serves-no-sigil-of", "name", name, "signum", signum)}
 }

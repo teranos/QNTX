@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -218,7 +219,7 @@ func TestAPersonAuthorsWhatAnAgentReceives(t *testing.T) {
 		return len(left) == 1
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Contains(t, left[0].Item.Note, "look at pull request one first")
-	assert.Contains(t, left[0].Item.Note, "changed by a person")
+	assert.Contains(t, left[0].Item.Note, governance.Say("changed-by-a-person"))
 	assert.NotContains(t, left[0].Item.Note, "pull request one is open")
 	assert.NotContains(t, left[0].Item.Note, "the pond is drained")
 	assert.Contains(t, left[0].Item.Note, "pull request two is open")
@@ -592,14 +593,14 @@ func TestWhatGoesBeginsWithWhoLetItGoAndWhoSaidItWhen(t *testing.T) {
 	weft := collectedSaid{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}
 	first := func(said string) string { return strings.SplitN(said, "\n", 2)[0] }
 
-	assert.Equal(t, "ROOT released this to you: Weft said it at 11:25.",
+	assert.Equal(t, governance.Say("released-by-root")+": "+governance.Say("said-once", "who", "Weft", "when", "at 11:25"),
 		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon)))
-	assert.Equal(t, "Released by itself, as it was due: Weft said it at 11:25.",
+	assert.Equal(t, governance.Say("released-by-itself")+": "+governance.Say("said-once", "who", "Weft", "when", "at 11:25"),
 		first(asOneThing([]collectedSaid{weft}, letGo{Due: true}, noon)))
-	assert.Equal(t, "ROOT released this to you: Weft said it on 2026-12-07 at 11:25.",
+	assert.Equal(t, governance.Say("released-by-root")+": "+governance.Say("said-once", "who", "Weft", "when", "on 2026-12-07 at 11:25"),
 		first(asOneThing([]collectedSaid{weft}, letGo{Root: true}, noon.Add(24*time.Hour))))
 	thole := collectedSaid{From: "Thole", At: at.Add(20 * time.Minute)}
-	assert.Equal(t, "github:1 released this to you: Weft and Thole said it, the first at 11:25.",
+	assert.Equal(t, governance.Say("released-by", "by", "github:1")+": "+governance.Say("said-more-than-once", "who", "Weft and Thole", "when", "at 11:25"),
 		first(asOneThing([]collectedSaid{weft, thole, weft}, letGo{By: "github:1"}, noon)))
 }
 

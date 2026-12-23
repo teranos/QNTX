@@ -10,6 +10,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // The primary carries a request for a peer to it. The peer decides who is in:
@@ -47,12 +49,12 @@ func (h *Handler) handlePeer(w http.ResponseWriter, r *http.Request) {
 			h.handSignature(w, r, name)
 			return
 		}
-		h.writeError(w, r, http.StatusNotFound, "a request for a peer names a path on it: "+peerPath+"<name>/<path>", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("a-request-for-a-peer-names-a", "peer-path", peerPath), nil)
 		return
 	}
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, r, http.StatusNotFound, "no peer is called "+name, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-3", "name", name), nil)
 		return
 	}
 	if held := h.PeerNameHeldBy(peer.DID); held != "" {
@@ -116,7 +118,7 @@ func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, ca
 	}
 	admitted, ok := h.admissionOf(p)
 	if !ok {
-		return "", true, http.StatusUnauthorized, "what was presented here admits nobody"
+		return "", true, http.StatusUnauthorized, governance.Say("what-was-presented-here-admits-nobody")
 	}
 	level, name, namespaces := h.levelOf(admitted.Identity), p.DisplayName, peer.Namespaces
 	if !p.SessionLive {
@@ -130,7 +132,7 @@ func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, ca
 	}
 	signed, err := h.carriedSignature(admitted.Identity, name, level, peer, namespaces, time.Now())
 	if err != nil {
-		return "", true, http.StatusInternalServerError, "this node did not sign to carry you to " + peer.Label + ": " + err.Error()
+		return "", true, http.StatusInternalServerError, governance.Say("this-node-did-not-sign-to-carry", "label", peer.Label, "error", err.Error())
 	}
 	return signed, true, 0, ""
 }
@@ -145,7 +147,7 @@ func (h *Handler) carriedFor(r *http.Request, peer Client) (carriedAs string, ca
 func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name string) {
 	peer, known := h.peerNamed(name)
 	if !known {
-		h.writeError(w, r, http.StatusNotFound, "no peer is called "+name, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-3", "name", name), nil)
 		return
 	}
 	if held := h.PeerNameHeldBy(peer.DID); held != "" {
@@ -158,7 +160,7 @@ func (h *Handler) handSignature(w http.ResponseWriter, r *http.Request, name str
 		return
 	}
 	if !carries {
-		h.writeError(w, r, http.StatusUnauthorized, "a signature for "+peer.Label+" is made for who this node admits, and nothing was presented", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-signature-for-is-made-for-who", "label", peer.Label), nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]string{"authorization": carriedAs})

@@ -9,6 +9,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -21,13 +22,13 @@ func (s *QNTXServer) rolesSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "roles",
-			Description: "The lines the gate reads about roles: REACH, WRITE and READ lines, and each grant and revoke.",
+			Description: governance.Say("roles"),
 			Tags:        []string{"roles", "reach", "lines"},
 			Oasf:        []string{"cybersecurity/identity_access_management/authorization_access_control"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every line the gate reads about roles, as written, newest first: a REACH, WRITE or READ line, or a grant or a revoke. A superseded line is kept; what holds is the gate's to decide.",
+					Does:   governance.Say("roles-list"),
 					Answer: "protocol.RolesList",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/roles"},
 				},
@@ -42,13 +43,13 @@ func (s *QNTXServer) rolesSignum() sigil.Signum {
 // audit trail, and what holds is the gate's business at the moment it decides.
 func (s *QNTXServer) rolesList(_ context.Context, _ sigil.Sent) (any, *protocol.Refusal) {
 	if s.authHandler == nil {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "this node has no login, so nobody holds a role"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-node-has-no-login-so-nobody-2")}
 	}
 	// The lines live in system. A node without one keeps no lines, and that
 	// is the answer rather than an empty list pretending to be one.
 	if !s.held.KeepsSystem() {
 		return nil, &protocol.Refusal{Why: sigil.NotFound,
-			Says: "the lines are kept in " + auth.NamespaceSystem + ", and this node keeps no " + auth.NamespaceSystem + " store"}
+			Says: governance.Say("the-lines-are-kept-in-and-this", "namespace-system", auth.NamespaceSystem)}
 	}
 
 	store, err := s.held.Read(auth.NamespaceSystem)

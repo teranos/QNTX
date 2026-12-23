@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/claudecode"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	"google.golang.org/protobuf/proto"
@@ -80,7 +81,7 @@ func harnessParam(hs []*harness, required bool) *protocol.Param {
 	for i, h := range hs {
 		says[i] = h.name + " for " + h.called
 	}
-	param := &protocol.Param{Name: "harness", Required: required, OneOf: harnessNames(hs), Says: "The harness it runs in: " + strings.Join(says, ", ") + "."}
+	param := &protocol.Param{Name: "harness", Required: required, OneOf: harnessNames(hs), Says: governance.Say("agent-harness-harness", "says", strings.Join(says, ", "))}
 	if !required {
 		param.Says += " Not sent, it is every harness am.toml names it in."
 	}
@@ -96,34 +97,34 @@ func (s *QNTXServer) nodeAgentSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "agent",
-			Description: "The Node Agent: QNTX itself as expressed to ROOT, run by the node in a Coding Agent Harness.",
+			Description: governance.Say("agent"),
 			Tags:        []string{"agent", "root"},
 			Oasf:        []string{"ai_ml_engineering/agent_orchestration/multi_agent_coordination"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "say",
-					Does:   "Says something to the Node Agent in the harness named and gives what it answered. In each harness it is one session that continues, written down by the agent as it goes and read with agent session. A picture attached travels by its file id (ADR-054).",
-					Takes:  append([]*protocol.Param{harness, {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, claude.sayTakes...),
+					Does:   governance.Say("agent-say"),
+					Takes:  append([]*protocol.Param{harness, {Name: "says", Required: true, Says: governance.Say("agent-say-says")}, screenshotParam()}, claude.sayTakes...),
 					Answer: "protocol.NodeAgentSaid",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: nodeAgentPath + "/say"},
 				},
 				{
 					Name:   "am",
-					Does:   "Who the Node Agent is and how the node runs it, in the harness named, or in every harness it can be spoken to in.",
+					Does:   governance.Say("agent-am"),
 					Takes:  []*protocol.Param{harnessParam(s.harnesses(), false)},
 					Answer: "protocol.NodeAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: nodeAgentPath},
 				},
 				{
 					Name:   "session",
-					Does:   "The Node Agent's one session in the harness named, whole: everything said to it there by whoever said it, as a transcript.",
+					Does:   governance.Say("agent-session"),
 					Takes:  []*protocol.Param{harness, lastParam()},
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: nodeAgentPath + "/session"},
 				},
 				{
 					Name:   "stop",
-					Does:   "Stops the Node Agent's turn running in the harness named, as a person stops it: what it printed until then stays in its session, and it answers no more in that turn. Answers who the Node Agent is now.",
+					Does:   governance.Say("agent-stop"),
 					Takes:  []*protocol.Param{harness},
 					Answer: "protocol.NodeAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: nodeAgentPath + "/stop"},
@@ -175,7 +176,7 @@ func (s *QNTXServer) nodeAgentSay(ctx context.Context, sent sigil.Sent) (any, *p
 	case *protocol.AgySaid:
 		return &protocol.NodeAgentSaid{Agy: said}, nil
 	}
-	return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Node Agent answered in " + h.called + " as no Coding Agent Harness this node runs"}
+	return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-agent-answered-in-as-no", "called", h.called)}
 }
 
 // "i want to be able to make it stop"
@@ -196,13 +197,13 @@ func (s *QNTXServer) nodeAgentStop(ctx context.Context, sent sigil.Sent) (any, *
 	}
 	going := s.nodeAgent.in(h).answering.Load()
 	if going == nil {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "the Node Agent is in no turn in " + h.called + ", so there is nothing to stop"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("the-node-agent-is-in-no-turn", "called", h.called)}
 	}
 	if going.stream == "" {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Node Agent's turn in " + h.called + " prints to no stream yet, so it was not stopped: in Claude Code it does once it starts, and Pi, Codex and agy print to none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-agents-turn-in-prints-to", "called", h.called)}
 	}
 	if err := claudecode.Interrupt(s.nodeAgent.home, filepath.Base(going.stream)); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Node Agent's turn was not stopped: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-agents-turn-was-not-stopped", "error", err.Error())}
 	}
 	s.logger.Infow("The Node Agent's turn was stopped", "harness", h.name, "session", going.session, "stream", going.stream, "by", actorOf(ctx))
 	return s.nodeAgentAm(ctx, sent)
@@ -222,7 +223,7 @@ func (s *QNTXServer) nodeAgentAm(_ context.Context, sent sigil.Sent) (any, *prot
 	}
 	into := &protocol.NodeAgentAm{}
 	if !amInto(into, answer) {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Node Agent said who it is in " + h.called + " as no Coding Agent Harness this node runs"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-agent-said-who-it-is", "called", h.called)}
 	}
 	return into, nil
 }
@@ -239,7 +240,7 @@ func (s *QNTXServer) harnessNotReady(h *harness) (refused *protocol.Refusal, arr
 	case !arrived:
 		return &protocol.Refusal{Why: sigil.Failed, Says: h.fetching}, true
 	case err != nil:
-		return &protocol.Refusal{Why: sigil.Failed, Says: h.called + " did not arrive: " + err.Error()}, false
+		return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("did-not-arrive", "called", h.called, "error", err.Error())}, false
 	}
 	return nil, false
 }
@@ -303,7 +304,7 @@ func (s *QNTXServer) amInEvery(hs []*harness, called string, am func(*harness) (
 			continue
 		}
 		if !amInto(every, answer) {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: called + " said who it is in " + h.called + " as no Coding Agent Harness this node runs"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("said-who-it-is-in-as-no", "called", called, "called2", h.called)}
 		}
 		offered++
 	}
@@ -369,7 +370,7 @@ func (s *QNTXServer) collectsFor(agent *rootAgent, caller *http.Request) bool {
 func (s *QNTXServer) sayTo(ctx context.Context, h *harness, agent *rootAgent, spec agentSpec, sent sigil.Sent) (any, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what is said to " + agent.called + " is written down with who said it, and this asking carried no request"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-is-said-to-is-written-down", "called", agent.called)}
 	}
 	// "Agents cant wake Agents willy nilly"
 	// What is said to the Node Agent by no person is collected (collected.go):
@@ -384,7 +385,7 @@ func (s *QNTXServer) sayTo(ctx context.Context, h *harness, agent *rootAgent, sp
 			collectedSaid{From: s.calledBy(from), FromDID: from, Says: sent["says"], At: time.Now(), Room: roomOf(caller)},
 			layeSaid{To: called, ToDID: agent.did, FromDID: from, From: s.calledBy(from), Says: sent["says"], Person: s.nodesPerson(), Node: true})
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what was said to " + agent.called + " by no person was not collected, and was not said: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-was-said-to-by-no-person", "called", agent.called, "error", err.Error())}
 		}
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: said}
 	}

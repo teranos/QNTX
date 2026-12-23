@@ -8,6 +8,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "in my mind i expect to see the actual picture."
@@ -56,7 +57,7 @@ func (s *QNTXServer) handleFilesHeld(w http.ResponseWriter, r *http.Request) {
 	}
 	pictures, err := s.picturesHeld(most)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "what this node holds did not read", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("what-this-node-holds-did-not-read"), http.StatusInternalServerError)
 		return
 	}
 	respond(w, s.logger, http.StatusOK, pictures)

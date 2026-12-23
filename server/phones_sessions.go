@@ -13,6 +13,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/server/auth"
 )
@@ -176,19 +177,19 @@ func sessionStandsAs(blocked []blockedSession, terminal string) (*waitsShown, st
 // the session only while it still waits as it did when the press was shown.
 func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, sessionsAnswerPath+" answers POST, and this was "+r.Method)
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-post-and-this-was-4", "sessions-answer-path", sessionsAnswerPath, "method", r.Method))
 		return
 	}
 	admitted, ok := auth.AdmissionFrom(r.Context())
 	switch {
 	case !ok:
-		writeError(w, http.StatusUnauthorized, "a session that waits on a person is answered by the logged-in human, and nobody is logged in")
+		writeError(w, http.StatusUnauthorized, governance.Say("a-session-that-waits-on-a-person"))
 		return
 	case aToken(admitted):
-		writeError(w, http.StatusForbidden, "a session that waits on a person is answered by the logged-in human, not by "+admitted.ActsAs())
+		writeError(w, http.StatusForbidden, governance.Say("a-session-that-waits-on-a-person-2", "admitted", admitted.ActsAs()))
 		return
 	case !admitted.IsRoot():
-		writeError(w, http.StatusForbidden, "the agents' sessions are ROOT's, and this session is "+admitted.LevelName())
+		writeError(w, http.StatusForbidden, governance.Say("the-agents-sessions-are-roots-and-this", "level-name", admitted.LevelName()))
 		return
 	}
 	var sent struct {
@@ -197,12 +198,12 @@ func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request)
 		Option   string `json:"option"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
-		writeError(w, http.StatusBadRequest, "what was sent is not a JSON object naming terminal, since and option: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("what-was-sent-is-not-a-json-4", "error", err.Error()))
 		return
 	}
 	keys, known := sessionKeys[sent.Option]
 	if !known {
-		writeError(w, http.StatusBadRequest, "no press is "+strconv.Quote(sent.Option)+": a session is allowed or denied")
+		writeError(w, http.StatusBadRequest, governance.Say("no-press-is-a-session-is-allowed", "option", strconv.Quote(sent.Option)))
 		return
 	}
 	blocked, err := s.sessionsBlocked(r.Context())
@@ -212,11 +213,11 @@ func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request)
 	}
 	i := slices.IndexFunc(blocked, func(t blockedSession) bool { return t.Name == sent.Terminal })
 	if i < 0 {
-		writeError(w, http.StatusNotFound, sent.Terminal+" waits on nobody")
+		writeError(w, http.StatusNotFound, governance.Say("waits-on-nobody-2", "terminal", sent.Terminal))
 		return
 	}
 	if strconv.FormatInt(blocked[i].StatusMS, 10) != sent.Since {
-		writeError(w, http.StatusConflict, sent.Terminal+" waits on something else now: "+sessionSays(blocked[i].Terminal))
+		writeError(w, http.StatusConflict, governance.Say("waits-on-something-else-now", "terminal", sent.Terminal, "terminal2", sessionSays(blocked[i].Terminal)))
 		return
 	}
 	// 「[Opus 5.5] The press is typed in the core that holds the session.」
