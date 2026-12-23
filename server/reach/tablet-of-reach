@@ -190,6 +190,11 @@ REACH is '/api/namespaces/default/nuke'                                   of ROO
 REACH is '/api/staands'                                                   of ROOT SUPER
 REACH is '/api/staands/metrics' '/api/staands/visits'                     of ROOT SUPER
 REACH is '/api/staands/activity'                                          of ROOT SUPER
+# "it doesn thave access to it's ow staand pixel yet"
+# 「[Opus 5.6] Read by a namespace's own agent too, of its namespace alone (seesStaandsOf). Making a stand and」
+# 「[Opus 5.6] taking one down stay with the lines above.」
+REACH is 'staands:list' 'staands:metrics'                                 of ROOT SUPER TOKEN
+REACH is 'staands:activity' 'staands:visits'                              of ROOT SUPER TOKEN
 
 # What arrives on a socket is gated per attestation by mayRead, not here.
 REACH is '/ws' '/ws/llm'                                                  of ROOT SUPER

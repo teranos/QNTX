@@ -41,7 +41,7 @@ func (s *QNTXServer) staandsSignum() sigil.Signum {
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "List every stand across all markets, with what arrived at each.",
+					Does:   "List every stand of the markets you reach, with what arrived at each.",
 					Takes:  []*protocol.Param{staandSinceParam(), staandUntilParam()},
 					Answer: "protocol.Staands",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/staands"},

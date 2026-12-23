@@ -151,6 +151,30 @@ func TestASignumIsNamedForSuper(t *testing.T) {
 	assert.NotContains(t, sorted(routesIn(granted)), "datapunt", "a signum was read as a route")
 }
 
+// "it doesn thave access to it's ow staand pixel yet"
+//
+// 「[Opus 5.6] A namespace's agent holds a token: it reads stands over every surface, and makes or takes down none.」
+func TestATokenReadsStaandsAndChangesNone(t *testing.T) {
+	granted, err := readReaches(tablet)
+	require.NoError(t, err)
+	served := &Served{}
+	served.rows.Store(&granted)
+
+	paths := map[string]string{"list": "/api/staands", "metrics": "/api/staands/metrics",
+		"activity": "/api/staands/activity", "visits": "/api/staands/visits"}
+	for _, surface := range []string{OverHTTP, OverMCP} {
+		for read, path := range paths {
+			reaching, anyone := served.ReachingSigil(surface, "staands", read, path)
+			assert.False(t, anyone, read+" is served without asking who is calling")
+			assert.ElementsMatch(t, []auth.Level{auth.LevelSuper, auth.LevelToken}, reaching.Beyond(), read+" over "+surface)
+		}
+		for _, change := range []string{"create", "take-down"} {
+			reaching, _ := served.ReachingSigil(surface, "staands", change, "/api/staands")
+			assert.Equal(t, []auth.Level{auth.LevelSuper}, reaching.Beyond(), change+" over "+surface)
+		}
+	}
+}
+
 // SUPER brought plugins up and down through the '/api/plugins/' prefix line.
 // The actions are sigils now, and SUPER reaches them by name.
 func TestSuperReachesThePluginActions(t *testing.T) {

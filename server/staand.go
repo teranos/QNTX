@@ -718,15 +718,28 @@ func topCounts(m map[string]int, limit int) []*protocol.StaandCount {
 // refusal (ADR-039). What is required and what a param takes is the sigil's to
 // refuse, before any of these is asked.
 
-// staandsList is every stand across all markets, with what arrived at each.
-func (s *QNTXServer) staandsList(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+// "it doesn thave access to it's ow staand pixel yet"
+//
+// 「[Opus 5.6] seesStaandsOf is whether who asks reads the stands of a market: one they may act in, or any」
+// 「[Opus 5.6] when they see system, where every stand is defined. A sigil asked with no request is asked by」
+// 「[Opus 5.6] the node itself; a request nobody was admitted on sees none.」
+func seesStaandsOf(ctx context.Context, market string) bool {
+	admitted, gated := auth.AdmissionFrom(ctx)
+	if !gated {
+		return sigil.Caller(ctx) == nil
+	}
+	return admitted.MaySeeSystem() || admitted.MayActIn(market)
+}
+
+// staandsList is every stand across the markets the caller sees, with what arrived at each.
+func (s *QNTXServer) staandsList(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	// The window the activity covers, in AX's own words. Naming none is a
 	// stand's whole life, which is what this answered before it could be asked.
 	since, until, refusal := staandRange(sent)
 	if refusal != nil {
 		return nil, refusal
 	}
-	live, err := s.liveStaands(since, until)
+	live, err := s.liveStaands(since, until, func(market string) bool { return seesStaandsOf(ctx, market) })
 	if err != nil {
 		s.logger.Errorw("could not list the stands", "error", err)
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "cannot list the stands: " + err.Error()}
@@ -804,11 +817,11 @@ func (s *QNTXServer) writeStaandDef(ctx context.Context, market, slug, predicate
 	})
 }
 
-// liveStaands is every stand that stands now, across all markets. The
+// liveStaands is every stand that stands now, across the markets sees says. The
 // definitions are read from system, the latest line per stand decides, and a
 // stand whose latest is a delete is left out. Each live stand is then filled
 // with the activity read from the market it feeds.
-func (s *QNTXServer) liveStaands(since, until types.TimeBound) ([]*protocol.Staand, error) {
+func (s *QNTXServer) liveStaands(since, until types.TimeBound, sees func(market string) bool) ([]*protocol.Staand, error) {
 	sys, err := s.held.Read(auth.NamespaceSystem)
 	if err != nil {
 		return nil, err
@@ -851,7 +864,7 @@ func (s *QNTXServer) liveStaands(since, until types.TimeBound) ([]*protocol.Staa
 			continue
 		}
 		market, slug, ok := strings.Cut(key, "/")
-		if !ok || !staandMarket(market) {
+		if !ok || !staandMarket(market) || !sees(market) {
 			continue
 		}
 		creator := ""
@@ -984,7 +997,7 @@ func staandRange(sent sigil.Sent) (types.TimeBound, types.TimeBound, *protocol.R
 // One sigil taking a dimension rather than a sigil per question. That market,
 // slug and type were sent, and that type is one a stand answers by, is the
 // sigil's to refuse before this is asked.
-func (s *QNTXServer) staandsMetrics(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+func (s *QNTXServer) staandsMetrics(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	market, slug, dim := sent["market"], sent["slug"], sent["type"]
 	since, until, refusal := staandRange(sent)
 	if refusal != nil {
@@ -999,7 +1012,7 @@ func (s *QNTXServer) staandsMetrics(_ context.Context, sent sigil.Sent) (any, *p
 		}
 	}
 
-	arrivals, refusal := s.staandArrivals("a breakdown", market, slug, since, until)
+	arrivals, refusal := s.staandArrivals(ctx, "a breakdown", market, slug, since, until)
 	if refusal != nil {
 		return nil, refusal
 	}
@@ -1029,13 +1042,17 @@ func (s *QNTXServer) staandsMetrics(_ context.Context, sent sigil.Sent) (any, *p
 // found, and a store that does not answer is the node's own failure: what went
 // wrong goes to the log with what was being read, and the caller is told only
 // that it did.
-func (s *QNTXServer) staandArrivals(reading, market, slug string, since, until types.TimeBound) ([]*types.As, *protocol.Refusal) {
+//
+// 「[Opus 5.6] A market the caller does not see is said as one not served.」
+func (s *QNTXServer) staandArrivals(ctx context.Context, reading, market, slug string, since, until types.TimeBound) ([]*types.As, *protocol.Refusal) {
+	if !seesStaandsOf(ctx, market) {
+		return nil, noMarket(market)
+	}
 	store, err := s.held.Read(market)
 	if err != nil {
 		s.logger.Errorw("could not open a market for "+reading,
 			"market", market, "slug", slug, "error", err)
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "market",
-			Says: "no market " + market + " is served here"}
+		return nil, noMarket(market)
 	}
 	arrivals, err := store.GetAttestations(ats.AttestationFilter{
 		Source:    staandSource,
@@ -1049,6 +1066,12 @@ func (s *QNTXServer) staandArrivals(reading, market, slug string, since, until t
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the store did not answer: " + err.Error()}
 	}
 	return arrivals, nil
+}
+
+// 「[Opus 5.6] noMarket is a market that is not there for who asks.」
+func noMarket(market string) *protocol.Refusal {
+	return &protocol.Refusal{Why: sigil.NotFound, Param: "market",
+		Says: "no market " + market + " is served here"}
 }
 
 // staandVisits derives one sitting per visit id. Nothing writes a Visit — the
@@ -1142,7 +1165,7 @@ const staandActivityCap = 500
 
 // staandsActivity is what happened, in order, as rows. Naming a visit is one
 // sitting; naming a visitor is that person; naming neither is the stand.
-func (s *QNTXServer) staandsActivity(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+func (s *QNTXServer) staandsActivity(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	market, slug := sent["market"], sent["slug"]
 	since, until, refusal := staandRange(sent)
 	if refusal != nil {
@@ -1150,7 +1173,7 @@ func (s *QNTXServer) staandsActivity(_ context.Context, sent sigil.Sent) (any, *
 	}
 	wantVisit, wantVisitor := sent["visit"], sent["visitor"]
 
-	arrivals, refusal := s.staandArrivals("activity", market, slug, since, until)
+	arrivals, refusal := s.staandArrivals(ctx, "activity", market, slug, since, until)
 	if refusal != nil {
 		return nil, refusal
 	}
@@ -1196,13 +1219,13 @@ func (s *QNTXServer) staandsActivity(_ context.Context, sent sigil.Sent) (any, *
 // staandsVisits is one stand's sittings, derived. Entry, exit, duration and
 // bounce are computed here every time and stored nowhere, because a visit is a
 // projection (ADR-036).
-func (s *QNTXServer) staandsVisits(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+func (s *QNTXServer) staandsVisits(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	market, slug := sent["market"], sent["slug"]
 	since, until, refusal := staandRange(sent)
 	if refusal != nil {
 		return nil, refusal
 	}
-	arrivals, refusal := s.staandArrivals("visits", market, slug, since, until)
+	arrivals, refusal := s.staandArrivals(ctx, "visits", market, slug, since, until)
 	if refusal != nil {
 		return nil, refusal
 	}
