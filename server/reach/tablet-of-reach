@@ -77,6 +77,9 @@ REACH is '/n/'                                                            of ANY
 # The GitHub App's webhook, at the path ROOT sets under /github/. The
 # delivery's signature is the credential; every other path answers nobody.
 REACH is '/github/'                                                       of ANYONE
+# 「[Opus 5.6] What carries an agent's git. A TOKEN is minted one that reads, when it is a namespace's agent」
+# 「[Opus 5.6] and the repository is its namespace's (HandleGitHubCredential); any other is refused there.」
+REACH is '/api/github/credential'                                         of ROOT TOKEN
 # 「[Opus 5.5] ix/otel takes OpenTelemetry in as attestations: who reaches it is who writes」
 # 「[Opus 5.5] attestations, and a token's spans land where it acts, under its WRITE lines.」
 REACH is '/ix/otel/'                                                      of ROOT SUPER TOKEN ATTESTOR

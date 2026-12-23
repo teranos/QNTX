@@ -69,6 +69,8 @@ type gitHubHost interface {
 	lifetime() context.Context
 	dbFile() string
 	serves(namespace string) (string, error)
+	// 「[Opus 5.6] readsRepository is whether who asks is a namespace's agent, and the repository its namespace's.」
+	readsRepository(admitted auth.Admission, owner, repo string) (bool, error)
 	fillBuilds(*protocol.GitHubStatus)
 
 	buildLanded(name string)

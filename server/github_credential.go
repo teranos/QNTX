@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/teranos/QNTX/plugin/grpc/services"
+	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -25,6 +26,8 @@ const gitCredentialUser = "x-access-token"
 // HandleGitHubCredential mints a short-lived token of the App's installation
 // where one repository is, narrowed to it, and says what it may do with
 // contents: one that only reads them is refused by GitHub on a push.
+//
+// 「[Opus 5.6] A namespace's agent is minted one that reads, for a repository of its namespace (repositoriesOf).」
 func (g *gitHub) HandleGitHubCredential(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, githubCredentialPath+" answers POST, and this was "+r.Method)
@@ -45,7 +48,20 @@ func (g *gitHub) HandleGitHubCredential(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// TODO(forge): Minting a short-lived push credential for one repository is a Forge method (Writer), not GitHubService's InstallationToken. The username it is spent under comes from the forge.
-	minted, err := g.gitHubService().InstallationToken(r.Context(), asked.Owner, asked.Repo)
+	mint := g.gitHubService().InstallationToken
+	if admitted, gated := auth.AdmissionFrom(r.Context()); !gated || !admitted.ReachesEveryNamespace() {
+		reads, err := g.host.readsRepository(admitted, asked.Owner, asked.Repo)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !reads {
+			writeError(w, http.StatusForbidden, asked.Owner+"/"+asked.Repo+" is no repository of the namespace that asked for it")
+			return
+		}
+		mint = g.gitHubService().ReadingToken
+	}
+	minted, err := mint(r.Context(), asked.Owner, asked.Repo)
 	var notInstalled services.NoInstallation
 	switch {
 	case err == nil:

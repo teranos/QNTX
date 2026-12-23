@@ -62,6 +62,8 @@ type rootAgent struct {
 	// namespace is the namespace this agent stands in: system for ROOT's,
 	// whose sessions are the node's own record (ADR-048).
 	namespace string
+	// 「[Opus 5.6] repositories is its namespace's, as the turn it is in read them. The turn holds it.」
+	repositories []string
 	// called is the agent as a sentence names it.
 	called string
 	// element is the element this agent is, for an element's agent (ADR-054); empty for the others.
@@ -207,10 +209,15 @@ func (a *rootAgent) isSaidToBe() string {
 			elementsAware(a.element)
 	}
 	if a.namespace != auth.NamespaceSystem {
+		git := "You hold no git and no credential of the node's: never ask for, read, print or store one."
+		if len(a.repositories) > 0 {
+			git = "Its repositories on GitHub are " + strings.Join(a.repositories, ", ") + ", and your git reads them. " +
+				"You hold no credential of the node's: never ask for, read, print or store one."
+		}
 		return "You are the agent of the namespace " + a.namespace + " on a QNTX node, shared by everyone who has reach on that namespace. " +
 			"Your DID is " + a.did + ". " +
 			"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token; they act in " + a.namespace + " and nowhere else. " +
-			"You hold no git and no credential of the node's: never ask for, read, print or store one."
+			git
 	}
 	return "You are the Node Agent of a QNTX node: the node itself, as ROOT speaks to it. " +
 		"You run on the machine the node runs on, as the user the node runs as. " +
