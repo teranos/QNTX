@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -79,6 +80,11 @@ func TestANamespacesAgentIsToldItsRepositories(t *testing.T) {
 	aPluginIn(t, s, "https://github.com/teranos/greenhouse/tree/main/plugin", "plugin", "garden", true)
 	_, refused := rootAsksAm(s, "set", sonnetGarden)
 	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden"})
+	require.Nil(t, refused)
+	_, refused = rootAsks(s, "login", sigil.Sent{"namespace": "garden", "code": "the-code-shown"})
+	require.Nil(t, refused)
+	underGround(t, filepath.Join(s.agentsDir, "garden", "claude-sonnet-5-5"))
 	_, refused = answeredAs(s, "https://example.org/root", auth.LevelRoot, nil, "say", sigil.Sent{"namespace": "garden", "harness": "claude", "says": "what grows?"})
 	require.Nil(t, refused)
 
