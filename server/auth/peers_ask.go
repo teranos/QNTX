@@ -54,7 +54,7 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 				continue
 			}
 		}
-		answers = append(answers, h.askPeer(ctx, admitted, peer, peer.Namespaces, path, peerAskTimeout, issuerAnswerBytes))
+		answers = append(answers, h.askPeer(ctx, admitted, h.levelOf(admitted.Identity), peer, peer.Namespaces, path, peerAskTimeout, issuerAnswerBytes))
 	}
 	return answers
 }
@@ -63,21 +63,24 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 // 「[Opus 5.5] in namespace there: the signature names that one, so the peer reads where it」
 // 「[Opus 5.5] is asked to. It waits as long as within and reads at most most bytes of the」
 // 「[Opus 5.5] answer; an answer past that is an error, not an answer cut short.」
+//
+// 「[Opus 5.6] The level signed is the one admitted here, as carriedFor signs it: a SUPER key」
+// 「[Opus 5.6] ROOT minted is SUPER at the peer too.」
 func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client, namespace, path string, within time.Duration, most int64) PeerAnswer {
 	if !peer.Serves(namespace) {
 		return PeerAnswer{Name: peer.Label, Err: errors.Newf("%s serves %v, and %s is not one of them", peer.Label, peer.Namespaces, namespace)}
 	}
-	return h.askPeer(ctx, admitted, peer, []string{namespace}, path, within, most)
+	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, []string{namespace}, path, within, most)
 }
 
-func (h *Handler) askPeer(ctx context.Context, admitted Admission, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
+func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
 	answer := PeerAnswer{Name: peer.Label}
 	person, err := named.TextOf("the person asking", admitted.Identity)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "nobody to carry to %s", peer.Label)
 		return answer
 	}
-	carriedAs, err := h.carriedSignature(person.String(), admitted.DisplayName, h.levelOf(person.String()), peer, namespaces, time.Now())
+	carriedAs, err := h.carriedSignature(person.String(), admitted.DisplayName, level, peer, namespaces, time.Now())
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "this node did not sign to carry you to %s", peer.Label)
 		return answer
