@@ -529,9 +529,9 @@ func TestAWeekIsSaidAgainstTheWeeksBefore(t *testing.T) {
 
 	require.NoError(t, db.Close())
 	windows[0].Baseline = nil
-	require.NoError(t, kept.into(store, windows[:1], until), "within the hour it is not read again")
+	require.NoError(t, kept.into(store, windows[:1], until.Add(-time.Minute)), "within the hour it is not read again")
 	assert.InDelta(t, 12.5, *windows[0].Baseline, 0.001)
-	require.Error(t, kept.into(store, windows[:1], until.Add(time.Hour)), "a store that does not answer is said")
+	require.Error(t, kept.into(store, windows[:1], until), "the hour is over, and a store that does not answer is said")
 }
 
 // 「[Fable 5.2] A node that does not sign as the App reads no bill and says so; it holds nothing.」
