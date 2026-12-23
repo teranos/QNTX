@@ -377,6 +377,10 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				s.logger.Named("comet").Infow("An agent's ground is built again: its sand does not stand", "home", agent.home, "reach", reach, "because", err.Error())
 				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 			}
+			if err := s.cometHandler().Builder.NodeSandStands(agent.home); err != nil && !comet.Building(agent.home) {
+				s.logger.Named("comet").Infow("An agent's ground is built again: it does not hold the node's controls", "home", agent.home, "because", err.Error())
+				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
+			}
 			if plan, err = secretref.Resolve(ctx, named.TokenRef); err != nil {
 				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the Claude plan token am.toml names did not resolve: " + err.Error()}
 			}
@@ -441,7 +445,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 					said.Allow = append(slices.Clone(said.Allow), "mcp__"+consumed.Name, "mcp__"+consumed.Name+"__*")
 				}
 			}
-			answer, err := s.spend(agent, said, t.shot, func(m claudecode.Message) { t.write(t.writes.rowsOf(m, t.now())) })
+			answer, err := s.spend(agent, said, t.shot, t.governs, func(m claudecode.Message) { t.write(t.writes.rowsOf(m, t.now())) })
 			if answer.NotLetGo != nil {
 				s.logger.Errorw("A turn ran, and what the node handed it was not tidied after it", "session", t.session, "error", answer.NotLetGo)
 			}

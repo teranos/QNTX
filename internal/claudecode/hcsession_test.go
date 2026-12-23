@@ -339,7 +339,7 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false, false},
 		{"herdr-core never heard from it", hcTerminal{CreatedMS: 3000, Labels: map[string]string{DoorsLabel: doors}}, false, true},
 	} {
-		assert.Equal(t, c.ended, endedToResume(c.term, doors, started, !c.unreached), c.why)
+		assert.Equal(t, c.ended, endedToResume(c.term, doors, "", started, !c.unreached), c.why)
 	}
 }
 
@@ -351,6 +351,6 @@ func TestASessionOnASignInKeptElsewhereIsResumed(t *testing.T) {
 	said.Env = LoginIn("/agents/garden/.claude-login")
 	on := hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: said.doors()}}
 
-	assert.True(t, endedToResume(before, said.doors(), time.UnixMilli(2000), true))
-	assert.False(t, endedToResume(on, said.doors(), time.UnixMilli(2000), true))
+	assert.True(t, endedToResume(before, said.doors(), "", time.UnixMilli(2000), true))
+	assert.False(t, endedToResume(on, said.doors(), "", time.UnixMilli(2000), true))
 }

@@ -133,7 +133,12 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	if nowhere := nixIsNowhere(); nowhere != "" {
 		s.logger.Errorw(nowhere, "looked_in", nixBins)
 	}
-	s.groundTheAgents()
+	if s.agentsControls().Repo != "" {
+		// 「[Opus 5.6] The merge that brought them mailed what was wrong with them; a restart does not again.」
+		s.takeControls(func(error) {})
+	} else {
+		s.groundTheAgents()
+	}
 	step("agents grounded")
 
 	// What this node can answer, and then what the table grants reach to. A

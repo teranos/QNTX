@@ -100,7 +100,7 @@ func (s *QNTXServer) transcriptsSignum() sigil.Signum {
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "read",
-					Does: "Every session Ground recorded here, newest first, as turns: what the person asked, what the agent answered, the tools it reached for, what Ground's controls said, what a rite found, and an API error in the words it came in.",
+					Does: "Every session Ground recorded here, newest first, as turns: what the person asked, what the agent answered, the tools it reached for, what Ground's controls said, what governed the agent where the node ran it, what a rite found, and an API error in the words it came in.",
 					Takes: []*protocol.Param{
 						{Name: "session", Says: "One session, by its id."},
 						{Name: "name", Says: "One session, by the name it was last given (ground name). Not with session."},
@@ -447,10 +447,17 @@ func turnOf(as *types.As) (transcriptTurn, bool) {
 		turn.Speaker, turn.Text = "error", attr("error")+": "+attr("last_assistant_message")
 	case "ritual:rite":
 		turn.Speaker, turn.Text = "rite", riteSaid(as.Attributes)
+	case governedPredicate:
+		turn.Speaker, turn.Text = "governed", attr("governed")
 	default:
 		event, grounded := strings.CutPrefix(predicate, "Grounded")
 		if !grounded {
 			return transcriptTurn{}, false
+		}
+		// 「[Opus 5.6] What a control said to an agent of the node, in the words the agent was told it.」
+		if said := attr("said"); said != "" {
+			turn.Speaker, turn.Text = "ground", event+": "+said
+			break
 		}
 		turn.Speaker, turn.Text = "ground", attr("control")+" on "+event
 	}
