@@ -294,7 +294,7 @@ Once the document is written from the signa this may stop being a sigil.
 | --- | --- |
 | document | done |
 
-## 「[Opus 5.6] rns」
+## 「[Fable 5.2] rns」
 
 "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
 
