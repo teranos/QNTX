@@ -133,7 +133,8 @@ TODO: UI CONCERN
   the bootstrap bucket (the deploy repository's infra/macos-link-stubs.tf). The reconciler
   syncs them to the node's `~/.qntx/darwin-stubs` (infra/bootstrap/apply.sh),
   「[Opus 5.5] where server/comet linked a whole ground against them. A sand imports no」
-  「[Opus 5.5] symbol and links against nothing (server/comet sandLinked).」
+  「[Opus 5.5] symbol and links against nothing.」
+  「[Fable 5.2] Ground compiles and links it by its own goal, make sand-for; the node names the platform and holds no flag of it.」
 
 ## Rituals
 
