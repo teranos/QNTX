@@ -39,7 +39,7 @@ Status: Cemented
 
 "and have more of the old api surface be properly sigil"
 
-[[signa]]
+[signa](../development/signa.md)
 
 ---
 
