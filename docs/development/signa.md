@@ -3,7 +3,7 @@
 TODO: kill or convert 
 
 
-Every signum the node holds or will hold, a table each, a row per sigil [[ADR-039-Sigils]] . 
+Every signum the node holds or will hold, a table each, a row per sigil [ADR-039-Sigils](../adr/ADR-039-Sigils.md) . 
 The mark says whether the sigil is real: `done` is served from its sigil over every surface it names, empty is not yet, `wont` is decided against. 
 Every sigil is asked by subsystems too, over the subsystem surface (`Host.Ask`). 
 
@@ -293,6 +293,20 @@ Once the document is written from the signa this may stop being a sigil.
 | sigil | mark |
 | --- | --- |
 | document | done |
+
+## 「[Fable 5.2] rns」
+
+"this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
+
+「[Opus 5.5] The calls of the remote-notification-service's ActivityService ([teranos/ios-common `proto/rns/v1/rns.proto`](https://github.com/teranos/ios-common/blob/main/proto/rns/v1/rns.proto)), each agent its own caller.」
+
+| sigil | mark |
+| --- | --- |
+| Start | done |
+| Feed | done |
+| Ask | done |
+| Answer | done |
+| End | done |
 
 ## Routes, not sigils
 
