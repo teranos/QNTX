@@ -243,9 +243,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		} else {
 			args = append(args, "--session-id", s.Session)
 		}
-		if s.System != "" {
-			args = append(args, "--append-system-prompt", s.System)
-		}
+		args = append(args, s.told()...)
 		if len(s.MCP) > 0 {
 			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
