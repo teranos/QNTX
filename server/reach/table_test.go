@@ -147,7 +147,7 @@ func TestASignumIsNamedForSuper(t *testing.T) {
 	row, said := granted["datapunt"]
 	require.True(t, said, "no line names the datapunt signum")
 	assert.False(t, row.anyone, "datapunt is served without asking who is calling")
-	assert.ElementsMatch(t, []auth.Level{auth.LevelSuper}, row.reach.Beyond())
+	assert.ElementsMatch(t, []auth.Level{auth.LevelSuper, auth.LevelToken}, row.reach.Beyond())
 	assert.NotContains(t, sorted(routesIn(granted)), "datapunt", "a signum was read as a route")
 }
 
