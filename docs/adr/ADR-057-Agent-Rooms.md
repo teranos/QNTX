@@ -1,5 +1,5 @@
 
-Related ADR: [[ADR-048-Node-Agent]], [[ADR-049-Obsidian]], [[ADR-052-Approvals]], [[ADR-053-Namespace-Agents]], [[ADR-055-Agent-Memory]], [[ADR-058-Media-Assets]]
+Related ADR: [ADR-048-Node-Agent](ADR-048-Node-Agent.md), [ADR-049-Obsidian](https://github.com/sbvh-nl/QNTX-Provenance/blob/main/ADR-049-Obsidian.md), [ADR-052-Approvals](ADR-052-Approvals.md), [ADR-053-Namespace-Agents](ADR-053-Namespace-Agents.md), [ADR-055-Agent-Memory](https://github.com/sbvh-nl/QNTX-Provenance/blob/main/ADR-055-Agent-Memory.md), [ADR-058-Media-Assets](ADR-058-Media-Assets.md)
 STATUS: since 2026-12-13 disabled, and deferred to 2.1.0
 BLOCKED: on better Consequence tracking for evaluating wake efficacy. on Agent's being able to find Agents via fia more easily, blocked on skill's foundational work. 
 FATE: UNSURE
