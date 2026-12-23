@@ -362,7 +362,7 @@ func TestWhatIsSaidToANamespaceAgentIsWrittenInTheNamespace(t *testing.T) {
 		require.NoError(t, signing.Verify(row))
 		session = append(session, row.Predicates[0])
 	}
-	assert.Len(t, session, 4, "told, session start, tool, answer")
+	assert.Len(t, session, 5, "told, what governs it, session start, tool, answer")
 	system, _ := s.held.WriteWhatTheNodeKnowsOfItself()
 	assert.Empty(t, system.(*handed).rows)
 	assert.Empty(t, in.store["orchard"].rows)
