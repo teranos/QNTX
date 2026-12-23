@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/reach"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -40,8 +41,29 @@ type reachLacked struct {
 
 // tellLayeOutOfReach hands laye the reach a refused request lacked. It never
 // holds up the refusal, and what could not be handed is said in the log.
-func (s *QNTXServer) tellLayeOutOfReach(admitted auth.Admission, route string) {
-	if admitted.Identity == "" || route == "" {
+//
+// "i know what i am agreeing to"
+// 「[Opus 5.6] On 2026-12-23 the person said yes twice to http:github:runs on k, and k refused」
+// 「[Opus 5.6] both: no line written at runtime opens the node's own route. What a yes does not」
+// 「[Opus 5.6] open is not asked of them, by the check that would refuse it, and who was refused」
+// 「[Opus 5.6] is told where it does open.」
+func (s *QNTXServer) tellLayeOutOfReach(admitted auth.Admission, route string) string {
+	if route == "" {
+		return ""
+	}
+	lacked := reach.Line{Paths: []string{route}, Roles: []string{admitted.LevelName()}}
+	if len(lacked.Unopenable(s.pluginRoute)) > 0 {
+		s.logger.Infow("The reach a refused request lacked opens in the Tablet of Reach alone, so no person is asked for it",
+			"route", route, "level", admitted.LevelName())
+		return route + " opens to " + admitted.LevelName() + " in the Tablet of Reach this node is built with, and by no yes in ag"
+	}
+	s.handLayeTheReach(admitted, route)
+	return ""
+}
+
+// 「[Opus 5.6] handLayeTheReach puts a reach a yes does open before the person.」
+func (s *QNTXServer) handLayeTheReach(admitted auth.Admission, route string) {
+	if admitted.Identity == "" {
 		return
 	}
 	asker, label := admitted.TokenDID, admitted.TokenLabel
