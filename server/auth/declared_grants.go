@@ -150,11 +150,13 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 		return err
 	}
 	roots := h.identities.roots()
-	if len(listed) > 0 && len(roots) == 0 {
-		return errors.New("auth.root_identities names nobody, so there is nobody for auth.grants to speak for")
-	}
 	// 「[Fable 5.2] A node whose people log in at its primary says auth.words by the roots it」
 	// 「[Fable 5.2] hears from it (declaredWordsHeld).」
+	// 「[Opus 5.6] Its grants speak for those roots too (declaredGrant), and for nobody until」
+	// 「[Opus 5.6] it has heard them.」
+	if len(listed) > 0 && len(roots) == 0 && !h.logsInElsewhere {
+		return errors.New("auth.root_identities names nobody, and nodes.primary names no node to hear them from, so there is nobody for auth.grants to speak for")
+	}
 	if len(words) > 0 && len(roots) == 0 && !h.logsInElsewhere {
 		return errors.New("auth.root_identities names nobody, and nodes.primary names no node to hear them from, so there is nobody for auth.words to be said by")
 	}
@@ -221,7 +223,7 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 			}
 		}
 		labels[label] = true
-		grant, err := h.agentGrant(Grant{DID: did, Label: label, MintedBy: roots[0], Level: LevelAttestor, Namespaces: acts})
+		grant, err := h.agentGrant(Grant{DID: did, Label: label, MintedBy: root, Level: LevelAttestor, Namespaces: acts})
 		if err != nil {
 			return err
 		}
@@ -242,12 +244,29 @@ func (h *Handler) SetGrants(listed []DeclaredGrant, words []DeclaredWords) error
 }
 
 // 「[Opus 5.5] declaredRoleLines is the grant lines am.toml says in namespace.」
+// 「[Opus 5.6] Each is said by the first root there is now, as a word line is.」
 func (h *Handler) declaredRoleLines(namespace string) []RoleLine {
 	lines := h.declaredRoles.Load()
 	if lines == nil {
 		return nil
 	}
-	return lines.byNamespace[strings.ToLower(namespace)]
+	root := h.declaredRoot()
+	held := lines.byNamespace[strings.ToLower(namespace)]
+	said := make([]RoleLine, len(held))
+	for i, line := range held {
+		line.Actor = root
+		said[i] = line
+	}
+	return said
+}
+
+// 「[Opus 5.6] declaredRoot is who says am.toml's lines and who its grants speak for: the」
+// 「[Opus 5.6] first root there is now, am.toml's own or else the first the primary said.」
+func (h *Handler) declaredRoot() string {
+	if roots := h.identities.roots(); len(roots) > 0 {
+		return roots[0]
+	}
+	return ""
 }
 
 // 「[Fable 5.2] declaredWordsHeld is the word lines am.toml says, each said by the first root」
@@ -257,10 +276,7 @@ func (h *Handler) declaredWordsHeld() []WordLine {
 	if lines == nil {
 		return nil
 	}
-	var root string
-	if roots := h.identities.roots(); len(roots) > 0 {
-		root = roots[0]
-	}
+	root := h.declaredRoot()
 	said := make([]WordLine, len(lines.words))
 	for i, line := range lines.words {
 		line.Actor = root
@@ -276,7 +292,23 @@ func (h *Handler) declaredGrant(did string) (TokenInfo, bool) {
 		return TokenInfo{}, false
 	}
 	grant, listed := (*held)[did]
-	return grant, listed
+	if !listed {
+		return TokenInfo{}, false
+	}
+	// "k can now run with no root list of its own, the way l does"
+	// 「[Opus 5.6] Who it speaks for is asked each time, as the Node Agent's is (ForRootNow):」
+	// 「[Opus 5.6] the primary says the roots after am.toml is read.」
+	root := h.declaredRoot()
+	if grant.MintedBy == root {
+		return grant, true
+	}
+	now, err := h.agentGrant(Grant{DID: grant.DID, Label: grant.Label, MintedBy: root, Level: grant.Level, Namespaces: grant.Namespaces})
+	if err != nil {
+		h.logger.Errorw("Who a grant am.toml lists speaks for was not read", "label", grant.Label, "did", did, "error", err)
+		return TokenInfo{}, false
+	}
+	grant.MintedBy, grant.MintedByUser, grant.MintedByDisplayName = now.MintedBy, now.MintedByUser, now.MintedByDisplayName
+	return grant, true
 }
 
 // 「[Opus 5.5] declaresLabel is whether auth.grants lists a grant called label.」
