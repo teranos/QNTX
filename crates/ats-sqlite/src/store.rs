@@ -549,7 +549,9 @@ impl AttestationStore for SqliteStore {
         // truncating WAL or -shm. Safe with concurrent readers (PASSIVE skips
         // pages that readers hold). Every 5000 puts keeps WAL bounded at ~20MB.
         self.put_count += 1;
-        if self.put_count.is_multiple_of(5000) {
+        // 「[Opus 5.6] Not inside a caller's transaction: SQLite refuses it there, and the put would」
+        // 「[Opus 5.6] say it failed with its row written.」
+        if self.put_count.is_multiple_of(5000) && self.conn.is_autocommit() {
             self.conn
                 .execute_batch("PRAGMA wal_checkpoint(PASSIVE)")
                 .map_err(|e| StoreError::Backend(format!("wal_checkpoint(PASSIVE) failed: {e}")))?;
