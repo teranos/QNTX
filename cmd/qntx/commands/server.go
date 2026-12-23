@@ -85,7 +85,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	// If dbPath still empty, openDatabase will use config.GetDatabasePath()
 
-	// Set dev mode early: what opens after this asks for it.
+	// 「[Opus 5.6] Set dev mode early: what opens after this asks for it.」
 	if serverDevMode {
 		config.SetDevMode()
 	}
@@ -175,7 +175,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 		srv.SetWALCheckpointer(cp)
 	}
 
-	// The store a sqlite node keeps everything in is checked while it runs.
+	// 「[Opus 5.6] The store a sqlite node keeps everything in is checked while it runs.」
 	if ic, ok := rustStore.(server.IntegrityChecker); ok && cfg.Storage.Backend == "sqlite" && !config.IsDevMode() {
 		srv.SetIntegrityChecker(ic)
 	}
