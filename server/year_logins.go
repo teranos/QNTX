@@ -9,7 +9,6 @@ package server
 // different namespaces and if action is needed."
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -35,12 +34,13 @@ const (
 
 // "show the login option there, and who's login it is."
 //
-// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. By is the mail」
-// 「[Opus 5.6] address of who logged in.」
+// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. By is what whoever」
+// 「[Opus 5.6] logged in calls themselves, or the route they came in by where they are no User here.」
 type yearLogin struct {
 	Namespace string `json:"namespace"`
 	Ends      string `json:"ends,omitempty"`
 	By        string `json:"by,omitempty"`
+	Mail      string `json:"mail,omitempty"`
 	// 「[Opus 5.6] Act is whether somebody has to log in again: it ends within the days it is mailed about, or ended.」
 	Act bool   `json:"act"`
 	Why string `json:"why,omitempty"`
@@ -81,7 +81,7 @@ func (s *QNTXServer) yearLogins(now time.Time) ([]yearLogin, error) {
 		}
 		if !login.ends.IsZero() {
 			login.Ends, login.Act = login.ends.UTC().Format(time.RFC3339), login.daysLeft(now) <= yearLoginMails
-			if login.By, err = s.calledWhoLoggedIn(login); err != nil {
+			if login.By, login.Mail, err = s.calledWhoLoggedIn(login); err != nil {
 				login.Why = "who logged in was not read: " + err.Error()
 			}
 		}
@@ -189,21 +189,21 @@ func (s *QNTXServer) whoLoggedIn(login yearLogin) (auth.User, error) {
 	return root, err
 }
 
-// 「[Opus 5.6] calledWhoLoggedIn is the mail address of whoever logged in, else what they call themselves, else the」
-// 「[Opus 5.6] route they came in by, which is all there is of somebody who is no User here.」
-func (s *QNTXServer) calledWhoLoggedIn(login yearLogin) (string, error) {
+// "i want to see the name of the user and its email"
+//
+// 「[Opus 5.6] calledWhoLoggedIn is the name and the mail address of whoever logged in. Of somebody who is no User」
+// 「[Opus 5.6] here there is only the route they came in by.」
+func (s *QNTXServer) calledWhoLoggedIn(login yearLogin) (name, mail string, err error) {
 	users, err := s.authHandler.Users()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, user := range users {
-		if slices.ContainsFunc(login.by, user.Reaches) {
-			if called := cmp.Or(user.PrimaryEmail(), user.DisplayName); called != "" {
-				return called, nil
-			}
+		if slices.ContainsFunc(login.by, user.Reaches) && (user.DisplayName != "" || user.PrimaryEmail() != "") {
+			return user.DisplayName, user.PrimaryEmail(), nil
 		}
 	}
-	return strings.Join(login.by, ", "), nil
+	return strings.Join(login.by, ", "), "", nil
 }
 
 // 「[Opus 5.6] mailedBefore is whether the mail went to the User already, as the node keeps what it mailed: its」
