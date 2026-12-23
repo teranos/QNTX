@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -286,4 +287,53 @@ func TestAJobsRepositoryIsReadFromItsPage(t *testing.T) {
 	assert.Equal(t, "pyre", repo)
 	_, _, ok = repoOfJob("https://example.com/teranos/pyre/actions/runs/9/job/7001")
 	assert.False(t, ok, "a page off github.com names no repository GitHub is asked about")
+}
+
+// "imagine T is suddenly busy, and K is not, then K can do builds for T, no?"
+//
+// 「[Opus 5.6] A machine that holds back on a label leaves the job to another until it has」
+// 「[Opus 5.6] waited runsLaterAfter, and then takes it. What it serves outright it takes at once,」
+// 「[Opus 5.6] also while an older job is held back on.」
+func TestAMachineThatHoldsBackTakesOnlyAJobThatHasWaited(t *testing.T) {
+	holdsBack := func(s *GitHubSettings) { s.RunsLater = []string{"compiles"} }
+	since := time.Unix(1797457800, 0)
+	place := func(t *testing.T, keys *backlogHeld, id int64, createdAt string, labels ...string) string {
+		key := placeJob(t, keys, id, labels...)
+		var job waitingJob
+		require.NoError(t, json.Unmarshal([]byte(keys.held[key]), &job))
+		job.CreatedAt = createdAt
+		item, err := json.Marshal(job)
+		require.NoError(t, err)
+		keys.write(key, string(item), backlogUnchangedFor)
+		return key
+	}
+	waitsSince := since.UTC().Format(time.RFC3339)
+
+	r, keys, seen := runsNode(t, nil, holdsBack)
+	key := place(t, keys, 41, waitsSince, "self-hosted", "linux", "compiles")
+	r.now = func() time.Time { return since.Add(runsLaterAfter - time.Second) }
+	assert.Contains(t, r.pass(context.Background()), key+" is left to another machine until ")
+	assert.Empty(t, seen.asked, "GitHub was asked for a runner of a job left to another")
+
+	place(t, keys, 42, waitsSince, "self-hosted", "linux")
+	assert.Contains(t, r.pass(context.Background()), "runner q-42 started")
+
+	r, keys, _ = runsNode(t, nil, holdsBack)
+	place(t, keys, 41, waitsSince, "self-hosted", "linux", "compiles")
+	r.now = func() time.Time { return since.Add(runsLaterAfter) }
+	assert.Contains(t, r.pass(context.Background()), "runner q-41 started")
+
+	r, keys, seen = runsNode(t, nil, holdsBack)
+	place(t, keys, 41, "", "self-hosted", "linux", "compiles")
+	assert.Contains(t, r.pass(context.Background()), "it says no time it waits since")
+	assert.Empty(t, seen.asked)
+}
+
+// 「[Opus 5.6] What a machine holds back on is kept with the node's settings and read back.」
+func TestWhatAMachineHoldsBackOnIsKept(t *testing.T) {
+	r, _, _ := runsNode(t, nil, func(s *GitHubSettings) { s.RunsLater = []string{"compiles"} })
+	kept, err := r.host.nodeRecords().GitHub()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"compiles"}, kept.RunsLater)
+	assert.Equal(t, []string{"linux", "x64"}, kept.RunsLabels)
 }

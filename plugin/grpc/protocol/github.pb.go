@@ -1070,7 +1070,10 @@ type GitHubRuns struct {
 	// 「[Opus 5.5] What the node's last look for a job came to.」
 	Last string `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`
 	// 「[Opus 5.5] The runner this node runs now; empty when none.」
-	Running       string `protobuf:"bytes,7,opt,name=running,proto3" json:"running,omitempty"`
+	Running string `protobuf:"bytes,7,opt,name=running,proto3" json:"running,omitempty"`
+	// 「[Opus 5.6] The labels this machine serves only for a job that has waited: work another」
+	// 「[Opus 5.6] machine does better while it is there.」
+	Later         []string `protobuf:"bytes,8,rep,name=later,proto3" json:"later,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1145,6 +1148,13 @@ func (x *GitHubRuns) GetRunning() string {
 		return x.Running
 	}
 	return ""
+}
+
+func (x *GitHubRuns) GetLater() []string {
+	if x != nil {
+		return x.Later
+	}
+	return nil
 }
 
 // GitHubFrom is what github from answers: which GitHub a namespace spends now.
@@ -1555,7 +1565,7 @@ const file_plugin_grpc_protocol_github_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12+\n" +
 	"\x05value\x18\x02 \x01(\v2\x15.protocol.PluginBuildR\x05value:\x028\x01\")\n" +
 	"\rGitHubBacklog\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xa7\x01\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xbd\x01\n" +
 	"\n" +
 	"GitHubRuns\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x16\n" +
@@ -1563,7 +1573,8 @@ const file_plugin_grpc_protocol_github_proto_rawDesc = "" +
 	"\x04user\x18\x03 \x01(\tR\x04user\x12\x14\n" +
 	"\x05slice\x18\x04 \x01(\tR\x05slice\x12\x12\n" +
 	"\x04last\x18\x06 \x01(\tR\x04last\x12\x18\n" +
-	"\arunning\x18\a \x01(\tR\arunningJ\x04\b\x05\x10\x06R\tmax_steal\">\n" +
+	"\arunning\x18\a \x01(\tR\arunning\x12\x14\n" +
+	"\x05later\x18\b \x03(\tR\x05laterJ\x04\b\x05\x10\x06R\tmax_steal\">\n" +
 	"\n" +
 	"GitHubFrom\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x12\n" +
