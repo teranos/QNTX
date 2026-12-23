@@ -26,7 +26,10 @@ import (
 
 const (
 	asked = "qntx.asked." // 「[Opus 5.6] and the key of the node asked」
-	left  = "qntx.left."  // 「[Opus 5.6] and the key of the node asked: whoever asked waits no more」
+	// 「[Opus 5.6] and the key of the node that asked: under qntx, so a NATS can let a node have that」
+	// 「[Opus 5.6] and nothing of what else it carries.」
+	answered = "qntx.answered."
+	left     = "qntx.left." // 「[Opus 5.6] and the key of the node asked: whoever asked waits no more」
 
 	pathHeader   = "Qntx-Path"
 	withinHeader = "Qntx-Within"
@@ -81,6 +84,7 @@ func Open(url, did string, key ed25519.PrivateKey, logger *zap.SugaredLogger) (*
 	conn, err := nats.Connect(url,
 		nats.Name("QNTX "+did),
 		nats.Nkey(string(named), func(nonce []byte) ([]byte, error) { return ed25519.Sign(key, nonce), nil }),
+		nats.CustomInboxPrefix(answered+keyOf(did)),
 		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1),
 		nats.ConnectHandler(func(c *nats.Conn) { logger.Infow("The node is on NATS", "at", c.ConnectedUrlRedacted()) }),
 		nats.ReconnectHandler(func(c *nats.Conn) { logger.Infow("The node is on NATS again", "at", c.ConnectedUrlRedacted()) }),

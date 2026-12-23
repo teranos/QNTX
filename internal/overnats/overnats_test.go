@@ -30,7 +30,10 @@ func onNATS(t *testing.T, keys ...ed25519.PrivateKey) string {
 	for _, key := range keys {
 		named, err := nkeys.Encode(nkeys.PrefixByteUser, key.Public().(ed25519.PublicKey))
 		require.NoError(t, err)
-		opts.Nkeys = append(opts.Nkeys, &natsserver.NkeyUser{Nkey: string(named)})
+		// 「[Opus 5.6] As the nats.conf of k lets its node in.」
+		under := &natsserver.SubjectPermission{Allow: []string{"qntx.>"}}
+		opts.Nkeys = append(opts.Nkeys, &natsserver.NkeyUser{Nkey: string(named),
+			Permissions: &natsserver.Permissions{Publish: under, Subscribe: under}})
 	}
 	server, err := natsserver.NewServer(opts)
 	require.NoError(t, err)
