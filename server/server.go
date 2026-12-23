@@ -143,6 +143,8 @@ type QNTXServer struct {
 	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
 	usage     githubUsage
 	usageAsks usageAsker
+	// 「[Opus 5.6] What Claude Code used in the weeks before (usage.go).」
+	usageBefore usageBefore
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer

@@ -272,9 +272,12 @@ func (s *QNTXServer) claudeHarness() *harness {
 			// 「[Opus 5.5] (part), so am does not either: a chat following a turn asks am」
 			// 「[Opus 5.5] every two seconds, and each ask started a Claude Code of its own.」
 			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil && spec.TokenRef == "" {
-				if status, err := s.claudeStatus(s.ctx, binary, agent); err == nil {
-					am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
+				status, err := s.claudeStatus(s.ctx, binary, agent)
+				if err != nil {
+					// 「[Opus 5.6] Not known is not signed out: why is said.」
+					am.NotReady = "whether it is signed in to Claude Code is not known: " + err.Error()
 				}
+				am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
 			}
 			return am
 		},
