@@ -184,7 +184,7 @@ func TestEachOfGroundsBinariesIsBuiltByItsGoal(t *testing.T) {
 func TestASandForAnotherPlatformIsCompiledAloneAndLinkedWithNothing(t *testing.T) {
 	assert.Equal(t, []string{"ldc2", "-betterC", "--lowmem", "-mtriple=arm64-apple-macos14.0", "-O", "-release",
 		"-fvisibility=hidden", "--function-sections", "--data-sections",
-		"-I=source", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d"},
+		"-I=source", "-I=libpbt", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d"},
 		sandCompiled("aarch64-darwin"))
 	assert.Contains(t, sandCompiled("x86_64-linux"), "-relocation-model=pic")
 	assert.NotContains(t, sandCompiled("aarch64-darwin"), "-relocation-model=pic")

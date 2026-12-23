@@ -422,6 +422,8 @@ var linuxTargets = map[string]string{
 
 // sandCompiled is the LDC invocation that compiles the sand for platform into build/sand.o, as
 // ground's make sand compiles it: bin/sand.d with sand.builtin and sand.view alone (ground Makefile, sand:).
+// Ground keeps pbt in libpbt since its 90b98fb (2026-12-16), and without that path no sand compiled:
+// "source/lexer.d(4): Error: unable to read module `read`" (q, 2026-12-23, ground 21b5b54).
 func sandCompiled(platform string) []string {
 	triple := linuxTargets[platform]
 	pic := []string{"-relocation-model=pic"}
@@ -431,7 +433,7 @@ func sandCompiled(platform string) []string {
 	args := []string{"ldc2", "-betterC", "--lowmem", "-mtriple=" + triple, "-O", "-release",
 		"-fvisibility=hidden", "--function-sections", "--data-sections"}
 	args = append(args, pic...)
-	return append(args, "-I=source", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d")
+	return append(args, "-I=source", "-I=libpbt", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d")
 }
 
 // sandLinked links build/sand.o into the library platform loads, against nothing.
