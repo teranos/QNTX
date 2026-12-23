@@ -87,6 +87,7 @@ type Handler struct {
 	// acting as itself. Nil on a node whose am.toml names no key.
 	githubApp *OperatorClient
 	nodeKey   ed25519.PrivateKey // the node DID key; this node signs bindings with it
+	overNATS  AsksOverNATS       // 「[Opus 5.6] How a peer is asked over NATS. Nil on a node with none.」
 	// auth.public_origin: where this node answers, which a ceremony's
 	// redirect_uri is built from. Empty falls back to loopbackOrigin.
 	configuredOrigin string
