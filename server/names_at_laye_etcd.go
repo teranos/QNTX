@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -91,7 +92,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 			if holder.DID != did {
 				if !revoked(holder.DID) {
 					return "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "name",
-						Says: strconv.Quote(name) + " is taken: another agent holds it. Ask again with another name."}
+						Says: governance.Say("name-taken", "name", strconv.Quote(name))}
 				}
 				theirs := namedAt + holder.DID
 				was, err := l.names.read(theirs)

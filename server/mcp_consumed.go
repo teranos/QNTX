@@ -35,6 +35,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/admission"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/mcpclient"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/sacred"
@@ -232,7 +233,7 @@ func (s *QNTXServer) consumedSignum() sigil.Signum {
 					Gives: []*protocol.Field{
 						{Name: "name", Says: "What the node calls the server."},
 						{Name: "url", Says: "Where the server answers."},
-						{Name: "authorize", Says: "Where a person at ROOT says yes, in a browser logged in here. An agent hands it to them. Empty when the server asked for none."},
+						{Name: "authorize", Says: governance.Say("mcp-connect-authorize")},
 						{Name: "tools", Says: "The names of the server's tools, when it answered without a yes. Empty while a yes is waited on."},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodPost, Path: at},

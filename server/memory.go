@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -80,7 +81,7 @@ func (s *QNTXServer) memorySignum() sigil.Signum {
 				},
 				{
 					Name: "write",
-					Does: "Writes one memory whole, as a note in the store. Written by an agent, it stands inside 「 」 with the agent's name first, and the node sees to that; written by a person, it is as they wrote it.",
+					Does: governance.Say("memory-write"),
 					Takes: []*protocol.Param{store, memory,
 						{Name: "text", Required: true, Says: "What the memory says, whole."},
 					},
@@ -329,7 +330,7 @@ func (s *QNTXServer) memoryWrite(ctx context.Context, sent sigil.Sent) (any, *pr
 	}
 	text := sent["text"]
 	if strings.TrimSpace(text) == "" {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: "a memory says something, and this said nothing: memory forget removes one"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("memory-of-nothing")}
 	}
 	called, anAgent, refused := s.writtenBy(ctx)
 	if refused != nil {

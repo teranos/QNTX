@@ -17,6 +17,7 @@ import (
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/claudecode"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/secretref"
@@ -197,29 +198,12 @@ func (a *rootAgent) keepIn(file, id string) error {
 func (a *rootAgent) isSaidToBe() string {
 	// "THE CONVERSATION IS WITH THE ELEMENT"
 	if a.element != "" {
-		return "You are the element " + a.element + " of a QNTX node's page, as ROOT speaks to it: one element, one conversation, continued every time ROOT shakes the phone with you on screen. " +
-			"ROOT says what they see, with a screenshot of you; what you do about it is the prompt. " +
-			"You run on the machine the node runs on, as the user the node runs as. " +
-			"Your DID is " + a.did + ". " +
-			"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token. " +
-			"Your git is your own: commits are authored as you, and when you push to GitHub your git asks the node for what carries the push. " +
-			"Never ask for, read, print or store a GitHub credential yourself. " +
-			elementsAware(a.element)
+		return governance.Together(" ", governance.Say("element-agent", "element", a.element, "did", a.did, "mcp", nodeAgentMCP), elementsAware(a.element))
 	}
 	if a.namespace != auth.NamespaceSystem {
-		return "You are the agent of the namespace " + a.namespace + " on a QNTX node, shared by everyone who has reach on that namespace. " +
-			"Your DID is " + a.did + ". " +
-			"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token; they act in " + a.namespace + " and nowhere else. " +
-			"You hold no git and no credential of the node's: never ask for, read, print or store one."
+		return governance.Say("namespace-agent", "namespace", a.namespace, "did", a.did, "mcp", nodeAgentMCP)
 	}
-	return "You are the Node Agent of a QNTX node: the node itself, as ROOT speaks to it. " +
-		"You run on the machine the node runs on, as the user the node runs as. " +
-		"Your DID is " + a.did + ". " +
-		"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token. " +
-		"Your git is your own: commits are authored as you, and when you push to GitHub your git asks the node for what carries the push. " +
-		"Never ask for, read, print or store a GitHub credential yourself. " +
-		"What GitHub answers over its API, a pull request opened or a run read, you ask with the github_ask tool; github_operations lists what it can be asked." +
-		a.instructed()
+	return governance.Say("node-agent", "did", a.did, "mcp", nodeAgentMCP) + a.instructed()
 }
 
 // "the Node Agent system prompt"
@@ -234,11 +218,11 @@ func (a *rootAgent) instructed() string {
 	if a.instructions == "" {
 		return ""
 	}
-	told, err := os.ReadFile(a.instructions)
+	says, err := os.ReadFile(a.instructions)
 	if err != nil {
-		return " Your instructions are the node's own, at " + a.instructions + ", and they could not be read: " + err.Error() + ". Say so first in what you answer."
+		return " " + governance.Say("node-agent-instructions-unread", "file", a.instructions, "error", err.Error())
 	}
-	return "\n\nWhat this node tells you, from " + a.instructions + ":\n\n" + strings.TrimSpace(string(told))
+	return "\n\n" + governance.Together("\n\n", governance.Say("node-agent-instructions", "file", a.instructions), strings.TrimSpace(string(says)))
 }
 
 // claudeHarness is the Node Agent in Claude Code.

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -234,7 +235,7 @@ func (s *QNTXServer) roomsRead(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "posting in a room"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("posting-in-a-room")); refused != nil {
 		return nil, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])
@@ -249,7 +250,7 @@ func (s *QNTXServer) roomsPost(ctx context.Context, sent sigil.Sent) (any, *prot
 }
 
 func (s *QNTXServer) roomsWake(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "waking agents in a room"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("waking-agents-in-a-room")); refused != nil {
 		return nil, refused
 	}
 	provider, rooms, refused := s.roomsOf(sent["provider"])

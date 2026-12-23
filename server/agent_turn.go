@@ -9,6 +9,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/comet"
@@ -77,7 +78,7 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 	// Its token is ROOT's kind, and it would be asking from inside the turn
 	// it then waits on.
 	if spokenBy(caller) == agent.did {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: agent.called + " does not speak to itself: it is in the turn that asked"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("to-itself", "agent", agent.called)}
 	}
 	store, err := s.sessionStoreOf(caller, agent)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -61,8 +62,7 @@ func (s *QNTXServer) loginSigil() harnessSigil {
 	return harnessSigil{
 		sigil: &protocol.Sigil{
 			Name: "login",
-			Does: "Signs the agent in to Claude Code, by Claude Code's own flow. Called without a code it begins a sign-in and gives the URL to sign in at; " +
-				"called with the code shown there it finishes the sign-in. The node holds no credential: what the sign-in leaves is in the agent's own config dir.",
+			Does: governance.Say("claude-login"),
 			Takes: []*protocol.Param{
 				{Name: "code", Says: "The code shown after signing in at the URL. Not sent, a sign-in is begun and the URL given."},
 				{Name: "billing", OneOf: claudecode.Billings, Says: "Whose account pays: the Claude subscription, or the Console. Not sent, the subscription."},
@@ -100,7 +100,7 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 		pending, cancel := agent.signingIn.take()
 		if pending == nil {
 			return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "code",
-				Says: "no sign-in is begun to finish: call login without a code, sign in at the URL it gives, and hand the code back here"}
+				Says: governance.Say("login-not-begun")}
 		}
 		err := pending.Finish(code)
 		cancel()

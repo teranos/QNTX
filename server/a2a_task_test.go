@@ -21,6 +21,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -857,7 +858,7 @@ func TestFilesGoInAndComeBackOut(t *testing.T) {
 	stdin, err := os.ReadFile(filepath.Join(ran, "0", "stdin"))
 	require.NoError(t, err)
 	assert.Contains(t, string(stdin), "crop.csv (crop.csv, text/csv)")
-	assert.Contains(t, string(stdin), "A file is at https://example.org/orchard.png (image/png).")
+	assert.Contains(t, string(stdin), governance.Say("a2a-file-at", "file", "https://example.org/orchard.png (image/png)"))
 	assert.Contains(t, string(stdin), `{"rows":2}`)
 
 	byName := map[string]any{}

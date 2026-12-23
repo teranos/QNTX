@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -57,22 +58,19 @@ func storyOf(element string) string {
 // an element's agent, that the stories naming it are.
 func storiesAware(element string) string {
 	if story := storyOf(element); story != "" {
-		return "You are the user story " + story + " of github.com/teranos/QNTX-Web, and nothing else: that file is your contract, every time you are spoken to. " +
-			"What it says ROOT or a user does and sees is what has to hold. The elements it names are agents you can reach. " +
-			"So is every other story, named " + storyPrefix + " and its file's name: a story that leads into yours, or that yours leads into, is one to talk to."
+		return governance.Say("story-agent", "story", story)
 	}
-	return "The user stories in stories/ of github.com/teranos/QNTX-Web that name you are your contract: what they say a person does and sees with you is what has to hold."
+	return governance.Say("stories-of-an-element")
 }
 
 // elementsAware is what an element's agent is told of the others: each is an agent of its own,
 // reached through the elements say tool, and the ones it is linked to directly.
 func elementsAware(element string) string {
-	told := "Every element on the page is an agent of its own, as you are. You reach one with the say tool of the elements signum on the " + nodeAgentMCP +
-		" MCP server, naming its element id and the claude harness. Never say anything to an element that is waiting on your answer: it cannot answer you until you answer it."
+	directly := ""
 	if linked := elementLinks[element]; len(linked) > 0 {
-		told += " You work directly with " + strings.Join(linked, " and ") + "."
+		directly = governance.Say("linked-elements", "linked", strings.Join(linked, " and "))
 	}
-	return told + " " + storiesAware(element)
+	return governance.Together(" ", governance.Say("every-element", "mcp", nodeAgentMCP), directly, storiesAware(element))
 }
 
 // elementAgentPath is where an element's agent answers.
@@ -469,7 +467,7 @@ func (s *QNTXServer) elementNew(_ context.Context, sent sigil.Sent) (any, *proto
 }
 
 func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "saying something to an element's agent"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("to-an-elements-agent")); refused != nil {
 		return nil, refused
 	}
 	h, agent, refused := s.elementAgentNamed(sent)

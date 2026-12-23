@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -57,9 +58,9 @@ func shakePrompt(says, element, screenshot string) string {
 	case screenshot == "":
 		return says
 	case element == "":
-		return says + "\n\nA picture is at " + screenshot + ". Read it."
+		return governance.Together("\n\n", says, governance.Say("picture", "picture", screenshot))
 	}
-	return says + "\n\nA screenshot of element " + element + " is at " + screenshot + ". Read it."
+	return governance.Together("\n\n", says, governance.Say("picture-of-an-element", "element", element, "picture", screenshot))
 }
 
 // copyFile copies from to to, making to's directory.

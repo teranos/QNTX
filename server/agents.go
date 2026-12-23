@@ -36,6 +36,7 @@ import (
 	"github.com/teranos/QNTX/internal/claudecode"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
@@ -699,7 +700,7 @@ func (s *QNTXServer) agentsLogin(ctx context.Context, sent sigil.Sent) (any, *pr
 }
 
 func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "saying something to a namespace agent"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("to-a-namespace-agent")); refused != nil {
 		return nil, refused
 	}
 	switch sent["harness"] {

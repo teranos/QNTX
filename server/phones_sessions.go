@@ -13,6 +13,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/server/auth"
 )
@@ -185,7 +186,7 @@ func (s *QNTXServer) HandleSessionAnswer(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusUnauthorized, "a session that waits on a person is answered by the logged-in human, and nobody is logged in")
 		return
 	case aToken(admitted):
-		writeError(w, http.StatusForbidden, "a session that waits on a person is answered by the logged-in human, not by "+admitted.ActsAs())
+		writeError(w, http.StatusForbidden, governance.Say("session-answered-by", "who", admitted.ActsAs()))
 		return
 	case !admitted.IsRoot():
 		writeError(w, http.StatusForbidden, "the agents' sessions are ROOT's, and this session is "+admitted.LevelName())

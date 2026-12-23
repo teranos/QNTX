@@ -16,6 +16,7 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/reach"
@@ -353,7 +354,7 @@ func saidIn(message *a2asdk.Message, in, out string) (string, error) {
 			}
 			says = append(says, string(data))
 		case a2asdk.URL:
-			says = append(says, "A file is at "+string(content)+partNamed(part)+".")
+			says = append(says, governance.Say("a2a-file-at", "file", string(content)+partNamed(part)))
 		case a2asdk.Raw:
 			name, err := fileIn(in, i, part, content)
 			if err != nil {
@@ -365,10 +366,10 @@ func saidIn(message *a2asdk.Message, in, out string) (string, error) {
 		}
 	}
 	if len(files) > 0 {
-		says = append(says, "Files sent with this: "+strings.Join(files, ", ")+".")
+		says = append(says, governance.Say("a2a-files", "files", strings.Join(files, ", ")))
 	}
 	if out != "" {
-		says = append(says, "A file you write into "+out+" is given back with your answer.")
+		says = append(says, governance.Say("a2a-files-back", "folder", out))
 	}
 	return strings.Join(says, "\n"), nil
 }

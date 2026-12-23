@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -47,11 +48,11 @@ func (s *QNTXServer) iSignum() sigil.Signum {
 				},
 				{
 					Name: "name",
-					Does: "Assign the agent asking a name, held by its own DID and by no other agent on this node. A name another agent holds is refused as taken: ask again with another. Asked again with the name it holds, it answers the same. Asked for another, it takes that one in place of the name it held, which is free for another agent from then on.",
+					Does: governance.Say("i-name"),
 					Takes: []*protocol.Param{{Name: "name", Required: true,
-						Says: "The name asked for: one, two or three words, each a capital letter and then lowercase letters, as Alder or Ada Lovelace. No number and no other character; 64 characters at most, and not root."},
+						Says: governance.Say("i-name-name")},
 						{Name: "given", OneOf: nameGivers,
-							Says: "Who gave the name: user when the person said it, itself when the agent chose it, harness when it is what its harness calls the session. Not sent, the line says nothing of it."}},
+							Says: governance.Say("i-name-given")}},
 					Answer: "protocol.Named",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: iNamePath},
 				},

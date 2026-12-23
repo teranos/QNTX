@@ -28,6 +28,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -372,7 +373,7 @@ func (s *QNTXServer) approvalsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "approvals",
-			Description: "Approvals: every pull request against main that waits on ROOT, with the checks on its head and what stands. The answer is the human's, through the approvals element, and no sigil.",
+			Description: governance.Say("approvals"),
 			Tags:        []string{"approval", "pull request", "merge"},
 			Oasf:        []string{"software_engineering/version_control/pull_request_management"},
 			Sigils: []*protocol.Sigil{
@@ -424,7 +425,7 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusUnauthorized, "an approval is answered by the logged-in human, and nobody is logged in")
 		return
 	case aToken(admitted):
-		writeError(w, http.StatusForbidden, "an approval is answered by the logged-in human, not by "+admitted.ActsAs())
+		writeError(w, http.StatusForbidden, governance.Say("approval-answered-by", "who", admitted.ActsAs()))
 		return
 	case !admitted.IsRoot():
 		writeError(w, http.StatusForbidden, "approvals are ROOT's, and this session is "+admitted.LevelName())
