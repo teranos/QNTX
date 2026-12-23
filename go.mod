@@ -33,7 +33,7 @@ require (
 
 require (
 	github.com/bufbuild/protocompile v0.14.1
-	github.com/cockroachdb/errors v1.12.0
+	github.com/cockroachdb/errors v1.12.0 // indirect
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/ory/fosite v0.49.0
 	github.com/teranos/sacred-error v0.0.0-20261212150404-87189f2d9ffc
@@ -45,6 +45,13 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.23.0
 	go.opentelemetry.io/otel/sdk/log v1.47.0
 )
+
+require (
+	connectrpc.com/connect/v2 v2.2.0
+	github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9
+)
+
+require github.com/coder/websocket v1.8.15 // indirect
 
 require (
 	github.com/a2aproject/a2a-go v0.3.15 // indirect
@@ -174,7 +181,6 @@ require (
 	github.com/mitchellh/go-homedir v1.1.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/planetscale/vtprotobuf v0.6.1-0.20240319094008-0393e58bdf10 // indirect
-	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
 	github.com/power-devops/perfstat v0.0.0-20210106213030-5aafc221ea8c // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/rogpeppe/go-internal v1.14.1 // indirect

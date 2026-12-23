@@ -76,7 +76,7 @@ func TestBuiltinExecutorNotesAFailureForTheRow(t *testing.T) {
 	}
 }
 
-// manyHandler is a handler that takes many, and records each batch's ids.
+// 「[Opus 5.5] manyHandler is a handler that takes many, and records each batch's ids.」
 type manyHandler struct {
 	recordingHandler
 	batches [][]string
