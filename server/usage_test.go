@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/teranos/QNTX/ats/types"
+	qntxtest "github.com/teranos/QNTX/internal/testing"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 )
 
@@ -498,6 +500,38 @@ func TestAWeekBeginsOnMonday(t *testing.T) {
 	}
 	assert.Len(t, usageMonths(time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)), 2, "the week began in December")
 	assert.Len(t, usageMonths(time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)), 1)
+}
+
+// "not a simple per day, but compared to previous weeks"
+// 「[Opus 5.6] Tim: each week read near its end counts. Spike: one read on its first day alone, and a hole, do not.」
+func TestAWeekIsSaidAgainstTheWeeksBefore(t *testing.T) {
+	store, db := qntxtest.CreateTestStore(t)
+	until := time.Date(2026, 12, 23, 19, 0, 0, 0, time.UTC)
+	before := func(weeks int, ahead time.Duration) time.Time {
+		return until.Add(-time.Duration(weeks)*usageWeekLong - ahead)
+	}
+	for _, one := range []*types.As{
+		reading("w-1", "seven_day", "s", before(7, 25*time.Hour), 60),
+		reading("w-2", "seven_day", "s", before(7, 24*time.Hour), 90),
+		reading("w-3", "seven_day", "s", before(8, 24*time.Hour), 60),
+		reading("w-4", "seven_day", "s", before(6, 6*24*time.Hour), 47),
+		reading("w-5", "fable_week", "s", before(6, 6*24*time.Hour), 58),
+		reading("w-6", "seven_day", "s", until.Add(-time.Hour), 12),
+	} {
+		require.NoError(t, store.CreateAttestation(one))
+	}
+	windows := []usageWindow{{Name: "All models", Until: until.Format(time.RFC3339)}, {Name: "Fable", Until: until.Format(time.RFC3339)}}
+	kept := usageBefore{}
+	require.NoError(t, kept.into(store, windows, until.Add(-time.Hour)))
+	require.NotNil(t, windows[0].Baseline)
+	assert.InDelta(t, 12.5, *windows[0].Baseline, 0.001, "90 and 60 in six days each")
+	assert.Nil(t, windows[1].Baseline, "a week read on its first day alone is no baseline")
+
+	require.NoError(t, db.Close())
+	windows[0].Baseline = nil
+	require.NoError(t, kept.into(store, windows[:1], until), "within the hour it is not read again")
+	assert.InDelta(t, 12.5, *windows[0].Baseline, 0.001)
+	require.Error(t, kept.into(store, windows[:1], until.Add(time.Hour)), "a store that does not answer is said")
 }
 
 // 「[Fable 5.2] A node that does not sign as the App reads no bill and says so; it holds nothing.」
