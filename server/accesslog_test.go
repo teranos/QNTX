@@ -340,6 +340,17 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		ended := recorder.Ended()
 		return ended[len(ended)-1]
 	}
+	peerAsked := func(path string, took time.Duration, failed bool) sdktrace.ReadOnlySpan {
+		start := time.Now()
+		_, span := tracer.Start(context.Background(), "ask K "+path, trace.WithSpanKind(trace.SpanKindClient), trace.WithTimestamp(start),
+			trace.WithAttributes(attrPath.String(path)))
+		if failed {
+			span.SetStatus(codes.Error, "failed")
+		}
+		span.End(trace.WithTimestamp(start.Add(took)))
+		ended := recorder.Ended()
+		return ended[len(ended)-1]
+	}
 	job := func(name string, took time.Duration, failed bool) sdktrace.ReadOnlySpan {
 		start := time.Now()
 		_, span := tracer.Start(context.Background(), name, trace.WithSpanKind(trace.SpanKindConsumer), trace.WithTimestamp(start))
@@ -360,6 +371,7 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		served(http.MethodHead, "/comet/teranos/QNTX/aarch64-darwin/1", 200, time.Millisecond, false),
 		job("process plugin.update", 300*time.Millisecond, false),
 		job("process github.forward", 50*time.Millisecond, false),
+		peerAsked("/am/statusline", 20*time.Millisecond, false),
 	} {
 		assert.True(t, RoutineSpan(routine), "%s was sent", routine.Name())
 	}
@@ -374,6 +386,8 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		job("process plugin.update", 300*time.Millisecond, true),
 		job("process github.forward", 2*time.Second, false),
 		job("process vault.sync", time.Millisecond, false),
+		peerAsked("/am/statusline", 20*time.Millisecond, true),
+		peerAsked("/api/notes", 20*time.Millisecond, false),
 	} {
 		assert.False(t, RoutineSpan(sent), "%s was dropped", sent.Name())
 	}
