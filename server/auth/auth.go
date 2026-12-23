@@ -87,6 +87,7 @@ type Handler struct {
 	// acting as itself. Nil on a node whose am.toml names no key.
 	githubApp *OperatorClient
 	nodeKey   ed25519.PrivateKey // the node DID key; this node signs bindings with it
+	overNATS  AsksOverNATS       // 「[Opus 5.6] How a peer is asked over NATS. Nil on a node with none.」
 	// auth.public_origin: where this node answers, which a ceremony's
 	// redirect_uri is built from. Empty falls back to loopbackOrigin.
 	configuredOrigin string
@@ -127,7 +128,7 @@ type Handler struct {
 	layeUserOf LayeUserOf
 	// outOfReach is told of each request refused for reach, the route and who
 	// was refused, so the reach it lacked waits on a person (out_of_reach.go). Nil tells nobody.
-	outOfReach func(admitted Admission, route string)
+	outOfReach func(admitted Admission, route string) string
 	// unknownKey is told of each key that signed as itself for this node and
 	// is held nothing for, so admitting it waits on a person (unknown_key.go). Nil tells nobody.
 	unknownKey  func(did, label string)
@@ -923,10 +924,13 @@ func (h *Handler) rejectOutOfReach(w http.ResponseWriter, r *http.Request, admit
 		measure.String(measure.AttrLevel, admitted.LevelName()),
 		measure.String(measure.AttrRoute, route),
 	)
+	says := "this route is not yours"
 	if h.outOfReach != nil {
-		h.outOfReach(admitted, route)
+		if opens := h.outOfReach(admitted, route); opens != "" {
+			says += ": " + opens
+		}
 	}
-	h.refuse(w, r, http.StatusForbidden, "this route is not yours")
+	h.refuse(w, r, http.StatusForbidden, says)
 }
 
 // a2aPrefix is where A2A is served, whose errors are google.rpc.Status (A2A

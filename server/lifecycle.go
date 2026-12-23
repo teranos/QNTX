@@ -170,6 +170,18 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	if s.onReady != nil {
 		sacred.Go("server.onReady", s.onReady)
 	}
+	if s.integrityChecker != nil {
+		sacred.Go("store.integrity", s.keepCheckingIntegrity)
+	}
+
+	// 「[Opus 5.6] Every request served is a span, so a caller's journey through the」
+	// 「[Sonnet 5.5, Opus 5.5] node is read in Sentry; the gate names it by its route. A routine one」
+	// 「[Sonnet 5.5, Opus 5.5] is not sent once it ended (RoutineSpan), and is counted all the same.」
+	served := otelhttp.NewHandler(strictTransport(s.served), "served")
+	if err := s.goOnNATS(served); err != nil {
+		return err
+	}
+	step("on NATS")
 
 	sacred.Go("server.pprof", func() { s.servePprof(s.deps.cfg.Server.PprofPort) })
 	s.startResting(s.deps.cfg.Server.NamespaceIdle)
@@ -179,10 +191,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 		// The node's own mux. Anything registered on http.DefaultServeMux —
 		// net/http/pprof's init, or a route someone forgot to declare — is not
 		// on this one and answers 404.
-		// Every request served is a span, so a caller's journey through the
-		// 「[Sonnet 5.5, Opus 5.5] node is read in Sentry; the gate names it by its route. A routine one」
-		// 「[Sonnet 5.5, Opus 5.5] is not sent once it ended (RoutineSpan), and is counted all the same.」
-		Handler:           otelhttp.NewHandler(strictTransport(s.served), "served"),
+		Handler:           served,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// ReadTimeout and WriteTimeout must be 0 — non-zero values kill
@@ -275,6 +284,10 @@ func (s *QNTXServer) Stop() error {
 		s.servicesManager.Shutdown()
 	}
 	s.logger.Debugw("Plugins shut down")
+
+	if s.overNATS != nil {
+		s.overNATS.Close()
+	}
 
 	// Gracefully shut down the HTTP server — stops accepting new connections
 	// while allowing in-flight requests to complete.

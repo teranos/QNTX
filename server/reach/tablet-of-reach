@@ -221,6 +221,9 @@ REACH is '/api/skills' '/api/skills/file' '/api/skills/read'              of ROO
 # What was said and done in each agent session Ground recorded (transcripts).
 REACH is '/api/transcripts'                                               of ROOT SUPER
 
+# "read a note from obsidian": the person's notes, from whichever node keeps the vault (the notes signum).
+REACH is '/api/notes' '/api/notes/read'                                   of ROOT SUPER
+
 # The Memory Store the node holds for each agent, a folder of the vault (ADR-055).
 REACH is '/api/memory' '/api/memory/keep' '/api/memory/{store}'           of ROOT
 REACH is '/api/memory/{store}/{memory}' '/api/memory/{store}/merge'       of ROOT

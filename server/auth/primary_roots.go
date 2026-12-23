@@ -93,8 +93,10 @@ func (h *Handler) handlePrimaryRoots(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, http.StatusUnauthorized, "only a node asks who the roots are", nil)
 		return
 	}
+	// 「[Opus 5.6] Nothing heard yet is not a list that names nobody: the first leaves the asker」
+	// 「[Opus 5.6] with the roots it had, the second takes them away.」
 	heard := h.identities.heardFromPrimary()
-	if len(heard) == 0 {
+	if heard == nil {
 		h.writeError(w, r, http.StatusNotFound, "laye has said no roots to this node", nil)
 		return
 	}

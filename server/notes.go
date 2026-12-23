@@ -1,0 +1,128 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"time"
+
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/sigil"
+)
+
+// "the thing i want is easy"
+//
+// "read a note from obsidian,"
+//
+// "but i dont want nodes to matter"
+
+// 「[Opus 5.6] The signum of a node that keeps the vault itself, and where it answers its notes」
+// 「[Opus 5.6] (QNTX-Provenance, vault/vault.go).」
+const (
+	vaultSignumName = "vault"
+	vaultNotePath   = "/api/vault/note"
+	vaultNotesPath  = "/api/vault/notes"
+)
+
+// 「[Opus 5.6] How long the node that keeps the vault is given, and the most of an answer read back.」
+const (
+	noteAskWithin = 20 * time.Second
+	noteAskBytes  = 32 << 20
+)
+
+// 「[Opus 5.6] notesSignum is the person's notes, offered by a node that keeps no vault itself. Who」
+// 「[Opus 5.6] asks names a note, and never the node that has it.」
+func (s *QNTXServer) notesSignum() sigil.Signum {
+	vault := &protocol.Param{Name: "vault", Says: "The vault, as Obsidian Sync names it; the only one when not sent."}
+	return sigil.Signum{
+		Signum: &protocol.Signum{
+			Name:        "notes",
+			Description: "What a person wrote in Obsidian.",
+			Tags:        []string{"notes", "obsidian", "vault"},
+			Oasf:        []string{"research_knowledge_productivity/knowledge_management/knowledge_base_management"},
+			Sigils: []*protocol.Sigil{
+				{
+					Name: "read",
+					Does: "A note from Obsidian, as the person wrote it.",
+					Takes: []*protocol.Param{
+						{Name: "note", Required: true, Says: "The note, by its name in any case, or by its place in the vault."},
+						vault,
+					},
+					Gives: []*protocol.Field{
+						{Name: "path", Says: "The note's place in the vault."},
+						{Name: "text", Says: "What the note says."},
+						{Name: "modified", Says: "When the copy of the note was last written, in UTC."},
+					},
+					Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/api/notes/read"},
+				},
+				{
+					Name: "list",
+					Does: "Every note in Obsidian, by its place in the vault, or every note under one place of it.",
+					Takes: []*protocol.Param{
+						{Name: "place", Says: "A folder of the vault, by its place in it; the whole vault when not sent."},
+						vault,
+					},
+					Gives: []*protocol.Field{{Name: "notes", Says: "Each note's place in the vault: its path, ending .md."}},
+					Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/api/notes"},
+				},
+			},
+		},
+		Answers: map[string]sigil.Answer{
+			"read": func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+				return s.notesAsked(ctx, vaultNotePath, map[string]string{"name": sent["vault"], "path": sent["note"]})
+			},
+			"list": func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+				return s.notesAsked(ctx, vaultNotesPath, map[string]string{"name": sent["vault"], "place": sent["place"]})
+			},
+		},
+	}
+}
+
+// 「[Opus 5.6] notesAsked is what the node that keeps the vault answers at path, asked as the caller.」
+// 「[Opus 5.6] What it refuses is refused here in its own words.」
+func (s *QNTXServer) notesAsked(ctx context.Context, path string, asked map[string]string) (any, *protocol.Refusal) {
+	caller := sigil.Caller(ctx)
+	if caller == nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this asking carried no request"}
+	}
+	peer, served := s.groundsPeer()
+	if !served {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
+	}
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	if !gated {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this came through no gate"}
+	}
+	query := url.Values{}
+	for name, value := range asked {
+		if value != "" {
+			query.Set(name, value)
+		}
+	}
+	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, path+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	if answer.Err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
+	}
+	if answer.Status != http.StatusOK {
+		return nil, noteRefused(answer)
+	}
+	var held map[string]any
+	if err := json.Unmarshal(answer.Body, &held); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: peer.Label + " answered what is no note: " + err.Error()}
+	}
+	return held, nil
+}
+
+// 「[Opus 5.6] noteRefused is the refusal as it was made there, its param by the name it has here.」
+func noteRefused(answer auth.PeerAnswer) *protocol.Refusal {
+	refused := refusedByPeer(answer)
+	switch refused.GetParam() {
+	case "path":
+		refused.Param = "note"
+	case "name":
+		refused.Param = "vault"
+	}
+	return refused
+}
