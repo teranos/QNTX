@@ -33,7 +33,7 @@ Plugins communicate through multiple mechanisms.
 
 「[Opus 5.5] A plugin crosses, so its asking passes the gate over the plugin surface, held to the lines as every caller is. Within a sigil call it answers, it asks as that call's caller (`store_token`); without one, as nobody.」
 
-Direct plugin-to-plugin calls exist because gRPC is part of [[ADR-039-Sigils]] expression.
+Direct plugin-to-plugin calls exist because gRPC is part of [ADR-039-Sigils](ADR-039-Sigils.md) expression.
 
 ### 1. Database Attestations
 
