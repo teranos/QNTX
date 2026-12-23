@@ -1,9 +1,9 @@
 # ADR-060: Live Activity
 
 Date: 2026-11-14
-Status: Decided, mostly implemented. Next up is [[iOS Widgets]]
+Status: Decided, mostly implemented. Next up is [iOS Widgets](https://github.com/teranos/ios-common/blob/main/iOS%20Widgets.md)
 
-「[Opus 5.5] What waits on a person is a Live Activity」
+What waits on a person is a Live Activity
 "the magic island on iPhone and OSX"
 
 ## The rule
@@ -223,5 +223,5 @@ The node answered 502 to the press that merged teranos/QNTX#1732. The pull
 request was merged. The node logs the reason of such an answer since
 teranos/QNTX#1734.
 
-[[QNTX]] [[Live Activities]]
+[[QNTX]] [Live Activities](https://github.com/teranos/ios-common/blob/main/Live%20Activities.md)
 
