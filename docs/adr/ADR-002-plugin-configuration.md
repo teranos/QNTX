@@ -58,7 +58,7 @@ ROOT generates the webhook's secret with the `github` signum's webhook sigil, se
 
 "I expected to also see the plugin README if there is one." -> should be owned by QNTX-Web
 
-"you can now immediately see, you need to do some separate shit first"-> should be owned by [[ADR-060-Live-Activity]]
+"you can now immediately see, you need to do some separate shit first"-> should be owned by [ADR-060-Live-Activity](ADR-060-Live-Activity.md)
 
 `plugins_list` says per plugin, as `setup`, what still stands between it and its tools working besides Enable: a build its record names and cannot run, or one that has not landed yet. Empty is nothing. What a running plugin's schema requires is the schema's, not the record's.
 
@@ -79,7 +79,7 @@ Each change acts on the one plugin it names. Both transitions emit a colored ban
 
 ## Route discovery
 
-A plugin is its own signum, and the routes it declares are its sigils ([[ADR-001-domain-plugin-architecture]]). Each is also an MCP tool. A Go plugin declares them with `DeclaredRoutes()`.
+A plugin is its own signum, and the routes it declares are its sigils ([ADR-001-domain-plugin-architecture](ADR-001-domain-plugin-architecture.md)). Each is also an MCP tool. A Go plugin declares them with `DeclaredRoutes()`.
 
 `GET /api/plugins/routes` also maps provider roles to core invocation endpoints (e.g. an `llm-provider` plugin includes `POST /api/prompt/direct` with the provider name).
 
