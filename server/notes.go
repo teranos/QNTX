@@ -81,10 +81,11 @@ func (s *QNTXServer) notesSignum() sigil.Signum {
 	}
 }
 
-// 「[Opus 5.6] vaultHere is what answers a sigil of the vault on this node, if it keeps the vault itself.」
-func (s *QNTXServer) vaultHere(name string) (sigil.Answer, bool) {
+// 「[Opus 5.6] linkedAnswer is what answers a sigil on this node by its signum and its name, if a」
+// 「[Opus 5.6] subsystem linked here does: the vault, on the node that keeps it.」
+func (s *QNTXServer) linkedAnswer(of, name string) (sigil.Answer, bool) {
 	for _, signum := range s.linkedSigna() {
-		if signum.GetName() == vaultSignumName {
+		if signum.GetName() == of {
 			answer, held := signum.Answers[name]
 			return answer, held
 		}
@@ -96,7 +97,7 @@ func (s *QNTXServer) vaultHere(name string) (sigil.Answer, bool) {
 // 「[Opus 5.6] vault itself, and else from the node that does, asked as the caller. What it refuses is」
 // 「[Opus 5.6] refused here in its own words.」
 func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[string]string) (any, *protocol.Refusal) {
-	if answer, here := s.vaultHere(name); here {
+	if answer, here := s.linkedAnswer(vaultSignumName, name); here {
 		held, refusal := answer(ctx, sigil.Sent(asked))
 		return held, asNote(refusal)
 	}

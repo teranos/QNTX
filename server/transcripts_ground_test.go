@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	"github.com/teranos/QNTX/server/subsystem"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -141,4 +143,74 @@ func TestANameIsRefusedWhereNoPeerServesTheGroundNamespace(t *testing.T) {
 	srv.served.ServeHTTP(w, asBearer(http.MethodGet, "/api/transcripts?name=Natsu", tokens[auth.LevelRoot]))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Contains(t, w.Body.String(), "no peer of this node serves it")
+}
+
+// 「[Opus 5.6] keepsSessions is linkedForTest with the sigil the sessions of a namespace are read by. It」
+// 「[Opus 5.6] says which namespace it was asked in.」
+type keepsSessions struct {
+	linkedForTest
+	askedIn []string
+}
+
+func (k *keepsSessions) Declare() *protocol.Subsystem {
+	declared := k.linkedForTest.Declare()
+	declared.Signa = append(declared.Signa, &protocol.Signum{
+		Name: sessionsSignumName, Description: "sessions, for a test", Sigils: []*protocol.Sigil{{
+			Name:   sessionsTranscripts,
+			Does:   "Reads sessions, for a test.",
+			Takes:  []*protocol.Param{{Name: "session", Says: "Its id."}, {Name: "name", Says: "Its name."}, {Name: "limit", Kind: sigil.Count, Says: "How many."}},
+			Answer: "protocol.Transcripts",
+			Http:   &protocol.Endpoint{Method: http.MethodGet, Path: groundTranscriptsPath},
+		}},
+	})
+	return declared
+}
+
+func (k *keepsSessions) Answers() map[string]map[string]sigil.Answer {
+	answers := k.linkedForTest.Answers()
+	answers[sessionsSignumName] = map[string]sigil.Answer{
+		sessionsTranscripts: func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
+			in, err := k.host.NamespaceFor(ctx)
+			if err != nil {
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+			}
+			k.askedIn = append(k.askedIn, in)
+			if sent["name"] == "Nobody" {
+				return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: "no session ground streamed was given the name Nobody"}
+			}
+			return &protocol.Transcripts{Transcripts: []*protocol.Transcript{{Session: "s-natsu"}}}, nil
+		},
+	}
+	return answers
+}
+
+// "but i dont want nodes to matter"
+//
+// 「[Opus 5.6] The node that keeps the sessions itself answers them by name as every other node does, from」
+// 「[Opus 5.6] the ground namespace, whichever the caller stands in. k refused a name asked of k: no peer」
+// 「[Opus 5.6] of it serves that namespace, because k does.」
+func TestTheNodeThatKeepsTheSessionsAnswersThemByNameToo(t *testing.T) {
+	keeps := &keepsSessions{}
+	require.NoError(t, subsystem.Register(keeps))
+	t.Cleanup(func() { subsystem.Withdraw(linkedName) })
+	namedNode(t)
+	srv, tokens := pluginServingServer(t, "other")
+	keyedNode(srv)
+	store, _ := createTestStore(t)
+	in := gardens{store: map[string]*handed{groundNamespace: {AttestationStore: store}}, owner: map[string]string{}}
+	srv.held.SetKnown(in)
+	srv.held.SetOpener(in)
+	ask := func(query string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		srv.served.ServeHTTP(w, asBearer(http.MethodGet, "/api/transcripts"+query, tokens[auth.LevelRoot]))
+		return w
+	}
+
+	assert.Equal(t, []string{"s-natsu"}, sessionsRead(t, ask("?name=Natsu")))
+	assert.Equal(t, []string{"s-natsu"}, sessionsRead(t, ask("?limit=1")))
+	assert.Equal(t, []string{groundNamespace, groundNamespace}, keeps.askedIn)
+
+	w := ask("?name=Nobody")
+	assert.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "no session ground streamed was given the name Nobody")
 }
