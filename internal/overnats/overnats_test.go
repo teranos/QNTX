@@ -9,6 +9,7 @@ import (
 	"time"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -73,6 +74,9 @@ func TestANodeIsAskedOverNATS(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		case "/breaks":
 			panic("on purpose")
+		case "/breaks-late":
+			_, _ = w.Write(large)
+			panic("on purpose")
 		default:
 			_, _ = w.Write([]byte(r.URL.Query().Get("path")))
 		}
@@ -92,13 +96,21 @@ func TestANodeIsAskedOverNATS(t *testing.T) {
 
 	got, err = q.Ask(ctx, kDID, "/large", "Signed by q", 10)
 	require.NoError(t, err)
-	assert.Greater(t, len(got.Body), 10, "an answer past the most reads as one within it")
+	assert.Len(t, got.Body, 11, "an answer past the most is told by one byte more")
 
 	for path, status := range map[string]int{"/nothing": http.StatusNoContent, "/breaks": http.StatusInternalServerError} {
 		got, err = q.Ask(ctx, kDID, path, "Signed by q", 1<<20)
 		require.NoError(t, err, path)
 		assert.Equal(t, status, got.Status, path)
 	}
+	_, err = q.Ask(ctx, kDID, "/breaks-late", "Signed by q", 1<<30)
+	require.ErrorContains(t, err, "it broke as it was answered", "half an answer reads as a whole one")
+	// 「[Opus 5.6] A path that is no path, with nowhere to answer it, leaves the node answering.」
+	require.NoError(t, q.conn.PublishMsg(&nats.Msg{Subject: asked + keyOf(kDID), Header: nats.Header{pathHeader: {"%zz"}}}))
+	got, err = q.Ask(ctx, kDID, "%zz", "Signed by q", 1<<20)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, got.Status)
+
 	got, err = q.Ask(ctx, kDID, "/", "forged", 1<<20)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusUnauthorized, got.Status)
@@ -139,5 +151,45 @@ func TestANodeStopsWhenItsAskerLeft(t *testing.T) {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the node asked went on for nobody")
+	}
+}
+
+// 「[Opus 5.6] With its NATS off, a node says so at once and sends nothing, so HTTP can carry it.」
+func TestANodeWhoseNATSIsOffAsksNobody(t *testing.T) {
+	qDID, qKey := aKey(1)
+	kDID, _ := aKey(2)
+	q, err := Open("nats://127.0.0.1:1", qDID, qKey, zap.NewNop().Sugar())
+	require.NoError(t, err, "a node starts without its NATS")
+	t.Cleanup(q.Close)
+	ctx, done := context.WithTimeout(context.Background(), 20*time.Second)
+	defer done()
+	began := time.Now()
+	_, err = q.Ask(ctx, kDID, "/", "Signed by q", 1<<20)
+	require.ErrorIs(t, err, ErrNowhere)
+	assert.Less(t, time.Since(began), 5*time.Second)
+}
+
+// 「[Opus 5.6] A node that leaves stops what it was answering before its stores close.」
+func TestANodeThatLeavesStopsAnswering(t *testing.T) {
+	qDID, qKey := aKey(1)
+	kDID, kKey := aKey(2)
+	url := onNATS(t, qKey, kKey)
+	q, k := linked(t, url, qDID, qKey), linked(t, url, kDID, kKey)
+	reading, stopped := make(chan struct{}), make(chan struct{})
+	require.NoError(t, k.Serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		close(reading)
+		<-r.Context().Done()
+		close(stopped)
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	ctx, leave := context.WithTimeout(context.Background(), time.Minute)
+	defer leave()
+	go func() { _, _ = q.Ask(ctx, kDID, "/", "Signed by q", 1<<20) }()
+	<-reading
+	k.Close()
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("the node left with an answer still being made")
 	}
 }
