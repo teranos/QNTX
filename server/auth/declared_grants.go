@@ -299,6 +299,9 @@ func (h *Handler) declaredGrant(did string) (TokenInfo, bool) {
 	// 「[Opus 5.6] Who it speaks for is asked each time, as the Node Agent's is (ForRootNow):」
 	// 「[Opus 5.6] the primary says the roots after am.toml is read.」
 	root := h.declaredRoot()
+	if root == "" {
+		return TokenInfo{}, false
+	}
 	if grant.MintedBy == root {
 		return grant, true
 	}
