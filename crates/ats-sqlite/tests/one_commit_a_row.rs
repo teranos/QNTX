@@ -78,14 +78,3 @@ fn a_row_whose_junction_fails_is_not_there() {
         .unwrap();
     assert_eq!(kept, 0, "half a row was kept");
 }
-
-#[test]
-fn what_a_savepoint_keeps_stays_in_memory() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = SqliteStore::open(dir.path().join("ground.db")).unwrap();
-    let temp_store: i64 = store
-        .connection()
-        .query_row("PRAGMA temp_store", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(temp_store, 2, "temp_store is {temp_store}, want MEMORY (2)");
-}

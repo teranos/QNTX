@@ -95,9 +95,6 @@ impl SqliteStore {
         // 「[Opus 5.5] ran 2576 ms, and the next writer waited 1761 ms behind it. With WAL, NORMAL」
         // 「[Opus 5.5] syncs at the checkpoint, and the file does not corrupt.」
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        // 「[Opus 5.6] put_many opens a savepoint for each row, and SQLite keeps the pages it would」
-        // 「[Opus 5.6] put back in a temp file once they pass 64 KiB, which one row's 17 b-trees do.」
-        conn.pragma_update(None, "temp_store", "MEMORY")?;
         // 「[Opus 5.5] Closing copies nothing: the WAL stands, and the next open reads it. SQLite would copy」
         // 「[Opus 5.5] all of it page by page at the last close, while the node answers nobody; the checkpoint」
         // 「[Opus 5.5] that runs beside the writes does that (server/checkpoint_pulse.go).」
