@@ -152,7 +152,7 @@ func TestUsageSaysEachLoginAndWhichNeedsSomebody(t *testing.T) {
 
 	loggedIn(t, s, in, "orchard", gardener, loggedInAt)
 	loggedIn(t, s, in, "garden", "https://example.org/gone", loggedInAt.Add(time.Hour))
-	assert.Equal(t, []yearLogin{{Namespace: "orchard", Ends: "2027-12-22T22:16:25Z", By: "Tim"},
+	assert.Equal(t, []yearLogin{{Namespace: "orchard", Ends: "2027-12-22T22:16:25Z", By: "tim@example.com"},
 		{Namespace: "garden", Ends: "2027-12-22T23:16:25Z", By: "https://example.org/gone"}}, said(loggedInAt))
 
 	ends := loggedInAt.Add(yearLoginLasts)

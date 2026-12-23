@@ -35,8 +35,8 @@ const (
 
 // "show the login option there, and who's login it is."
 //
-// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. By is who logged in,」
-// 「[Opus 5.6] as they call themselves.」
+// 「[Opus 5.6] yearLogin is the one-year login to Claude of one namespace, as Usage reads it. By is the mail」
+// 「[Opus 5.6] address of who logged in.」
 type yearLogin struct {
 	Namespace string `json:"namespace"`
 	Ends      string `json:"ends,omitempty"`
@@ -189,8 +189,8 @@ func (s *QNTXServer) whoLoggedIn(login yearLogin) (auth.User, error) {
 	return root, err
 }
 
-// 「[Opus 5.6] calledWhoLoggedIn is what whoever logged in calls themselves, else their address, else the route they」
-// 「[Opus 5.6] came in by, which is all there is of somebody who is no User here.」
+// 「[Opus 5.6] calledWhoLoggedIn is the mail address of whoever logged in, else what they call themselves, else the」
+// 「[Opus 5.6] route they came in by, which is all there is of somebody who is no User here.」
 func (s *QNTXServer) calledWhoLoggedIn(login yearLogin) (string, error) {
 	users, err := s.authHandler.Users()
 	if err != nil {
@@ -198,7 +198,7 @@ func (s *QNTXServer) calledWhoLoggedIn(login yearLogin) (string, error) {
 	}
 	for _, user := range users {
 		if slices.ContainsFunc(login.by, user.Reaches) {
-			if called := cmp.Or(user.DisplayName, user.PrimaryEmail()); called != "" {
+			if called := cmp.Or(user.PrimaryEmail(), user.DisplayName); called != "" {
 				return called, nil
 			}
 		}
