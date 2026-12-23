@@ -93,6 +93,11 @@ func TestANodeBehindThePrimaryGoesByLayesRoots(t *testing.T) {
 	require.NoError(t, node.RefreshPrimaryRoots(time.Now()))
 	assert.Equal(t, []string{"github:1739143"}, node.identities.roots(), "only what laye said is said on")
 	assert.Equal(t, LevelRoot, node.levelOf("github:1739143"))
+
+	// 「[Opus 5.6] laye naming nobody any more reaches the node too.」
+	primary.identities.setFromPrimary([]string{})
+	require.NoError(t, node.RefreshPrimaryRoots(time.Now()))
+	assert.Empty(t, node.identities.roots(), "a root laye struck still stands behind the primary")
 }
 
 // 「[Opus 5.5] Who the roots are is said to a node that proves itself, and to nobody else.」
