@@ -20,6 +20,8 @@ import (
 
 const (
 	machinePrefix = "/machine/"
+	// 「[Fable 5.2] machineNamedBy is what names the machine to its mycelia, and to the node beside it.」
+	machineNamedBy = "MYCELIA_NODE"
 	// "I am ready for work"
 	machineReady = "I am ready for work"
 	// "i am overloaded"
@@ -74,7 +76,13 @@ func (s machineSaid) holds() string {
 
 // 「[Opus 5.5] machineName is the machine this node runs on, as its mycelia names it: the host name」
 // 「[Opus 5.5] to its first dot.」
+// 「[Fable 5.2] And MYCELIA_NODE where the machine is named by it, which its mycelia takes before the」
+// 「[Fable 5.2] host name (Ground-Institute/mycelia running.d). T's mycelia says itself at /machine/T,」
+// 「[Fable 5.2] and its host is t: by the host name alone T's node read nothing of its machine.」
 func machineName() string {
+	if named := strings.TrimSpace(os.Getenv(machineNamedBy)); named != "" {
+		return named
+	}
 	name, err := os.Hostname()
 	if err != nil || name == "" {
 		return "node"
