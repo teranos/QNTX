@@ -1,6 +1,8 @@
 package server
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	errors "github.com/teranos/sacred-error"
@@ -36,5 +38,25 @@ func TestPulseHoldsJobsOnWhatTheMachineSays(t *testing.T) {
 		if got := holds(); got != one.want || asked != "K" {
 			t.Errorf("%+v, %v: held by %q, want %q", one.said, one.unread, got, one.want)
 		}
+	}
+}
+
+// "so, T could pick up work for L or K but it doenst have to ?"
+//
+// 「[Fable 5.2] The node names its machine as its mycelia does: by MYCELIA_NODE where it is named,」
+// 「[Fable 5.2] else by the host name to its first dot. T's mycelia says itself at /machine/T.」
+func TestTheNodeNamesItsMachineAsItsMyceliaDoes(t *testing.T) {
+	t.Setenv(machineNamedBy, "T")
+	if named := machineName(); named != "T" {
+		t.Fatalf("with %s=T the machine is %q, and its mycelia says itself at /machine/T", machineNamedBy, named)
+	}
+	t.Setenv(machineNamedBy, "")
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		t.Skipf("this machine says no host name: %v", err)
+	}
+	short, _, _ := strings.Cut(host, ".")
+	if named := machineName(); named != short {
+		t.Fatalf("with no %s the machine is %q, and its host name to the first dot is %q", machineNamedBy, named, short)
 	}
 }
