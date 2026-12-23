@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/teranos/QNTX/ats"
+	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -48,7 +49,7 @@ func TestASessionSaysWhatGovernsItsAgent(t *testing.T) {
 
 	store, err := s.held.WriteWhatTheNodeKnowsOfItself()
 	require.NoError(t, err)
-	rows, err := store.GetAttestations(ats.AttestationFilter{Predicates: []string{governedPredicate}, Limit: 10})
+	rows, err := store.GetAttestations(ats.AttestationFilter{Predicates: []string{governedPredicate}, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Limit: 10})
 	require.NoError(t, err)
 	said := map[string]int{}
 	for _, row := range rows {

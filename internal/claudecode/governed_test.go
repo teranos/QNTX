@@ -24,7 +24,7 @@ func TestWhatAHookToldTheAgentIsRead(t *testing.T) {
 			[]HookSaid{{"PreToolUse", "Use the Read tool instead of cat."}},
 		},
 		"added to what the agent reads, under -p": {
-			`{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","output":"{\\"hookSpecificOutput\\":{\\"hookEventName\\":\\"SessionStart\\",\\"additionalContext\\":\\"PBT-SAYS-THIS\\"}}\\n"}`,
+			`{"type":"system","subtype":"hook_response","hook_name":"SessionStart:startup","hook_event":"SessionStart","output":"{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"PBT-SAYS-THIS\"}}\n"}`,
 			[]HookSaid{{"SessionStart", "PBT-SAYS-THIS"}},
 		},
 		"kept the agent from ending its turn": {
