@@ -590,6 +590,18 @@
         "SUPER"
       ]
     },
+    "/api/notes": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
+    "/api/notes/read": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
     "/api/parity/follows": {
       "x-qntx-reach": [
         "ROOT"

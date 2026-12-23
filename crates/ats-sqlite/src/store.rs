@@ -538,13 +538,20 @@ impl AttestationStore for SqliteStore {
             return Err(StoreError::AlreadyExists(attestation.id.clone()));
         }
 
-        put_attestation(&self.conn, &attestation)?;
+        // 「[Opus 5.6] Each INSERT was a commit of its own, five for a row with one of each, and an」
+        // 「[Opus 5.6] exit between two left a row without its junction rows. A savepoint, as a caller」
+        // 「[Opus 5.6] may hold a transaction already: sql_begin, and ats-dev's import.」
+        let one = self.conn.savepoint().map_err(SqliteError::from)?;
+        put_attestation(&one, &attestation)?;
+        one.commit().map_err(SqliteError::from)?;
 
         // Periodic PASSIVE checkpoint — moves WAL pages to the main DB without
         // truncating WAL or -shm. Safe with concurrent readers (PASSIVE skips
         // pages that readers hold). Every 5000 puts keeps WAL bounded at ~20MB.
         self.put_count += 1;
-        if self.put_count.is_multiple_of(5000) {
+        // 「[Opus 5.6] Not inside a caller's transaction: SQLite refuses it there, and the put would」
+        // 「[Opus 5.6] say it failed with its row written.」
+        if self.put_count.is_multiple_of(5000) && self.conn.is_autocommit() {
             self.conn
                 .execute_batch("PRAGMA wal_checkpoint(PASSIVE)")
                 .map_err(|e| StoreError::Backend(format!("wal_checkpoint(PASSIVE) failed: {e}")))?;
