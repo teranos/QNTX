@@ -291,6 +291,7 @@ type QNTXServer struct {
 	pulseReadDB        *sql.DB            // Dedicated read connection for pulse API (no _txlock=immediate, no write lock contention)
 	walCheckpointer    WALCheckpointer    // Rust-side WAL checkpoint (closes read conns, checkpoints, reopens)
 	writeLockInspector WriteLockInspector // Rust-side write lock holder tracking
+	integrityChecker   IntegrityChecker   // The sqlite store the running node checks; nil on a backend that has none
 	shed               *auth.Shed         // the tokens the gate turns away while the operational store is slow
 	recordReporters    []RecordReporter   // What reading the record off-node has cost, per reader
 	saidSpend          map[Spend]int64    // What of that was already said as a metric, so the next say is a delta
