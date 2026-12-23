@@ -1470,6 +1470,7 @@ func TestEveryTextIsWordForWordWhatItWas(t *testing.T) {
 		{Say("watcher-id-required"), "Watcher ID required"},
 		{Say("method-not-allowed-2"), "Method not allowed"},
 		{Say("method-not-allowed-2"), "Method not allowed"},
+		{Say("this-credential-may-the-contents-of", "contents", "<contents>", "owner", "<owner>", "repo", "<repo>"), "qntx: this credential may " + "<contents>" + " the contents of " + "<owner>" + "/" + "<repo>" + ", so a push with it is refused by GitHub"},
 	} {
 		assert.Equal(t, one[1], one[0])
 	}
