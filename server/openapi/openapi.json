@@ -461,6 +461,12 @@
       ],
       "x-qntx-prefix": true
     },
+    "/api/github/credential": {
+      "x-qntx-reach": [
+        "ROOT",
+        "TOKEN"
+      ]
+    },
     "/api/google": {
       "x-qntx-reach": [
         "ROOT"
