@@ -8,6 +8,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "the root identities administer the laye or mycelia network, however we want to call it"
@@ -71,31 +73,31 @@ func (h *Handler) RefreshPrimaryRoots(now time.Time) error {
 // 「[Opus 5.5] said on. A node laye said nothing to has nothing to say.」
 func (h *Handler) handlePrimaryRoots(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, r, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-node-asks-by-signing-as-its"), nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
 		h.logger.Infow("Who the roots are was not said", "client", r.PostFormValue("client_id"), "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the asking node did not prove itself", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-asking-node-did-not-prove-itself"), err)
 		return
 	}
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, r, http.StatusUnauthorized, "only a node asks who the roots are", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("only-a-node-asks-who-the-roots"), nil)
 		return
 	}
 	heard := h.identities.heardFromPrimary()
 	if len(heard) == 0 {
-		h.writeError(w, r, http.StatusNotFound, "laye has said no roots to this node", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("laye-has-said-no-roots-to-this"), nil)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string][]string{"root_identities": heard})

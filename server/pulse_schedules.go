@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/pulse/schedule"
 	errors "github.com/teranos/sacred-error"
@@ -33,7 +34,7 @@ func (s *QNTXServer) HandlePulseSchedules(w http.ResponseWriter, r *http.Request
 	case http.MethodPost:
 		s.handleCreateSchedule(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 	}
 }
 
@@ -46,7 +47,7 @@ func (s *QNTXServer) HandlePulseSchedule(w http.ResponseWriter, r *http.Request)
 	// URL format: /api/pulse/schedules/{id} or /api/pulse/schedules/{id}/executions
 	pathParts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/pulse/schedules/"), "/")
 	if len(pathParts) == 0 || pathParts[0] == "" {
-		writeError(w, http.StatusBadRequest, "Missing job ID")
+		writeError(w, http.StatusBadRequest, governance.Say("missing-job-id"))
 		return
 	}
 	jobID := pathParts[0]
@@ -78,7 +79,7 @@ func (s *QNTXServer) HandlePulseSchedule(w http.ResponseWriter, r *http.Request)
 	case http.MethodDelete:
 		s.handleDeleteSchedule(w, r, jobID)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 	}
 }
 
@@ -87,7 +88,7 @@ func (s *QNTXServer) handleListSchedules(w http.ResponseWriter, r *http.Request)
 	// List all scheduled jobs regardless of state (active, paused, inactive, etc.)
 	jobs, err := s.newScheduleStore().ListAllScheduledJobs()
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to list scheduled jobs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-scheduled-jobs"), http.StatusInternalServerError)
 		return
 	}
 
@@ -122,7 +123,7 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 	// A schedule runs a handler, and the handler is what names it.
 	if req.HandlerName == "" {
 		pulseLog.Warnw("Pulse create job - missing handler_name")
-		writeError(w, http.StatusBadRequest, "handler_name is required")
+		writeError(w, http.StatusBadRequest, governance.Say("handler-name-is-required"))
 		return
 	}
 	// Allow interval_seconds = 0 for one-time force trigger executions
@@ -130,14 +131,14 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 	if req.IntervalSeconds < 0 {
 		pulseLog.Warnw("Pulse create job - invalid interval",
 			"interval_seconds", req.IntervalSeconds)
-		writeError(w, http.StatusBadRequest, "interval_seconds cannot be negative")
+		writeError(w, http.StatusBadRequest, governance.Say("interval-seconds-cannot-be-negative"))
 		return
 	}
 	if req.IntervalSeconds == 0 && !req.Force {
 		pulseLog.Warnw("Pulse create job - zero interval without force",
 			"interval_seconds", req.IntervalSeconds,
 			"force", req.Force)
-		writeError(w, http.StatusBadRequest, "interval_seconds must be positive for recurring jobs (use force=true for one-time execution)")
+		writeError(w, http.StatusBadRequest, governance.Say("interval-seconds-must-be-positive-for-recurring"))
 		return
 	}
 
@@ -178,7 +179,7 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 			0,
 		)
 		if err != nil {
-			writeWrappedError(w, s.logger, err, "failed to create async job", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-create-async-job"), http.StatusInternalServerError)
 			return
 		}
 
@@ -190,7 +191,7 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 			AsyncJobId:  asyncJob.ID,
 		})
 		if err != nil {
-			writeWrappedError(w, s.logger, err, "failed to create force trigger tracking", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-create-force-trigger-tracking"), http.StatusInternalServerError)
 			return
 		}
 
@@ -208,7 +209,7 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 		// Step 3: NOW enqueue async job (all tracking is in place)
 		queue := s.daemon.GetQueue()
 		if err := queue.Enqueue(asyncJob); err != nil {
-			writeWrappedError(w, s.logger, err, "failed to enqueue force trigger job", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-enqueue-force-trigger-job"), http.StatusInternalServerError)
 			return
 		}
 
@@ -244,7 +245,7 @@ func (s *QNTXServer) handleCreateSchedule(w http.ResponseWriter, r *http.Request
 	}
 
 	if err := s.newScheduleStore().CreateJob(job); err != nil {
-		writeWrappedError(w, s.logger, err, "failed to create scheduled job", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-create-scheduled-job"), http.StatusInternalServerError)
 		return
 	}
 
@@ -282,7 +283,7 @@ func (s *QNTXServer) handleUpdateSchedule(w http.ResponseWriter, r *http.Request
 			schedule.StateInactive: true,
 		}
 		if !validStates[*req.State] {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid state: %s", *req.State))
+			writeError(w, http.StatusBadRequest, governance.Say("invalid-state", "value", fmt.Sprintf("%s", *req.State)))
 			return
 		}
 
@@ -299,12 +300,12 @@ func (s *QNTXServer) handleUpdateSchedule(w http.ResponseWriter, r *http.Request
 	// Handle interval_seconds update
 	if req.IntervalSeconds != nil {
 		if *req.IntervalSeconds <= 0 {
-			writeError(w, http.StatusBadRequest, "interval_seconds must be positive")
+			writeError(w, http.StatusBadRequest, governance.Say("interval-seconds-must-be-positive"))
 			return
 		}
 
 		if err := s.newScheduleStore().UpdateJobInterval(jobID, *req.IntervalSeconds); err != nil {
-			writeWrappedError(w, s.logger, err, "failed to update job interval", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-update-job-interval"), http.StatusInternalServerError)
 			return
 		}
 
@@ -316,7 +317,7 @@ func (s *QNTXServer) handleUpdateSchedule(w http.ResponseWriter, r *http.Request
 	// Return updated job
 	job, err := s.newScheduleStore().GetJob(jobID)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to get updated job", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-get-updated-job"), http.StatusInternalServerError)
 		return
 	}
 
@@ -357,7 +358,7 @@ func (s *QNTXServer) handleDeleteSchedule(w http.ResponseWriter, r *http.Request
 	// Set job to deleted state (soft delete)
 	// We don't hard delete to preserve execution history
 	if err := s.newScheduleStore().UpdateJobState(jobID, schedule.StateDeleted); err != nil {
-		writeWrappedError(w, s.logger, err, "failed to delete job", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-delete-job"), http.StatusInternalServerError)
 		return
 	}
 

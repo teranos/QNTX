@@ -9,6 +9,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -59,7 +60,7 @@ func capOf(kept anthropicKept) (amount string, isDefault bool) {
 func (s *QNTXServer) anthropicCapSet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the cap on a Session at Anthropic is set through the gate, and this came through none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-cap-on-a-session-at-anthropic")}
 	}
 	amount := strings.TrimSpace(sent["amount"])
 	// 「[Opus 5.5] An amount left out takes the cap back to the node's default: the line keeps none.」

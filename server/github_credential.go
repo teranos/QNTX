@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	errors "github.com/teranos/sacred-error"
 )
@@ -27,7 +28,7 @@ const gitCredentialUser = "x-access-token"
 // contents: one that only reads them is refused by GitHub on a push.
 func (g *gitHub) HandleGitHubCredential(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, githubCredentialPath+" answers POST, and this was "+r.Method)
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-post-and-this-was-2", "github-credential-path", githubCredentialPath, "method", r.Method))
 		return
 	}
 	var asked struct {
@@ -35,12 +36,11 @@ func (g *gitHub) HandleGitHubCredential(w http.ResponseWriter, r *http.Request) 
 		Repo  string `json:"repo"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil {
-		writeError(w, http.StatusBadRequest, "what was sent is not a JSON object naming owner and repo: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("what-was-sent-is-not-a-json-2", "error", err.Error()))
 		return
 	}
 	if asked.Owner == "" || asked.Repo == "" {
-		writeError(w, http.StatusBadRequest, "a credential is minted for one repository, and this named owner "+
-			`"`+asked.Owner+`" and repo "`+asked.Repo+`"`)
+		writeError(w, http.StatusBadRequest, governance.Say("a-credential-is-minted-for-one-repository", "owner", asked.Owner, "repo", asked.Repo))
 		return
 	}
 

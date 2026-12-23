@@ -35,6 +35,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -238,8 +239,8 @@ func backlogConclude(keys backlogKeeper, key, conclusion string) (string, error)
 func githubBacklogSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name:   "backlog",
-		Does:   "Turn placing each job GitHub says waits for a machine into etcd, under " + backlogPrefix + ", on or off for this node. Refused when turned on where the node names no etcd.",
-		Takes:  []*protocol.Param{{Name: "enabled", Required: true, Says: "true or false."}},
+		Does:   governance.Say("github-backlog-backlog", "backlog-prefix", backlogPrefix),
+		Takes:  []*protocol.Param{{Name: "enabled", Required: true, Says: governance.Say("backlog-enabled")}},
 		Answer: "protocol.GitHubBacklog",
 		Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/backlog"},
 	}
@@ -248,10 +249,10 @@ func githubBacklogSigil() *protocol.Sigil {
 func (g *gitHub) githubBacklog(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	if on && g.host.backlogKeys() == nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "this node names no etcd to place work in (am.toml [etcd] endpoint)"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("this-node-names-no-etcd-to-place")}
 	}
 	settings, err := g.host.nodeRecords().GitHub()
 	if err != nil {

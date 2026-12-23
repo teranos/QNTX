@@ -6,6 +6,8 @@ import (
 	"net/mail"
 	"slices"
 	"strings"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // How long a display_name, an email and a phone number may be. A phone number
@@ -97,7 +99,7 @@ func holdsEmail(u User, address string) bool {
 // GET /auth/user/arrival
 func (h *Handler) HandleArrivalStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 
@@ -113,7 +115,7 @@ func (h *Handler) HandleArrivalStatus(w http.ResponseWriter, r *http.Request) {
 // POST /auth/user/arrive
 func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 
@@ -124,7 +126,7 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 
 	var body arrival
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body did not parse as JSON", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-did-not-parse-as-json"), err)
 		return
 	}
 
@@ -136,24 +138,24 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 
 	email := strings.TrimSpace(body.Email)
 	if email != "" && len(email) > maxEmail {
-		h.writeError(w, r, http.StatusBadRequest, "the email is longer than 320 characters", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-email-is-longer-than-320-characters"), nil)
 		return
 	}
 	if email != "" && !looksLikeEmail(email) {
-		h.writeError(w, r, http.StatusBadRequest, "the email did not parse", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-email-did-not-parse"), nil)
 		return
 	}
 
 	typedPhone := strings.TrimSpace(body.Phone)
 	if len(typedPhone) > maxPhone {
-		h.writeError(w, r, http.StatusBadRequest, "the phone number is longer than 64 characters", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-phone-number-is-longer-than-64"), nil)
 		return
 	}
 	phone := ""
 	if typedPhone != "" {
 		number, ok := looksLikePhone(typedPhone)
 		if !ok {
-			h.writeError(w, r, http.StatusBadRequest, "the phone number did not parse: "+typedPhone, nil)
+			h.writeError(w, r, http.StatusBadRequest, governance.Say("the-phone-number-did-not-parse", "typed-phone", typedPhone), nil)
 			return
 		}
 		phone = number
@@ -179,7 +181,7 @@ func (h *Handler) HandleArrive(w http.ResponseWriter, r *http.Request) {
 				"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 			})
 			// Past the session gate, so nothing is withheld.
-			h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 			return
 		}
 		h.logger.Infow("User said who they are",
@@ -214,17 +216,17 @@ func refuseName(u User, displayName string) (string, bool) {
 		return "", false
 	}
 	if len(displayName) > maxDisplayName {
-		return "the display_name is longer than 64 characters", true
+		return governance.Say("the-display-name-is-longer-than-64"), true
 	}
 
 	// "display_name of root cannot be changed anymore when set"
 	if u.DisplayName != "" {
-		return "the display_name is already set", true
+		return governance.Say("the-display-name-is-already-set"), true
 	}
 
 	// "regardless of root_identity setting it or not, root is never an available display name except for the one root identity user, they dont need to set their display name as root"
 	if strings.EqualFold(displayName, RootName) {
-		return RootName + " is not available", true
+		return governance.Say("is-not-available", "root-name", RootName), true
 	}
 	return "", false
 }
@@ -237,7 +239,7 @@ func (h *Handler) arrivingUser(w http.ResponseWriter, r *http.Request) (User, st
 	// finished must not leave a permanent mark.
 	route, ok := h.presented(r).Admitted()
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no session", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-session"), nil)
 		return User{}, "", false
 	}
 
@@ -246,11 +248,11 @@ func (h *Handler) arrivingUser(w http.ResponseWriter, r *http.Request) (User, st
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "read", "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "the User store did not answer for "+route, shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-user-store-did-not-answer-for", "route", route), shown{err})
 		return User{}, "", false
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User holds "+route, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user-holds", "route", route), nil)
 		return User{}, "", false
 	}
 	return u, route, true

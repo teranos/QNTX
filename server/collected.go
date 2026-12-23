@@ -441,7 +441,7 @@ func throughLaye(ctx context.Context, does string) *protocol.Refusal {
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}
-	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("a-persons-to-do", "what", does)}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("is-a-persons-to-do-in-their", "does", does)}
 }
 
 // startedByAPerson is whether a turn asked for by r is a person talking to the
@@ -861,17 +861,17 @@ func (s *QNTXServer) deliverDue(now time.Time) error {
 }
 
 func (s *QNTXServer) collectedSignum() sigil.Signum {
-	to := &protocol.Param{Name: "to", Required: true, Says: "The agent it waits for, by the name it holds or what the node calls it, as collected list gives it."}
+	to := &protocol.Param{Name: "to", Required: true, Says: governance.Say("collected-to")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "collected",
-			Description: "What agents said to an agent, collected: it is delivered together, after the agent's wait, and a person sees it, holds it longer or releases it.",
+			Description: governance.Say("collected"),
 			Tags:        []string{"agents", "collected"},
 			Oasf:        []string{"ai_ml_engineering/agent_orchestration/multi_agent_coordination"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "What waits for each agent: who said it, what, when, and when it is delivered if nobody holds or releases it.",
+					Does:   governance.Say("collected-list"),
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: collectedPath},
 				},
@@ -879,7 +879,7 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 					Name: "hold",
 					Does: governance.Say("collected-hold"),
 					Takes: []*protocol.Param{to,
-						{Name: "until", Required: true, Says: "The moment nothing is delivered before, RFC3339."},
+						{Name: "until", Required: true, Says: governance.Say("collected-hold-until")},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/hold"},
@@ -888,10 +888,10 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 					Name: "release",
 					Does: governance.Say("collected-release"),
 					Takes: []*protocol.Param{to,
-						{Name: "says", Says: "The whole of what the agent receives, as the person wrote it. Empty delivers what waits as the node puts it together."},
-						{Name: "ids", Says: "The things said that go, by id, separated by commas: what the person saw. Empty is everything that waits. What is not among them waits on."},
-						{Name: "drawn", Says: "What the person saw, as a press was drawn with it: what waits now is said to have changed, and nothing is done, unless it is still that."},
-						{Name: "from", Says: "Where the person pressed, as their client says it: the QNTX-App, QNTX's page. The agent is told it in the sentence what goes begins with. The island and a collected tool are named by the node itself."},
+						{Name: "says", Says: governance.Say("collected-release-says")},
+						{Name: "ids", Says: governance.Say("collected-release-ids")},
+						{Name: "drawn", Says: governance.Say("collected-release-drawn")},
+						{Name: "from", Says: governance.Say("collected-release-from")},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/release"},
@@ -900,8 +900,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 					Name: "edit",
 					Does: governance.Say("collected-edit"),
 					Takes: []*protocol.Param{to,
-						{Name: "id", Required: true, Says: "The thing said, by its id, as collected list gives it."},
-						{Name: "says", Required: true, Says: "What it says from now on."},
+						{Name: "id", Required: true, Says: governance.Say("collected-edit-id")},
+						{Name: "says", Required: true, Says: governance.Say("collected-edit-says")},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/edit"},
@@ -917,8 +917,8 @@ func (s *QNTXServer) collectedSignum() sigil.Signum {
 					Name: "cancel",
 					Does: governance.Say("collected-cancel"),
 					Takes: []*protocol.Param{to,
-						{Name: "id", Says: "One thing said, by its id. Empty cancels everything that waits for the agent."},
-						{Name: "drawn", Says: "What the person saw, as a press was drawn with it: what waits now is said to have changed, and nothing is done, unless it is still that."},
+						{Name: "id", Says: governance.Say("collected-cancel-id")},
+						{Name: "drawn", Says: governance.Say("collected-cancel-drawn")},
 					},
 					Answer: "protocol.CollectedAll",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: collectedPath + "/cancel"},
@@ -986,12 +986,12 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 // 「[Fable 5.2] press is the person's, in their own session.」
 func aPersonsToSay(ctx context.Context, does string) *protocol.Refusal {
 	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector {
-		return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-through-a-connector", "what", does)}
+		return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-is-a-persons-to-say-in", "does", does)}
 	}
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}
-	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-as-an-agent", "what", does)}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-is-a-persons-to-say-and", "does", does)}
 }
 
 // "a press never asks what the person did not see"
@@ -1009,7 +1009,7 @@ func drawnOf(waiting []collectedSaid) string {
 
 // changedSince is the refusal of a press drawn with something other than what waits now.
 func changedSince(to string) *protocol.Refusal {
-	return &protocol.Refusal{Why: sigil.NotAllowed, Param: "drawn", Says: "what waits for " + to + " changed since it was drawn: press again"}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Param: "drawn", Says: governance.Say("what-waits-for-changed-since-it-was", "to", to)}
 }
 
 // stillAsDrawn is the ids of what waits for did, when that is still what was
@@ -1058,7 +1058,7 @@ func (s *QNTXServer) collectedNamed(name string) (string, *protocol.Refusal) {
 			return did, nil
 		}
 	}
-	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "to", Says: "nothing is collected for " + name}
+	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "to", Says: governance.Say("nothing-is-collected-for", "name", name)}
 }
 
 func (s *QNTXServer) collectedHold(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
@@ -1067,7 +1067,7 @@ func (s *QNTXServer) collectedHold(ctx context.Context, sent sigil.Sent) (any, *
 	}
 	until, err := time.Parse(time.RFC3339, strings.TrimSpace(sent["until"]))
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "until", Says: "until is a moment, as RFC3339, and this said " + sent["until"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "until", Says: governance.Say("until-is-a-moment-as-rfc3339-and", "sent", sent["until"])}
 	}
 	did, refused := s.collectedNamed(sent["to"])
 	if refused != nil {
@@ -1101,7 +1101,7 @@ func (s *QNTXServer) collectedRelease(ctx context.Context, sent sigil.Sent) (any
 	// ids that name nothing are no way to say everything: left out says that.
 	only := idsOf(sent["ids"])
 	if sent["ids"] != "" && len(only) != len(strings.Split(sent["ids"], ",")) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "ids", Says: "ids names each thing said that goes, separated by commas, and this names nothing in one of its places: leave it out to release everything that waits"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "ids", Says: governance.Say("ids-names-each-thing-said-that-goes")}
 	}
 	if sent["drawn"] != "" {
 		as, refused := s.stillAsDrawn(did, sent["to"], sent["drawn"])
@@ -1182,7 +1182,7 @@ func (s *QNTXServer) collectedCancel(ctx context.Context, sent sigil.Sent) (any,
 	defer kept.settling.Unlock()
 	id := strings.TrimSpace(sent["id"])
 	if id == "" && sent["id"] != "" {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "id", Says: "id names one thing said, and this is nothing but space: leave it out to cancel everything that waits"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "id", Says: governance.Say("id-names-one-thing-said-and-this")}
 	}
 	kept.mu.Lock()
 	held, err := kept.read()
@@ -1196,7 +1196,7 @@ func (s *QNTXServer) collectedCancel(ctx context.Context, sent sigil.Sent) (any,
 	called := held[did].Called
 	canceled := slices.DeleteFunc(slices.Clone(held[did].Waiting), func(one collectedSaid) bool { return id != "" && one.ID != id })
 	if id != "" && len(canceled) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: "nothing that waits for " + sent["to"] + " is " + id}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: governance.Say("nothing-that-waits-for-is", "sent", sent["to"], "id", id)}
 	}
 	// Each Task ends canceled before the thing said is let go of: one that did
 	// not end keeps what it was said as waiting, to be canceled again.
@@ -1205,8 +1205,8 @@ func (s *QNTXServer) collectedCancel(ctx context.Context, sent sigil.Sent) (any,
 		if one.Task == "" {
 			continue
 		}
-		if err := s.endTask(lines, one.Task, a2asdk.TaskStateCanceled, did, "", "", "a person canceled it before it was delivered to "+called); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "Task " + one.Task + " did not end canceled, so what it was said as still waits: " + err.Error()}
+		if err := s.endTask(lines, one.Task, a2asdk.TaskStateCanceled, did, "", "", governance.Say("a-person-canceled-it-before-it-was", "called", called)); err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("task-did-not-end-canceled-so-what", "task", one.Task, "error", err.Error())}
 		}
 	}
 	if err := kept.change(func(held map[string]*collectedFor) error {
@@ -1253,7 +1253,7 @@ func (s *QNTXServer) collectedEdit(ctx context.Context, sent sigil.Sent) (any, *
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if !found {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: "nothing that waits for " + sent["to"] + " is " + sent["id"]}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: governance.Say("nothing-that-waits-for-is-2", "sent", sent["to"], "sent2", sent["id"])}
 	}
 	return s.collectedList(ctx, sent)
 }

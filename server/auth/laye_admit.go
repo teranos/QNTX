@@ -9,6 +9,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "CAN WE PLEASE STOP EXPECTING AN AGENT TO REQUEST IT OWN PERMISSIONS AND ALSO BE PERFECT?"
@@ -32,7 +34,7 @@ type layeAdmit struct {
 
 func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, layeAdmitPath+" answers POST", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("answers-post", "laye-admit-path", layeAdmitPath), nil)
 		return
 	}
 	now := time.Now()
@@ -42,27 +44,27 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	}
 	var asked layeAdmit
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "laye asks {person, peer, did, label}", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("laye-asks-person-peer-did-label"), shown{err})
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.DID) == "" || strings.TrimSpace(asked.Label) == "" {
-		h.writeError(w, r, http.StatusBadRequest, "person, peer, did and label are each named", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("person-peer-did-and-label-are-each"), nil)
 		return
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "who approved it was not read", shown{err})
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("who-approved-it-was-not-read"), shown{err})
 		return
 	} else {
 		asked.Person = route
 	}
 	if h.levelOf(asked.Person) != LevelRoot {
-		h.writeError(w, r, http.StatusForbidden, asked.Person+" is not ROOT here, and admitting a key is ROOT's", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("is-not-root-here-and-admitting-a-2", "person", asked.Person), nil)
 		return
 	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeError(w, r, http.StatusNotFound, "no peer is called "+asked.Peer, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-2", "peer", asked.Peer), nil)
 		return
 	}
 	// 「[Opus 5.5] The person is carried at their own level, ROOT; the peer holds the key as them.」
@@ -76,7 +78,7 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "admit a key laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusBadGateway, peer.Label+" did not answer", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("did-not-answer-2", "label", peer.Label), shown{err})
 		return
 	}
 	h.logger.Infow("A key approved at laye was admitted on a peer",

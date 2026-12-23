@@ -81,7 +81,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 		if kept, held := read[at]; held {
 			var holder heldName
 			if err := json.Unmarshal(kept.Value, &holder); err != nil {
-				return "", &protocol.Refusal{Why: sigil.Failed, Says: "what " + at + " holds does not read: " + err.Error()}
+				return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-holds-does-not-read", "at", at, "error", err.Error())}
 			}
 			if holder.DID == did && holder.Name == name {
 				return name, nil
@@ -92,7 +92,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 			if holder.DID != did {
 				if !revoked(holder.DID) {
 					return "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "name",
-						Says: governance.Say("name-taken", "name", strconv.Quote(name))}
+						Says: governance.Say("is-taken-another-agent-holds-it-ask", "name", strconv.Quote(name))}
 				}
 				theirs := namedAt + holder.DID
 				was, err := l.names.read(theirs)
@@ -134,7 +134,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 		// Another wrote between the reading and the writing.
 	}
 	return "", &protocol.Refusal{Why: sigil.Failed,
-		Says: strconv.Quote(name) + " was asked for by others as often as this asked " + strconv.Itoa(nameTries) + " times; ask again"}
+		Says: governance.Say("was-asked-for-by-others-as-often", "name", strconv.Quote(name), "name-tries", strconv.Itoa(nameTries))}
 }
 
 func (l *layeNames) seed(did, name, given string, at time.Time) (bool, error) {

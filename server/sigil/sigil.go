@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 )
@@ -219,7 +220,7 @@ func Read(sigil *protocol.Sigil, arrived map[string]any) (Sent, *protocol.Refusa
 			raw, err := json.Marshal(value)
 			if err != nil || len(raw) == 0 || raw[0] != '[' {
 				return nil, &protocol.Refusal{Why: Invalid, Param: param.GetName(),
-					Says: sigil.GetName() + " takes " + param.GetName() + " as a list, and what was sent is not one."}
+					Says: governance.Say("takes-as-a-list-and-what-was", "sigil", sigil.GetName(), "param", param.GetName())}
 			}
 			sent[param.GetName()] = string(raw)
 			continue
@@ -237,12 +238,12 @@ func Read(sigil *protocol.Sigil, arrived map[string]any) (Sent, *protocol.Refusa
 			read = strconv.Itoa(v)
 		default:
 			return nil, &protocol.Refusal{Why: Invalid, Param: param.GetName(),
-				Says: sigil.GetName() + " takes " + param.GetName() + " as " + kindInWords(param.GetKind()) + ", and what was sent is not."}
+				Says: governance.Say("takes-as-and-what-was-sent-is", "sigil", sigil.GetName(), "param", param.GetName(), "kind", kindInWords(param.GetKind()))}
 		}
 		if param.GetKind() == Count && read != "" {
 			if n, err := strconv.Atoi(read); err != nil || n < 0 {
 				return nil, &protocol.Refusal{Why: Invalid, Param: param.GetName(),
-					Says: sigil.GetName() + " takes " + param.GetName() + " as a count, and " + read + " is not one."}
+					Says: governance.Say("takes-as-a-count-and-is-not", "sigil", sigil.GetName(), "param", param.GetName(), "read", read)}
 			}
 		}
 		sent[param.GetName()] = read
@@ -270,15 +271,14 @@ func Refuses(sigil *protocol.Sigil, sent Sent) *protocol.Refusal {
 			if !param.GetRequired() {
 				continue
 			}
-			says := sigil.GetName() + " needs " + param.GetName() + ": " + param.GetSays()
+			says := governance.Say("needs", "sigil", sigil.GetName(), "param", param.GetName(), "says", param.GetSays())
 			if len(param.GetOneOf()) > 0 {
-				says += " One of " + strings.Join(param.GetOneOf(), ", ") + "."
+				says += governance.Say("one-of", "one-of", strings.Join(param.GetOneOf(), ", "))
 			}
 			return &protocol.Refusal{Why: Missing, Param: param.GetName(), Says: says}
 		}
 		if len(param.GetOneOf()) > 0 && !slices.Contains(param.GetOneOf(), value) {
-			return &protocol.Refusal{Why: NotOneOf, Param: param.GetName(), Says: sigil.GetName() + " takes " + param.GetName() +
-				" as one of " + strings.Join(param.GetOneOf(), ", ") + ", and " + value + " is not one."}
+			return &protocol.Refusal{Why: NotOneOf, Param: param.GetName(), Says: governance.Say("takes-as-one-of-and-is-not", "sigil", sigil.GetName(), "param", param.GetName(), "one-of", strings.Join(param.GetOneOf(), ", "), "value", value)}
 		}
 	}
 	return nil

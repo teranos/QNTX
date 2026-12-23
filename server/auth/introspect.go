@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // Introspection (RFC 7662): a node asks this node whether a token it was
@@ -34,27 +36,27 @@ type introspection struct {
 // it (§2.2), the same answer as a token nobody issued.
 func (h *Handler) handleIntrospect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return
 	}
 	if r.PostForm.Get("client_assertion_type") != clientAssertionType {
-		h.writeError(w, r, http.StatusUnauthorized, "a node asks by signing as its did:key, and this carried no client assertion", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-node-asks-by-signing-as-its"), nil)
 		return
 	}
 	asked, err := h.assertedClient(r.PostForm, time.Now())
 	if err != nil {
 		h.logger.Infow("Introspection refused", "client", r.PostFormValue("client_id"), "error", err)
-		h.writeError(w, r, http.StatusUnauthorized, "the asking node did not prove itself", err)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-asking-node-did-not-prove-itself"), err)
 		return
 	}
 	// The assertion verified against a client, so the token store answered.
 	asker, ok := h.clientByDID(asked.GetID())
 	if !ok || !asker.Node {
-		h.writeError(w, r, http.StatusUnauthorized, "only a node asks about tokens", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("only-a-node-asks-about-tokens"), nil)
 		return
 	}
 	grant, live := h.tokens.Lookup(sha256Hex(r.PostForm.Get("token")))

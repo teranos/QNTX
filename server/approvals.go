@@ -379,7 +379,7 @@ func (s *QNTXServer) approvalsSignum() sigil.Signum {
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every pull request that waits on ROOT, newest first: its checks, and what stands on it.",
+					Does:   governance.Say("approvals-list"),
 					Answer: "protocol.Approvals",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: approvalsPath},
 				},
@@ -416,19 +416,19 @@ func aToken(admitted auth.Admission) bool {
 // because a tool reaches it and the agent reaches every tool.
 func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, approvalsAnswerPath+" answers POST, and this was "+r.Method)
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-post-and-this-was", "approvals-answer-path", approvalsAnswerPath, "method", r.Method))
 		return
 	}
 	admitted, ok := auth.AdmissionFrom(r.Context())
 	switch {
 	case !ok:
-		writeError(w, http.StatusUnauthorized, "an approval is answered by the logged-in human, and nobody is logged in")
+		writeError(w, http.StatusUnauthorized, governance.Say("an-approval-is-answered-by-the-logged"))
 		return
 	case aToken(admitted):
-		writeError(w, http.StatusForbidden, governance.Say("approval-answered-by", "who", admitted.ActsAs()))
+		writeError(w, http.StatusForbidden, governance.Say("an-approval-is-answered-by-the-logged-2", "admitted", admitted.ActsAs()))
 		return
 	case !admitted.IsRoot():
-		writeError(w, http.StatusForbidden, "approvals are ROOT's, and this session is "+admitted.LevelName())
+		writeError(w, http.StatusForbidden, governance.Say("approvals-are-roots-and-this-session-is", "level-name", admitted.LevelName()))
 		return
 	}
 	var sent struct {
@@ -438,12 +438,12 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 		Said    string `json:"said"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
-		writeError(w, http.StatusBadRequest, "what was sent is not a JSON object naming subject, sha, option and said: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("what-was-sent-is-not-a-json", "error", err.Error()))
 		return
 	}
 	says, known := approvalSays[sent.Option]
 	if !known || !slices.Contains(says, sent.Said) {
-		writeError(w, http.StatusBadRequest, "no press says "+strconv.Quote(sent.Said)+" of "+strconv.Quote(sent.Option))
+		writeError(w, http.StatusBadRequest, governance.Say("no-press-says-of", "said", strconv.Quote(sent.Said), "option", strconv.Quote(sent.Option)))
 		return
 	}
 	open, err := s.openApprovals()
@@ -453,16 +453,16 @@ func (s *QNTXServer) HandleApprovalAnswer(w http.ResponseWriter, r *http.Request
 	}
 	i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == sent.Subject })
 	if i < 0 {
-		writeError(w, http.StatusNotFound, sent.Subject+" waits on nobody")
+		writeError(w, http.StatusNotFound, governance.Say("waits-on-nobody", "subject", sent.Subject))
 		return
 	}
 	st := open[i]
 	if st.sha != sent.Sha {
-		writeError(w, http.StatusConflict, sent.Subject+" moved: it waits at "+st.sha+", and the press was about "+sent.Sha)
+		writeError(w, http.StatusConflict, governance.Say("moved-it-waits-at-and-the-press", "subject", sent.Subject, "sha", st.sha, "sha2", sent.Sha))
 		return
 	}
 	if !st.presented() {
-		writeError(w, http.StatusConflict, sent.Subject+" cannot be decided until every check on "+st.sha+" has passed")
+		writeError(w, http.StatusConflict, governance.Say("cannot-be-decided-until-every-check-on", "subject", sent.Subject, "sha", st.sha))
 		return
 	}
 	// A merge that waits on main's CI asks GitHub how main is before the press

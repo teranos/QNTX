@@ -314,17 +314,17 @@ type anAsking struct {
 func agentNamespaceOf(ctx context.Context, sent sigil.Sent) (anAsking, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return anAsking{}, &protocol.Refusal{Why: sigil.Failed, Says: "a namespace's agent is asked for through the gate, and this asking came through none"}
+		return anAsking{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("a-namespaces-agent-is-asked-for-through")}
 	}
 	namespace := sent["namespace"]
 	if namespace == "" {
-		return anAsking{}, &protocol.Refusal{Why: sigil.Missing, Param: "namespace", Says: "namespace is required"}
+		return anAsking{}, &protocol.Refusal{Why: sigil.Missing, Param: "namespace", Says: governance.Say("namespace-is-required")}
 	}
 	if namespace == auth.NamespaceSystem {
-		return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Param: "namespace", Says: "system has no agent of its own: the Node Agent is the node's (claude say)"}
+		return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Param: "namespace", Says: governance.Say("system-has-no-agent-of-its-own")}
 	}
 	if !admitted.MayActIn(namespace) {
-		return anAsking{}, &protocol.Refusal{Why: sigil.NotFound, Param: "namespace", Says: "no namespace " + namespace + " that you act in"}
+		return anAsking{}, &protocol.Refusal{Why: sigil.NotFound, Param: "namespace", Says: governance.Say("no-namespace-that-you-act-in", "namespace", namespace)}
 	}
 	return anAsking{admitted: admitted, namespace: namespace}, nil
 }
@@ -350,11 +350,11 @@ func (s *QNTXServer) namespaceAgent(ctx context.Context, sent sigil.Sent) (anAge
 		return anAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if !set {
-		return anAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: namespace + " opted into no agent: set one with agents set"}
+		return anAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("opted-into-no-agent-set-one-with", "namespace", namespace)}
 	}
 	// "Arrange for Claude Code to be held when a namespace Claude agent needs it" — "Yes"
 	if _, err := s.claudeCode(); err != nil {
-		return anAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no Claude Code to run the agent of " + namespace + " in: " + err.Error()}
+		return anAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-holds-no-claude-code-to", "namespace", namespace, "error", err.Error())}
 	}
 	agent, refused := s.holdNamespaceAgent(namespace, line.spec.Model, line.setBy)
 	return anAgentHeld{agent: agent, line: line}, refused
@@ -379,7 +379,7 @@ func (s *QNTXServer) namespacePiAgent(ctx context.Context, sent sigil.Sent) (aPi
 			return aPiAgentHeld{}, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
 		if !set {
-			return aPiAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: namespace + " opted into no agent in Pi: set one with agents set, harness pi"}
+			return aPiAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("opted-into-no-agent-in-pi-set", "namespace", namespace)}
 		}
 		if s.harnessHeldBy("pi") == nil {
 			return aPiAgentHeld{}, piIsOff()
@@ -410,7 +410,7 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 		return held, nil
 	}
 	if s.nodeDID == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no key of its own to derive the agent of " + namespace + " from"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-key-of-its", "namespace", namespace)}
 	}
 	home, err := s.agentHome(namespace, model)
 	if err != nil {
@@ -418,7 +418,7 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 	}
 	agent, err := s.clustersAgent(s.nodeDID.PrivateKey, namespace, purpose, home)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no key of its own: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-has-no-key-of", "namespace", namespace, "error", err.Error())}
 	}
 	agent.namespace, agent.called = namespace, "the agent of "+namespace
 	if agent.login, err = s.loginHome(namespace); err != nil {
@@ -428,14 +428,14 @@ func (s *QNTXServer) holdNamespaceAgent(namespace, model, setBy string) (*rootAg
 	// auth has no gate to hold it, and would admit it as the node's one caller,
 	// everywhere: it runs no namespace agent.
 	if s.authHandler == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node runs without auth, so nothing would keep the agent of " + namespace + " in " + namespace + ": it runs none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-runs-without-auth-so-nothing", "namespace", namespace)}
 	}
 	grant, err := s.authHandler.NamespaceAgentGrant(agent.did, purpose, setBy, namespace)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " speaks for nobody, so it would reach none of the node's sigils: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-speaks-for-nobody-so", "namespace", namespace, "error", err.Error())}
 	}
 	if err := s.openDoor(agent, grant, home); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " has no door to the node: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-has-no-door-to", "namespace", namespace, "error", err.Error())}
 	}
 	held := s.namespaceAgents.hold(purpose, agent)
 	// It runs under ground as the Node Agent does: its ground built in its home (ADR-050).
@@ -496,7 +496,7 @@ func (s *QNTXServer) mayHandle(admitted auth.Admission, namespace, what string) 
 	}
 	known := s.held.Known()
 	if known == nil {
-		return &protocol.Refusal{Why: sigil.NotAllowed, Says: "this node keeps no namespace definitions, so " + what + " by ROOT or SUPER alone"}
+		return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("this-node-keeps-no-namespace-definitions-so", "what", what)}
 	}
 	listed, err := known.List()
 	if err != nil {
@@ -509,7 +509,7 @@ func (s *QNTXServer) mayHandle(admitted auth.Admission, namespace, what string) 
 	if found.Definition != nil && found.Definition.Owner != "" && found.Definition.Owner == admitted.Identity {
 		return nil
 	}
-	return &protocol.Refusal{Why: sigil.NotAllowed, Says: what + " by its owner, ROOT or SUPER"}
+	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("by-its-owner-root-or-super", "what", what)}
 }
 
 // agentsSignum is the namespace agent's sigils: set, am, login, say and session,
@@ -517,11 +517,11 @@ func (s *QNTXServer) mayHandle(admitted auth.Admission, namespace, what string) 
 func (s *QNTXServer) agentsSignum() sigil.Signum {
 	h := s.claudeHarness()
 	at := "/api/agents/{namespace}"
-	namespace := &protocol.Param{Name: "namespace", Required: true, Says: "The namespace whose agent this is."}
+	namespace := &protocol.Param{Name: "namespace", Required: true, Says: governance.Say("agents-namespace")}
 	with := func(params ...*protocol.Param) []*protocol.Param {
 		return append([]*protocol.Param{namespace}, params...)
 	}
-	harness := &protocol.Param{Name: "harness", Required: true, OneOf: []string{agentLineClaude, agentLinePi, agentLineCodex}, Says: "The harness it runs in: claude, pi or codex. A namespace holds an agent in each."}
+	harness := &protocol.Param{Name: "harness", Required: true, OneOf: []string{agentLineClaude, agentLinePi, agentLineCodex}, Says: governance.Say("agents-harness")}
 	login := s.loginSigil()
 	login.sigil.Takes = with(login.sigil.Takes...)
 	login.sigil.Http = &protocol.Endpoint{Method: http.MethodPost, Path: at + "/login"}
@@ -529,29 +529,29 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "agents",
-			Description: "The namespace agent: a common agent of the namespace it is opted into, shared by everyone who has reach on it, on its own sign-in.",
+			Description: governance.Say("agents"),
 			Tags:        []string{"agent", "namespaces"},
 			Oasf:        []string{"ai_ml_engineering/agent_orchestration/multi_agent_coordination"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "set",
-					Does: "Opts the namespace into an agent: the model it is, and how it runs. Set by the namespace's owner, ROOT or SUPER. A different model is a different agent.",
+					Does: governance.Say("agents-set"),
 					Takes: with(
 						harness,
-						&protocol.Param{Name: "model", Required: true, Says: "The model it is: Claude's full name in Claude Code, the provider model id in Pi or Codex."},
-						&protocol.Param{Name: "effort", Says: "In Claude Code, the effort it runs at: medium, high, xhigh or max."},
-						&protocol.Param{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: "In Claude Code, the permission mode it runs in when whoever speaks names none."},
-						&protocol.Param{Name: "allow", Says: "In Claude Code, the tools it may use without being asked, by Claude Code's own names, comma-separated."},
-						&protocol.Param{Name: "sandbox", OneOf: appcfg.CodexSandboxes, Says: "In Codex, the explicitly selected sandbox."},
-						&protocol.Param{Name: "thinking", OneOf: appcfg.ThinkingLevels, Says: "In Pi, the thinking level it runs at."},
-						&protocol.Param{Name: "provider", OneOf: piProviderNames(), Says: "In Pi, the provider its model calls are made at, on the namespace's key of that name (keys set)."},
+						&protocol.Param{Name: "model", Required: true, Says: governance.Say("agents-set-model")},
+						&protocol.Param{Name: "effort", Says: governance.Say("agents-set-effort")},
+						&protocol.Param{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: governance.Say("agents-set-permission-mode")},
+						&protocol.Param{Name: "allow", Says: governance.Say("agents-set-allow")},
+						&protocol.Param{Name: "sandbox", OneOf: appcfg.CodexSandboxes, Says: governance.Say("agents-set-sandbox")},
+						&protocol.Param{Name: "thinking", OneOf: appcfg.ThinkingLevels, Says: governance.Say("agents-set-thinking")},
+						&protocol.Param{Name: "provider", OneOf: piProviderNames(), Says: governance.Say("agents-set-provider")},
 					),
 					Answer: "protocol.NamespaceAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at},
 				},
 				{
 					Name:   "am",
-					Does:   "Who the namespace's agent is and how it runs, in the harness named.",
+					Does:   governance.Say("agents-am"),
 					Takes:  with(harness),
 					Answer: "protocol.NamespaceAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at},
@@ -559,14 +559,14 @@ func (s *QNTXServer) agentsSignum() sigil.Signum {
 				login.sigil,
 				{
 					Name:   "say",
-					Does:   "Says something to the namespace's agent and gives what it answered. One session that continues, shared by everyone who has reach on the namespace, written down in the namespace by the agent as it goes. A picture attached travels by its file id (ADR-054).",
-					Takes:  with(append([]*protocol.Param{harness, {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, h.sayTakes...)...),
+					Does:   governance.Say("agents-say"),
+					Takes:  with(append([]*protocol.Param{harness, {Name: "says", Required: true, Says: governance.Say("agents-say-says")}, screenshotParam()}, h.sayTakes...)...),
 					Answer: "protocol.NamespaceAgentSaid",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at + "/say"},
 				},
 				{
 					Name:   "session",
-					Does:   "The namespace agent's one session in the harness named, whole: everything said to it there by whoever said it, as a transcript.",
+					Does:   governance.Say("agents-session"),
 					Takes:  with(harness, lastParam()),
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at + "/session"},
@@ -594,7 +594,7 @@ func (s *QNTXServer) agentsSet(ctx context.Context, sent sigil.Sent) (any, *prot
 	}
 	model, err := named.TextOf("model", strings.TrimSpace(sent["model"]))
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "model", Says: err.Error() + ": the agent is the model named, and nothing stands in for it"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "model", Says: governance.Say("the-agent-is-the-model-named-and", "error", err.Error())}
 	}
 	switch sent["harness"] {
 	case agentLineCodex:
@@ -611,14 +611,14 @@ func (s *QNTXServer) agentsSet(ctx context.Context, sent sigil.Sent) (any, *prot
 func (s *QNTXServer) setClaudeAgent(ctx context.Context, sent sigil.Sent, admitted auth.Admission, namespace, model string) (any, *protocol.Refusal) {
 	level, err := named.TextOf("effort", strings.TrimSpace(sent["effort"]))
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "effort", Says: err.Error() + ": an agent in Claude Code runs at the effort named"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "effort", Says: governance.Say("an-agent-in-claude-code-runs-at", "error", err.Error())}
 	}
 	if effort.Low(level.String()) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "effort", Says: "nothing on this node runs below effort " + effort.Least + ": " + level.String() + " is not run"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "effort", Says: governance.Say("nothing-on-this-node-runs-below-effort", "least", effort.Least, "level", level.String())}
 	}
 	mode, err := named.TextOf("permission_mode", sent["permission_mode"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "permission_mode", Says: err.Error() + ": an agent in Claude Code runs in the permission mode named"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "permission_mode", Says: governance.Say("an-agent-in-claude-code-runs-in", "error", err.Error())}
 	}
 	spec := agentSpec{Model: model, Effort: level.String(), Mode: mode.String(), Allow: []string{}}
 	for _, tool := range strings.Split(sent["allow"], ",") {
@@ -638,14 +638,14 @@ func (s *QNTXServer) setClaudeAgent(ctx context.Context, sent sigil.Sent, admitt
 func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namespace, model string) (any, *protocol.Refusal) {
 	thinking, err := named.TextOf("thinking", sent["thinking"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "thinking", Says: err.Error() + ": an agent in Pi runs at the thinking level named"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "thinking", Says: governance.Say("an-agent-in-pi-runs-at-the", "error", err.Error())}
 	}
 	if effort.Low(thinking.String()) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "thinking", Says: "nothing on this node thinks below " + effort.Least + ": " + thinking.String() + " is not run"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "thinking", Says: governance.Say("nothing-on-this-node-thinks-below-is", "least", effort.Least, "thinking", thinking.String())}
 	}
 	provider, err := named.TextOf("provider", sent["provider"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "provider", Says: err.Error() + ": an agent in Pi makes its model calls at the provider named, on the namespace's key of that name"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "provider", Says: governance.Say("an-agent-in-pi-makes-its-model", "error", err.Error())}
 	}
 	node, err := named.Pointed("this node's key, which the agent of "+namespace+" is derived from,", s.nodeDID)
 	if err != nil {
@@ -657,7 +657,7 @@ func (s *QNTXServer) setPiAgent(sent sigil.Sent, admitted auth.Admission, namesp
 	}
 	agent, err := s.clustersAgent(node.PrivateKey, namespace, agentPurpose(namespace, model), home)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + namespace + " in Pi has no key of its own: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-in-pi-has-no", "namespace", namespace, "error", err.Error())}
 	}
 	if err := s.setAgentLine(admitted, namespace, agentLinePi, map[string]any{"model": model, "thinking": thinking.String(), "provider": provider.String()}); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
@@ -675,7 +675,7 @@ func (s *QNTXServer) agentsAm(ctx context.Context, sent sigil.Sent) (any, *proto
 		return then(held, refused, func(held anAgentHeld) (any, *protocol.Refusal) {
 			am, isClaude := s.amOf(s.claudeHarness(), held.agent, held.line.spec).(*protocol.ClaudeAm)
 			if !isClaude {
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the namespace agent in " + held.agent.namespace + " did not answer as Claude Code"}
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-agent-in-did-not-answer", "namespace", held.agent.namespace)}
 			}
 			return &protocol.NamespaceAgentAm{Namespace: held.agent.namespace, SetBy: held.line.setBy, Agent: am}, nil
 		})
@@ -684,7 +684,7 @@ func (s *QNTXServer) agentsAm(ctx context.Context, sent sigil.Sent) (any, *proto
 		return then(held, refused, func(held aPiAgentHeld) (any, *protocol.Refusal) {
 			am, isPi := s.amOf(s.namespacePiHarness(held), held.agent, agentSpec{}).(*protocol.PiAm)
 			if !isPi {
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the namespace agent in " + held.agent.namespace + " did not answer as Pi"}
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-agent-in-did-not-answer-2", "namespace", held.agent.namespace)}
 			}
 			return &protocol.NamespaceAgentAm{Namespace: held.agent.namespace, SetBy: held.line.setBy, Pi: am}, nil
 		})
@@ -713,7 +713,7 @@ func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *prot
 			return then(answer, refused, func(answer any) (any, *protocol.Refusal) {
 				said, isClaude := answer.(*protocol.ClaudeSaid)
 				if !isClaude {
-					return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the namespace agent in " + held.agent.namespace + " did not answer as Claude Code"}
+					return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-agent-in-did-not-answer", "namespace", held.agent.namespace)}
 				}
 				return &protocol.NamespaceAgentSaid{Claude: said}, nil
 			})
@@ -725,7 +725,7 @@ func (s *QNTXServer) agentsSay(ctx context.Context, sent sigil.Sent) (any, *prot
 			return then(answer, refused, func(answer any) (any, *protocol.Refusal) {
 				said, isPi := answer.(*protocol.PiSaid)
 				if !isPi {
-					return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the namespace agent in " + held.agent.namespace + " did not answer as Pi"}
+					return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-agent-in-did-not-answer-2", "namespace", held.agent.namespace)}
 				}
 				return &protocol.NamespaceAgentSaid{Pi: said}, nil
 			})
@@ -757,7 +757,7 @@ func (s *QNTXServer) agentsSession(ctx context.Context, sent sigil.Sent) (any, *
 
 // notANamespaceHarness refuses an unknown namespace harness.
 func notANamespaceHarness(sent sigil.Sent) *protocol.Refusal {
-	return &protocol.Refusal{Why: sigil.NotOneOf, Param: "harness", Says: "harness is claude, pi or codex, and " + sent["harness"] + " is not one of them"}
+	return &protocol.Refusal{Why: sigil.NotOneOf, Param: "harness", Says: governance.Say("harness-is-claude-pi-or-codex-and", "sent", sent["harness"])}
 }
 
 // namespacePiHarness is Pi as a namespace's agent runs in it: its session and
@@ -779,5 +779,5 @@ func (s *QNTXServer) namespacePiHarness(held aPiAgentHeld) *harness {
 }
 
 func notAHarness(hs []*harness, sent sigil.Sent) *protocol.Refusal {
-	return &protocol.Refusal{Why: sigil.NotOneOf, Param: "harness", Says: "Node Agent harness is one of " + strings.Join(harnessNames(hs), ", ") + ", got " + sent["harness"]}
+	return &protocol.Refusal{Why: sigil.NotOneOf, Param: "harness", Says: governance.Say("node-agent-harness-is-one-of-got", "hs", strings.Join(harnessNames(hs), ", "), "sent", sent["harness"])}
 }

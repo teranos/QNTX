@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/teranos/QNTX/ats"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
 	errors "github.com/teranos/sacred-error"
@@ -26,7 +27,7 @@ func (s *QNTXServer) footing(admitted auth.Admission, namespace string) (int, st
 	if errors.As(err, &notServed) || errors.As(err, &ambiguous) {
 		return http.StatusNotFound, err.Error()
 	}
-	return http.StatusInternalServerError, "could not tell whether " + namespace + " may be stood in: " + err.Error()
+	return http.StatusInternalServerError, governance.Say("could-not-tell-whether-may-be-stood", "namespace", namespace, "error", err.Error())
 }
 
 // storeFor returns the attestation store this request acts in.

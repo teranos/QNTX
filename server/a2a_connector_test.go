@@ -72,7 +72,7 @@ func TestAConnectorPressesNothingOfWhatWaits(t *testing.T) {
 		refused := aPersonsToSay(asConnector, press)
 		require.NotNil(t, refused, "a connector's %s was let through", press)
 		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), press)
-		assert.Contains(t, refused.GetSays(), governance.Say("collected-through-a-connector", "what", press), press)
+		assert.Contains(t, refused.GetSays(), governance.Say("collected-through-a-connector", "does", press), press)
 	}
 	assert.Nil(t, aPersonsToSay(asAPerson(), "release"), "a person's own press was refused")
 }

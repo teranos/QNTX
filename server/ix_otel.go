@@ -28,6 +28,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 	colmetricspb "go.opentelemetry.io/proto/otlp/collector/metrics/v1"
@@ -96,7 +97,7 @@ func (s *QNTXServer) HandleIxOtel(w http.ResponseWriter, r *http.Request) {
 			return answer, nil
 		})
 	default:
-		otlpRefuse(w, s, encoding, http.StatusNotFound, fmt.Sprintf("ix/otel takes %s and %s, and %s is no signal it takes", ixOtelTraces, ixOtelMetrics, r.URL.Path))
+		otlpRefuse(w, s, encoding, http.StatusNotFound, governance.Say("ix-otel-takes-and-and-is-no", "ix-otel-traces", fmt.Sprintf("%s", ixOtelTraces), "ix-otel-metrics", fmt.Sprintf("%s", ixOtelMetrics), "path", fmt.Sprintf("%s", r.URL.Path)))
 	}
 }
 
@@ -106,12 +107,12 @@ func (s *QNTXServer) takeIn(w http.ResponseWriter, r *http.Request, encoding str
 	keep func(auth.Admission, ats.AttestationStore, proto.Message) (proto.Message, error)) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		otlpRefuse(w, s, encoding, http.StatusMethodNotAllowed, "an OTLP/HTTP export is a POST")
+		otlpRefuse(w, s, encoding, http.StatusMethodNotAllowed, governance.Say("an-otlp-http-export-is-a-post"))
 		return
 	}
 	if encoding == "" {
 		otlpRefuse(w, s, otlpProtobuf, http.StatusUnsupportedMediaType,
-			fmt.Sprintf("ix/otel reads %s and %s, and this body is %q", otlpProtobuf, otlpJSON, r.Header.Get("Content-Type")))
+			governance.Say("ix-otel-reads-and-and-this-body", "otlp-protobuf", fmt.Sprintf("%s", otlpProtobuf), "otlp-json", fmt.Sprintf("%s", otlpJSON), "", fmt.Sprintf("%q", r.Header.Get("Content-Type"))))
 		return
 	}
 	body, code, err := otlpBody(r, ixOtelBodyMost)
@@ -120,7 +121,7 @@ func (s *QNTXServer) takeIn(w http.ResponseWriter, r *http.Request, encoding str
 		return
 	}
 	if err := otlpDecode(encoding, body, export); err != nil {
-		otlpRefuse(w, s, encoding, http.StatusBadRequest, fmt.Sprintf("the body is no %s: %v", export.ProtoReflect().Descriptor().Name(), err))
+		otlpRefuse(w, s, encoding, http.StatusBadRequest, governance.Say("the-body-is-no", "descriptor", fmt.Sprintf("%s", export.ProtoReflect().Descriptor().Name()), "err", fmt.Sprintf("%v", err)))
 		return
 	}
 	store, err := s.storeFor(r)

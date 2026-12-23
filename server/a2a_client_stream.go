@@ -12,6 +12,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
 	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
 	"github.com/a2aproject/a2a-go/v2/a2apb/v1/pbconv"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -75,7 +76,7 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 		}
 		method := pinned.service.Methods().ByName(protoreflect.Name(op.rpc))
 		if method == nil {
-			writeError(w, http.StatusInternalServerError, "the pinned A2AService has no "+op.rpc)
+			writeError(w, http.StatusInternalServerError, governance.Say("the-pinned-a2aservice-has-no", "rpc", op.rpc))
 			return
 		}
 		described := &protocol.Sigil{Name: op.rpc, Takes: a2aTakes(method, pinned.says)}
@@ -87,11 +88,11 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 			}
 		case http.MethodPost:
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, nodeBodyMost)).Decode(&arrived); err != nil {
-				writeError(w, http.StatusBadRequest, op.rpc+" takes a JSON object, and what was sent is not one: "+err.Error())
+				writeError(w, http.StatusBadRequest, governance.Say("takes-a-json-object-and-what-was", "rpc", op.rpc, "error", err.Error()))
 				return
 			}
 		default:
-			writeError(w, http.StatusMethodNotAllowed, op.rpc+" is asked with GET or POST")
+			writeError(w, http.StatusMethodNotAllowed, governance.Say("is-asked-with-get-or-post", "rpc", op.rpc))
 			return
 		}
 		refused := func(refusal *protocol.Refusal) { writeError(w, sigil.Status(refusal), refusal.GetSays()) }
@@ -107,7 +108,7 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 		}
 		request := op.request()
 		if err := protojson.Unmarshal(said, request); err != nil {
-			refused(&protocol.Refusal{Why: sigil.Invalid, Says: "what was sent is no " + string(method.Input().FullName()) + ": " + err.Error()})
+			refused(&protocol.Refusal{Why: sigil.Invalid, Says: governance.Say("what-was-sent-is-no", "full-name", string(method.Input().FullName()), "error", err.Error())})
 			return
 		}
 		ctx, span := a2aTracer().Start(withA2ASaid(r.Context()), "a2a."+op.rpc, trace.WithSpanKind(trace.SpanKindClient),
@@ -124,12 +125,12 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 		events, err := op.call(ctx, client, request)
 		if err != nil {
 			span.SetStatus(codes.Error, err.Error())
-			refused(&protocol.Refusal{Why: sigil.Invalid, Says: "what was sent is no " + string(method.Input().FullName()) + ": " + err.Error()})
+			refused(&protocol.Refusal{Why: sigil.Invalid, Says: governance.Say("what-was-sent-is-no", "full-name", string(method.Input().FullName()), "error", err.Error())})
 			return
 		}
 		flusher, ok := w.(http.Flusher)
 		if !ok {
-			writeError(w, http.StatusInternalServerError, "streaming not supported")
+			writeError(w, http.StatusInternalServerError, governance.Say("streaming-not-supported"))
 			return
 		}
 
@@ -141,7 +142,7 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
-			refused(&protocol.Refusal{Why: sigil.Failed, Says: agent + " answered " + op.rpc + ": " + err.Error()})
+			refused(&protocol.Refusal{Why: sigil.Failed, Says: governance.Say("answered", "agent", agent, "rpc", op.rpc, "error", err.Error())})
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -184,12 +185,12 @@ func (s *QNTXServer) a2aStreamed(op a2aStream) http.HandlerFunc {
 			if err != nil {
 				span.RecordError(err)
 				span.SetStatus(codes.Error, err.Error())
-				write("refusal", &protocol.Refusal{Why: sigil.Failed, Says: agent + " answered " + op.rpc + ": " + err.Error()})
+				write("refusal", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("answered", "agent", agent, "rpc", op.rpc, "error", err.Error())})
 				return
 			}
 			answered, notOne := pbconv.ToProtoStreamResponse(first)
 			if notOne != nil {
-				write("refusal", &protocol.Refusal{Why: sigil.Failed, Says: agent + " streamed what is no lf.a2a.v1.StreamResponse: " + notOne.Error()})
+				write("refusal", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("streamed-what-is-no-lf-a2a-v1", "agent", agent, "error", notOne.Error())})
 				return
 			}
 			if !write("", answered) {

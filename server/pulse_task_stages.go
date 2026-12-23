@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/pulse/schedule"
 )
@@ -18,7 +19,7 @@ func (s *QNTXServer) handleGetJobStages(w http.ResponseWriter, r *http.Request, 
 	stages, err := store.ListStagesForJob(jobID)
 	stagesDur := time.Since(t0)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to query task logs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-query-task-logs"), http.StatusInternalServerError)
 		return
 	}
 

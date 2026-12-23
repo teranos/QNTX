@@ -22,6 +22,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -109,14 +110,14 @@ func linkTheBilling(ctx context.Context, token, project string) (string, error) 
 	here := googleBillingPage + "?project=" + url.QueryEscape(project)
 	switch len(open) {
 	case 0:
-		return "", &auth.GoogleCloudFix{Says: "The Google account you said yes with has no open billing account, so " + project + " cannot be linked to one. Open one, then try again.", Link: googleBillingPages, Full: "billingAccounts lists " + strconv.Itoa(len(seen.Accounts)) + " account(s), none open"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("the-google-account-you-said-yes-with", "project", project), Link: googleBillingPages, Full: "billingAccounts lists " + strconv.Itoa(len(seen.Accounts)) + " account(s), none open"}
 	case 1:
 		if err := googleCall(ctx, token, http.MethodPut, googleBilling+"/v1/projects/"+url.PathEscape(project)+"/billingInfo", map[string]any{"billingAccountName": open[0]}, nil); err != nil {
 			return "", errors.Wrapf(err, "%s was not linked to %s", project, open[0])
 		}
 		return open[0], nil
 	}
-	return "", &auth.GoogleCloudFix{Says: "The Google account you said yes with has several open billing accounts: " + strings.Join(names, ", ") + ". Link the one for " + project + ", then try again.", Link: here, Full: "billingAccounts lists " + strings.Join(open, ", ")}
+	return "", &auth.GoogleCloudFix{Says: governance.Say("the-google-account-you-said-yes-with-2", "names", strings.Join(names, ", "), "project", project), Link: here, Full: "billingAccounts lists " + strings.Join(open, ", ")}
 }
 
 // proveGoogleCosts asks until Google lets the node read what its budgets report, as
@@ -165,7 +166,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		return "", err
 	}
 	if !held {
-		return "", &auth.GoogleCloudFix{Says: "Connect this node to Google Cloud first, in Node Connectors.", Full: "the node has no GOOGLE line"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("connect-this-node-to-google-cloud-first"), Full: "the node has no GOOGLE line"}
 	}
 	project := kept.project.ProjectID
 	if err := enableServices(ctx, token, project, googleCostServices); err != nil {
@@ -184,7 +185,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		}
 	}
 	if billing.Account == "" {
-		return "", &auth.GoogleCloudFix{Says: project + " has no billing account linked, so there are no costs to watch. Link one, then try again.", Link: googleBillingPage + "?project=" + url.QueryEscape(project), Full: "billingInfo names no billingAccountName"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("has-no-billing-account-linked-so-there", "project", project), Link: googleBillingPage + "?project=" + url.QueryEscape(project), Full: "billingInfo names no billingAccountName"}
 	}
 	member := "serviceAccount:" + kept.account
 	if err := grantOn(ctx, token, googleBilling+"/v1/"+billing.Account, http.MethodGet, "roles/billing.viewer", member); err != nil {
@@ -210,7 +211,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		return "", errors.Wrapf(err, "the budgets of %s were not read", billing.Account)
 	}
 	if len(listed.Budgets) == 0 {
-		return "", &auth.GoogleCloudFix{Says: billing.Account + " has no budget, so nothing reports what it costs. Make one, then try again.", Link: googleBillingPages + "/" + strings.TrimPrefix(billing.Account, "billingAccounts/") + "/budgets", Full: "the Budget API lists none"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("has-no-budget-so-nothing-reports-what", "account", billing.Account), Link: googleBillingPages + "/" + strings.TrimPrefix(billing.Account, "billingAccounts/") + "/budgets", Full: "the Budget API lists none"}
 	}
 	for _, budget := range listed.Budgets {
 		rule := map[string]any{"notificationsRule": map[string]any{"pubsubTopic": topic, "schemaVersion": "1.0"}}
@@ -695,7 +696,7 @@ func (s *QNTXServer) googleCostsAm(am *protocol.NodeGoogle, connect string) *pro
 func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	amount, err := strconv.ParseFloat(strings.TrimSpace(sent["amount"]), 64)
 	if err != nil || amount < 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "amount", Says: "amount is a number, in the budget's currency, and zero takes the limit off"}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "amount", Says: governance.Say("amount-is-a-number-in-the-budgets")}
 	}
 	by := "root"
 	if admitted, ok := auth.AdmissionFrom(ctx); ok && admitted.Identity != "" {
@@ -708,7 +709,7 @@ func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, 
 	if _, found, err := s.googleSpendItemNamed(item); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	} else if !found {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "item", Says: "nothing spends at Google as " + item + ": node, or a namespace whose key was made there"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "item", Says: governance.Say("nothing-spends-at-google-as-node-or", "item", item)}
 	}
 	subject := googleLimitLineSubject
 	switch sent["per"] {
@@ -716,7 +717,7 @@ func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, 
 	case "day":
 		subject = googleDayLimitLineSubject
 	default:
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "per", Says: "per is period or day, and this is " + sent["per"]}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "per", Says: governance.Say("per-is-period-or-day-and-this", "sent", sent["per"])}
 	}
 	if refused := s.keepGoogleCostLine(subject, "set", by, map[string]any{"amount": amount, "item": item}); refused != nil {
 		return nil, refused

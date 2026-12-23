@@ -7,6 +7,7 @@ import (
 	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/effort"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/pi"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -28,7 +29,7 @@ func (s *QNTXServer) piHarness() *harness {
 		name: "pi", called: "Pi", file: piSessionFile,
 		named:    func() bool { return named().Named() },
 		absent:   s.thereIsNoPi,
-		fetching: "Pi is still being built",
+		fetching: governance.Say("pi-is-still-being-built"),
 		spec:     func() agentSpec { return agentSpec{} },
 		part: func(_ context.Context, _ sigil.Sent, agent *rootAgent, _ agentSpec) (aTurn, *protocol.Refusal) {
 			return s.piPart(named(), agent), nil
@@ -49,14 +50,14 @@ func (s *QNTXServer) thereIsNoPi() *protocol.Refusal {
 		return s.thereIsNoNodeAgent()
 	}
 	if !s.deps.cfg.Agent.Root.Pi.Named() {
-		return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no Pi for the Node Agent ([agent.root.pi]), so it does not run in Pi"}
+		return &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-nodes-am-toml-names-no-pi")}
 	}
 	return piIsOff()
 }
 
 // piIsOff is why no agent runs in Pi: no plugin on the node runs it (ADR-059).
 func piIsOff() *protocol.Refusal {
-	return &protocol.Refusal{Why: sigil.Failed, Says: "no plugin on this node runs Pi, so no agent runs in it, the Node Agent nor a namespace's: a plugin named pi runs it by declaring harness_provider"}
+	return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-plugin-on-this-node-runs-pi")}
 }
 
 // piPart is Pi's part of one turn of the Node Agent.
@@ -147,7 +148,7 @@ func (s *QNTXServer) namespacePiPart(held aPiAgentHeld) (aTurn, *protocol.Refusa
 	agent, line := held.agent, held.line
 	variable, known := piProviders[line.provider]
 	if !known {
-		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + agent.namespace + " in Pi names provider " + line.provider + ", which is none Pi is run at"}
+		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-in-pi-names-provider", "namespace", agent.namespace, "provider", line.provider)}
 	}
 	own, err := named.TextOf("the door where the agent of "+agent.namespace+" reaches its MCP,", s.reachOf(agent))
 	if err != nil {
@@ -155,7 +156,7 @@ func (s *QNTXServer) namespacePiPart(held aPiAgentHeld) (aTurn, *protocol.Refusa
 	}
 	key, err := s.keyValue(agent.namespace, line.provider)
 	if err != nil {
-		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + agent.namespace + " in Pi makes its model calls on the namespace's " + line.provider + " key: " + err.Error()}
+		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-in-pi-makes-its", "namespace", agent.namespace, "provider", line.provider, "error", err.Error())}
 	}
 	return s.piTurn(line.thinking, func(binary, session, says string, env []string) pi.Said {
 		return pi.Said{

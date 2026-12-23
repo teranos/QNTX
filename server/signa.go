@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/parity"
@@ -188,7 +189,7 @@ func overHTTP(path string, bound []heldBy, gate sigil.Gate, reaching func(string
 			default:
 				body, err := answerJSON(asked.Answer)
 				if err != nil {
-					writeError(w, http.StatusInternalServerError, "what "+held.sigil.GetName()+" answered does not marshal: "+err.Error())
+					writeError(w, http.StatusInternalServerError, governance.Say("what-answered-does-not-marshal", "sigil", held.sigil.GetName(), "error", err.Error()))
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -199,7 +200,7 @@ func overHTTP(path string, bound []heldBy, gate sigil.Gate, reaching func(string
 		}
 		gate(path, auth.Reach{}, func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusMethodNotAllowed,
-				path+" answers "+strings.Join(methods, ", ")+", and this was "+r.Method)
+				governance.Say("answers-and-this-was", "path", path, "methods", strings.Join(methods, ", "), "method", r.Method))
 		})(w, r)
 	}
 }

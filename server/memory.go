@@ -40,41 +40,41 @@ const (
 )
 
 func (s *QNTXServer) memorySignum() sigil.Signum {
-	store := &protocol.Param{Name: "store", Required: true, Says: "The Memory Store, by its name: the name its agent holds (i name), or what the node calls an agent that holds none."}
-	memory := &protocol.Param{Name: "memory", Required: true, Says: "The memory, by its name: the note's, without .md."}
+	store := &protocol.Param{Name: "store", Required: true, Says: governance.Say("memory-store")}
+	memory := &protocol.Param{Name: "memory", Required: true, Says: governance.Say("memory-memory")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "memory",
-			Description: "The Memory Store the node holds for each agent (ADR-055): a folder of the vault, each memory a note in it.",
+			Description: governance.Say("memory"),
 			Tags:        []string{"memory", "agents", "obsidian"},
 			Oasf:        []string{"ai_ml_engineering/agent_development/agent_memory"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "stores",
-					Does:   "Every Memory Store the node holds, the vault that backs them and the place in it.",
+					Does:   governance.Say("memory-stores"),
 					Answer: "protocol.MemoryStores",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: memoryPath},
 				},
 				{
 					Name: "keep",
-					Does: "Says where agents' memory is kept: a place in a vault the node keeps a copy of, one folder per Memory Store under it. One vault backs memory; said of another, the first backs it no more. Nothing already written moves.",
+					Does: governance.Say("memory-keep"),
 					Takes: []*protocol.Param{
-						{Name: "name", Required: true, Says: "The vault's name, as Obsidian Sync names it."},
-						{Name: "place", Required: true, Says: "The place in the vault, as a folder's path in it."},
+						{Name: "name", Required: true, Says: governance.Say("memory-keep-name")},
+						{Name: "place", Required: true, Says: governance.Say("memory-keep-place")},
 					},
 					Answer: "protocol.MemoryStores",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: memoryPath + "/keep"},
 				},
 				{
 					Name:   "list",
-					Does:   "Every memory of a store, by name, with when each was last written.",
+					Does:   governance.Say("memory-list"),
 					Takes:  []*protocol.Param{store},
 					Answer: "protocol.Memories",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: memoryPath + "/{store}"},
 				},
 				{
 					Name:   "read",
-					Does:   "One memory, whole, as the note reads now.",
+					Does:   governance.Say("memory-read"),
 					Takes:  []*protocol.Param{store, memory},
 					Answer: "protocol.Memory",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: memoryPath + "/{store}/{memory}"},
@@ -83,23 +83,23 @@ func (s *QNTXServer) memorySignum() sigil.Signum {
 					Name: "write",
 					Does: governance.Say("memory-write"),
 					Takes: []*protocol.Param{store, memory,
-						{Name: "text", Required: true, Says: "What the memory says, whole."},
+						{Name: "text", Required: true, Says: governance.Say("memory-write-text")},
 					},
 					Answer: "protocol.Memory",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: memoryPath + "/{store}/{memory}"},
 				},
 				{
 					Name:   "forget",
-					Does:   "Forgets one memory: its note is removed from the store, and the agent holds it no more.",
+					Does:   governance.Say("memory-forget"),
 					Takes:  []*protocol.Param{store, memory},
 					Answer: "protocol.Memories",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: memoryPath + "/{store}/{memory}/forget"},
 				},
 				{
 					Name: "merge",
-					Does: "Merges another store into this one: every memory of it becomes this store's, and the other is gone. Refused, with nothing moved, when both hold a memory by one name.",
+					Does: governance.Say("memory-merge"),
 					Takes: []*protocol.Param{store,
-						{Name: "from", Required: true, Says: "The store that is merged in, by its name."},
+						{Name: "from", Required: true, Says: governance.Say("memory-merge-from")},
 					},
 					Answer: "protocol.Memories",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: memoryPath + "/{store}/merge"},
@@ -121,7 +121,7 @@ func (s *QNTXServer) memoryKept() (memoryVault, string, *protocol.Refusal) {
 		return memoryVault{}, "", &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if vault.Memory == "" {
-		return memoryVault{}, "", &protocol.Refusal{Why: sigil.NotFound, Says: "no vault backs memory on this node: memory keep says the vault and the place in it"}
+		return memoryVault{}, "", &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-vault-backs-memory-on-this-node")}
 	}
 	return vault, filepath.Join(vault.Path, filepath.FromSlash(vault.Memory)), nil
 }
@@ -137,7 +137,7 @@ func aNoteName(name string) bool {
 func (s *QNTXServer) storeAt(sent sigil.Sent, param string) (string, string, *protocol.Refusal) {
 	name := sent[param]
 	if !aNoteName(name) {
-		return "", "", &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: "a Memory Store is named as one folder is, and this said " + name}
+		return "", "", &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: governance.Say("a-memory-store-is-named-as-one", "name", name)}
 	}
 	_, kept, refused := s.memoryKept()
 	if refused != nil {
@@ -154,7 +154,7 @@ func (s *QNTXServer) memoryAt(sent sigil.Sent) (store, name, note string, refuse
 	}
 	name = sent["memory"]
 	if !aNoteName(name) {
-		return "", "", "", &protocol.Refusal{Why: sigil.Invalid, Param: "memory", Says: "a memory is named as one note is, and this said " + name}
+		return "", "", "", &protocol.Refusal{Why: sigil.Invalid, Param: "memory", Says: governance.Say("a-memory-is-named-as-one-note", "name", name)}
 	}
 	return store, name, filepath.Join(at, name+".md"), nil
 }
@@ -192,7 +192,7 @@ func (s *QNTXServer) memoryStores(context.Context, sigil.Sent) (any, *protocol.R
 	answer := &protocol.MemoryStores{Vault: vault.Name, Place: vault.Memory, Stores: []*protocol.MemoryStore{}}
 	entries, err := os.ReadDir(kept)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "where memory is kept, " + kept + ", was not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("where-memory-is-kept-was-not-read", "kept", kept, "error", err.Error())}
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() || !aNoteName(entry.Name()) {
@@ -212,7 +212,7 @@ func (s *QNTXServer) memoryStores(context.Context, sigil.Sent) (any, *protocol.R
 func (s *QNTXServer) memoryKeep(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	place := strings.TrimSpace(sent["place"])
 	if place == "" || filepath.IsAbs(place) || !filepath.IsLocal(place) {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "place", Says: "where memory is kept is a place inside the vault, and this said " + place}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "place", Says: governance.Say("where-memory-is-kept-is-a-place", "place", place)}
 	}
 	place = filepath.ToSlash(filepath.Clean(place))
 	name := strings.TrimSpace(sent["name"])
@@ -244,16 +244,16 @@ func (s *QNTXServer) vaultPathOf(ctx context.Context, name string) (string, *pro
 		}
 		vaults, ok := got.(*protocol.Vaults)
 		if !ok {
-			return "", &protocol.Refusal{Why: sigil.Failed, Says: "vault list answered something that is no vaults"}
+			return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("vault-list-answered-something-that-is-no")}
 		}
 		for _, vault := range vaults.GetVaults() {
 			if vault.GetName() == name {
 				return vault.GetPath(), nil
 			}
 		}
-		return "", &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: "the node keeps no vault named " + name}
+		return "", &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: governance.Say("the-node-keeps-no-vault-named", "name", name)}
 	}
-	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: "this node serves no vault list, so no vault backs memory"}
+	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: governance.Say("this-node-serves-no-vault-list-so")}
 }
 
 func (s *QNTXServer) memoryList(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
@@ -280,14 +280,14 @@ func (s *QNTXServer) memoryRead(_ context.Context, sent sigil.Sent) (any, *proto
 func readMemory(store, name, note string) (*protocol.Memory, *protocol.Refusal) {
 	text, err := os.ReadFile(note)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "memory", Says: store + " holds no memory named " + name}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "memory", Says: governance.Say("holds-no-memory-named", "store", store, "name", name)}
 	}
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the memory " + name + " of " + store + " was not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-of-was-not-read", "name", name, "store", store, "error", err.Error())}
 	}
 	info, err := os.Stat(note)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the memory " + name + " of " + store + " was not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-of-was-not-read", "name", name, "store", store, "error", err.Error())}
 	}
 	return &protocol.Memory{Store: store, Name: name, Text: string(text), Modified: info.ModTime().UTC().Format(time.RFC3339)}, nil
 }
@@ -307,7 +307,7 @@ func inItsOwnQuotation(called, text string) string {
 func (s *QNTXServer) writtenBy(ctx context.Context) (string, bool, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return "", false, &protocol.Refusal{Why: sigil.NotAllowed, Says: "a memory is written by whoever the node admitted, and this asking came through no gate"}
+		return "", false, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("a-memory-is-written-by-whoever-the")}
 	}
 	did, refusal := itsOwnDID(admitted)
 	if refusal != nil {
@@ -315,7 +315,7 @@ func (s *QNTXServer) writtenBy(ctx context.Context) (string, bool, *protocol.Ref
 	}
 	names, err := s.agentNames()
 	if err != nil {
-		return "", false, &protocol.Refusal{Why: sigil.Failed, Says: "the name of the agent writing was not read: " + err.Error()}
+		return "", false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-name-of-the-agent-writing-was", "error", err.Error())}
 	}
 	if at := slices.IndexFunc(names, func(kept agentName) bool { return kept.did == did && !kept.let }); at >= 0 {
 		return names[at].name, true, nil
@@ -330,7 +330,7 @@ func (s *QNTXServer) memoryWrite(ctx context.Context, sent sigil.Sent) (any, *pr
 	}
 	text := sent["text"]
 	if strings.TrimSpace(text) == "" {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("memory-of-nothing")}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("a-memory-says-something-and-this-said")}
 	}
 	called, anAgent, refused := s.writtenBy(ctx)
 	if refused != nil {
@@ -340,10 +340,10 @@ func (s *QNTXServer) memoryWrite(ctx context.Context, sent sigil.Sent) (any, *pr
 		text = inItsOwnQuotation(called, text)
 	}
 	if err := os.MkdirAll(filepath.Dir(note), 0o755); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Memory Store " + store + " was not made: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-store-was-not-made", "store", store, "error", err.Error())}
 	}
 	if err := os.WriteFile(note, []byte(text), 0o644); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the memory " + name + " of " + store + " was not written: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-of-was-not-written", "name", name, "store", store, "error", err.Error())}
 	}
 	return readMemory(store, name, note)
 }
@@ -355,10 +355,10 @@ func (s *QNTXServer) memoryForget(ctx context.Context, sent sigil.Sent) (any, *p
 	}
 	err := os.Remove(note)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "memory", Says: store + " holds no memory named " + name}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "memory", Says: governance.Say("holds-no-memory-named", "store", store, "name", name)}
 	}
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the memory " + name + " of " + store + " was not forgotten: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-of-was-not-forgotten", "name", name, "store", store, "error", err.Error())}
 	}
 	return s.memoryList(ctx, sent)
 }
@@ -373,14 +373,14 @@ func (s *QNTXServer) memoryMerge(ctx context.Context, sent sigil.Sent) (any, *pr
 		return nil, refused
 	}
 	if other == store {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "from", Says: store + " is merged into another store, not into itself"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "from", Says: governance.Say("is-merged-into-another-store-not-into", "store", store)}
 	}
 	coming, err := memoriesIn(other, from)
 	if err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if len(coming) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "from", Says: other + " holds no memory to merge"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "from", Says: governance.Say("holds-no-memory-to-merge", "other", other)}
 	}
 	held, err := memoriesIn(store, into)
 	if err != nil {
@@ -394,15 +394,15 @@ func (s *QNTXServer) memoryMerge(ctx context.Context, sent sigil.Sent) (any, *pr
 	}
 	if len(both) > 0 {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "from",
-			Says: store + " and " + other + " both hold " + strings.Join(both, ", ") + ": nothing was merged"}
+			Says: governance.Say("and-both-hold-nothing-was-merged", "store", store, "other", other, "both", strings.Join(both, ", "))}
 	}
 	if err := os.MkdirAll(into, 0o755); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Memory Store " + store + " was not made: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-store-was-not-made", "store", store, "error", err.Error())}
 	}
 	for _, memory := range coming {
 		note := memory.GetName() + ".md"
 		if err := os.Rename(filepath.Join(from, note), filepath.Join(into, note)); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the memory " + memory.GetName() + " of " + other + " was not merged into " + store + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-of-was-not-merged-into", "memory", memory.GetName(), "other", other, "store", store, "error", err.Error())}
 		}
 	}
 	// The store merged in is gone when nothing else was in its folder.

@@ -62,7 +62,7 @@ func (e turnExecutor) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) i
 			}
 		}()
 		if err := os.MkdirAll(out, 0o700); err != nil {
-			yield(nil, a2aRefusal(a2asdk.ErrInternalError, "where the turn writes its files was not made: "+err.Error()))
+			yield(nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("where-the-turn-writes-its-files-was", "error", err.Error())))
 			return
 		}
 		says, err := saidIn(ec.Message, in, out)
@@ -235,7 +235,7 @@ func (e turnExecutor) ended(ec *a2asrv.ExecutorContext, ta taskAgent, submitted 
 	// no node reads on ends with the node that ran it.
 	if answered.Answer == nil && e.s.ctx.Err() != nil {
 		if ta.followed {
-			yield(nil, a2aRefusal(a2asdk.ErrInternalError, "the node stopped while the turn of task "+string(ec.TaskID)+" ran, and the node after it settles the task"))
+			yield(nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("the-node-stopped-while-the-turn-of", "task-id", string(ec.TaskID))))
 			return
 		}
 		failed("the node stopped while its turn ran")
@@ -314,7 +314,7 @@ func (e turnExecutor) Cancel(ctx context.Context, ec *a2asrv.ExecutorContext) it
 			}
 			if stream != "" {
 				if err := claudecode.Interrupt(call.agent.agent.home, stream); err != nil {
-					yield(nil, a2aRefusal(a2asdk.ErrInternalError, "task "+id+" was not canceled: its turn was not stopped: "+err.Error()))
+					yield(nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("task-was-not-canceled-its-turn-was", "id", id, "error", err.Error())))
 					return
 				}
 			}
@@ -339,7 +339,7 @@ func (e turnExecutor) Cleanup(_ context.Context, ec *a2asrv.ExecutorContext, _ a
 // the turn writes is given back with its answer (§3.7, §6.7).
 func saidIn(message *a2asdk.Message, in, out string) (string, error) {
 	if message == nil {
-		return "", a2aRefusal(a2asdk.ErrInvalidParams, "a SendMessageRequest carries a message")
+		return "", a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("a-sendmessagerequest-carries-a-message"))
 	}
 	says := make([]string, 0, len(message.Parts)+1)
 	var files []string
@@ -350,7 +350,7 @@ func saidIn(message *a2asdk.Message, in, out string) (string, error) {
 		case a2asdk.Data:
 			data, err := json.Marshal(content.Value)
 			if err != nil {
-				return "", a2aRefusal(a2asdk.ErrInvalidParams, "part "+strconv.Itoa(i)+" is data that is no JSON: "+err.Error())
+				return "", a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("part-is-data-that-is-no-json", "i", strconv.Itoa(i), "error", err.Error()))
 			}
 			says = append(says, string(data))
 		case a2asdk.URL:
@@ -362,7 +362,7 @@ func saidIn(message *a2asdk.Message, in, out string) (string, error) {
 			}
 			files = append(files, filepath.Join(in, name)+partNamed(part))
 		default:
-			return "", a2aRefusal(a2asdk.ErrUnsupportedContentType, "part "+strconv.Itoa(i)+" carries nothing a turn reads")
+			return "", a2aRefusal(a2asdk.ErrUnsupportedContentType, governance.Say("part-carries-nothing-a-turn-reads", "i", strconv.Itoa(i)))
 		}
 	}
 	if len(files) > 0 {
@@ -394,11 +394,11 @@ func partNamed(part *a2asdk.Part) string {
 // otherwise.
 func fileIn(in string, i int, part *a2asdk.Part, raw a2asdk.Raw) (string, error) {
 	if err := os.MkdirAll(in, 0o700); err != nil {
-		return "", a2aRefusal(a2asdk.ErrInternalError, "the files of the message were not written: "+err.Error())
+		return "", a2aRefusal(a2asdk.ErrInternalError, governance.Say("the-files-of-the-message-were-not", "error", err.Error()))
 	}
 	root, err := os.OpenRoot(in)
 	if err != nil {
-		return "", a2aRefusal(a2asdk.ErrInternalError, "the files of the message were not written: "+err.Error())
+		return "", a2aRefusal(a2asdk.ErrInternalError, governance.Say("the-files-of-the-message-were-not", "error", err.Error()))
 	}
 	defer root.Close()
 	name := filepath.Base(part.Filename)
@@ -412,7 +412,7 @@ func fileIn(in string, i int, part *a2asdk.Part, raw a2asdk.Raw) (string, error)
 		name = strconv.Itoa(i) + "-" + name
 	}
 	if err := root.WriteFile(name, raw, 0o600); err != nil {
-		return "", a2aRefusal(a2asdk.ErrInternalError, "part "+strconv.Itoa(i)+" was not written: "+err.Error())
+		return "", a2aRefusal(a2asdk.ErrInternalError, governance.Say("part-was-not-written", "i", strconv.Itoa(i), "error", err.Error()))
 	}
 	return name, nil
 }

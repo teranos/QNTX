@@ -15,6 +15,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2acrypto"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -81,7 +82,7 @@ func (s *QNTXServer) nodeExtension(r *http.Request) a2asdk.AgentExtension {
 	}
 	return a2asdk.AgentExtension{
 		URI:         nodeExtensionURI,
-		Description: "The node's DID, the origin a request signed for it names, its health, what this build can do, and where its MCP answers.",
+		Description: governance.Say("a2a-card"),
 		Params:      params,
 	}
 }

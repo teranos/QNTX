@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/pulse/schedule"
 )
@@ -21,7 +22,7 @@ func (s *QNTXServer) handleGetJobChildren(w http.ResponseWriter, r *http.Request
 		s.logger.Errorw("Failed to find async job for scheduled job",
 			"scheduled_job_id", scheduledJobID,
 			"error", err)
-		writeWrappedError(w, s.logger, err, "failed to find async job for scheduled job", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-find-async-job-for-scheduled"), http.StatusInternalServerError)
 		return
 	}
 
@@ -42,7 +43,7 @@ func (s *QNTXServer) handleGetJobChildren(w http.ResponseWriter, r *http.Request
 			"scheduled_job_id", scheduledJobID,
 			"async_job_id", asyncJobID,
 			"error", err)
-		writeWrappedError(w, s.logger, err, "failed to fetch child jobs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-fetch-child-jobs"), http.StatusInternalServerError)
 		return
 	}
 
@@ -69,7 +70,7 @@ func (s *QNTXServer) handleGetJobChildren(w http.ResponseWriter, r *http.Request
 
 		startedAt, startedYet, err := job.Started.When("the start of child job " + job.ID)
 		if err != nil {
-			writeWrappedError(w, s.logger, err, "failed to read child jobs", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-child-jobs"), http.StatusInternalServerError)
 			return
 		}
 		if startedYet {
@@ -79,7 +80,7 @@ func (s *QNTXServer) handleGetJobChildren(w http.ResponseWriter, r *http.Request
 
 		completedAt, completedYet, err := job.Completed.When("the completion of child job " + job.ID)
 		if err != nil {
-			writeWrappedError(w, s.logger, err, "failed to read child jobs", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-child-jobs"), http.StatusInternalServerError)
 			return
 		}
 		if completedYet {

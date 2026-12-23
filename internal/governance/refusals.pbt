@@ -1,9 +1,4 @@
 control {
-  name: "a-persons-to-do"
-  msg: "${what} is a person's to do in their own session; an agent says something to another with a2a SendMessage, where it is collected for the person to release"
-}
-
-control {
   name: "to-an-elements-agent"
   msg: "saying something to an element's agent"
 }
@@ -29,26 +24,6 @@ control {
 }
 
 control {
-  name: "collected-through-a-connector"
-  msg: "collected ${what} is a person's to say in their own session, and this asks through a connector"
-}
-
-control {
-  name: "collected-as-an-agent"
-  msg: "collected ${what} is a person's to say, and this asks as an agent"
-}
-
-control {
-  name: "to-itself"
-  msg: "${agent} does not speak to itself: it is in the turn that asked"
-}
-
-control {
-  name: "name-taken"
-  msg: "${name} is taken: another agent holds it. Ask again with another name."
-}
-
-control {
   name: "name-one-line"
   msg: "a name is one line of text"
 }
@@ -71,24 +46,4 @@ control {
 control {
   name: "name-word"
   msg: "a name is one, two or three words, each a capital letter and then lowercase letters, with a vowel to say it by: ${word} is not one"
-}
-
-control {
-  name: "approval-answered-by"
-  msg: "an approval is answered by the logged-in human, not by ${who}"
-}
-
-control {
-  name: "session-answered-by"
-  msg: "a session that waits on a person is answered by the logged-in human, not by ${who}"
-}
-
-control {
-  name: "memory-of-nothing"
-  msg: "a memory says something, and this said nothing: memory forget removes one"
-}
-
-control {
-  name: "login-not-begun"
-  msg: "no sign-in is begun to finish: call login without a code, sign in at the URL it gives, and hand the code back here"
 }

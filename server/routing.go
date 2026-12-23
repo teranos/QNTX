@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"fmt"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"io"
 	"net/http"
@@ -276,7 +277,7 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 	// Extract plugin name from /api/{plugin}/* path
 	path := r.URL.Path
 	if len(path) < 6 || path[:5] != "/api/" {
-		http.Error(w, "Invalid plugin route", http.StatusBadRequest)
+		http.Error(w, governance.Say("invalid-plugin-route"), http.StatusBadRequest)
 		return
 	}
 
@@ -289,7 +290,7 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 	// Check if plugin is ready
 	if !s.pluginRegistry.IsReady(pluginName) {
 		w.Header().Set("Retry-After", "5")
-		http.Error(w, fmt.Sprintf("Plugin '%s' is still loading, please retry", pluginName), http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("plugin-is-still-loading-please-retry", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusServiceUnavailable)
 		return
 	}
 
@@ -303,7 +304,7 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 		once, isOnce := onceVal.(*sync.Once)
 		if !isOnce {
 			s.logger.Errorw("Plugin mux init guard held the wrong type; refusing the request", "plugin", pluginName)
-			http.Error(w, fmt.Sprintf("Plugin '%s' routing state is corrupt", pluginName), http.StatusInternalServerError)
+			http.Error(w, governance.Say("plugin-routing-state-is-corrupt", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusInternalServerError)
 			return
 		}
 
@@ -344,13 +345,13 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 
 		// Check if initialization failed
 		if initErr != nil {
-			http.Error(w, fmt.Sprintf("Plugin '%s' initialization failed: %v", pluginName, initErr), http.StatusInternalServerError)
+			http.Error(w, governance.Say("plugin-initialization-failed", "plugin-name", fmt.Sprintf("%s", pluginName), "init-err", fmt.Sprintf("%v", initErr)), http.StatusInternalServerError)
 			return
 		}
 
 		muxVal, muxExists = s.pluginMuxes.Load(pluginName)
 		if !muxExists {
-			http.Error(w, fmt.Sprintf("Plugin '%s' mux not found after initialization", pluginName), http.StatusInternalServerError)
+			http.Error(w, governance.Say("plugin-mux-not-found-after-initialization", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusInternalServerError)
 			return
 		}
 	}
@@ -362,7 +363,7 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 	mux, isMux := muxVal.(*http.ServeMux)
 	if !isMux {
 		s.logger.Errorw("Plugin mux entry held the wrong type; refusing the request", "plugin", pluginName)
-		http.Error(w, fmt.Sprintf("Plugin '%s' routing state is corrupt", pluginName), http.StatusInternalServerError)
+		http.Error(w, governance.Say("plugin-routing-state-is-corrupt", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusInternalServerError)
 		return
 	}
 
@@ -378,7 +379,7 @@ func (s *QNTXServer) handlePluginRequest(w http.ResponseWriter, r *http.Request)
 		var err error
 		bodyBytes, err = io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Failed to read request body: %v", err), http.StatusBadRequest)
+			http.Error(w, governance.Say("failed-to-read-request-body", "err", fmt.Sprintf("%v", err)), http.StatusBadRequest)
 			return
 		}
 		sqlclose.Log(r.Body.Close(), s.logger, "the plugin request body")
@@ -442,27 +443,27 @@ func (s *QNTXServer) handlePluginWebSocket(w http.ResponseWriter, r *http.Reques
 			time.Sleep(100 * time.Millisecond)
 		}
 		if !s.pluginRegistry.IsReady(pluginName) {
-			http.Error(w, fmt.Sprintf("Plugin '%s' is still loading", pluginName), http.StatusServiceUnavailable)
+			http.Error(w, governance.Say("plugin-is-still-loading", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusServiceUnavailable)
 			return
 		}
 	}
 
 	p, ok := s.pluginRegistry.Get(pluginName)
 	if !ok {
-		http.Error(w, fmt.Sprintf("Plugin '%s' not found", pluginName), http.StatusNotFound)
+		http.Error(w, governance.Say("plugin-not-found", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusNotFound)
 		return
 	}
 
 	wsHandlers, err := p.RegisterWebSocket()
 	if err != nil {
 		s.logger.Errorw("Failed to get WebSocket handlers", "plugin", pluginName, "error", err)
-		http.Error(w, fmt.Sprintf("Plugin '%s' WebSocket error: %v", pluginName, err), http.StatusInternalServerError)
+		http.Error(w, governance.Say("plugin-websocket-error", "plugin-name", fmt.Sprintf("%s", pluginName), "err", fmt.Sprintf("%v", err)), http.StatusInternalServerError)
 		return
 	}
 
 	handler, ok := wsHandlers["/ws/"+pluginName]
 	if !ok {
-		http.Error(w, fmt.Sprintf("Plugin '%s' has no WebSocket handler at /ws/%s", pluginName, pluginName), http.StatusNotFound)
+		http.Error(w, governance.Say("plugin-has-no-websocket-handler-at-ws", "plugin-name", fmt.Sprintf("%s", pluginName)), http.StatusNotFound)
 		return
 	}
 

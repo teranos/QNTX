@@ -231,16 +231,16 @@ func (s *QNTXServer) claudeHarness() *harness {
 	h := &harness{
 		name: "claude", called: "Claude Code", file: claudeSessionFile,
 		sayTakes: []*protocol.Param{
-			{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: "In Claude Code, the permission mode it runs this in. Not sent, it is the one am.toml gives."},
+			{Name: "permission_mode", OneOf: appcfg.PermissionModes, Says: governance.Say("claude-permission-mode")},
 			// "the hardcoded list is BS": the node keeps no list of models. The name
 			// goes to Claude Code, which runs the model and refuses a name it does not know.
-			{Name: "model", Says: "The model it answers with, by Claude Code's name for it. Not sent, it is the one am.toml gives."},
-			{Name: "in", Says: "The repository of its work it is said in, as owner/repo: the turn runs in that checkout, in the same session, so it stands where that repository's rituals are switched on. Not sent, it is said in its work."},
+			{Name: "model", Says: governance.Say("claude-model")},
+			{Name: "in", Says: governance.Say("claude-in")},
 		},
 		// "Let's say that I don't like how it's putting Claude on a pedestal."
 		named:    func() bool { return named().Named() },
 		absent:   s.thereIsNoClaude,
-		fetching: "Claude Code is still being fetched",
+		fetching: governance.Say("claude-code-is-still-being-fetched"),
 		spec:     func() agentSpec { return specOf(named()) },
 		part: func(ctx context.Context, sent sigil.Sent, agent *rootAgent, spec agentSpec) (aTurn, *protocol.Refusal) {
 			return s.claudePart(spec, sent, agent)
@@ -287,9 +287,9 @@ func spokenBy(caller *http.Request) string {
 // names none, or the one it names did not start.
 func (s *QNTXServer) thereIsNoNodeAgent() *protocol.Refusal {
 	if s.noNodeAgent != nil {
-		return &protocol.Refusal{Why: sigil.Failed, Says: "the Node Agent am.toml names did not start: " + s.noNodeAgent.Error()}
+		return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-agent-am-toml-names-did", "error", s.noNodeAgent.Error())}
 	}
-	return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no Node Agent ([agent.root]), so there is none to speak to"}
+	return &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-nodes-am-toml-names-no-node")}
 }
 
 // 「[Opus 5.5] thereIsNoClaude is why the Node Agent cannot be spoken to in
@@ -298,7 +298,7 @@ func (s *QNTXServer) thereIsNoClaude() *protocol.Refusal {
 	if s.nodeAgent == nil || !s.deps.cfg.Agent.Root.Named() {
 		return s.thereIsNoNodeAgent()
 	}
-	return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no Claude Code for the Node Agent ([agent.root.claude]), so it does not run in Claude Code"}
+	return &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-nodes-am-toml-names-no-claude")}
 }
 
 // claudePart is Claude Code's part of one turn: run in the permission mode
@@ -315,7 +315,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 	}
 	if mode == "" {
 		return aTurn{}, &protocol.Refusal{Why: sigil.Missing, Param: "permission_mode",
-			Says: "no permission mode was named, and none is set for " + agent.called + " (am.toml gives it under [agent.root.claude])"}
+			Says: governance.Say("no-permission-mode-was-named-and-none", "called", agent.called)}
 	}
 
 	level := effort.Floor(named.Effort)
@@ -326,7 +326,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 		ready: func(ctx context.Context, session string, kept bool) (bool, *protocol.Refusal) {
 			var err error
 			if binary, err = s.harnessHeldBy("claude").Path(ctx); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no Claude Code to run: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-claude-code-to", "error", err.Error())}
 			}
 			// "which is for A2A agents to receive a coment first, or be known that they run under ground before they do A2A shut"
 			if err := comet.Under(agent.home); err != nil {
@@ -337,15 +337,15 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 					s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 				}
 				if waited := comet.BuildEnded(ctx, agent.home); waited != nil {
-					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050): " + waited.Error() + ": " + err.Error()}
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-said-nothing-until-it-runs-under-2", "called", agent.called, "error", waited.Error(), "error2", err.Error())}
 				}
 				if err := comet.Under(agent.home); err != nil {
-					return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground (ADR-050), and its ground build ended without it: " + err.Error()}
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-said-nothing-until-it-runs-under-3", "called", agent.called, "error", err.Error())}
 				}
 			}
 			// A repository the agent cloned since its last turn is trusted before a ritual starts in it.
 			if err := comet.AgentTrust(agent.home); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + "'s work was not trusted for the rituals it starts: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("s-work-was-not-trusted-for-the", "called", agent.called, "error", err.Error())}
 			}
 			// A grove checkout that arrived or changed since its ground was built is built into its
 			// sand apart from this turn, which is said on what it holds now.
@@ -359,7 +359,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 			}
 			if plan, err = secretref.Resolve(ctx, named.TokenRef); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the Claude plan token am.toml names did not resolve: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-claude-plan-token-am-toml-names", "error", err.Error())}
 			}
 			// No plan token named is Claude Code on its own sign-in, which has
 			// to have happened: a turn with no credential at all is not run.
@@ -368,11 +368,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			if _, pluginRuns := s.harnessBackend(agentLineClaude); plan == "" && !pluginRuns {
 				status, err := s.claudeStatus(ctx, binary, agent)
 				if err != nil {
-					return false, &protocol.Refusal{Why: sigil.Failed, Says: "Claude Code did not say whether the agent is signed in: " + err.Error()}
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("claude-code-did-not-say-whether-the", "error", err.Error())}
 				}
 				if !status.SignedIn {
 					return false, &protocol.Refusal{Why: sigil.Failed,
-						Says: agent.called + " has no Claude credential: no plan token is named for it, and it is not signed in; sign it in with claude login"}
+						Says: governance.Say("has-no-claude-credential-no-plan-token", "called", agent.called)}
 				}
 			}
 			// Pi may have started the session: Claude Code resumes only what it holds.
@@ -487,7 +487,7 @@ func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes
 	}
 	written, err := s.held.Read(agent.namespace)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no " + agent.namespace + " to read the session of " + agent.called + " from: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-to-read-the-session-of-from", "namespace", agent.namespace, "called", agent.called, "error", err.Error())}
 	}
 	read, refused := sessionsIn(written, []string{session}, 1)
 	if refused != nil {
@@ -507,7 +507,7 @@ func (s *QNTXServer) sessionTranscript(agent *rootAgent, session string, resumes
 // 「[Opus 5.5] lastParam is how many of a session's newest turns a session sigil gives. A chat opens on」
 // 「[Opus 5.5] its newest turns: on the phone a session of 5000 turns was 4.6 MB, and took 20 s to come.」
 func lastParam() *protocol.Param {
-	return &protocol.Param{Name: "last", Kind: sigil.Count, Says: "How many of its newest turns to give. Not sent, it is every turn."}
+	return &protocol.Param{Name: "last", Kind: sigil.Count, Says: governance.Say("claude-last")}
 }
 
 // 「[Opus 5.5] newestAsked is the last a call sent, or 0 for every turn.」

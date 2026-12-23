@@ -19,7 +19,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-//go:embed *.pbt
+//go:embed *.pbt tools/*.pbt refusals/*.pbt
 var written embed.FS
 
 // 「[Opus 5.6] A pbt that does not read is a build that is wrong, and it does not start.」
@@ -51,8 +51,13 @@ func filled(msg string, keysAndValues []string) string {
 
 // 「[Opus 5.6] in is every control of every pbt in files, by its name.」
 func in(files fs.FS) (map[string]string, error) {
-	names, err := fs.Glob(files, "*.pbt")
-	if err != nil {
+	names := []string{}
+	if err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			names = append(names, name)
+		}
+		return err
+	}); err != nil {
 		return nil, errors.Wrap(err, "the pbt that says what agents are told was not listed")
 	}
 	all, from := map[string]string{}, map[string]string{}

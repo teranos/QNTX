@@ -64,7 +64,7 @@ func (s *QNTXServer) iName(ctx context.Context, sent sigil.Sent) (any, *protocol
 	given := sent["given"]
 	if given != "" && !slices.Contains(nameGivers, given) {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "given",
-			Says: strconv.Quote(given) + " is not who gives a name: " + strings.Join(nameGivers, ", ")}
+			Says: governance.Say("is-not-who-gives-a-name", "given", strconv.Quote(given), "name-givers", strings.Join(nameGivers, ", "))}
 	}
 	// "AND LAYE OWNS IDENTITY"
 	// Where laye's etcd is named, the name is taken there: one name for one
@@ -79,7 +79,7 @@ func (s *QNTXServer) iName(ctx context.Context, sent sigil.Sent) (any, *protocol
 		return &protocol.Named{Name: taken, Did: did}, nil
 	}
 	if s.held == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no store to keep a name in"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-holds-no-store-to-keep")}
 	}
 
 	s.naming.Lock()
@@ -103,7 +103,7 @@ func (s *QNTXServer) iName(ctx context.Context, sent sigil.Sent) (any, *protocol
 	gone := slices.IndexFunc(names, func(kept agentName) bool { return kept.did != did && strings.EqualFold(kept.name, name) })
 	if gone >= 0 && !s.revoked(names[gone].did) {
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Param: "name",
-			Says: governance.Say("name-taken", "name", strconv.Quote(name))}
+			Says: governance.Say("is-taken-another-agent-holds-it-ask", "name", strconv.Quote(name))}
 	}
 	// 「[Opus 5.5] The newest sequence is the greatest any line carries: the last line read may carry none.」
 	var newest int64
@@ -166,14 +166,14 @@ func itsOwnDID(admitted auth.Admission) (string, *protocol.Refusal) {
 	}
 	if admitted.Grant == nil {
 		return "", &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "i name names an agent by its own DID, and this asks as a person: a person is named as they arrive"}
+			Says: governance.Say("i-name-names-an-agent-by-its")}
 	}
 	if admitted.ClientDID != "" && admitted.ClientDID != admitted.Grant.DID {
 		return "", &protocol.Refusal{Why: sigil.NotAllowed,
-			Says: "this token was issued through the client " + admitted.ClientDID + ", which is issued its next one under another DID: a name on it would not last"}
+			Says: governance.Say("this-token-was-issued-through-the-client", "client-did", admitted.ClientDID)}
 	}
 	if admitted.Grant.DID == "" {
-		return "", &protocol.Refusal{Why: sigil.Failed, Says: "this token carries no DID for a name to be held by"}
+		return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-token-carries-no-did-for-a")}
 	}
 	return admitted.Grant.DID, nil
 }

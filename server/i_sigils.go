@@ -20,29 +20,29 @@ func (s *QNTXServer) iSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "i",
-			Description: "The person asking: the namespace they stand in, and a step to another.",
+			Description: governance.Say("i"),
 			Tags:        []string{"identity", "standing", "namespace"},
 			Oasf:        []string{"cybersecurity/identity_access_management/identity_administration"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "standing",
-					Does:   "Where the person asking stands: the namespace their writes land in and the namespaces bar draws.",
+					Does:   governance.Say("i-standing"),
 					Answer: "protocol.Standing",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/i/standing"},
 				},
 				{
 					Name: "step",
-					Does: "Move the person asking to a namespace. A person whose admission reaches one namespace stays in that one.",
+					Does: governance.Say("i-step"),
 					Takes: []*protocol.Param{{Name: "namespace", Required: true,
-						Says: "The namespace to stand in. One the node serves and has not switched off."}},
+						Says: governance.Say("i-step-namespace")}},
 					Answer: "protocol.Standing",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/i/standing"},
 				},
 				{
 					Name: "reaches",
-					Does: "Of the paths asked, the ones the person asking reaches: the gate's own answer, path by path. The table itself is never answered.",
+					Does: governance.Say("i-reaches"),
 					Takes: []*protocol.Param{{Name: "paths", Required: true,
-						Says: "The paths asked about, as the reach table names them, separated by commas."}},
+						Says: governance.Say("i-reaches-paths")}},
 					Answer: "protocol.Reaches",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/i/reaches"},
 				},
@@ -96,14 +96,14 @@ func (s *QNTXServer) iReaches(ctx context.Context, sent sigil.Sent) (any, *proto
 	// The gate's admission, not iAdmitted: a node with no login admits as ROOT (gate).
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this sigil was asked without a gate"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-sigil-was-asked-without-a-gate")}
 	}
 	var asked []string
 	for _, path := range strings.Split(sent["paths"], ",") {
 		path = strings.TrimSpace(path)
 		// A path starts at /, as every line in server/reach names one.
 		if !strings.HasPrefix(path, "/") {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "paths", Says: "paths names " + strconv.Quote(path) + ", which is no path"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "paths", Says: governance.Say("paths-names-which-is-no-path", "path", strconv.Quote(path))}
 		}
 		asked = append(asked, path)
 	}
@@ -153,11 +153,11 @@ func (s *QNTXServer) reachesTheRow(admitted auth.Admission, path string) bool {
 // about, which is what its other i paths say too.
 func (s *QNTXServer) iAdmitted(ctx context.Context) (auth.Admission, *protocol.Refusal) {
 	if s.authHandler == nil {
-		return auth.Admission{}, &protocol.Refusal{Why: sigil.NotFound, Says: "this node has no login"}
+		return auth.Admission{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-node-has-no-login")}
 	}
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return auth.Admission{}, &protocol.Refusal{Why: sigil.Failed, Says: "this sigil was asked without a gate"}
+		return auth.Admission{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-sigil-was-asked-without-a-gate")}
 	}
 	return admitted, nil
 }

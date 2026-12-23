@@ -15,6 +15,7 @@ import (
 	"github.com/teranos/QNTX/ats/so/actions/prompt"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/ai/provider"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -108,7 +109,7 @@ func (s *QNTXServer) forwardToProviderPlugin(w http.ResponseWriter, r *http.Requ
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
-		writeWrappedError(w, s.logger, errors.Wrap(err, "failed to re-encode request for plugin"), "Plugin forward failed", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, errors.Wrap(err, "failed to re-encode request for plugin"), governance.Say("plugin-forward-failed"), http.StatusInternalServerError)
 		return true
 	}
 	r.Body = io.NopCloser(bytes.NewReader(encoded))
@@ -123,7 +124,7 @@ func (s *QNTXServer) forwardToProviderPlugin(w http.ResponseWriter, r *http.Requ
 // Executes a prompt template against attestations and returns LLM responses
 func (s *QNTXServer) HandlePromptExecute(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
@@ -145,18 +146,18 @@ func (s *QNTXServer) HandlePromptExecute(w http.ResponseWriter, r *http.Request)
 
 	// Validation
 	if strings.TrimSpace(req.AxQuery) == "" {
-		writeError(w, http.StatusBadRequest, "ax_query is required")
+		writeError(w, http.StatusBadRequest, governance.Say("ax-query-is-required"))
 		return
 	}
 	if strings.TrimSpace(req.Template) == "" {
-		writeError(w, http.StatusBadRequest, "template is required")
+		writeError(w, http.StatusBadRequest, governance.Say("template-is-required"))
 		return
 	}
 
 	// Validate template syntax
 	if err := prompt.ValidateTemplate(req.Template); err != nil {
 		writeWrappedError(w, s.logger, errors.Wrap(err, "template validation failed"),
-			"Invalid template", http.StatusBadRequest)
+			governance.Say("invalid-template"), http.StatusBadRequest)
 		return
 	}
 
@@ -169,7 +170,7 @@ func (s *QNTXServer) HandlePromptExecute(w http.ResponseWriter, r *http.Request)
 		var warning *parser.ParseWarning
 		if !errors.As(err, &warning) {
 			writeWrappedError(w, s.logger, errors.Wrap(err, "failed to parse ax query"),
-				"Invalid ax query", http.StatusBadRequest)
+				governance.Say("invalid-ax-query"), http.StatusBadRequest)
 			return
 		}
 	}
@@ -182,7 +183,7 @@ func (s *QNTXServer) HandlePromptExecute(w http.ResponseWriter, r *http.Request)
 	// Create AI client based on request or config
 	client, err := s.createPromptAIClient(providerName, req.Model)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "No LLM router", http.StatusServiceUnavailable)
+		writeWrappedError(w, s.logger, err, governance.Say("no-llm-router"), http.StatusServiceUnavailable)
 		return
 	}
 
@@ -197,7 +198,7 @@ func (s *QNTXServer) HandlePromptExecute(w http.ResponseWriter, r *http.Request)
 		req.SystemPrompt,
 	)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Prompt execution failed", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("prompt-execution-failed"), http.StatusInternalServerError)
 		return
 	}
 
@@ -232,7 +233,7 @@ func (s *QNTXServer) createPromptAIClient(providerName, model string) (provider.
 // Executes a prompt template directly without attestation interpolation
 func (s *QNTXServer) HandlePromptDirect(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
@@ -242,7 +243,7 @@ func (s *QNTXServer) HandlePromptDirect(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if req.Template == "" {
-		writeError(w, http.StatusBadRequest, "template is required")
+		writeError(w, http.StatusBadRequest, governance.Say("template-is-required"))
 		return
 	}
 
@@ -261,14 +262,14 @@ func (s *QNTXServer) HandlePromptDirect(w http.ResponseWriter, r *http.Request) 
 	doc, err := prompt.ParseFrontmatter(req.Template)
 	if err != nil {
 		wrappedErr := errors.Wrap(err, "failed to parse frontmatter")
-		writeWrappedError(w, s.logger, wrappedErr, "Failed to parse frontmatter", http.StatusBadRequest)
+		writeWrappedError(w, s.logger, wrappedErr, governance.Say("failed-to-parse-frontmatter"), http.StatusBadRequest)
 		return
 	}
 
 	// Resolve prompt text from template body + optional upstream attestation
 	promptText, err := resolvePromptText(doc, req.UpstreamAttestation)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Template interpolation failed", http.StatusBadRequest)
+		writeWrappedError(w, s.logger, err, governance.Say("template-interpolation-failed"), http.StatusBadRequest)
 		return
 	}
 
@@ -280,7 +281,7 @@ func (s *QNTXServer) HandlePromptDirect(w http.ResponseWriter, r *http.Request) 
 
 	client, err := s.createAIClient(providerName, modelName, "prompt-direct")
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "No LLM router", http.StatusServiceUnavailable)
+		writeWrappedError(w, s.logger, err, governance.Say("no-llm-router"), http.StatusServiceUnavailable)
 		return
 	}
 
@@ -289,7 +290,7 @@ func (s *QNTXServer) HandlePromptDirect(w http.ResponseWriter, r *http.Request) 
 	caller, gated := auth.AdmissionFrom(r.Context())
 	resp, streamed, err := s.answerDirect(r.Context(), client, chatReq, req, caller, gated)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Prompt execution failed", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("prompt-execution-failed"), http.StatusInternalServerError)
 		return
 	}
 
@@ -695,7 +696,7 @@ type PromptSaveRequest struct {
 // Returns all stored prompts
 func (s *QNTXServer) HandlePromptList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
@@ -704,7 +705,7 @@ func (s *QNTXServer) HandlePromptList(w http.ResponseWriter, r *http.Request) {
 	store := s.held.ServedUniverse().Prompts()
 	prompts, err := store.ListPrompts(r.Context(), 100)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Failed to list prompts", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-prompts"), http.StatusInternalServerError)
 		return
 	}
 
@@ -718,18 +719,18 @@ func (s *QNTXServer) HandlePromptList(w http.ResponseWriter, r *http.Request) {
 // Returns a specific prompt by ID
 func (s *QNTXServer) HandlePromptGet(w http.ResponseWriter, r *http.Request, promptID string) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
 	store := s.held.ServedUniverse().Prompts()
 	p, err := store.GetPromptByID(r.Context(), promptID)
 	if errors.Is(err, prompt.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "Prompt not found")
+		writeError(w, http.StatusNotFound, governance.Say("prompt-not-found"))
 		return
 	}
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Failed to get prompt", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-get-prompt"), http.StatusInternalServerError)
 		return
 	}
 
@@ -740,14 +741,14 @@ func (s *QNTXServer) HandlePromptGet(w http.ResponseWriter, r *http.Request, pro
 // Returns version history for a prompt
 func (s *QNTXServer) HandlePromptVersions(w http.ResponseWriter, r *http.Request, promptName string) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
 	store := s.held.ServedUniverse().Prompts()
 	versions, err := store.GetPromptVersions(r.Context(), promptName, 16)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Failed to get prompt versions", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-get-prompt-versions"), http.StatusInternalServerError)
 		return
 	}
 
@@ -761,7 +762,7 @@ func (s *QNTXServer) HandlePromptVersions(w http.ResponseWriter, r *http.Request
 // Saves a new prompt or creates a new version
 func (s *QNTXServer) HandlePromptSave(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return
 	}
 
@@ -773,11 +774,11 @@ func (s *QNTXServer) HandlePromptSave(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if strings.TrimSpace(req.Name) == "" {
-		writeError(w, http.StatusBadRequest, "name is required")
+		writeError(w, http.StatusBadRequest, governance.Say("name-is-required"))
 		return
 	}
 	if strings.TrimSpace(req.Template) == "" {
-		writeError(w, http.StatusBadRequest, "template is required")
+		writeError(w, http.StatusBadRequest, governance.Say("template-is-required"))
 		return
 	}
 
@@ -796,7 +797,7 @@ func (s *QNTXServer) HandlePromptSave(w http.ResponseWriter, r *http.Request) {
 
 	saved, err := store.SavePrompt(r.Context(), storedPrompt, actor)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "Failed to save prompt", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-save-prompt"), http.StatusInternalServerError)
 		return
 	}
 
@@ -839,6 +840,6 @@ func (s *QNTXServer) HandlePrompt(w http.ResponseWriter, r *http.Request) {
 		}
 		fallthrough
 	default:
-		writeError(w, http.StatusNotFound, "Unknown prompt endpoint")
+		writeError(w, http.StatusNotFound, governance.Say("unknown-prompt-endpoint"))
 	}
 }
