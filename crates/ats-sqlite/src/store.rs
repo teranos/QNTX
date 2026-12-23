@@ -95,6 +95,9 @@ impl SqliteStore {
         // 「[Opus 5.5] ran 2576 ms, and the next writer waited 1761 ms behind it. With WAL, NORMAL」
         // 「[Opus 5.5] syncs at the checkpoint, and the file does not corrupt.」
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // 「[Opus 5.6] put_many opens a savepoint for each row, and SQLite keeps the pages it would」
+        // 「[Opus 5.6] put back in a temp file once they pass 64 KiB, which one row's 17 b-trees do.」
+        conn.pragma_update(None, "temp_store", "MEMORY")?;
         // 「[Opus 5.5] Closing copies nothing: the WAL stands, and the next open reads it. SQLite would copy」
         // 「[Opus 5.5] all of it page by page at the last close, while the node answers nobody; the checkpoint」
         // 「[Opus 5.5] that runs beside the writes does that (server/checkpoint_pulse.go).」
@@ -538,7 +541,12 @@ impl AttestationStore for SqliteStore {
             return Err(StoreError::AlreadyExists(attestation.id.clone()));
         }
 
-        put_attestation(&self.conn, &attestation)?;
+        // 「[Opus 5.6] Each INSERT was a commit of its own, five for a row with one of each, and an」
+        // 「[Opus 5.6] exit between two left a row without its junction rows. A savepoint, as a caller」
+        // 「[Opus 5.6] may hold a transaction already: sql_begin, and ats-dev's import.」
+        let one = self.conn.savepoint().map_err(SqliteError::from)?;
+        put_attestation(&one, &attestation)?;
+        one.commit().map_err(SqliteError::from)?;
 
         // Periodic PASSIVE checkpoint — moves WAL pages to the main DB without
         // truncating WAL or -shm. Safe with concurrent readers (PASSIVE skips
