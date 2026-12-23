@@ -20,7 +20,7 @@
 - 「[Opus 5.5] Open in the same layer: #2098, a session whose turn ended is still live (`internal/herdr/feed.go`).」
 - 「[Opus 5.5] Most of it was built by Lamplighter on q, inside the core it was changing. Its transcript on q is 150 MB, last written 2026-12-17 15:44. K's ground namespace holds no row of it.」
 
-## 「[Fable 5.2] What stands」
+## What stands
 
 - 「[Opus 5.5] QNTX pins one herdr-core, 0.1.23, by the sha256 of each upstream archive: `server/parity/herdrcore_0.1.23_d214843/`. A second pin is refused: a build runs one.」
 - 「[Opus 5.5] The node unpacks it into `~/.qntx/herdr-core/<version>/` and points `current` at it (`internal/herdr/herdr.go`). Two cores run: the node's, unit `qntx-herdr-core`, and the agents', `qntx-hc-herdr-core`.」
