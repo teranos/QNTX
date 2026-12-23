@@ -85,7 +85,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	// If dbPath still empty, openDatabase will use config.GetDatabasePath()
 
-	// Set dev mode early — openDatabase skips integrity check in dev mode
+	// Set dev mode early: what opens after this asks for it.
 	if serverDevMode {
 		config.SetDevMode()
 	}
@@ -173,6 +173,11 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	// Wire Rust-side WAL checkpointer (closes read conns, checkpoints, reopens)
 	if cp, ok := rustStore.(server.WALCheckpointer); ok {
 		srv.SetWALCheckpointer(cp)
+	}
+
+	// The store a sqlite node keeps everything in is checked while it runs.
+	if ic, ok := rustStore.(server.IntegrityChecker); ok && cfg.Storage.Backend == "sqlite" && !config.IsDevMode() {
+		srv.SetIntegrityChecker(ic)
 	}
 
 	// Wire write lock inspector (diagnostics for UI)
