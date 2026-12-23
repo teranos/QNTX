@@ -102,7 +102,7 @@ git commit -m "Update nixpkgs"
 ## Related Documentation
 
 - `.githooks/README.md` - Git hooks setup
-- `flake.nix` - [[teranos/QNTX-App/README|QNTX-App]]
+- `flake.nix` - [QNTX-App](https://github.com/teranos/QNTX-App)
 - `.github/workflows/nix-image.yml`
 - `ci/flake.nix` - CI image
 - `.github/workflows/ci-image.yml`
