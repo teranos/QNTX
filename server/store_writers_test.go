@@ -122,9 +122,15 @@ var storeWriters = map[string]string{
 		"WriteWhatTheNodeKnowsOfItself: a line about the node. Reached from the Google ceremony's callback, " +
 		"an /auth/… route anyone reaches, only once Google named the account that said yes and h.IsRoot " +
 		"says it is ROOT's: \"Given that I am ROOT and my google identity is the ROOT identity\"",
+	// 「[Opus 5.6] A sign-in is asked for its store before the token is made.」
+	"agentsLogin": "writes nothing. Claude Code prints the token of a sign-in once, so the store setKeyLine " +
+		"will write it in is asked for before the sign-in begins, after mayHandle says they own the namespace, " +
+		"or are ROOT or SUPER",
 	"setKeyLine": "a KEY line of a namespace (ADR-051), in the namespace's own store through Write as " +
 		"the setter is admitted, after keysAsking refuses a token or a connector and mayHandleKeys says " +
-		"they own the namespace, or are ROOT or SUPER",
+		"they own the namespace, or are ROOT or SUPER; and the key claude, which nobody hands over: the node " +
+		"reads it off Claude Code at the end of agents login, which the reach table gives to no token, after " +
+		"mayHandle says the same of whoever signs in, a connector they signed in to included",
 	// 「[Opus 5.5] An MCP server the node consumes (ADR-038).」
 	"writeConsumedLine": "an MCP or MCP_CALL line of the node, in system through Write as the caller is admitted, " +
 		"after consumedUsing says they stand at ROOT, the node's agents included; a refreshed token is kept as " +

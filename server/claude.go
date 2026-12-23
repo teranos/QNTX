@@ -377,6 +377,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			if plan, err = secretref.Resolve(ctx, named.TokenRef); err != nil {
 				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the Claude plan token am.toml names did not resolve: " + err.Error()}
 			}
+			if plan == "" {
+				if plan, err = s.yearTokenOf(agent); err != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in of " + agent.namespace + " to Claude Code was not read: " + err.Error()}
+				}
+			}
 			// No plan token named is Claude Code on its own sign-in, which has
 			// to have happened: a turn with no credential at all is not run.
 			// The claude plugin's Claude Code is the plugin's to have signed in
