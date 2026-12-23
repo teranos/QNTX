@@ -342,7 +342,7 @@ func builtRev(src string) (string, error) {
 
 // sandIn builds the sand in src for platform at build/<SandFile>, and answers the engine ABI it is for.
 // make sand builds it natively and says its ABI; the ABI is one layout hash whichever 64-bit platform
-// ground's flake names, so a sand for another is the same ABI.
+// 「[Fable 5.2] ground's flake names, so a sand for another is the same ABI.」
 // "isnt hardcoded stuff just like the bane of the existence of the whole comet infrastructure"
 // 「[Fable 5.2] The sand for another platform is ground's own goal, make sand-for: how it is compiled」
 // 「[Fable 5.2] and linked is said in ground's Makefile alone. The copy of it kept here compiled no」
