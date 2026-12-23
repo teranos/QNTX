@@ -121,6 +121,7 @@ func (s *QNTXServer) codexPart(named appcfg.CodexConfig, agent *rootAgent) (aTur
 				Binary: binary, Home: agent.home, Session: thread, Says: t.says,
 				Model: named.Model, Sandbox: named.Sandbox, APIKey: key, TrustHooks: true, Env: t.env,
 			}
+			t.governs(governance{told: said.System, limits: [][2]string{{"sandbox", said.Sandbox}, {"model", said.Model}}})
 			answer, err := said.Run(s.ctx, func(e codex.Event) { t.write(t.writes.rowsOfCodex(e, &last, t.now())) })
 			if err != nil {
 				t.write(t.writes.codexFailed(err.Error(), t.now()))

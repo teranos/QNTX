@@ -113,26 +113,32 @@ func (s *QNTXServer) mailControlsFailed(failed error) {
 	}
 }
 
-// 「[Opus 5.6] governedBy is what a turn of agent names its controls by, in its environment. Controls no sand」
-// 「[Opus 5.6] holds yet are waited for as its ground is, and an agent they do not reach is said nothing.」
-func (s *QNTXServer) governedBy(ctx context.Context, agent *rootAgent) ([]string, *protocol.Refusal) {
+// 「[Opus 5.6] governedBy is the sand a turn of agent names, none where its ground finds its own, and the controls in it.」
+// 「[Opus 5.6] Controls no sand holds yet are waited for as its ground is, and an agent they do not reach is said nothing.」
+func (s *QNTXServer) governedBy(ctx context.Context, agent *rootAgent) (string, map[string]string, *protocol.Refusal) {
 	builder := s.cometHandler().Builder
+	without := func(why string) *protocol.Refusal {
+		return &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing without the controls that govern it: " + why}
+	}
 	sand, err := builder.TurnSand(agent.home)
 	if err != nil {
 		if !comet.Building(agent.home) {
 			s.groundAgent(agent.home)
 		}
 		if waited := comet.BuildEnded(ctx, agent.home); waited != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing without the controls that govern it: " + waited.Error() + ": " + err.Error()}
+			return "", nil, without(waited.Error() + ": " + err.Error())
 		}
 		if sand, err = builder.TurnSand(agent.home); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing without the controls that govern it: " + comet.LastBuild(agent.home) + ": " + err.Error()}
+			return "", nil, without(comet.LastBuild(agent.home) + ": " + err.Error())
 		}
 	}
-	if sand == "" {
-		return nil, nil
+	pbt, err := builder.Pbt(agent.home, sand)
+	if err != nil {
+		// 「[Opus 5.6] A sand built before its pbt was kept beside it: said, and the agent holds it all the same.」
+		s.logger.Named("comet").Errorw("What governs an agent was not read", "agent", agent.did, "error", err)
+		pbt = map[string]string{"unread": err.Error()}
 	}
-	return []string{comet.SandVar + "=" + sand}, nil
+	return sand, pbt, nil
 }
 
 // "AS AN A2A AGENT, IT ALSO NEEDS TO SHACKLE ITSELF UNDER GROUND"

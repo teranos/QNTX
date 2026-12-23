@@ -437,7 +437,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 					said.Allow = append(slices.Clone(said.Allow), "mcp__"+consumed.Name, "mcp__"+consumed.Name+"__*")
 				}
 			}
-			answer, err := s.spend(agent, said, t.shot, func(m claudecode.Message) { t.write(t.writes.rowsOf(m, t.now())) })
+			answer, err := s.spend(agent, said, t.shot, t.governs, func(m claudecode.Message) { t.write(t.writes.rowsOf(m, t.now())) })
 			if answer.NotLetGo != nil {
 				s.logger.Errorw("A turn ran, and what the node handed it was not tidied after it", "session", t.session, "error", answer.NotLetGo)
 			}

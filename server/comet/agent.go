@@ -137,7 +137,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 		if keptBy(held) != home {
 			return b.keepPut(home, on)
 		}
-		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".agent"} {
+		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".pbt", held + ".agent"} {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return errors.Wrapf(err, "the sand kept for the agent's rituals at %s was not removed when none were left", path)
 			}
@@ -165,6 +165,9 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	if err := os.WriteFile(held+".controls", []byte(controlsDigest(sand)), 0o644); err != nil {
 		return errors.Wrapf(err, "what the sand at %s was built from was not written beside it", held)
+	}
+	if err := keepPbt(held, sand); err != nil {
+		return err
 	}
 	if err := os.WriteFile(held+".agent", []byte(home), 0o644); err != nil {
 		return errors.Wrapf(err, "whose the sand at %s is was not written beside it", held)
@@ -222,6 +225,9 @@ func SandStands(home, url string) error {
 	}
 	if keptBy(held) != home {
 		return errors.Newf("the sand at %s was not kept by this agent's build", held)
+	}
+	if _, err := os.Stat(held + ".pbt"); err != nil {
+		return errors.Wrapf(err, "the pbt the sand at %s was built from is not kept beside it", held)
 	}
 	built, err := os.ReadFile(held + ".controls")
 	if err != nil || string(built) != controlsDigest(sand) {

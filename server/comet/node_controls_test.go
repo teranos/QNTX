@@ -112,6 +112,9 @@ func TestTheNodesPbtReachesEveryAgentInOneSand(t *testing.T) {
 		assert.Contains(t, string(held), rulesPbt)
 		assert.NotContains(t, string(held), "8770", "an agent reaches the node at its own door, not where the machine does")
 		require.NoError(t, builder.NodeSandStands(home))
+		pbt, err := builder.Pbt(home, sand)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, pbt)
 	}
 }
 
@@ -155,6 +158,10 @@ func TestAnAgentWithRitualsHoldsTheNodesPbtBesideThem(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(held), rulesPbt)
 	assert.Contains(t, string(held), "ritual willow")
+	pbt, err := builder.Pbt(home, sand)
+	require.NoError(t, err)
+	assert.Equal(t, rulesPbt, pbt["node-rules.pbt"])
+	assert.Equal(t, willow, pbt["grove-grove.pbt"])
 	require.NoError(t, SandStands(home, doorOfOne))
 }
 
@@ -174,11 +181,17 @@ func TestPbtThatDoesNotBuildIsSaidAndTheLastSandStays(t *testing.T) {
 		require.ErrorContains(t, builder.BuildAgent(ctx, home, doorOfOne), "unclosed block")
 	}
 	assert.Equal(t, agentBuildTries, node.sands)
+	pbt, err := builder.Pbt(home, "")
+	require.NoError(t, err)
+	assert.Empty(t, pbt, "an agent with no sand of its own")
 	sand, err := builder.TurnSand(home)
 	require.NoError(t, err)
 	held, err := os.ReadFile(sand)
 	require.NoError(t, err)
 	assert.Contains(t, string(held), rulesPbt)
+	pbt, err = builder.Pbt(home, sand)
+	require.NoError(t, err)
+	assert.Equal(t, rulesPbt, pbt["node-rules.pbt"], "what governs it is what was built, not what was written after")
 }
 
 // 「[Opus 5.6] An agent is not said anything ungoverned: pbt that is there and in no sand yet is an error.」

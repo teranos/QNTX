@@ -57,9 +57,11 @@ type turnRun struct {
 	shot    shaken
 	resumes bool
 	// env is the agent's git, as the harness hands it on.
-	env    []string
-	writes sessionWriter
-	write  func([]*types.As, error)
+	env []string
+	// 「[Opus 5.6] governs is told all the agent is handed that governs it, as it is handed, and names it.」
+	governs func(is governance) string
+	writes  sessionWriter
+	write   func([]*types.As, error)
 	// unwritten is why a row of the session was not written down, when one
 	// was not, as of the rows written so far.
 	unwritten func() string
@@ -150,12 +152,14 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 		itsGit = append(itsGit, "PATH="+comet.AgentPath(agent.home, path))
 	}
 
+	pbt, sand := map[string]string{}, ""
 	if !t.withoutGround {
-		governed, refused := s.governedBy(ctx, agent)
-		if refused != nil {
+		if sand, pbt, refused = s.governedBy(ctx, agent); refused != nil {
 			return nil, refused
 		}
-		itsGit = append(itsGit, governed...)
+		if sand != "" {
+			itsGit = append(itsGit, comet.SandVar+"="+sand)
+		}
 	}
 
 	if t.keepBeforeRun && !kept {
@@ -166,6 +170,14 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 
 	told, err := writes.told(says, spokenBy(caller), time.Now())
 	write([]*types.As{told}, err)
+	governs := func(is governance) string {
+		// 「[Opus 5.6] What runs elsewhere names its own harness, and holds none of this machine's ground.」
+		if is.harness == "" {
+			is.harness, is.pbt, is.sand = t.called, pbt, sand
+		}
+		s.governedInSession(agent, t.in.file, session, is, writes, write, unwritten)
+		return is.digest()
+	}
 
 	// The stream a turn prints to is what live tails while it runs, so the turn
 	// going says it. A turn asked for a Task is told to it as it starts (A2A
@@ -186,7 +198,7 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 			t.in.answering.Store(&turnInSession{session: session, waits: said})
 		}
 	}
-	answer, err := t.run(turnRun{says: shakePrompt(says, t.element, t.screenshot), shot: shaken{says: says, element: t.element, screenshot: t.screenshot}, session: session, resumes: resumes, env: itsGit, writes: writes, write: write,
+	answer, err := t.run(turnRun{says: shakePrompt(says, t.element, t.screenshot), shot: shaken{says: says, element: t.element, screenshot: t.screenshot}, session: session, resumes: resumes, env: itsGit, governs: governs, writes: writes, write: write,
 		unwritten: unwritten, started: started, waits: waits, wentOn: func(now string) { session, kept = now, false }})
 
 	if err != nil {

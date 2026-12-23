@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
@@ -83,7 +84,9 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 		},
 		run: func(t turnRun) (proto.Message, error) {
 			var answer pi.Answer
-			ended, err := saidInBackend(s.ctx, backend, t.says, said("", t.session, "", t.env), func(event a2asdk.Event) error {
+			handed := said("", t.session, "", t.env)
+			t.governs(governance{told: handed.System, limits: [][2]string{{"tools", fmt.Sprint(handed.Tools)}, {"model", handed.Model}, {"effort", handed.Thinking}}})
+			ended, err := saidInBackend(s.ctx, backend, t.says, handed, func(event a2asdk.Event) error {
 				var record pi.Event
 				carries, err := harnesswire.PrintedIn(event, &record)
 				if carries && err == nil {

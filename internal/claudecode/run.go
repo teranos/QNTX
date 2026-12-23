@@ -37,7 +37,10 @@ type Said struct {
 	Token string
 	// System is what this agent additionally is, appended to what Claude Code is.
 	System string
-	MCP    []MCPServer
+	// 「[Opus 5.6] Governed names what governs the agent as it is said this: System, and its controls. A session」
+	// 「[Opus 5.6] kept open that was started under anything else is ended between turns and resumed.」
+	Governed string
+	MCP      []MCPServer
 	// Mode is the permission mode the session runs in, as Claude Code names
 	// them. Whoever says it names it: nothing here picks one.
 	Mode string
@@ -110,6 +113,10 @@ type Message struct {
 	} `json:"permission_denials"`
 	// On a session's cost-state, as Claude Code writes the session down.
 	TotalCostUSD float64 `json:"totalCostUSD"`
+	// 「[Opus 5.6] On a hook's own line: in a session, an attachment; under -p, a hook_response.」
+	Attachment json.RawMessage `json:"attachment,omitempty"`
+	HookEvent  string          `json:"hook_event,omitempty"`
+	Output     string          `json:"output,omitempty"`
 }
 
 // Block is one part of what a message carries: text, a tool reached for, or
@@ -126,6 +133,7 @@ type Block struct {
 	// or blocks of text.
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
 }
 
 // Said is a tool_result's content as text: the string it is, or its text
@@ -212,7 +220,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	// What is said goes on stdin, not as an argument: Linux refuses one argument
 	// over 131,072 bytes (MAX_ARG_STRLEN), and a turn that holds a room's
 	// digest, or a delivery of what was collected, is larger than that.
-	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--include-hook-events",
 		"--model", s.Model, "--effort", effort.Floor(s.Effort), "--permission-mode", s.Mode}
 	if len(s.Allow) > 0 {
 		args = append(args, "--allowedTools", strings.Join(s.Allow, ","))
@@ -297,7 +305,7 @@ func (s Said) Run(ctx context.Context, each func(Message)) (Answer, error) {
 	}
 	cmd := exec.Command(binary, argv...)
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr, cmd.Stdin = at, env, out, said, told
-		if err := cmd.Start(); err != nil {
+	if err := cmd.Start(); err != nil {
 		return Answer{}, errors.WithSecondaryError(errors.WithSecondaryError(errors.Wrapf(err, "could not start %s", binary), letGo()), handedOver())
 	}
 	// Started, the turn is followed to its end whatever else fails: a failure

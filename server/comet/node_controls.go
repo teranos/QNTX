@@ -2,6 +2,7 @@ package comet
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
@@ -267,10 +268,47 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 	if err := keepBuilt(src, filepath.Join("build", SandFile(native)), held); err != nil {
 		return err
 	}
+	if err := keepPbt(held, sand); err != nil {
+		return err
+	}
 	if err := os.WriteFile(held+".controls", []byte(digest), 0o644); err != nil {
 		return errors.Wrapf(err, "what the sand at %s was built from was not written beside it", held)
 	}
 	return b.dropOldSands()
+}
+
+// "governance needs to be observable"
+
+// keepPbt keeps the pbt a sand was built from beside it, whole: a sand is a library, and says none of it.
+func keepPbt(held string, sand map[string]string) error {
+	pbt, err := json.Marshal(sand)
+	if err != nil {
+		return errors.Wrapf(err, "the pbt of the sand at %s did not marshal", held)
+	}
+	return errors.Wrapf(os.WriteFile(held+".pbt", pbt, 0o644), "the pbt of the sand at %s was not written beside it", held)
+}
+
+// Pbt is the pbt the agent in home is governed by, by file, on a turn that names sand: the one its sand
+// was built from, which is not the newest where the newest did not build.
+func (b Builder) Pbt(home, sand string) (map[string]string, error) {
+	if sand == "" {
+		native, err := Native()
+		if err != nil {
+			return nil, err
+		}
+		if sand, err = AgentLocalSand(native); err != nil {
+			return nil, err
+		}
+		if keptBy(sand) != home {
+			return map[string]string{}, nil
+		}
+	}
+	kept, err := os.ReadFile(sand + ".pbt")
+	if err != nil {
+		return nil, errors.Wrapf(err, "the pbt of the sand at %s was not read", sand)
+	}
+	pbt := map[string]string{}
+	return pbt, errors.Wrapf(json.Unmarshal(kept, &pbt), "the pbt of the sand at %s did not read", sand)
 }
 
 // dropOldSands leaves the sands of the last sandsKept commits.
