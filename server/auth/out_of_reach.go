@@ -4,7 +4,8 @@ package auth
 // "CAN WE PLEASE STOP EXPECTING AN AGENT TO REQUEST IT OWN PERMISSIONS AND ALSO BE PERFECT?"
 
 // SetOutOfReach has the node told of every request refused for reach.
-func (h *Handler) SetOutOfReach(told func(admitted Admission, route string)) {
+// 「[Opus 5.6] What it answers is said with the refusal: how a route opens that no yes opens.」
+func (h *Handler) SetOutOfReach(told func(admitted Admission, route string) string) {
 	h.outOfReach = told
 }
 
