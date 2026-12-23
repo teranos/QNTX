@@ -57,8 +57,7 @@ func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
 	// 「[Opus 5.5] What a subsystem linked into this build owns, the node's own no longer answers.」
 	own = slices.DeleteFunc(own, func(held sigil.Signum) bool {
 		return slices.ContainsFunc(linked, func(sub sigil.Signum) bool {
-			// 「[Opus 5.6] A node that keeps the vault itself reads notes from it, and asks nobody.」
-			return sub.GetName() == held.GetName() || (held.GetName() == "notes" && sub.GetName() == vaultSignumName)
+			return sub.GetName() == held.GetName()
 		})
 	})
 	return append(append(own, linked...), s.pluginSigna()...)
