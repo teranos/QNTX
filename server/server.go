@@ -12,6 +12,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/overnats"
 	"github.com/teranos/QNTX/internal/sacred"
 
 	"github.com/teranos/QNTX/ats/watcher"
@@ -186,6 +187,7 @@ type QNTXServer struct {
 	// built from the lines in its table.
 	answering map[string]reach.Answering
 	served    *reach.Served
+	overNATS  *overnats.Link // 「[Opus 5.6] The node's place on NATS. Nil when am.toml names none.」
 	// 「[Opus 5.5] declaredReach is auth.reach: the REACH lines am.toml says, served」
 	// 「[Opus 5.5] beside the store's (declared_reach.go). Held under opening.」
 	declaredReach []reach.Line
@@ -293,6 +295,7 @@ type QNTXServer struct {
 	pulseReadDB        *sql.DB            // Dedicated read connection for pulse API (no _txlock=immediate, no write lock contention)
 	walCheckpointer    WALCheckpointer    // Rust-side WAL checkpoint (closes read conns, checkpoints, reopens)
 	writeLockInspector WriteLockInspector // Rust-side write lock holder tracking
+	integrityChecker   IntegrityChecker   // The sqlite store the running node checks; nil on a backend that has none
 	shed               *auth.Shed         // the tokens the gate turns away while the operational store is slow
 	recordReporters    []RecordReporter   // What reading the record off-node has cost, per reader
 	saidSpend          map[Spend]int64    // What of that was already said as a metric, so the next say is a delta

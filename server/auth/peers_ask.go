@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/named"
+	"github.com/teranos/QNTX/internal/overnats"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -15,6 +16,14 @@ import (
 // peer's statuslines combined"
 // The laptop polls one node. What a peer's built-ins left for the person is
 // read through the primary, which asks the peer as that person.
+
+// 「[Opus 5.6] AsksOverNATS asks the node of did one GET of path under authorization (internal/overnats).」
+type AsksOverNATS interface {
+	Ask(ctx context.Context, did, path, authorization string, most int64) (overnats.Answer, error)
+}
+
+// 「[Opus 5.6] SetOverNATS has peers asked over NATS from here on.」
+func (h *Handler) SetOverNATS(link AsksOverNATS) { h.overNATS = link }
 
 // peerAskTimeout bounds one ask of a peer: the row is polled every second,
 // and a peer that is slow must not hold the primary's row past that.
@@ -87,6 +96,22 @@ func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
+	if h.overNATS != nil {
+		over, err := h.overNATS.Ask(ctx, peer.DID, path, carriedAs, most)
+		switch {
+		// 「[Opus 5.6] It was handed to nobody, so the signature is unspent and goes over HTTP.」
+		case errors.Is(err, overnats.ErrNowhere):
+		case err != nil:
+			answer.Err = errors.Wrapf(err, "%s did not answer", peer.Label)
+			return answer
+		case int64(len(over.Body)) > most:
+			answer.Err = errors.Newf("%s answered %s with more than %d bytes", peer.Label, path, most)
+			return answer
+		default:
+			answer.Status, answer.Body = over.Status, over.Body
+			return answer
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, peer.Origin.String()+path, nil)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s is not a path %s answers", path, peer.Label)

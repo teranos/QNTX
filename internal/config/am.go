@@ -23,6 +23,7 @@ type Config struct {
 	Agent      AgentConfig      `mapstructure:"agent"`
 	Collected  CollectedConfig  `mapstructure:"collected"`
 	Etcd       EtcdConfig       `mapstructure:"etcd"`
+	NATS       NATSConfig       `mapstructure:"nats"`
 	Files      FilesConfig      `mapstructure:"files"`
 
 	// said is the keys something said, recorded as the config is read.
@@ -40,6 +41,16 @@ type EtcdConfig struct {
 	// it keeps; PasswordFile holds its password. Empty asks as nobody.
 	User         string `mapstructure:"user"`
 	PasswordFile string `mapstructure:"password_file"`
+}
+
+// "everything QNTX does that NATS could do instead"
+//
+// "should be done by NATS, and not QNTX"
+//
+// 「[Opus 5.6] NATSConfig names the NATS the node asks its peers over, and answers them on, with its」
+// 「[Opus 5.6] own key. Empty: peers are asked over HTTP.」
+type NATSConfig struct {
+	URL string `mapstructure:"url"`
 }
 
 // "and have a read on everything"
