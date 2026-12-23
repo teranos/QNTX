@@ -44,11 +44,8 @@ Works with:
 - [AWS](https://aws.amazon.com/)
   
 - [GitHub](https://github.com/)
-  
-- [Claude](https://claude.com/product/claude-code)
-- [Codex](https://github.com/openai/codex)
-- [Agy](https://antigravity.google/)
-- [Pi](https://pi.dev/)
+
+- [herdr-core](docs/architecture/herdr-core.md)
 
 - [Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev)
 
