@@ -67,7 +67,7 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 	}
 	// "now i dont want the node agenty to get it"
 	//
-	// The report goes to the ROOT User and is said nowhere else.
+	// 「[Fable 5.2] The report goes to the ROOT User and is said nowhere else.」
 	messageID, attestationID, err := s.nodeMailer.SendAsNode(ctx, root.ID, mail)
 	sent := &protocol.MailReport{To: root.PrimaryEmail(), MessageId: messageID, AttestationId: attestationID}
 	if err != nil {
