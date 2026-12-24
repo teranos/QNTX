@@ -44,8 +44,8 @@ type issuedAnswers struct {
 	toldByClient sync.Map
 }
 
-// told keeps what an issuer said its connector's agent is told, and forgets
-// it for a client the issuer no longer says is its connector.
+// 「[Fable 5.2] told keeps what an issuer said its connector's agent is told, and forgets」
+// 「[Fable 5.2] it for a client the issuer no longer says is its connector.」
 func (a *issuedAnswers) told(client string, connector bool, instructions string) {
 	if client == "" {
 		return
@@ -57,7 +57,7 @@ func (a *issuedAnswers) told(client string, connector bool, instructions string)
 	a.toldByClient.Store(client, instructions)
 }
 
-// toldTo is what an issuer said the connector this client DID names is told.
+// 「[Fable 5.2] toldTo is what an issuer said the connector this client DID names is told.」
 func (a *issuedAnswers) toldTo(client string) string {
 	kept, found := a.toldByClient.Load(client)
 	if !found {
