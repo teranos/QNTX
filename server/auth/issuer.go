@@ -39,6 +39,35 @@ type issuedAnswer struct {
 // issuedAnswers is the issuers' answers by token hash.
 type issuedAnswers struct {
 	byToken sync.Map
+	// 「[Fable 5.2] What an issuer last said a connector it keeps is told on initialize,」
+	// 「[Fable 5.2] by the connector's client DID.」
+	toldByClient sync.Map
+}
+
+// told keeps what an issuer said its connector's agent is told, and forgets
+// it for a client the issuer no longer says is its connector.
+func (a *issuedAnswers) told(client string, connector bool, instructions string) {
+	if client == "" {
+		return
+	}
+	if !connector {
+		a.toldByClient.Delete(client)
+		return
+	}
+	a.toldByClient.Store(client, instructions)
+}
+
+// toldTo is what an issuer said the connector this client DID names is told.
+func (a *issuedAnswers) toldTo(client string) string {
+	kept, found := a.toldByClient.Load(client)
+	if !found {
+		return ""
+	}
+	instructions, isText := kept.(string)
+	if !isText {
+		return ""
+	}
+	return instructions
 }
 
 func (a *issuedAnswers) held(hash string, now time.Time) (issuedAnswer, bool) {
@@ -181,6 +210,7 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 		// 「[Fable 5.2] the id is kept here too, and a node holds it without anybody logging in.」
 		here = h.keptByTheIssuersUser(here, said.User)
 	}
+	h.issued.told(said.ClientID, said.Connector, said.Instructions)
 	return Grant{
 		Label:               said.Label,
 		DID:                 said.DID,
@@ -191,5 +221,6 @@ func (h *Handler) askIssuer(issuer, raw string, now time.Time) (Grant, bool, err
 		Level:               Level(said.Level),
 		Namespaces:          said.Namespaces,
 		ClientDID:           said.ClientID,
+		ConnectorAtIssuer:   said.Connector && said.ClientID != "",
 	}, true, nil
 }

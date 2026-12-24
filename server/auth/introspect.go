@@ -29,6 +29,11 @@ type introspection struct {
 	DID        string   `json:"did,omitempty"`
 	User       string   `json:"user,omitempty"`
 	Name       string   `json:"name,omitempty"`
+	// 「[Fable 5.2] Connector and Instructions are an issuer's to say, of a connector it」
+	// 「[Fable 5.2] keeps itself: that the token came through one, and what its MCP server」
+	// 「[Fable 5.2] tells the agent on initialize (ADR-038). This node says neither.」
+	Connector    bool   `json:"connector,omitempty"`
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // handleIntrospect answers POST /auth/introspect: token, and the asking
