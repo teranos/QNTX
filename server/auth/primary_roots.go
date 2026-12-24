@@ -1,10 +1,13 @@
 package auth
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"time"
 
 	errors "github.com/teranos/sacred-error"
@@ -60,6 +63,54 @@ func (h *Handler) RefreshPrimaryRoots(now time.Time) error {
 		return errors.Wrapf(err, "the roots answer is not a list of roots: %s", body)
 	}
 	h.identities.setFromPrimary(said.RootIdentities)
+	return h.keepRoots(said.RootIdentities)
+}
+
+// "the ones last heard stand"
+//
+// 「[Opus 5.5] KeepRootsIn names the file the roots the primary says are kept in, and goes by」
+// 「[Opus 5.5] what it holds now: a node that starts while its primary does not answer starts」
+// 「[Opus 5.5] with the roots it last heard, not with none. On q, 2026-12-08 11:48:05, laye's」
+// 「[Opus 5.5] answer was a 429 at start, the Node Agent spoke for nobody, and it stayed so.」
+func (h *Handler) KeepRootsIn(file string) error {
+	h.rootsKept = file
+	held, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return errors.Wrapf(err, "the roots last heard were not read from %s", file)
+	}
+	var kept []string
+	if err := json.Unmarshal(held, &kept); err != nil {
+		return errors.Wrapf(err, "what %s holds is not a list of roots: %s", file, held)
+	}
+	h.identities.setFromPrimary(kept)
+	return nil
+}
+
+// 「[Opus 5.5] keepRoots writes the roots the primary said where KeepRootsIn named.」
+func (h *Handler) keepRoots(roots []string) error {
+	if h.rootsKept == "" {
+		return nil
+	}
+	said, err := json.Marshal(roots)
+	if err != nil {
+		return errors.Wrap(err, "the roots heard did not serialize")
+	}
+	if held, err := os.ReadFile(h.rootsKept); err == nil && bytes.Equal(held, said) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(h.rootsKept), 0o700); err != nil {
+		return errors.Wrapf(err, "the roots heard were not kept: %s", filepath.Dir(h.rootsKept))
+	}
+	beside := h.rootsKept + ".new"
+	if err := os.WriteFile(beside, said, 0o600); err != nil {
+		return errors.Wrapf(err, "the roots heard were not kept at %s", beside)
+	}
+	if err := os.Rename(beside, h.rootsKept); err != nil {
+		return errors.Wrapf(err, "the roots heard were not kept at %s", h.rootsKept)
+	}
 	return nil
 }
 
