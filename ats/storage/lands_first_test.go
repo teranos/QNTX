@@ -313,6 +313,59 @@ func TestALaterOpenTakesInOnlyWhatIsPastTheMark(t *testing.T) {
 	assert.Equal(t, at("AS-c", 3).Timestamp, mark.at)
 }
 
+// 「[Opus 5.6] recordInFiles is a record kept in files, that knows which the operational db holds.」
+type recordInFiles struct {
+	*rawInOrder
+	files []string
+	held  []string
+}
+
+func (r *recordInFiles) Files() ([]string, error)       { return r.files, nil }
+func (r *recordInFiles) HeldFiles() ([]string, error)   { return r.held, nil }
+func (r *recordInFiles) HoldFiles(files []string) error { r.held = files; return nil }
+
+// "make sure QNTX can boot under a minute"
+//
+// 「[Opus 5.6] A record holding only files the operational db holds is not read, and one file more has it read.」
+func TestARecordWithoutNewsIsNotRead(t *testing.T) {
+	var order []string
+	first := newRawInOrder("operational db", &order)
+	record := &recordInFiles{rawInOrder: newRawInOrder("S3", &order), files: []string{"a.parquet"}}
+	record.rawInOrder.held["AS-a"] = at("AS-a", 1)
+	mark := &memMark{}
+
+	done, err := TakeIn(first, record, mark)
+	require.NoError(t, err)
+	assert.Equal(t, TakenIn{Whole: true, Found: 1, TakenIn: 1, Files: 1, News: 1}, done)
+	assert.Equal(t, []string{"a.parquet"}, record.held)
+
+	done, err = TakeIn(first, record, mark)
+	require.NoError(t, err)
+	assert.Equal(t, TakenIn{Since: at("AS-a", 1).Timestamp, Files: 1}, done)
+	assert.Equal(t, 1, record.queries, "a record without news was read")
+
+	record.files = append(record.files, "b.parquet")
+	record.rawInOrder.held["AS-b"] = at("AS-b", 2)
+	done, err = TakeIn(first, record, mark)
+	require.NoError(t, err)
+	assert.Equal(t, 1, done.News)
+	assert.True(t, first.AttestationExists("AS-b"))
+	assert.Equal(t, []string{"a.parquet", "b.parquet"}, record.held)
+}
+
+// 「[Opus 5.6] An operational db that holds nothing lacks everything, whatever is said of the files.」
+func TestAnEmptyFileReadsTheRecordWhateverFilesAreHeld(t *testing.T) {
+	var order []string
+	first := newRawInOrder("operational db", &order)
+	record := &recordInFiles{rawInOrder: newRawInOrder("S3", &order), files: []string{"a.parquet"}, held: []string{"a.parquet"}}
+	record.rawInOrder.held["AS-a"] = at("AS-a", 1)
+
+	done, err := TakeIn(first, record, &memMark{at: at("AS-a", 1).Timestamp, marked: true})
+	require.NoError(t, err)
+	assert.True(t, done.Whole)
+	assert.Equal(t, 1, done.TakenIn)
+}
+
 // The landing files on the box took writes for a quarter hour before they ever
 // read the record. Their newest row said nothing about what they lacked.
 func TestAFileThatTookWritesBeforeEverReadingTheRecordTakesInTheWhole(t *testing.T) {
@@ -409,6 +462,23 @@ func TestAFileMarkRoundTripsAndIsAbsentUntilWritten(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, marked)
 	assert.True(t, got.Equal(at("AS-a", 7).Timestamp))
+}
+
+func TestAFilesMarkRoundTripsAndIsAbsentUntilWritten(t *testing.T) {
+	mark := FilesMark{Path: t.TempDir() + "/pond.db.files"}
+	files, err := mark.Read()
+	require.NoError(t, err)
+	assert.Empty(t, files)
+
+	require.NoError(t, mark.Write([]string{"s3://pond/a.parquet", "s3://pond/b.parquet"}))
+	files, err = mark.Read()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"s3://pond/a.parquet", "s3://pond/b.parquet"}, files)
+
+	require.NoError(t, mark.Write(nil))
+	files, err = mark.Read()
+	require.NoError(t, err)
+	assert.Empty(t, files)
 }
 
 type brokenRaw struct{}

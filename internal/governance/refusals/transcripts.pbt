@@ -5,7 +5,7 @@ control {
 
 control {
   name: "a-name-is-read-from-the-namespace"
-  msg: "a name is read from the namespace ${ground-namespace}, and no peer of this node serves it"
+  msg: "a name is read from the namespace ${ground-namespace}, and neither this node nor a peer of it serves you that"
 }
 
 control {
@@ -46,4 +46,9 @@ control {
 control {
   name: "could-not-read-session"
   msg: "could not read session ${session}: ${error}"
+}
+
+control {
+  name: "the-namespace-answered-what-is-no-transcript"
+  msg: "${ground-namespace} answered what is no transcript"
 }

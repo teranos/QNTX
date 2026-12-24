@@ -121,8 +121,8 @@ func (s *QNTXServer) transcriptsRead(ctx context.Context, sent sigil.Sent) (any,
 	if caller == nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("a-transcript-is-read-from-where-its")}
 	}
-	if peer, served := s.groundsPeer(); served {
-		answer, refused := s.transcriptsOfGround(caller, peer, sent)
+	if ofGround, served := s.transcriptsOfGround(ctx, caller); served {
+		answer, refused := ofGround(sent)
 		if refused != nil {
 			return nil, refused
 		}
@@ -186,6 +186,8 @@ const (
 const (
 	groundNamespace       = "Ground"
 	groundTranscriptsPath = "/api/sessions/transcripts"
+	sessionsSignumName    = "sessions"
+	sessionsTranscripts   = "transcripts"
 )
 
 // 「[Opus 5.6] groundsPeer is the peer nodes.peers says serves the ground namespace.」
@@ -203,9 +205,45 @@ func (s *QNTXServer) groundsPeer() (auth.Client, bool) {
 
 // "would be so cool to have it not matter"
 //
-// 「[Opus 5.6] transcriptsOfGround asks peer what was asked here, as the caller, in the ground」
+// "but i dont want nodes to matter"
+//
+// 「[Opus 5.6] transcriptsOfGround is how the ground namespace is asked for its sessions: of this node,」
+// 「[Opus 5.6] when it serves that namespace itself and the caller may act in it, and else of the peer」
+// 「[Opus 5.6] that serves it.」
+func (s *QNTXServer) transcriptsOfGround(ctx context.Context, caller *http.Request) (func(sigil.Sent) (*protocol.Transcripts, *protocol.Refusal), bool) {
+	if peer, served := s.groundsPeer(); served {
+		return func(sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+			return s.transcriptsOfPeer(caller, peer, sent)
+		}, true
+	}
+	answers, linked := s.linkedAnswer(sessionsSignumName, sessionsTranscripts)
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	if !linked || !gated || s.held == nil || !admitted.MayActIn(groundNamespace) {
+		return nil, false
+	}
+	ground, err := s.held.Serves(groundNamespace)
+	if err != nil {
+		return nil, false // 「[Opus 5.6] This node does not serve it.」
+	}
+	// 「[Opus 5.6] As a peer is asked: for this one namespace, whichever the caller stands in.」
+	admitted.Namespaces = []string{ground}
+	within := sigil.WithCaller(ctx, caller.WithContext(auth.WithAdmission(caller.Context(), admitted)))
+	return func(sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+		answer, refused := answers(within, sent)
+		if refused != nil {
+			return nil, refused
+		}
+		held, is := answer.(*protocol.Transcripts)
+		if !is {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-answered-what-is-no-transcript", "ground-namespace", groundNamespace)}
+		}
+		return held, nil
+	}, true
+}
+
+// 「[Opus 5.6] transcriptsOfPeer asks peer what was asked here, as the caller, in the ground」
 // 「[Opus 5.6] namespace. What it refuses is refused here in its own words.」
-func (s *QNTXServer) transcriptsOfGround(caller *http.Request, peer auth.Client, sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+func (s *QNTXServer) transcriptsOfPeer(caller *http.Request, peer auth.Client, sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(caller.Context())
 	if !gated {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-asked-as-whoever-asks-and-this", "label", peer.Label)}

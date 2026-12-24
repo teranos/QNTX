@@ -76,6 +76,13 @@ the record already holds those. A file with no mark counts everything it holds a
 「[Opus 5.5] Ground. Rows sent a file's worth at a time are still in memory when they are read.」
 「[Opus 5.5] Only the six-hourly send compacts.」
 
+"make sure QNTX can boot under a minute"
+
+「[Opus 5.6] Opening a namespace sends and does not compact. Ten minutes after it opened the」
+「[Opus 5.6] record is compacted if it holds files enough, so a namespace that rests, or a node」
+「[Opus 5.6] that restarts, before six hours are over is compacted too. On q on 2026-12-24 a start」
+「[Opus 5.6] compacted 635 MB of system for 58 seconds before the node answered anybody.」
+
 Before this the write went to an in-memory DuckDB buffer as well, flushed every five
 seconds: at a gigabyte a month that was 127,913 Parquet files and a whole-namespace
 merge every five minutes, and a crash between two flushes left rows in the landing
@@ -90,7 +97,16 @@ as one RFC3339 instant, written only after every row landed; a person deletes it
 make the next open take in the whole record. It is not the file's newest row: the
 first landing files took writes for a quarter hour before they ever read the record,
 and their newest row said nothing about what they lacked. No mark, or a file holding
-nothing, is a first open and takes in the whole record. Each landing file keeps a WAL of
+「[Opus 5.6] nothing, is a first open and takes in the whole record.」
+
+「[Opus 5.6] A record that holds no file the landing file is not known to hold whole is not read when」
+「[Opus 5.6] the namespace opens. Which files those are is kept beside it in `<slug>.db.files`, a path」
+「[Opus 5.6] to a line: every file listed before a take-in that finished, every file the landing file」
+「[Opus 5.6] sent since, and every merge of only such files. A node that stopped before writing it, or」
+「[Opus 5.6] a file from anywhere else, has the record read from the mark on. On q on 2026-12-24 a start」
+「[Opus 5.6] read back the 635 MB its own compaction had just written, for 34 seconds, and took in nothing.」
+
+「[Opus 5.6] Each landing file keeps a WAL of」
 its own, checkpointed after a take-in and by the same pulse that checkpoints the
 operational db; the first take-in left `default.db-wal` at 680 MB before that was so.
 
