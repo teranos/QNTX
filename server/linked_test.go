@@ -228,14 +228,14 @@ func reportingServer(t *testing.T) (*QNTXServer, *linkedForTest) {
 func TestALinkedSubsystemsPartIsInTheWeeklyReport(t *testing.T) {
 	srv, _ := reportingServer(t)
 	r := srv.gatherReport(context.Background(), reportEnd, answeringSentry{}, nil)
-	mail, err := renderReport(r)
+	mail, err := renderReport(context.Background(), r, drawsAPicture)
 	require.NoError(t, err)
 	for _, kind := range []services.MailBodyKind{services.MailHTML, services.MailText} {
 		body := nodeBody(t, mail, kind)
 		assert.Contains(t, body, "What the fake saw")
 		assert.Contains(t, body, reportEnd.Add(-reportWeek).Format(time.RFC3339))
 		assert.Contains(t, body, "to "+reportEnd.Format(time.RFC3339))
-		assert.Less(t, strings.Index(body, "Top 3 handler failures"), strings.Index(body, "What the fake saw"))
+		assert.Less(t, strings.Index(body, madeTitle), strings.Index(body, "What the fake saw"))
 	}
 }
 
@@ -245,13 +245,13 @@ func TestALinkedSubsystemThatFailsItsPartIsSaidByName(t *testing.T) {
 	srv, f := reportingServer(t)
 	f.reportFails = true
 	r := srv.gatherReport(context.Background(), reportEnd, answeringSentry{}, nil)
-	mail, err := renderReport(r)
+	mail, err := renderReport(context.Background(), r, drawsAPicture)
 	require.NoError(t, err)
 	for _, kind := range []services.MailBodyKind{services.MailHTML, services.MailText} {
 		body := nodeBody(t, mail, kind)
 		assert.Contains(t, body, "From "+linkedName)
 		assert.Contains(t, body, "the fake had nothing to read")
-		assert.Contains(t, body, "Top 3 handler failures")
+		assert.Contains(t, body, madeTitle)
 	}
 }
 
@@ -262,12 +262,12 @@ func TestALinkedSubsystemThatPanicsInItsPartIsSaidByName(t *testing.T) {
 	srv, f := reportingServer(t)
 	f.reportPanics = true
 	r := srv.gatherReport(context.Background(), reportEnd, answeringSentry{}, nil)
-	mail, err := renderReport(r)
+	mail, err := renderReport(context.Background(), r, drawsAPicture)
 	require.NoError(t, err)
 	for _, kind := range []services.MailBodyKind{services.MailHTML, services.MailText} {
 		body := nodeBody(t, mail, kind)
 		assert.Contains(t, body, "From "+linkedName)
 		assert.Contains(t, body, "the fake fell over")
-		assert.Contains(t, body, "Top 3 handler failures")
+		assert.Contains(t, body, madeTitle)
 	}
 }

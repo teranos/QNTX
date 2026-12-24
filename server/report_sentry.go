@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -108,9 +107,14 @@ func toolOf(dataset string) (string, error) {
 	return "", errors.Newf("no Sentry MCP tool searches the dataset %s", dataset)
 }
 
-// periodOf is a window as the Sentry MCP's tools take one: hours back from now, a part of an hour counted whole.
+// sentryNow is the clock a period is counted back from.
+var sentryNow = time.Now
+
+// periodOf is a window as the Sentry MCP's tools take one: hours back from now to where the window begins, a
+// part of an hour counted whole. A week that ended before now is asked as far back as it began; what Sentry
+// answers past its end is left out by the one who asked.
 func periodOf(w sentryread.Window) string {
-	return fmt.Sprintf("%dh", int(math.Ceil(w.End.Sub(w.Start).Hours())))
+	return fmt.Sprintf("%dh", int(math.Ceil(sentryNow().Sub(w.Start).Hours())))
 }
 
 // Table asks for rows: the fields named exactly, so no field is left to the tool's own translation.
@@ -152,134 +156,80 @@ func (m mcpSentry) Table(ctx context.Context, q sentryread.TableQuery) ([]map[st
 	return rows, nil
 }
 
-// countOf is the count beside an average, of the same value: avg(value,qntx.host.cpu,gauge,-) is counted by
-// count(value,qntx.host.cpu,gauge,-).
-func countOf(yAxis string) (string, bool) {
-	if !strings.HasPrefix(yAxis, "avg(") {
-		return "", false
+// 「[Fable 5.2] intervalOf is a bucket as the Sentry MCP's tools take one: whole hours, or minutes.」
+func intervalOf(bucket time.Duration) string {
+	if bucket%time.Hour == 0 {
+		return fmt.Sprintf("%dh", int(bucket/time.Hour))
 	}
-	return "count(" + strings.TrimPrefix(yAxis, "avg("), true
+	return fmt.Sprintf("%dm", int(bucket/time.Minute))
 }
 
-// Series asks for one count or average per bucket. The Sentry MCP's tools take a period back from now and no
-// bucket, so each bucket is the difference of two periods: the last day is what the last day holds, the day before
-// it what the last two days hold beyond it. An average is told apart by its count: a period's sum is its average
-// times its count. A bucket that holds nothing is zero.
-func (m mcpSentry) Series(ctx context.Context, q sentryread.SeriesQuery) ([]sentryread.Point, error) {
+// 「[Fable 5.2] Series asks for every axis per bucket in one question: the tool's own time series, over the period back from now.」
+// 「[Fable 5.2] A bucket Sentry holds no value for is not a point. Sentry answers the newest buckets of a series that is longer」
+// 「[Fable 5.2] than a question holds, and a series it cut is an error that says so.」
+func (m mcpSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error) {
 	if q.Bucket <= 0 {
-		return nil, errors.Newf("a series of %s needs its bucket", q.YAxis)
+		return nil, errors.Newf("a series of %s needs its bucket", strings.Join(q.YAxes, ", "))
 	}
-	count, averaged := countOf(q.YAxis)
-	if !averaged && !strings.HasPrefix(q.YAxis, "count(") {
-		return nil, errors.Newf("a series is a count or an average, and %s is neither", q.YAxis)
+	tool, err := toolOf(q.Dataset)
+	if err != nil {
+		return nil, err
 	}
-	fields := []string{q.YAxis}
-	if averaged {
-		fields = append(fields, count)
-	} else {
-		count = q.YAxis
+	axes := make([]map[string]any, 0, len(q.YAxes))
+	for _, y := range q.YAxes {
+		axes = append(axes, map[string]any{"yAxis": y})
 	}
-	buckets := int(q.Window.End.Sub(q.Window.Start) / q.Bucket)
-	// What each period back from now holds: its count, and its sum when it is an average. Each period is measured
-	// back from when Sentry answers it, so they are all asked at once: the further apart they are asked, the more
-	// the days they are told apart into slide.
-	counts, sums := make([]float64, buckets+1), make([]float64, buckets+1)
-	errs := make([]error, buckets+1)
-	var asked sync.WaitGroup
-	for i := 1; i <= buckets; i++ {
-		asked.Add(1)
-		go func() {
-			defer asked.Done()
-			rows, err := m.Table(ctx, sentryread.TableQuery{
-				Dataset: q.Dataset,
-				Fields:  fields,
-				Query:   q.Query,
-				Window:  sentryread.Window{Start: q.Window.End.Add(-time.Duration(i) * q.Bucket), End: q.Window.End},
-			})
-			if err != nil {
-				errs[i] = err
-				return
-			}
-			if len(rows) == 0 {
-				counts[i] = math.NaN()
-				return
-			}
-			counts[i] = number(rows[0][count])
-			if averaged {
-				sums[i] = number(rows[0][q.YAxis]) * counts[i]
-			}
-		}()
-	}
-	asked.Wait()
-	for i := 1; i <= buckets; i++ {
-		if errs[i] != nil {
-			return nil, errs[i]
-		}
-		// A period that held nothing holds what the shorter one did.
-		if math.IsNaN(counts[i]) {
-			counts[i], sums[i] = counts[i-1], sums[i-1]
-		}
-	}
-	points := make([]sentryread.Point, 0, buckets)
-	for i := buckets; i >= 1; i-- {
-		p := sentryread.Point{At: q.Window.End.Add(-time.Duration(i) * q.Bucket)}
-		in := counts[i] - counts[i-1]
-		switch {
-		case !averaged:
-			p.Value = math.Max(in, 0)
-		case in > 0:
-			p.Value = (sums[i] - sums[i-1]) / in
-		}
-		points = append(points, p)
-	}
-	return points, nil
-}
-
-// Outcomes asks what Sentry took of the events of one category in the window, and what it dropped and why.
-func (m mcpSentry) Outcomes(ctx context.Context, category string, w sentryread.Window) ([]sentryread.Outcome, error) {
-	if category != sentryread.CategoryError {
-		return nil, errors.Newf("the report asks Sentry what became of %s events, and no Sentry MCP tool says", category)
-	}
-	said, err := m.call(ctx, "find_dropped_events", map[string]any{
+	said, err := m.call(ctx, tool, map[string]any{
 		"organizationSlug": m.organization,
 		"regionUrl":        m.region,
 		"projectSlug":      m.project,
-		"dataset":          "errors",
-		"start":            w.Start.UTC().Format(time.RFC3339),
-		"end":              w.End.UTC().Format(time.RFC3339),
-		"interval":         "1h",
+		"query":            q.Query,
+		"period":           periodOf(q.Window),
+		"timeSeries":       map[string]any{"axes": axes, "interval": intervalOf(q.Bucket)},
 	})
 	if err != nil {
 		return nil, err
 	}
-	type bucket struct {
-		Outcome string  `json:"outcome"`
-		Reason  string  `json:"reason"`
-		Count   float64 `json:"count"`
-	}
 	var answer struct {
-		Dropped  []bucket `json:"droppedEvents"`
-		Accepted []bucket `json:"acceptedEvents"`
+		TimeSeries struct {
+			Series []struct {
+				YAxis       string `json:"yAxis"`
+				BucketCount int    `json:"bucketCount"`
+				Buckets     []struct {
+					Time       time.Time `json:"time"`
+					Value      *float64  `json:"value"`
+					Incomplete bool      `json:"incomplete"`
+				} `json:"buckets"`
+			} `json:"series"`
+		} `json:"timeSeries"`
 	}
 	if err := json.Unmarshal(said, &answer); err != nil {
-		return nil, errors.Wrapf(err, "Sentry's find_dropped_events answer does not read: %.300s", said)
+		return nil, errors.Wrapf(err, "Sentry's %s series does not read: %.300s", tool, said)
 	}
-	type key struct{ outcome, reason string }
-	var order []key
-	totals := map[key]float64{}
-	for _, b := range append(answer.Accepted, answer.Dropped...) {
-		k := key{b.Outcome, b.Reason}
-		if k.outcome == outcomeAccepted {
-			k.reason = ""
+	series := make(map[string][]sentryread.Point, len(answer.TimeSeries.Series))
+	for _, axis := range answer.TimeSeries.Series {
+		if len(axis.Buckets) < axis.BucketCount {
+			return nil, errors.Newf("Sentry answered %d of the %d buckets of %s: the series is longer than a question holds",
+				len(axis.Buckets), axis.BucketCount, axis.YAxis)
 		}
-		if _, seen := totals[k]; !seen {
-			order = append(order, k)
+		points := make([]sentryread.Point, 0, len(axis.Buckets))
+		for _, b := range axis.Buckets {
+			if b.Value == nil {
+				continue
+			}
+			// A bucket that holds nothing of the window is not of it: the period is counted back from now in
+			// whole hours, so Sentry answers before a window's start and past the end of one that ended before now.
+			if !b.Time.Add(q.Bucket).After(q.Window.Start) || !b.Time.Before(q.Window.End) {
+				continue
+			}
+			points = append(points, sentryread.Point{At: b.Time, Value: *b.Value, Partial: b.Incomplete})
 		}
-		totals[k] += b.Count
+		series[axis.YAxis] = points
 	}
-	outcomes := make([]sentryread.Outcome, 0, len(order))
-	for _, k := range order {
-		outcomes = append(outcomes, sentryread.Outcome{Outcome: k.outcome, Reason: k.reason, Count: totals[k]})
+	for _, y := range q.YAxes {
+		if _, answered := series[y]; !answered {
+			return nil, errors.Newf("Sentry's %s answered no series of %s: %.300s", tool, y, said)
+		}
 	}
-	return outcomes, nil
+	return series, nil
 }
