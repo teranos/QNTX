@@ -81,6 +81,11 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
   a half minutes.
 - 「[Fable 5.2] Downtime is each half hour in which the node sent Sentry no CPU reading: the」
   node's own view of being down, sampled once a minute.
+- The week ends where the last whole three hours ended, so the header and the charts
+  name the same week. One that ended at the minute the mail was made was drawn up to
+  three hours short.
+- Making it took q 100 seconds on 24 December 2026, 92 of them reading when each
+  attestation of the week was made: a store hands back whole attestations only.
 - The report goes to the ROOT User's primary address through MailService
   (ADR-041), and is attested like any other mail.
 
@@ -90,3 +95,4 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
 - 「[Fable 5.2] CPU, memory and swap from Mycelia, which owns the machine. They are read from Sentry, which only Q sends them to.」
 - 「[Fable 5.2] Which query each mark is. No query's text is recorded.」
 - Downtime as seen from outside the box.
+- A store that answers how many attestations were made in each three hours.
