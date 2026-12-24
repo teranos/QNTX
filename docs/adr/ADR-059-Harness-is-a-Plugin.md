@@ -9,7 +9,7 @@
 ## Status
 
 Proposed. Mostly Implemented, Not final.
-「[Opus 5.5] Seriously investigating **herdr-core** as a more sustainable integration target.」
+Seriously investigating **herdr-core** as a more sustainable integration target.
 
 Also, weird doc considering the point was Agent Harnesses, but this seems more focussed on A2A than anything else.
 ## Decision
