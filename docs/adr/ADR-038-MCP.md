@@ -69,11 +69,11 @@ QNTX serves MCP through [`github.com/modelcontextprotocol/go-sdk`](https://githu
 
 "so everything is its own capability in a more truer sense  of the word"
 
-> The node's MCP server is `/mcp`, and a signum's is `/mcp/<signum>`.
+> 「[Fable 5.2] The node's MCP server is `/mcp`, and a signum's is `/mcp/<signum>`.」
 
-> A signum's server holds that signum's sigils and nothing beside them: no other signum's, and no route's.
+> 「[Fable 5.2] A signum's server holds that signum's sigils and nothing beside them: no other signum's, and no route's.」
 
-> A connector answers at a signum's server and is refused at the node's. Anyone else is the node's.
+> 「[Fable 5.2] A connector answers at a signum's server and is refused at the node's. Anyone else is the node's.」
 
 "i wish it was easier to find out, when logged in, what the mcp url is."
 
