@@ -216,7 +216,17 @@ func TestANodeWhoseNATSIsOffAsksNobody(t *testing.T) {
 	assert.Less(t, time.Since(began), 5*time.Second)
 }
 
-// 「[Opus 5.6] A node that leaves stops what takes too long before its stores close.」
+// 「[Opus 5.6] A password in the address is refused, and is not in what is said of it.」
+func TestAnAddressWithAPasswordIsRefusedWithoutSayingIt(t *testing.T) {
+	did, key := aKey(1)
+	for _, url := range []string{"nats://heron:pondwater@127.0.0.1:4222", "nats://pondwater@127.0.0.1:4222"} {
+		_, err := Open(url, did, key, zap.NewNop().Sugar())
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "pondwater")
+	}
+}
+
+// 「[Opus 5.6] A node its NATS does not let in says why, once, and is on it as soon as it is let in.」
 func TestANodeNATSTurnsAwaySaysSoOnceAndGoesOnTrying(t *testing.T) {
 	_, known := aKey(1)
 	did, key := aKey(2)
@@ -234,7 +244,7 @@ func TestANodeNATSTurnsAwaySaysSoOnceAndGoesOnTrying(t *testing.T) {
 		return said.FilterMessage("The node is not on NATS, and goes on trying").All()
 	}
 	require.Eventually(t, func() bool { return len(away()) == 1 }, 10*time.Second, 20*time.Millisecond)
-	assert.Contains(t, fmt.Sprint(away()[0].ContextMap()["error"]), "authorization violation")
+	assert.Contains(t, fmt.Sprint(away()[0].ContextMap()["error"]), "Authorization Violation")
 
 	// 「[Opus 5.6] More tries than nats.go gives a refused key by itself.」
 	require.Eventually(t, func() bool {
@@ -249,6 +259,7 @@ func TestANodeNATSTurnsAwaySaysSoOnceAndGoesOnTrying(t *testing.T) {
 	require.Eventually(t, link.conn.IsConnected, 30*time.Second, 50*time.Millisecond, "a node let in later is on NATS without starting again")
 }
 
+// 「[Opus 5.6] A node that leaves stops what takes too long before its stores close.」
 func TestANodeThatLeavesStopsWhatTakesTooLong(t *testing.T) {
 	within := closeWithin
 	closeWithin = 100 * time.Millisecond

@@ -342,7 +342,12 @@ func builtRev(src string) (string, error) {
 
 // sandIn builds the sand in src for platform at build/<SandFile>, and answers the engine ABI it is for.
 // make sand builds it natively and says its ABI; the ABI is one layout hash whichever 64-bit platform
-// ground's flake names, so a sand for another is compiled for its triple and linked with nothing.
+// 「[Fable 5.2] ground's flake names, so a sand for another is the same ABI.」
+// "isnt hardcoded stuff just like the bane of the existence of the whole comet infrastructure"
+// 「[Fable 5.2] The sand for another platform is ground's own goal, make sand-for: how it is compiled」
+// 「[Fable 5.2] and linked is said in ground's Makefile alone. The copy of it kept here compiled no」
+// 「[Fable 5.2] sand from ground 90b98fb until 2026-12-23. A ground that has no such goal builds no」
+// 「[Fable 5.2] comet for another platform, and what make said of it is the build's failure.」
 func (b Builder) sandIn(ctx context.Context, src string, env []string, platform string) (string, error) {
 	native, err := Native()
 	if err != nil {
@@ -356,14 +361,8 @@ func (b Builder) sandIn(ctx context.Context, src string, env []string, platform 
 		return "", err
 	}
 	if platform != native {
-		steps := [][]string{
-			b.inGround(src, sandCompiled(platform)...),
-			append([]string{"shell", "--inputs-from", src, "nixpkgs#lld_21", "-c"}, sandLinked(platform)...),
-		}
-		for _, args := range steps {
-			if err := b.step(ctx, src, env, args); err != nil {
-				return "", err
-			}
+		if err := b.step(ctx, src, env, b.inGround(src, "make", "sand-for", "SAND_FOR="+platform)); err != nil {
+			return "", err
 		}
 	}
 	return abi, nil
@@ -406,42 +405,4 @@ func (b Builder) inGround(src string, args ...string) []string {
 // step runs one nix invocation in src at nice 19, so the node it builds on keeps answering.
 func (b Builder) step(ctx context.Context, src string, env []string, args []string) error {
 	return b.Node.Run(ctx, src, env, "nice", append([]string{"-n", "19", filepath.Join(b.NixBin, "nix")}, args...)...)
-}
-
-// darwinTargets are the Darwin platforms a sand is linked for: LDC's triple and ld64's arch.
-var darwinTargets = map[string]struct{ triple, arch string }{
-	"aarch64-darwin": {"arm64-apple-macos14.0", "arm64"},
-	"x86_64-darwin":  {"x86_64-apple-macos14.0", "x86_64"},
-}
-
-// linuxTargets are the Linux platforms a sand is linked for: LDC's triple.
-var linuxTargets = map[string]string{
-	"aarch64-linux": "aarch64-linux-gnu",
-	"x86_64-linux":  "x86_64-linux-gnu",
-}
-
-// sandCompiled is the LDC invocation that compiles the sand for platform into build/sand.o, as
-// ground's make sand compiles it: bin/sand.d with sand.builtin and sand.view alone (ground Makefile, sand:).
-// 「[Fable 5.2] Ground keeps pbt in libpbt since its 90b98fb (2026-12-16), and without that path no sand compiled:」
-// "source/lexer.d(4): Error: unable to read module `read`" (q, 2026-12-23, ground 21b5b54).
-func sandCompiled(platform string) []string {
-	triple := linuxTargets[platform]
-	pic := []string{"-relocation-model=pic"}
-	if target, darwin := darwinTargets[platform]; darwin {
-		triple, pic = target.triple, nil
-	}
-	args := []string{"ldc2", "-betterC", "--lowmem", "-mtriple=" + triple, "-O", "-release",
-		"-fvisibility=hidden", "--function-sections", "--data-sections"}
-	args = append(args, pic...)
-	return append(args, "-I=source", "-I=libpbt", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d")
-}
-
-// sandLinked links build/sand.o into the library platform loads, against nothing.
-func sandLinked(platform string) []string {
-	out := filepath.Join("build", SandFile(platform))
-	if target, darwin := darwinTargets[platform]; darwin {
-		return []string{"ld64.lld", "-dylib", "-arch", target.arch, "-platform_version", "macos", "14.0", "14.0",
-			"-dead_strip", "-o", out, "build/sand.o"}
-	}
-	return []string{"ld.lld", "-shared", "--gc-sections", "-z", "defs", "-o", out, "build/sand.o"}
 }
