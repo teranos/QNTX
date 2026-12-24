@@ -185,6 +185,10 @@ const (
 	// 「[Opus 5.5] matched and the status it answered. What a person waited on the node for.」
 	HTTPTook = "qntx.http.took"
 
+	// 「[Opus 5.6] PeerAskedTook is how long this node waited on a peer it asked, sliced by the peer, the」
+	// 「[Opus 5.6] way it was asked and how that ended: answered, refused or failed.」
+	PeerAskedTook = "qntx.peer.asked.took"
+
 	// 「[Opus 5.5] LinesServed is one per time the primary answered a peer asking for its」
 	// 「[Opus 5.5] lines, sliced by the peer and by how it ended: served, or refused. A peer」
 	// 「[Opus 5.5] asks every auth.LinesEvery, so a peer that stopped asking is this number」
@@ -286,6 +290,9 @@ const (
 	// 「[Opus 5.5] AttrPeer is which peer: its name in nodes.peers, or "undeclared" for an」
 	// 「[Opus 5.5] asker no line there names. Bounded by the list ROOT writes.」
 	AttrPeer = "peer"
+
+	// 「[Opus 5.6] AttrWay is how a peer was asked: nats, http, or none when it was not.」
+	AttrWay = "way"
 )
 
 // Attr is what a call site builds a dimension with. It is Sentry's own builder,
