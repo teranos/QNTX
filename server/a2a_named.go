@@ -123,7 +123,8 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 		fromDID = spokenBy(call.request)
 	}
 	if byNoPerson || connector && e.s.layeOrigin() != "" {
-		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: e.s.calledBy(fromDID), Says: says, Context: ec.ContextID}
+		from := e.s.whoSpeaks(call.request, fromDID)
+		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: from, Says: says, Context: ec.ContextID}
 		// 「[Opus 5.5] An element's agent that took a name is the node's, as the Node Agent is:」
 		// 「[Opus 5.5] laye keeps what waits for it on ROOT's row and hands it back to the node.」
 		// 「[Opus 5.5] Kept on nobody's row, what was said to Loam (chat:node) was not delivered:」
@@ -133,7 +134,7 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 		}
 		said, err := e.s.collectSaid(ctx,
 			collectedFor{DID: ta.did, Called: ta.called, Tenant: ta.called},
-			collectedSaid{From: e.s.calledBy(fromDID), FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
+			collectedSaid{From: from, FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
 			atLaye)
 		if err != nil {
 			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, governance.Say("it-was-not-collected-for-and-was", "called", ta.called, "error", err.Error()))), nil)
@@ -155,7 +156,7 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	// was said, and the Task had already ended as not received.
 	received, taken := make(chan struct{}), make(chan struct{})
 	var once, onceTaken sync.Once
-	e.s.leaveForAName(ta, string(id), spokenBy(call.request), says, func(by auth.Admission) {
+	e.s.leaveForAName(ta, string(id), e.s.whoSpeaks(call.request, spokenBy(call.request)), says, func(by auth.Admission) {
 		if did, refusal := itsOwnDID(by); refusal == nil && did == ta.did {
 			once.Do(func() { close(received) })
 			return
@@ -209,15 +210,9 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	}
 }
 
-// leaveForAName leaves what by said to the named agent on the status row, as
+// 「[Opus 5.6] leaveForAName leaves what from said to the named agent on the status row, as」
 // news for the person its key speaks for: the row their ug polls.
-func (s *QNTXServer) leaveForAName(ta taskAgent, id, by, says string, whole func(auth.Admission)) {
-	from := by
-	if names, err := s.agentNames(); err == nil {
-		if at := slices.IndexFunc(names, func(kept agentName) bool { return kept.did == by }); at >= 0 {
-			from = names[at].name
-		}
-	}
+func (s *QNTXServer) leaveForAName(ta taskAgent, id, from, says string, whole func(auth.Admission)) {
 	addressee := ta.did
 	if s.authHandler != nil {
 		if who, speaksFor := s.authHandler.MintedBy(ta.did); speaksFor {
