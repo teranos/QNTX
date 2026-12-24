@@ -210,7 +210,7 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	}
 }
 
-// leaveForAName leaves what from said to the named agent on the status row, as
+// 「[Opus 5.6] leaveForAName leaves what from said to the named agent on the status row, as」
 // news for the person its key speaks for: the row their ug polls.
 func (s *QNTXServer) leaveForAName(ta taskAgent, id, from, says string, whole func(auth.Admission)) {
 	addressee := ta.did
