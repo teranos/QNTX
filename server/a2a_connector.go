@@ -105,6 +105,9 @@ type layeSaid struct {
 	Person string `json:"person,omitempty"`
 	Node   bool   `json:"node,omitempty"`
 	Quiet  bool   `json:"quiet,omitempty"`
+	// "which node that agent is on"
+	// 「[Fable 5.2] The name this node says of itself (auth.rp_id), for what waits for its own agent.」
+	NodeName string `json:"node_name,omitempty"`
 }
 
 // handToLayeAs hands one thing said to laye, which collects it, and answers
