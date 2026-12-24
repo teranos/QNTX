@@ -213,7 +213,7 @@ func (answeringSentry) Series(_ context.Context, q sentryread.SeriesQuery) (map[
 					p.Value = 0
 				}
 			}
-			// The one half hour a query was timed in is the one an hour before the week ends.
+			// 「[Fable 5.2] The one half hour a query was timed in is the one an hour before the week ends.」
 			if strings.HasPrefix(y, "max(") {
 				p.Value = 0
 				if at.Equal(q.Window.End.Add(-time.Hour)) {
@@ -257,18 +257,18 @@ func TestTheWeekIsGatheredAsWhenEachThingHappened(t *testing.T) {
 	assert.True(t, r.Down[0].Start.Equal(reportEnd.Add(-48*time.Hour)) && r.Down[0].End.Equal(reportEnd.Add(-47*time.Hour)), "%v", r.Down[0])
 }
 
-// The week a report names ends where the last whole three hours ended, so its header and
-// its charts name the same week.
+// 「[Fable 5.2] The week a report names ends where the last whole three hours ended, so its header and」
+// 「[Fable 5.2] its charts name the same week.」
 func TestTheWeekEndsWhereTheLastWholeThreeHoursEnded(t *testing.T) {
 	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 19, 50, 41, 0, time.UTC)).Equal(time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)))
 	assert.True(t, weekEndingBy(time.Date(2026, 12, 25, 1, 13, 0, 0, time.UTC)).Equal(time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)))
 	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 21, 0, 0, 0, time.UTC)).Equal(time.Date(2026, 12, 24, 21, 0, 0, 0, time.UTC)))
-	// A report made on another clock ends on UTC's three hours, as Sentry's buckets and the charts do.
+	// 「[Fable 5.2] A report made on another clock ends on UTC's three hours, as Sentry's buckets and the charts do.」
 	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 20, 50, 0, 0, time.FixedZone("CET", 3600))).Equal(time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)))
 }
 
-// A node times thousands of queries a week and Sentry answers a hundred rows a question:
-// the report asks one question for the slowest of each half hour, and never a row.
+// 「[Fable 5.2] A node times thousands of queries a week and Sentry answers a hundred rows a question:」
+// 「[Fable 5.2] the report asks one question for the slowest of each half hour, and never a row.」
 func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {
 	asked := &countingSentry{}
 	w := sentryread.Window{Start: reportEnd.Add(-reportWeek), End: reportEnd}
@@ -279,15 +279,15 @@ func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {
 	assert.Equal(t, []string{"max(value,qntx.query.took,distribution,millisecond)"}, asked.last.YAxes)
 	assert.Equal(t, 30*time.Minute, asked.last.Bucket)
 	assert.Equal(t, "metric.type:distribution environment:production", asked.last.Query)
-	// A half hour nothing was timed in holds no mark, and the first one stands inside the week.
+	// 「[Fable 5.2] A half hour nothing was timed in holds no mark, and the first one stands inside the week.」
 	require.Len(t, queries, 2)
 	assert.True(t, queries[0].At.Equal(w.Start), "%v", queries[0].At)
 	assert.Equal(t, 62369.3, queries[1].Ms)
 	assert.True(t, queries[1].At.Equal(reportEnd.Add(-45*time.Minute)), "%v", queries[1].At)
 }
 
-// countingSentry answers the slowest query of three half hours: the one the week begins
-// in the middle of, one nothing was timed in, and the one an hour before the week ends.
+// 「[Fable 5.2] countingSentry answers the slowest query of three half hours: the one the week begins」
+// 「[Fable 5.2] in the middle of, one nothing was timed in, and the one an hour before the week ends.」
 type countingSentry struct {
 	series, tables int
 	last           sentryread.SeriesQuery

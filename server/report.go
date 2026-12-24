@@ -35,7 +35,7 @@ const (
 	// 「[Fable 5.2] Downtime is read a half hour at a time: a week of half hours is what one」
 	// 「[Fable 5.2] question of Sentry holds.」
 	reportUnread = 30 * time.Minute
-	// A query's mark is the slowest of a half hour, for the same reason.
+	// 「[Fable 5.2] A query's mark is the slowest of a half hour, for the same reason.」
 	reportSlowest = 30 * time.Minute
 	// 「[Fable 5.2] A question of Sentry answers this many rows and no more.」
 	sentryRows = 100
@@ -107,22 +107,22 @@ type bootTook struct {
 	Seconds float64
 }
 
-// queryTook is the slowest query of a half hour: the middle of that half hour, and how
-// long that query took.
+// 「[Fable 5.2] queryTook is the slowest query of a half hour: the middle of that half hour, and how」
+// 「[Fable 5.2] long that query took.」
 type queryTook struct {
 	At time.Time
 	Ms float64
 }
 
-// weekEndingBy is where the week of a report made at now ends: where the last whole three
-// hours ended. The lines are a point each three hours and a chronograph leaves out the one
-// still running, so a week that ended at now was named to the minute and drawn up to three
-// hours short: the first mail q made named 19:26 and ended at 18:00, without the slowest
-// query of its week at 19:16.
+// 「[Fable 5.2] weekEndingBy is where the week of a report made at now ends: where the last whole three」
+// 「[Fable 5.2] hours ended. The lines are a point each three hours and a chronograph leaves out the one」
+// 「[Fable 5.2] still running, so a week that ended at now was named to the minute and drawn up to three」
+// 「[Fable 5.2] hours short: the first mail q made named 19:26 and ended at 18:00, without the slowest」
+// 「[Fable 5.2] query of its week at 19:16.」
 func weekEndingBy(now time.Time) time.Time { return now.UTC().Truncate(reportBucket) }
 
-// gatherReport asks every source for the week ending at end, and says how long each took
-// and how many questions Sentry was asked: a report that is slow to make is seen where.
+// 「[Fable 5.2] gatherReport asks every source for the week ending at end, and says how long each took」
+// 「[Fable 5.2] and how many questions Sentry was asked: a report that is slow to make is seen where.」
 func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sentryAsker, sentryErr error) Report {
 	r := Report{
 		Node:   s.nodeActor(),
@@ -156,7 +156,7 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 	return r
 }
 
-// countedSentry counts what Sentry is asked for one report.
+// 「[Fable 5.2] countedSentry counts what Sentry is asked for one report.」
 type countedSentry struct {
 	sentryAsker
 	questions int
@@ -497,11 +497,11 @@ func bootsIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.W
 
 // "they become one chronograph over the week"
 //
-// The slowest query of each half hour of the week, in one question. A node times
-// thousands of queries a week (q timed 10,545 in the week to 24 December 2026), and
-// Sentry answers a hundred rows a question: every query as a row was a hundred
-// questions and more for one mail, and more each week. No query's text is recorded
-// (ADR-042).
+// 「[Fable 5.2] The slowest query of each half hour of the week, in one question. A node times」
+// 「[Fable 5.2] thousands of queries a week (q timed 10,545 in the week to 24 December 2026), and」
+// 「[Fable 5.2] Sentry answers a hundred rows a question: every query as a row was a hundred」
+// 「[Fable 5.2] questions and more for one mail, and more each week. No query's text is recorded」
+// 「[Fable 5.2] (ADR-042).」
 func queriesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]queryTook, string) {
 	const slowest = "max(value,qntx.query.took,distribution,millisecond)"
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
@@ -516,11 +516,11 @@ func queriesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread
 	}
 	var queries []queryTook
 	for _, p := range series[slowest] {
-		// A half hour no query was timed in holds no slowest one.
+		// 「[Fable 5.2] A half hour no query was timed in holds no slowest one.」
 		if p.Value <= 0 {
 			continue
 		}
-		// The mark stands in the middle of its half hour, and inside the week.
+		// 「[Fable 5.2] The mark stands in the middle of its half hour, and inside the week.」
 		at := p.At.Add(reportSlowest / 2)
 		if at.Before(w.Start) {
 			at = w.Start

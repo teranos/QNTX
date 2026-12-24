@@ -38,12 +38,12 @@ func sentryAt(t *testing.T, asked *askedSentry) sentryAsker {
 	t.Helper()
 	sentry, err := sentryOver(appcfg.SentryConfig{API: "https://de.sentry.io", Organization: "garden", Project: "qntx-go"}, asked.call)
 	require.NoError(t, err)
-	// It is asked when the report's week ends, unless a test says another time.
+	// 「[Fable 5.2] It is asked when the report's week ends, unless a test says another time.」
 	sentryIsAskedAt(t, reportEnd)
 	return sentry
 }
 
-// sentryIsAskedAt sets the clock a period is counted back from, for one test.
+// 「[Fable 5.2] sentryIsAskedAt sets the clock a period is counted back from, for one test.」
 func sentryIsAskedAt(t *testing.T, now time.Time) {
 	t.Helper()
 	was := sentryNow
@@ -51,7 +51,7 @@ func sentryIsAskedAt(t *testing.T, now time.Time) {
 	t.Cleanup(func() { sentryNow = was })
 }
 
-// seriesSaidAt is when seriesSaid was answered, and seriesSaidWeek the week that ended then.
+// 「[Fable 5.2] seriesSaidAt is when seriesSaid was answered, and seriesSaidWeek the week that ended then.」
 var (
 	seriesSaidAt   = time.Date(2026, 12, 24, 12, 10, 0, 0, time.UTC)
 	seriesSaidWeek = sentryread.Window{Start: seriesSaidAt.Add(-reportWeek), End: seriesSaidAt}
@@ -136,8 +136,8 @@ func TestASeriesIsOneQuestionForEveryAxis(t *testing.T) {
 	assert.Equal(t, 190000.0, series[netIn][2].Value)
 }
 
-// A week that ended before now is asked as far back as it began, and what Sentry answers of after its end is
-// not of it: the report's week ends where its last whole three hours ended, up to three hours before it is made.
+// 「[Fable 5.2] A week that ended before now is asked as far back as it began, and what Sentry answers of after its end is」
+// 「[Fable 5.2] not of it: the report's week ends where its last whole three hours ended, up to three hours before it is made.」
 func TestAWeekThatEndedBeforeNowIsAskedBackToWhereItBegan(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string { return seriesSaid }}
 	cpu, netIn := "avg(value,qntx.host.cpu,gauge,-)", "avg(value,qntx.host.net.in,gauge,-)"
