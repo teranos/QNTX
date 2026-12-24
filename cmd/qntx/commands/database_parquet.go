@@ -388,7 +388,12 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		return fail(errors.Wrapf(err, "the landing file of %s could not read its send mark", name))
 	}
 	if hasSent {
-		if err := sendAndCompact(landing, record); err != nil {
+		// "make sure QNTX can boot under a minute"
+		//
+		// 「[Opus 5.6] It compacts nothing: whoever opens a namespace waits for this, and at a start that is」
+		// 「[Opus 5.6] everybody. On q on 2026-12-24 a start read and wrote the 635 MB of system for 58 s,」
+		// 「[Opus 5.6] and q answered nobody for 100. sendEvery compacts once the namespace is open.」
+		if err := sendLast(landing, record); err != nil {
 			return fail(errors.Wrapf(err, "the landing file of %s could not send what it held before it closed", name))
 		}
 		// What that send carried was landed by a process that is gone, and
@@ -674,6 +679,10 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	defer send.Stop()
 	unsent := time.NewTicker(unsentInterval)
 	defer unsent.Stop()
+	// 「[Opus 5.6] A namespace that rests after an hour, and a node that starts often, never reach the」
+	// 「[Opus 5.6] interval: what was sent as they closed and opened is compacted here.」
+	opened := time.NewTimer(compactAfterOpen)
+	defer opened.Stop()
 	// Per tick, not per goroutine: a namespace whose sender died keeps taking
 	// attestations and sends none of them.
 	sayUnsent := func() {
@@ -698,6 +707,12 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 		}
 		sayUnsent()
 	}
+	compactOnce := func() {
+		defer sacred.Said("parquet.compact." + name)
+		if err := record.afterSend(name); err != nil {
+			logger.Logger.Errorw("The record did not compact after its namespace opened", "store", name, "error", err)
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -705,6 +720,8 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 			return
 		case <-send.C:
 			sendOnce(true)
+		case <-opened.C:
+			compactOnce()
 		case <-landing.filled:
 			sendOnce(false)
 		case <-unsent.C:
