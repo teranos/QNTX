@@ -2,16 +2,13 @@ package server
 
 import (
 	"context"
-	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/sentryread"
-	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/subsystem"
@@ -23,39 +20,43 @@ import (
 //
 // "for a user that is one of the root identities, i want to receive a weekly report."
 //
-// Every section carries its own error. A source that did not answer is said in
-// the section it would have filled, and the rest of the report still goes out.
+// "tallies dont say a lot you know ?"
+//
+// 「[Fable 5.2] What is gathered here is what the mail's three chronographs are drawn from」
+// 「[Fable 5.2] (report_charts.go): when each thing happened, and never how many there were.」
+//
+// 「[Fable 5.2] Every part carries its own error. A source that did not answer is said under」
+// 「[Fable 5.2] the chart it would have filled, and the rest of the report still goes out.」
 
 const (
-	reportWeek       = 7 * 24 * time.Hour
-	reportThreeWeeks = 21 * 24 * time.Hour
-	// A series is a day a bucket: Sentry's MCP answers a period back from now, so each bucket is one more question
-	// (report_sentry.go), and a day is seven of them a week.
-	reportBucket = 24 * time.Hour
-	// The ranked sections: "top 3 4xx, top 3 5xx", "top 3 handler failures".
-	reportTop = 3
+	reportWeek = 7 * 24 * time.Hour
+	// 「[Fable 5.2] A point of a line is three hours: a week is 56 of them across a mail.」
+	reportBucket = 3 * time.Hour
+	// 「[Fable 5.2] Downtime is read a half hour at a time: a week of half hours is what one」
+	// 「[Fable 5.2] question of Sentry holds.」
+	reportUnread = 30 * time.Minute
+	// 「[Fable 5.2] A question of Sentry answers this many rows and no more.」
+	sentryRows = 100
 )
 
 // sentryAsker is what the report asks of Sentry.
 type sentryAsker interface {
 	Table(ctx context.Context, q sentryread.TableQuery) ([]map[string]any, error)
-	Series(ctx context.Context, q sentryread.SeriesQuery) ([]sentryread.Point, error)
-	Outcomes(ctx context.Context, category string, w sentryread.Window) ([]sentryread.Outcome, error)
+	Series(ctx context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error)
 }
 
-// Report is one week of the node, as the mail says it.
+// 「[Fable 5.2] Report is one week of the node, as the mail draws it.」
 type Report struct {
-	Node   string
+	Node   string // its DID
+	Name   string // what its mails call it
 	Window sentryread.Window
 
-	Attestations     []namespaceCount
-	AttestationsErr  string
-	Registrations    []namespaceCount
-	RegistrationsErr string
-	Restarts         int
-	RestartsErr      string
-	Failures         []async.HandlerFailures
-	FailuresErr      string
+	// "a restart is a line, a vertical line"
+	Starts    []time.Time
+	StartsErr string
+
+	Made    []namespaceMade
+	MadeErr string
 
 	// What each linked subsystem said of the week (ADR-056).
 	Linked []linkedPart
@@ -63,24 +64,17 @@ type Report struct {
 	// Why Sentry was not asked at all, when it was not.
 	SentryErr string
 
-	CPU, Memory, Swap series
+	Load load
 
-	NetIn, NetOut total
+	Boots    []bootTook
+	BootsErr string
 
-	Boot    []bootStep
-	BootErr string
+	Queries    []queryTook
+	QueriesErr string
 
-	Query    queryTimes
-	QueryErr string
-
-	Status4xx, Status5xx statusRanks
-
-	// What became of the error events the node sent, and the error lines it
-	// logged most.
-	ErrorEvents errorEvents
-	ErrorLines  errorLines
-
-	Downtime downtime
+	// "and downtime is an area"
+	Down    []sentryread.Window
+	DownErr string
 }
 
 // linkedPart is what one linked subsystem said of the week, or why it did not.
@@ -90,83 +84,43 @@ type linkedPart struct {
 	Err       string
 }
 
-type namespaceCount struct {
+// 「[Fable 5.2] namespaceMade is the attestations made in one namespace: how many in each」
+// 「[Fable 5.2] three hours, by the second the three hours begin at.」
+type namespaceMade struct {
 	Namespace string
-	Count     int
+	Buckets   map[int64]int
 	Err       string
 }
 
-type series struct {
-	Points []sentryread.Point
-	Err    string
-}
-
-type total struct {
-	Bytes float64
-	Err   string
-}
-
-type bootStep struct {
-	Subsystem string
-	AvgMs     float64
-	MaxMs     float64
-	Samples   int
-}
-
-type queryTimes struct {
-	P50Ms, P95Ms, MaxMs float64
-	Samples             int
-}
-
-type statusRank struct {
-	Path   string
-	Status int
-	Count  int
-}
-
-type statusRanks struct {
-	Ranks []statusRank
-	Err   string
-}
-
-// errorEvents is what Sentry did with the error events the node sent: how
-// many it took, and how many were dropped, by Sentry's own outcome and reason.
-type errorEvents struct {
-	Outcomes []sentryread.Outcome
-	Err      string
-}
-
-type errorLine struct {
-	Message string
-	Count   int
-}
-
-type errorLines struct {
-	Lines []errorLine
-	Err   string
-}
-
-// downtime is minutes without a CPU sample: the node's own view of being down,
-// sampled once a minute. Counted from Since, the first hour Sentry holds a
-// sample for, when that is inside the window.
-type downtime struct {
-	WeekMinutes       int
-	ThreeWeeksMinutes int
-	Since             time.Time
+// 「[Fable 5.2] load is the machine's readings, a point each three hours.」
+type load struct {
+	CPU, Memory, Swap []sentryread.Point // percent
+	NetIn, NetOut     []sentryread.Point // bytes a second
 	Err               string
+}
+
+// 「[Fable 5.2] bootTook is one boot: when it began, and how long its subsystems took together.」
+type bootTook struct {
+	At      time.Time
+	Seconds float64
+}
+
+// 「[Fable 5.2] queryTook is one query: when it ran, and how long it took.」
+type queryTook struct {
+	At time.Time
+	Ms float64
 }
 
 // gatherReport asks every source for the week ending at end.
 func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sentryAsker, sentryErr error) Report {
 	r := Report{
 		Node:   s.nodeActor(),
+		Name:   s.nodeNamed(),
 		Window: sentryread.Window{Start: end.Add(-reportWeek), End: end},
 	}
 
-	r.Attestations, r.AttestationsErr = s.attestationsPerNamespace(r.Window)
-	r.Registrations, r.RegistrationsErr = s.registrationsPerNamespace(r.Window)
-	r.Restarts, r.RestartsErr = s.restartsIn(r.Window)
-	r.Failures, r.FailuresErr = s.failedHandlers(r.Window)
+	r.Starts, r.StartsErr = s.startsIn(r.Window)
+	r.Made, r.MadeErr = s.attestationsPerNamespace(r.Window)
 	r.Linked = linkedParts(ctx, r.Window)
 
 	if sentryErr != nil {
@@ -174,18 +128,10 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 		return r
 	}
 	env := s.sentryEnvironment
-	r.CPU = gaugeSeries(ctx, sentry, "qntx.host.cpu", env, r.Window)
-	r.Memory = gaugeSeries(ctx, sentry, "qntx.host.memory", env, r.Window)
-	r.Swap = gaugeSeries(ctx, sentry, "qntx.host.swap", env, r.Window)
-	r.NetIn = netTotal(ctx, sentry, "qntx.host.net.in", env, r.Window)
-	r.NetOut = netTotal(ctx, sentry, "qntx.host.net.out", env, r.Window)
-	r.Boot, r.BootErr = bootSteps(ctx, sentry, env, r.Window)
-	r.Query, r.QueryErr = queryTook(ctx, sentry, env, r.Window)
-	r.Status4xx = statusesIn(ctx, sentry, env, r.Window, 400, 500)
-	r.Status5xx = statusesIn(ctx, sentry, env, r.Window, 500, 600)
-	r.ErrorEvents = errorEventsIn(ctx, sentry, r.Window)
-	r.ErrorLines = errorLinesIn(ctx, sentry, env, r.Window)
-	r.Downtime = downtimeUpTo(ctx, sentry, env, end)
+	r.Down, r.DownErr = unreadIn(ctx, sentry, env, r.Window)
+	r.Load = loadIn(ctx, sentry, env, r.Window, r.Down)
+	r.Boots, r.BootsErr = bootsIn(ctx, sentry, env, r.Window)
+	r.Queries, r.QueriesErr = queriesIn(ctx, sentry, env, r.Window)
 	return r
 }
 
@@ -194,7 +140,13 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 // ---------------------------------------------------------------------------
 
 // "y attestations got created per namespace"
-func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceCount, string) {
+//
+// "the tally cancer about attestations"
+//
+// "but dont fucking delete iyt"
+//
+// 「[Fable 5.2] When each was made, three hours a point, and not how many there were.」
+func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceMade, string) {
 	if s.held == nil {
 		return nil, "this node holds no stores"
 	}
@@ -206,130 +158,104 @@ func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceC
 		}
 		names = names[:0]
 		for _, ns := range listed {
-			// A switched-off namespace is not opened to be counted.
+			// 「[Fable 5.2] A switched-off namespace is not opened to be read.」
 			if ns.Definition != nil && !ns.Definition.Enabled {
 				continue
 			}
 			names = append(names, ns.Name)
 		}
 	}
-	counts := make([]namespaceCount, 0, len(names))
+	made := make([]namespaceMade, 0, len(names))
 	for _, name := range names {
-		c := namespaceCount{Namespace: name}
+		m := namespaceMade{Namespace: name, Buckets: map[int64]int{}}
 		store, err := s.held.Read(name)
+		if err == nil {
+			err = attestationsMadeIn(store, w.Start, w.End, storage.MaxAttestationLimit, func(at time.Time) {
+				m.Buckets[at.UTC().Truncate(reportBucket).Unix()]++
+			})
+		}
 		if err != nil {
-			c.Err = err.Error()
-		} else if n, err := attestationsMadeIn(store, w.Start, w.End, storage.MaxAttestationLimit); err != nil {
-			c.Err = err.Error()
-		} else {
-			c.Count = n
+			m.Err, m.Buckets = err.Error(), nil
 		}
-		counts = append(counts, c)
+		made = append(made, m)
 	}
-	slices.SortFunc(counts, func(a, b namespaceCount) int { return b.Count - a.Count })
-	return counts, ""
-}
-
-// attestationsMadeIn counts the attestations made in [start, end]. No store
-// counts by time, and no read pages past limit, so a window that fills a read
-// is split in two and each half counted.
-func attestationsMadeIn(store namespaces.Reading, start, end time.Time, limit int) (int, error) {
-	found, err := store.GetAttestations(ats.AttestationFilter{TimeStart: types.BoundAt(start), TimeEnd: types.BoundAt(end), Limit: limit})
-	if err != nil {
-		return 0, errors.Wrapf(err, "reading %s to %s", start.Format(time.RFC3339), end.Format(time.RFC3339))
-	}
-	// The window is checked here as well: not every backend honours it.
-	n := 0
-	for _, as := range found {
-		if !as.Timestamp.Before(start) && !as.Timestamp.After(end) {
-			n++
-		}
-	}
-	if len(found) < limit {
-		return n, nil
-	}
-	// A full read is only split when the store kept to the window. One that
-	// handed back rows from outside it does not read by time, and halving the
-	// window would never shrink what it hands back.
-	if n < len(found) {
-		return 0, errors.Newf("this store does not read by time, so the attestations made from %s to %s cannot be counted",
-			start.Format(time.RFC3339), end.Format(time.RFC3339))
-	}
-	if end.Sub(start) <= time.Millisecond {
-		return n, nil
-	}
-	mid := start.Add(end.Sub(start) / 2)
-	first, err := attestationsMadeIn(store, start, mid.Add(-time.Millisecond), limit)
-	if err != nil {
-		return 0, err
-	}
-	second, err := attestationsMadeIn(store, mid, end, limit)
-	if err != nil {
-		return 0, err
-	}
-	return first + second, nil
-}
-
-// "x users registered per namespace"
-//
-// A User that registered is one that arrived at a door: its Namespace is the
-// door, and CreatedAt is when (ADR-031).
-func (s *QNTXServer) registrationsPerNamespace(w sentryread.Window) ([]namespaceCount, string) {
-	users, err := s.authHandler.Users()
-	if err != nil {
-		return nil, err.Error()
-	}
-	return registrationsIn(users, w), ""
-}
-
-func registrationsIn(users []auth.User, w sentryread.Window) []namespaceCount {
-	byDoor := map[string]int{}
-	for _, u := range users {
-		if u.Level != auth.LevelPublicRegistration {
-			continue
-		}
-		at := time.UnixMilli(u.CreatedAt)
-		if at.Before(w.Start) || at.After(w.End) {
-			continue
-		}
-		byDoor[u.Namespace]++
-	}
-	counts := make([]namespaceCount, 0, len(byDoor))
-	for door, n := range byDoor {
-		counts = append(counts, namespaceCount{Namespace: door, Count: n})
-	}
-	slices.SortFunc(counts, func(a, b namespaceCount) int {
-		if a.Count != b.Count {
-			return b.Count - a.Count
+	slices.SortFunc(made, func(a, b namespaceMade) int {
+		if at, bt := a.total(), b.total(); at != bt {
+			return bt - at
 		}
 		if a.Namespace < b.Namespace {
 			return -1
 		}
 		return 1
 	})
-	return counts
+	return made, ""
+}
+
+// 「[Fable 5.2] total orders the lines of the chart, the busiest first. It is drawn nowhere.」
+func (m namespaceMade) total() int {
+	n := 0
+	for _, count := range m.Buckets {
+		n += count
+	}
+	return n
+}
+
+// 「[Fable 5.2] attestationsMadeIn hands each the time of every attestation made in」
+// 「[Fable 5.2] [start, end]. No store reads by time alone, and no read pages past limit, so」
+// 「[Fable 5.2] a window that fills a read is split in two and each half read.」
+func attestationsMadeIn(store namespaces.Reading, start, end time.Time, limit int, each func(time.Time)) error {
+	found, err := store.GetAttestations(ats.AttestationFilter{TimeStart: types.BoundAt(start), TimeEnd: types.BoundAt(end), Limit: limit})
+	if err != nil {
+		return errors.Wrapf(err, "reading %s to %s", start.Format(time.RFC3339), end.Format(time.RFC3339))
+	}
+	// The window is checked here as well: not every backend honours it.
+	var in []time.Time
+	for _, as := range found {
+		if !as.Timestamp.Before(start) && !as.Timestamp.After(end) {
+			in = append(in, as.Timestamp)
+		}
+	}
+	if len(found) < limit || end.Sub(start) <= time.Millisecond {
+		for _, at := range in {
+			each(at)
+		}
+		return nil
+	}
+	// A full read is only split when the store kept to the window. One that
+	// handed back rows from outside it does not read by time, and halving the
+	// window would never shrink what it hands back.
+	if len(in) < len(found) {
+		return errors.Newf("this store does not read by time, so the attestations made from %s to %s cannot be read",
+			start.Format(time.RFC3339), end.Format(time.RFC3339))
+	}
+	mid := start.Add(end.Sub(start) / 2)
+	if err := attestationsMadeIn(store, start, mid.Add(-time.Millisecond), limit, each); err != nil {
+		return err
+	}
+	return attestationsMadeIn(store, mid, end, limit, each)
 }
 
 // "z node restarts"
 //
 // Every start writes node:started as its second step, and a start that cannot
 // write it does not start.
-func (s *QNTXServer) restartsIn(w sentryread.Window) (int, string) {
+func (s *QNTXServer) startsIn(w sentryread.Window) ([]time.Time, string) {
 	if s.held == nil {
-		return 0, "this node holds no stores"
+		return nil, "this node holds no stores"
 	}
 	var store namespaces.Reading = s.held.Served()
 	if s.held.KeepsSystem() {
 		system, err := s.held.Read(auth.NamespaceSystem)
 		if err != nil {
-			return 0, err.Error()
+			return nil, err.Error()
 		}
 		store = system
 	}
 	return startsOf(store, s.nodeActor(), w)
 }
 
-func startsOf(store namespaces.Reading, node string, w sentryread.Window) (int, string) {
+// 「[Fable 5.2] startsOf is when node started in the window, the earliest first.」
+func startsOf(store namespaces.Reading, node string, w sentryread.Window) ([]time.Time, string) {
 	found, err := store.GetAttestations(ats.AttestationFilter{
 		Predicates: []string{PredicateStarted},
 		Subjects:   []string{node},
@@ -338,28 +264,17 @@ func startsOf(store namespaces.Reading, node string, w sentryread.Window) (int, 
 		Limit:      ats.EveryRow,
 	})
 	if err != nil {
-		return 0, "the starts could not be read: " + err.Error()
+		return nil, "the starts could not be read: " + err.Error()
 	}
-	n := 0
+	var starts []time.Time
 	for _, as := range found {
 		if slices.Contains(as.Predicates, PredicateStarted) && slices.Contains(as.Subjects, node) &&
 			!as.Timestamp.Before(w.Start) && !as.Timestamp.After(w.End) {
-			n++
+			starts = append(starts, as.Timestamp)
 		}
 	}
-	return n, ""
-}
-
-// "top 3 handler failures"
-func (s *QNTXServer) failedHandlers(w sentryread.Window) ([]async.HandlerFailures, string) {
-	if s.daemon.GetQueue() == nil {
-		return nil, "this node runs no Pulse queue"
-	}
-	failed, err := s.daemon.GetQueue().FailedHandlersSince(w.Start, reportTop)
-	if err != nil {
-		return nil, err.Error()
-	}
-	return failed, ""
+	slices.SortFunc(starts, func(a, b time.Time) int { return a.Compare(b) })
+	return starts, ""
 }
 
 // linkedParts asks every linked subsystem that has a part in the report
@@ -401,268 +316,173 @@ func reportedBy(ctx context.Context, reporter subsystem.Reported, w sentryread.W
 
 // metricQuery narrows a question to one metric of this node's environment.
 func metricQuery(name, kind, env string) string {
-	q := "metric.name:" + name + " metric.type:" + kind
-	if env != "" {
-		q += " environment:" + env
-	}
-	return q
+	return inEnvironment("metric.name:"+name+" metric.type:"+kind, env)
 }
 
-// "CPU over 7 days graph", "MEM over 7 days graph", "host swap over 7d graph"
-func gaugeSeries(ctx context.Context, sentry sentryAsker, name, env string, w sentryread.Window) series {
-	points, err := sentry.Series(ctx, sentryread.SeriesQuery{
+func inEnvironment(query, env string) string {
+	if env != "" {
+		query += " environment:" + env
+	}
+	return query
+}
+
+func gauge(name string) string { return "avg(value," + name + ",gauge,-)" }
+
+// "i am saying, CPU, MEM, SWAP are one chronograph"
+//
+// 「[Fable 5.2] The five gauges of the machine in one question, a point each three hours. A」
+// 「[Fable 5.2] point in three hours the node sent no reading in is not a point: that time」
+// 「[Fable 5.2] is downtime's to say.」
+func loadIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window, down []sentryread.Window) load {
+	cpu, memory, swap := gauge("qntx.host.cpu"), gauge("qntx.host.memory"), gauge("qntx.host.swap")
+	netIn, netOut := gauge("qntx.host.net.in"), gauge("qntx.host.net.out")
+	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
-		YAxis:   "avg(value," + name + ",gauge,-)",
-		Query:   metricQuery(name, "gauge", env),
+		YAxes:   []string{cpu, memory, swap, netIn, netOut},
+		Query:   inEnvironment("metric.type:gauge", env),
 		Bucket:  reportBucket,
 		Window:  w,
 	})
 	if err != nil {
-		return series{Err: err.Error()}
+		return load{Err: err.Error()}
 	}
-	return series{Points: points}
+	read := func(points []sentryread.Point) []sentryread.Point {
+		return slices.DeleteFunc(points, func(p sentryread.Point) bool {
+			return slices.ContainsFunc(down, func(d sentryread.Window) bool {
+				return !p.At.Before(d.Start) && !p.At.Add(reportBucket).After(d.End)
+			})
+		})
+	}
+	return load{CPU: read(series[cpu]), Memory: read(series[memory]), Swap: read(series[swap]), NetIn: read(series[netIn]), NetOut: read(series[netOut])}
 }
 
-// "7d total host.net.in", "7d total host.net.out"
+// "downtime over last week"
 //
-// The gauge is bytes per second over the minute before each sample, so the
-// week's bytes are every sample times its minute: the mean, times how many,
-// times sixty.
-func netTotal(ctx context.Context, sentry sentryAsker, name, env string, w sentryread.Window) total {
-	avg, count := "avg(value,"+name+",gauge,-)", "count(value,"+name+",gauge,-)"
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
+// 「[Fable 5.2] The node sends a CPU reading a minute. Each half hour Sentry holds none of」
+// 「[Fable 5.2] is time the node was down, and half hours that follow each other are one」
+// 「[Fable 5.2] span. The half hours before the first reading Sentry holds are not down: no」
+// 「[Fable 5.2] data yet is not downtime. A half hour Sentry does not hold whole is not read.」
+func unreadIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]sentryread.Window, string) {
+	const name = "qntx.host.cpu"
+	count := "count(value," + name + ",gauge,-)"
+	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
-		Fields:  []string{avg, count},
+		YAxes:   []string{count},
 		Query:   metricQuery(name, "gauge", env),
-		Window:  w,
-	})
-	if err != nil {
-		return total{Err: err.Error()}
-	}
-	if len(rows) == 0 {
-		return total{}
-	}
-	return total{Bytes: number(rows[0][avg]) * number(rows[0][count]) * 60}
-}
-
-// "boot.subsystem.took over 7 days"
-func bootSteps(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]bootStep, string) {
-	const name = "qntx.boot.subsystem.took"
-	avg, maxOf, count := "avg(value,"+name+",distribution,-)", "max(value,"+name+",distribution,-)", "count(value,"+name+",distribution,-)"
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
-		Dataset: sentryread.DatasetMetrics,
-		Fields:  []string{"subsystem", avg, maxOf, count},
-		Query:   metricQuery(name, "distribution", env),
-		Sort:    "-" + maxOf,
-		Limit:   50,
+		Bucket:  reportUnread,
 		Window:  w,
 	})
 	if err != nil {
 		return nil, err.Error()
 	}
-	steps := make([]bootStep, 0, len(rows))
-	for _, row := range rows {
-		steps = append(steps, bootStep{
-			Subsystem: text(row["subsystem"]),
-			AvgMs:     number(row[avg]),
-			MaxMs:     number(row[maxOf]),
-			Samples:   int(number(row[count])),
-		})
-	}
-	return steps, ""
-}
-
-// "query took over 7d, top three slowest query"
-//
-// Only the times: no query's text is recorded, so the slowest are named by how
-// long they took and not by what they asked (ADR-042).
-func queryTook(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) (queryTimes, string) {
-	const name = "qntx.query.took"
-	p50, p95 := "p50(value,"+name+",distribution,millisecond)", "p95(value,"+name+",distribution,millisecond)"
-	maxOf, count := "max(value,"+name+",distribution,millisecond)", "count(value,"+name+",distribution,millisecond)"
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
-		Dataset: sentryread.DatasetMetrics,
-		Fields:  []string{p50, p95, maxOf, count},
-		Query:   metricQuery(name, "distribution", env),
-		Window:  w,
-	})
-	if err != nil {
-		return queryTimes{}, err.Error()
-	}
-	if len(rows) == 0 {
-		return queryTimes{}, ""
-	}
-	return queryTimes{
-		P50Ms:   number(rows[0][p50]),
-		P95Ms:   number(rows[0][p95]),
-		MaxMs:   number(rows[0][maxOf]),
-		Samples: int(number(rows[0][count])),
-	}, ""
-}
-
-// "top 3 4xx, top 3 5xx"
-//
-// Every request answered 400 or above is logged as "http METHOD PATH STATUS"
-// with its path and status (accesslog.go).
-func statusesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window, from, below int) statusRanks {
-	const status = "tags[status,number]"
-	query := `message:"http *" AND ` + status + `:>=` + strconv.Itoa(from) + ` AND ` + status + `:<` + strconv.Itoa(below)
-	if env != "" {
-		query += " AND environment:" + env
-	}
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
-		Dataset: sentryread.DatasetLogs,
-		Fields:  []string{"path", status, "count()"},
-		Query:   query,
-		Sort:    "-count()",
-		Limit:   reportTop,
-		Window:  w,
-	})
-	if err != nil {
-		return statusRanks{Err: err.Error()}
-	}
-	ranks := make([]statusRank, 0, len(rows))
-	for _, row := range rows {
-		ranks = append(ranks, statusRank{Path: text(row["path"]), Status: int(number(row[status])), Count: int(number(row["count()"]))})
-	}
-	return statusRanks{Ranks: ranks}
-}
-
-// "Sentry Error ingest still dead."
-//
-// "its not clear that sentry isnt healthy"
-//
-// What Sentry did with the error events of the week, from Sentry's own count
-// of what it took and what it dropped: an event it dropped is in none of the
-// other sections. Counted in whole hours, as Sentry counts them, and of the
-// whole project, since an outcome carries no environment.
-func errorEventsIn(ctx context.Context, sentry sentryAsker, w sentryread.Window) errorEvents {
-	hours := sentryread.Window{Start: w.Start.UTC().Truncate(time.Hour), End: w.End.UTC().Truncate(time.Hour)}
-	outcomes, err := sentry.Outcomes(ctx, sentryread.CategoryError, hours)
-	if err != nil {
-		return errorEvents{Err: err.Error()}
-	}
-	// What was taken first, then what was dropped most.
-	slices.SortStableFunc(outcomes, func(a, b sentryread.Outcome) int {
-		if (a.Outcome == outcomeAccepted) != (b.Outcome == outcomeAccepted) {
-			if a.Outcome == outcomeAccepted {
-				return -1
-			}
-			return 1
-		}
-		return int(b.Count - a.Count)
-	})
-	return errorEvents{Outcomes: outcomes}
-}
-
-// outcomeAccepted is Sentry's outcome for an event it took.
-const outcomeAccepted = "accepted"
-
-// "weekly cybernetic loop is missing"
-//
-// The three error lines the node logged most in the week, with how often: a
-// flush that fails every five seconds or a node that refuses a connection is
-// a line here in the week it happens.
-func errorLinesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) errorLines {
-	query := "severity:error"
-	if env != "" {
-		query += " AND environment:" + env
-	}
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
-		Dataset: sentryread.DatasetLogs,
-		Fields:  []string{"message", "count()"},
-		Query:   query,
-		Sort:    "-count()",
-		Limit:   reportTop,
-		Window:  w,
-	})
-	if err != nil {
-		return errorLines{Err: err.Error()}
-	}
-	lines := make([]errorLine, 0, len(rows))
-	for _, row := range rows {
-		lines = append(lines, errorLine{Message: text(row["message"]), Count: int(number(row["count()"]))})
-	}
-	return errorLines{Lines: lines}
-}
-
-// "downtime over last week", "downtime over last 3 weeks"
-//
-// Minutes without a CPU sample, counted a whole day at a time back from now, the
-// day Sentry's samples begin counted from its first sample.
-func downtimeUpTo(ctx context.Context, sentry sentryAsker, env string, now time.Time) downtime {
-	end := now.UTC()
-	w := sentryread.Window{Start: end.Add(-reportThreeWeeks), End: end}
-	query := metricQuery("qntx.host.cpu", "gauge", env)
-	points, err := sentry.Series(ctx, sentryread.SeriesQuery{
-		Dataset: sentryread.DatasetMetrics,
-		YAxis:   "count(value,qntx.host.cpu,gauge,-)",
-		Query:   query,
-		Bucket:  reportBucket,
-		Window:  w,
-	})
-	if err != nil {
-		return downtime{Err: err.Error()}
-	}
-	// The first sample Sentry holds in the window: the day it falls in was not
-	// down before it.
-	rows, err := sentry.Table(ctx, sentryread.TableQuery{
-		Dataset: sentryread.DatasetMetrics,
-		Fields:  []string{"timestamp"},
-		Query:   query,
-		Sort:    "timestamp",
-		Limit:   1,
-		Window:  w,
-	})
-	if err != nil {
-		return downtime{Err: err.Error()}
-	}
-	var first time.Time
-	if len(rows) > 0 {
-		if at, err := time.Parse(time.RFC3339, text(rows[0]["timestamp"])); err == nil {
-			first = at.UTC()
-		}
-	}
-	return downtimeFrom(points, end, reportBucket, first)
-}
-
-// downtimeFrom reads a sample count per bucket. A bucket holds a sample a minute
-// when the node was up all of it. Buckets before the first sample Sentry holds
-// are not counted: no data yet is not down. When first is known, the bucket it
-// falls in is counted from it.
-func downtimeFrom(points []sentryread.Point, end time.Time, bucket time.Duration, first time.Time) downtime {
-	var d downtime
-	weekStart := end.Add(-reportWeek)
-	started := false
-	for _, p := range points {
-		if !p.At.Before(end) {
+	var down []sentryread.Window
+	began := false
+	for _, p := range series[count] {
+		if p.Value > 0 {
+			began = true
 			continue
 		}
-		minutes := int(bucket / time.Minute)
-		if !started {
-			if p.Value <= 0 {
-				continue
-			}
-			started = true
-			d.Since = p.At
-			if !first.IsZero() && !first.Before(p.At) && first.Before(p.At.Add(bucket)) {
-				d.Since = first
-				minutes = int(math.Round(p.At.Add(bucket).Sub(first).Minutes()))
-			}
+		if !began || p.Partial {
+			continue
 		}
-		missing := minutes - int(math.Round(p.Value))
-		if missing < 0 {
-			missing = 0
+		if n := len(down); n > 0 && down[n-1].End.Equal(p.At) {
+			down[n-1].End = p.At.Add(reportUnread)
+			continue
 		}
-		d.ThreeWeeksMinutes += missing
-		if !p.At.Before(weekStart) {
-			d.WeekMinutes += missing
-		}
+		down = append(down, sentryread.Window{Start: p.At, End: p.At.Add(reportUnread)})
 	}
-	if !started {
-		d.Err = "Sentry holds no CPU sample in the last three weeks"
+	if !began {
+		return nil, "Sentry holds no CPU reading of this week, so downtime cannot be read"
 	}
-	return d
+	return down, ""
+}
+
+// 「[Fable 5.2] everyRow asks a table of w, and of each half of w when Sentry answers as」
+// 「[Fable 5.2] many rows as a question holds: a week can hold more than one question does.」
+func everyRow(ctx context.Context, sentry sentryAsker, q sentryread.TableQuery, w sentryread.Window) ([]map[string]any, error) {
+	from, to := w.Start.UTC().Truncate(time.Second), w.End.UTC().Truncate(time.Second)
+	bounded := q
+	bounded.Limit = sentryRows
+	bounded.Query = q.Query + " timestamp:>=" + from.Format(time.RFC3339) + " timestamp:<" + to.Format(time.RFC3339)
+	rows, err := sentry.Table(ctx, bounded)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) < sentryRows {
+		return rows, nil
+	}
+	if to.Sub(from) <= time.Minute {
+		return nil, errors.Newf("Sentry holds %d rows or more of %s from %s to %s, and a question answers no more",
+			sentryRows, q.Query, from.Format(time.RFC3339), to.Format(time.RFC3339))
+	}
+	mid := from.Add(to.Sub(from) / 2).Truncate(time.Second)
+	first, err := everyRow(ctx, sentry, q, sentryread.Window{Start: from, End: mid})
+	if err != nil {
+		return nil, err
+	}
+	second, err := everyRow(ctx, sentry, q, sentryread.Window{Start: mid, End: to})
+	if err != nil {
+		return nil, err
+	}
+	return append(first, second...), nil
+}
+
+// 「[Fable 5.2] upTo is w with its end a second on: everyRow asks for what is before a whole」
+// 「[Fable 5.2] second, and the week ends inside one.」
+func upTo(w sentryread.Window) sentryread.Window {
+	return sentryread.Window{Start: w.Start, End: w.End.Add(time.Second)}
+}
+
+// "in my view the lines can be between yellow and purple, purple being a longer
+// boot time restart than yellow, which is more normal ."
+//
+// 「[Fable 5.2] Each boot of the week: its subsystems' times together, and when the first of」
+// 「[Fable 5.2] them was taken. A boot is one trace.」
+func bootsIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]bootTook, string) {
+	const took, began = "sum(value)", "min(timestamp_precise)"
+	rows, err := everyRow(ctx, sentry, sentryread.TableQuery{
+		Dataset: sentryread.DatasetMetrics,
+		Fields:  []string{"trace", took, began},
+		Query:   inEnvironment("metric.name:qntx.boot.subsystem.took", env),
+		Window:  w,
+	}, upTo(w))
+	if err != nil {
+		return nil, err.Error()
+	}
+	boots := make([]bootTook, 0, len(rows))
+	for _, row := range rows {
+		// 「[Fable 5.2] Sentry answers the moment in nanoseconds and the times in milliseconds.」
+		boots = append(boots, bootTook{At: time.Unix(0, int64(number(row[began]))).UTC(), Seconds: number(row[took]) / 1000})
+	}
+	slices.SortFunc(boots, func(a, b bootTook) int { return a.At.Compare(b.At) })
+	return boots, ""
+}
+
+// "they become one chronograph over the week"
+//
+// 「[Fable 5.2] Each query of the week, when it ran and how long it took. No query's text is」
+// 「[Fable 5.2] recorded (ADR-042).」
+func queriesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]queryTook, string) {
+	rows, err := everyRow(ctx, sentry, sentryread.TableQuery{
+		Dataset: sentryread.DatasetMetrics,
+		Fields:  []string{"timestamp", "value"},
+		Query:   metricQuery("qntx.query.took", "distribution", env),
+		Sort:    "-timestamp",
+		Window:  w,
+	}, upTo(w))
+	if err != nil {
+		return nil, err.Error()
+	}
+	queries := make([]queryTook, 0, len(rows))
+	for _, row := range rows {
+		at, err := time.Parse(time.RFC3339, text(row["timestamp"]))
+		if err != nil {
+			return nil, "Sentry answered a query at " + text(row["timestamp"]) + ", which is not a time: " + err.Error()
+		}
+		queries = append(queries, queryTook{At: at.UTC(), Ms: number(row["value"])})
+	}
+	slices.SortFunc(queries, func(a, b queryTook) int { return a.At.Compare(b.At) })
+	return queries, ""
 }
 
 // number reads a JSON number Sentry answered, or zero.

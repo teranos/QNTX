@@ -6,10 +6,9 @@
 //
 // "And the node gives Agents access to the MCP of Sentry"
 //
-// Three questions and no more: a table of rows, a series of buckets, and what
-// became of what was sent. Who answers them is the caller's: the node asks
-// them of the Sentry MCP server it consumes (server/report_sentry.go), and holds
-// no token of its own for Sentry.
+// 「[Fable 5.2] Two questions and no more: a table of rows, and series of buckets. Who」
+// 「[Fable 5.2] answers them is the caller's: the node asks them of the Sentry MCP server it」
+// 「[Fable 5.2] consumes (server/report_sentry.go), and holds no token of its own for Sentry.」
 package sentryread
 
 import "time"
@@ -38,30 +37,21 @@ type TableQuery struct {
 	Window  Window
 }
 
-// SeriesQuery asks for one aggregate per bucket across a window, the newest
-// bucket ending where the window does.
+// 「[Fable 5.2] SeriesQuery asks for aggregates per bucket across a window that ends now:」
+// 「[Fable 5.2] every axis in one question.」
 type SeriesQuery struct {
 	Dataset string
-	YAxis   string
+	YAxes   []string
 	Query   string
 	Bucket  time.Duration
 	Window  Window
 }
 
-// Point is one bucket of a series.
+// 「[Fable 5.2] Point is one bucket of a series: when it begins, and its value. Partial is a」
+// 「[Fable 5.2] bucket Sentry says it does not hold whole: one the window cuts, one still」
+// 「[Fable 5.2] running, one still being taken in.」
 type Point struct {
-	At    time.Time
-	Value float64
+	At      time.Time
+	Value   float64
+	Partial bool
 }
-
-// Outcome is how many events of one category Sentry took, or dropped for one
-// reason, as Sentry names both: accepted, or rate_limited for
-// error_usage_exceeded.
-type Outcome struct {
-	Outcome string
-	Reason  string
-	Count   float64
-}
-
-// CategoryError is the category of error events, as Sentry names it.
-const CategoryError = "error"
