@@ -5,7 +5,7 @@ control {
 
 control {
   name: "a-connector-answers-at-a-signums-mcp"
-  msg: "a connector answers at a signum's MCP server, /mcp/<signum>, and this names none: the node's MCP server is no connector's"
+  msg: "a connector answers at a signum's MCP server, /mcp/ and the signum's name, and this names none: the node's MCP server is no connector's"
 }
 
 control {

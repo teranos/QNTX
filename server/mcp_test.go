@@ -326,7 +326,7 @@ func TestAConnectorAnswersAtASignumsMCPServer(t *testing.T) {
 	for _, theNodes := range []string{"/mcp", "/mcp/"} {
 		refused := mcpAskedAs(connector, theNodes)
 		assert.Equal(t, http.StatusNotFound, refused.Code, theNodes)
-		assert.Contains(t, refused.Body.String(), "/mcp/<signum>", theNodes)
+		assert.Contains(t, refused.Body.String(), "a connector answers at a signum's MCP server", theNodes)
 	}
 }
 
