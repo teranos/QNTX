@@ -53,6 +53,10 @@ type GitHubSettings struct {
 	Runs bool `json:"runs"`
 	// 「[Opus 5.5] RunsLabels are the labels this machine serves, besides self-hosted.」
 	RunsLabels []string `json:"runs_labels"`
+	// "imagine T is suddenly busy, and K is not, then K can do builds for T, no?"
+	// 「[Opus 5.6] RunsLater are the labels this machine serves only for a job that has waited」
+	// 「[Opus 5.6] runsLaterAfter: work another machine does better, while that one is there.」
+	RunsLater []string `json:"runs_later"`
 	// 「[Opus 5.5] RunsUser is who a runner runs as, and RunsSlice the slice it runs in; empty is」
 	// 「[Opus 5.5] the node's own user, and its own slice.」
 	RunsUser  string `json:"runs_user"`
@@ -178,16 +182,8 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 	if on, ok := as.Attributes["runs"].(bool); ok {
 		settings.Runs = on
 	}
-	switch labels := as.Attributes["runs_labels"].(type) {
-	case []string:
-		settings.RunsLabels = append(settings.RunsLabels, labels...)
-	case []any:
-		for _, label := range labels {
-			if said, ok := label.(string); ok && said != "" {
-				settings.RunsLabels = append(settings.RunsLabels, said)
-			}
-		}
-	}
+	settings.RunsLabels = labelsHeld(as.Attributes["runs_labels"])
+	settings.RunsLater = labelsHeld(as.Attributes["runs_later"])
 	if user, ok := as.Attributes["runs_user"].(string); ok {
 		settings.RunsUser = user
 	}
@@ -195,6 +191,22 @@ func (r NodeRecords) GitHub() (GitHubSettings, error) {
 		settings.RunsSlice = slice
 	}
 	return settings, nil
+}
+
+// 「[Opus 5.6] labelsHeld is a line's labels, as written or as read back from the store.」
+func labelsHeld(held any) []string {
+	var out []string
+	switch labels := held.(type) {
+	case []string:
+		out = append(out, labels...)
+	case []any:
+		for _, label := range labels {
+			if said, ok := label.(string); ok && said != "" {
+				out = append(out, said)
+			}
+		}
+	}
+	return out
 }
 
 // GitHubFrom is which GitHub each namespace ROOT set spends. A namespace ROOT
@@ -231,6 +243,7 @@ func (r NodeRecords) SetGitHub(actor string, settings GitHubSettings) error {
 		"backlog":        settings.Backlog,
 		"runs":           settings.Runs,
 		"runs_labels":    settings.RunsLabels,
+		"runs_later":     settings.RunsLater,
 		"runs_user":      settings.RunsUser,
 		"runs_slice":     settings.RunsSlice,
 	})
