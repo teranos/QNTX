@@ -44,7 +44,8 @@ use crate::objects::{Asked, Objects, Request};
 // methods return StoreResult<T>. Alias it here to match ats-sqlite's pattern
 // (crates/ats-sqlite/src/store.rs).
 type StoreResult<T> = std::result::Result<T, StoreError>;
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 
 /// Column tuple returned from the `attestations` table `SELECT` in
 /// query paths. Mirrors the migration schema at
@@ -379,6 +380,9 @@ pub struct DuckdbStore {
     /// The location's own client, which is what issues the deletes compaction
     /// ends with. DuckDB's httpfs reads and writes objects.
     objects: Objects,
+    /// 「[Opus 5.6] The files whose every row the landing file holds: those `hold_files` named, those」
+    /// 「[Opus 5.6] `write_file` wrote since, and a merge of nothing but such files.」
+    held_files: RefCell<BTreeSet<String>>,
 }
 
 impl DuckdbStore {
@@ -414,6 +418,7 @@ impl DuckdbStore {
             prefix,
             conn,
             _said: said,
+            held_files: RefCell::default(),
         };
         // Here is before any read reaches the state an interrupted run left.
         store.finish_any_compaction()?;
@@ -523,6 +528,7 @@ impl DuckdbStore {
             "COPY (SELECT {COLUMNS} FROM handed) TO '{file}' (FORMAT PARQUET);
              DELETE FROM handed;"
         ))?;
+        self.held_files.borrow_mut().insert(file);
         Ok(attestations.len())
     }
 
@@ -565,6 +571,22 @@ impl DuckdbStore {
     /// How many Parquet files this namespace holds. Against S3, one listing.
     pub fn file_count(&self) -> Result<usize> {
         Ok(self.parquet_files()?.len())
+    }
+
+    /// 「[Opus 5.6] The Parquet files this namespace holds, by path. Against S3, one listing.」
+    pub fn files(&self) -> Result<Vec<String>> {
+        self.parquet_files()
+    }
+
+    /// 「[Opus 5.6] Says which files the landing file holds every row of, in place of what was said before.」
+    pub fn hold_files(&self, files: Vec<String>) {
+        *self.held_files.borrow_mut() = files.into_iter().collect();
+    }
+
+    /// 「[Opus 5.6] The files the landing file holds every row of, kept up over what was written and merged」
+    /// 「[Opus 5.6] since `hold_files`. A file somebody else wrote is never among them.」
+    pub fn held_files(&self) -> Vec<String> {
+        self.held_files.borrow().iter().cloned().collect()
     }
 
     /// The requests this namespace has made of its location since it opened.
@@ -632,8 +654,15 @@ impl DuckdbStore {
         ))?;
         let bytes = self.objects.size(Object::ParquetFiles, &merged)?;
 
+        {
+            let mut held = self.held_files.borrow_mut();
+            if sources.iter().all(|path| held.contains(path)) {
+                held.insert(merged);
+            }
+        }
         for path in &sources {
             self.objects.delete(Object::ParquetFiles, path)?;
+            self.held_files.borrow_mut().remove(path);
         }
         self.objects
             .delete(Object::Compaction, &self.compaction_object())?;
@@ -1278,6 +1307,37 @@ mod tests {
             "the buffer held its own row only"
         );
         assert_eq!(store.count().unwrap(), 3);
+    }
+
+    // 「[Opus 5.6] A merge of files the landing file holds is held too, so a start does not read it back.」
+    #[test]
+    fn what_is_written_and_merged_here_stays_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(&dir);
+        store.write_file(&[sample_attestation("AS-1")]).unwrap();
+        store.write_file(&[sample_attestation("AS-2")]).unwrap();
+        assert_eq!(store.held_files(), store.files().unwrap());
+
+        assert_eq!(store.compact().unwrap().files, 2);
+        assert_eq!(store.files().unwrap().len(), 1);
+        assert_eq!(store.held_files(), store.files().unwrap());
+    }
+
+    // 「[Opus 5.6] One file the landing file never took in leaves the merge unheld: its rows are news.」
+    #[test]
+    fn a_merge_with_a_file_from_elsewhere_is_not_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let ours = store(&dir);
+        let theirs = store(&dir);
+        ours.write_file(&[sample_attestation("AS-ours")]).unwrap();
+        theirs
+            .write_file(&[sample_attestation("AS-theirs")])
+            .unwrap();
+        assert_eq!(ours.held_files().len(), 1);
+
+        assert_eq!(ours.compact().unwrap().files, 2);
+        assert_eq!(ours.files().unwrap().len(), 1);
+        assert!(ours.held_files().is_empty());
     }
 
     // 「[Opus 5.5] How long one file's worth takes to write: a send of a landing file is」
