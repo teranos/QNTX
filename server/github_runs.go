@@ -41,7 +41,7 @@ const (
 	// "imagine T is suddenly busy, and K is not, then K can do builds for T, no?"
 	// 「[Opus 5.6] runsLaterAfter is how long a job has waited before a machine that holds back on」
 	// 「[Opus 5.6] it takes it. T is there again within it after its node starts: three minutes on」
-	// 「[Opus 5.6] 2026-12-23.」
+	// 「[Fable 5.2] 2026-12-23.」
 	// "let's say 6 min instead of 10"
 	runsLaterAfter = 6 * time.Minute
 	// 「[Opus 5.5] runsGroup is the runner group a one-job runner joins: GitHub's Default.」
