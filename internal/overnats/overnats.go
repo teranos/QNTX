@@ -123,13 +123,33 @@ func Open(url, did string, key ed25519.PrivateKey, logger *zap.SugaredLogger) (*
 	if err != nil {
 		return nil, errors.Wrap(err, "the node's key is not one NATS writes")
 	}
+	// 「[Opus 5.6] What NATS turned the node away with, as it was last said. Read and written by the one」
+	// 「[Opus 5.6] goroutine nats.go calls all of these from.」
+	var refused string
 	conn, err := nats.Connect(url,
 		nats.Name("QNTX "+did),
 		nats.Nkey(string(named), func(nonce []byte) ([]byte, error) { return ed25519.Sign(key, nonce), nil }),
 		nats.CustomInboxPrefix(answered+keyOf(did)),
-		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1),
-		nats.ConnectHandler(func(c *nats.Conn) { logger.Infow("The node is on NATS", "at", c.ConnectedUrlRedacted()) }),
-		nats.ReconnectHandler(func(c *nats.Conn) { logger.Infow("The node is on NATS again", "at", c.ConnectedUrlRedacted()) }),
+		// 「[Opus 5.6] A NATS that does not know the node yet may let it in later, so the node goes on asking.」
+		nats.RetryOnFailedConnect(true), nats.MaxReconnects(-1), nats.IgnoreAuthErrorAbort(),
+		nats.ConnectHandler(func(c *nats.Conn) {
+			refused = ""
+			logger.Infow("The node is on NATS", "at", c.ConnectedUrlRedacted())
+		}),
+		nats.ReconnectHandler(func(c *nats.Conn) {
+			refused = ""
+			logger.Infow("The node is on NATS again", "at", c.ConnectedUrlRedacted())
+		}),
+		// 「[Opus 5.6] Only here does nats.go say why a first dial failed. On 2026-12-24 q was turned away」
+		// 「[Opus 5.6] by its NATS, and neither said a word of it. It dials every two seconds: what it is」
+		// 「[Opus 5.6] refused with is said when it is another refusal than the last.」
+		nats.ReconnectErrHandler(func(_ *nats.Conn, err error) {
+			if err == nil || err.Error() == refused {
+				return
+			}
+			refused = err.Error()
+			logger.Errorw("The node is not on NATS, and goes on trying", "url", url, "error", err)
+		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 			// 「[Opus 5.6] Without an error it is the node that left.」
 			if err != nil {
