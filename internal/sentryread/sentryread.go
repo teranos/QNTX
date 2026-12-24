@@ -6,9 +6,9 @@
 //
 // "And the node gives Agents access to the MCP of Sentry"
 //
-// Two questions and no more: a table of rows, and series of buckets. Who
-// answers them is the caller's: the node asks them of the Sentry MCP server it
-// consumes (server/report_sentry.go), and holds no token of its own for Sentry.
+// 「[Fable 5.2] Two questions and no more: a table of rows, and series of buckets. Who」
+// 「[Fable 5.2] answers them is the caller's: the node asks them of the Sentry MCP server it」
+// 「[Fable 5.2] consumes (server/report_sentry.go), and holds no token of its own for Sentry.」
 package sentryread
 
 import "time"
@@ -37,8 +37,8 @@ type TableQuery struct {
 	Window  Window
 }
 
-// SeriesQuery asks for aggregates per bucket across a window that ends now:
-// every axis in one question.
+// 「[Fable 5.2] SeriesQuery asks for aggregates per bucket across a window that ends now:」
+// 「[Fable 5.2] every axis in one question.」
 type SeriesQuery struct {
 	Dataset string
 	YAxes   []string
@@ -47,9 +47,9 @@ type SeriesQuery struct {
 	Window  Window
 }
 
-// Point is one bucket of a series: when it begins, and its value. Partial is a
-// bucket Sentry says it does not hold whole: one the window cuts, one still
-// running, one still being taken in.
+// 「[Fable 5.2] Point is one bucket of a series: when it begins, and its value. Partial is a」
+// 「[Fable 5.2] bucket Sentry says it does not hold whole: one the window cuts, one still」
+// 「[Fable 5.2] running, one still being taken in.」
 type Point struct {
 	At      time.Time
 	Value   float64
