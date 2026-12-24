@@ -45,6 +45,31 @@ func aConnectorSpeaks(r *http.Request) (string, bool) {
 	return admitted.TokenDID, admitted.ClientDID != admitted.TokenDID
 }
 
+// "Sender without name isn't really true, it's the person that installed the connector,"
+// "it's ridiculous, it should just be the user of connector"
+//
+// 「[Opus 5.6] whoSpeaks is what the one who speaks in r is called: a connector's words are the person's who」
+// 「[Opus 5.6] said yes to it, by the name they go by now, or the one they went by then. Anyone else is called」
+// 「[Opus 5.6] by the name their DID holds (calledBy). did is whom r speaks as, and stays beside the name.」
+func (s *QNTXServer) whoSpeaks(r *http.Request, did string) string {
+	if _, connector := aConnectorSpeaks(r); !connector {
+		return s.calledBy(did)
+	}
+	admitted, _ := auth.AdmissionFrom(r.Context())
+	if s.authHandler != nil && admitted.UserID != "" {
+		person, found, err := s.authHandler.UserByID(admitted.UserID)
+		if err != nil {
+			s.logger.Errorw("The name of the person a connector speaks for was not read", "user", admitted.UserID, "error", err)
+		} else if found && person.Name() != "" {
+			return person.Name()
+		}
+	}
+	if admitted.DisplayName != "" {
+		return admitted.DisplayName
+	}
+	return s.calledBy(did)
+}
+
 // layeCollected is laye's answer: the Task of what it collected.
 type layeCollected struct {
 	Task struct {
