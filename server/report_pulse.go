@@ -65,7 +65,7 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 
 	began := time.Now()
 	reader, why := s.sentryReader(ctx)
-	r := s.gatherReport(ctx, began.UTC(), reader, why)
+	r := s.gatherReport(ctx, weekEndingBy(began), reader, why)
 	gathered := time.Now()
 	mail, err := renderReport(ctx, r, s.drawChart)
 	drawn := time.Now()

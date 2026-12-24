@@ -107,9 +107,14 @@ func toolOf(dataset string) (string, error) {
 	return "", errors.Newf("no Sentry MCP tool searches the dataset %s", dataset)
 }
 
-// periodOf is a window as the Sentry MCP's tools take one: hours back from now, a part of an hour counted whole.
+// sentryNow is the clock a period is counted back from.
+var sentryNow = time.Now
+
+// periodOf is a window as the Sentry MCP's tools take one: hours back from now to where the window begins, a
+// part of an hour counted whole. A week that ended before now is asked as far back as it began; what Sentry
+// answers past its end is left out by the one who asked.
 func periodOf(w sentryread.Window) string {
-	return fmt.Sprintf("%dh", int(math.Ceil(w.End.Sub(w.Start).Hours())))
+	return fmt.Sprintf("%dh", int(math.Ceil(sentryNow().Sub(w.Start).Hours())))
 }
 
 // Table asks for rows: the fields named exactly, so no field is left to the tool's own translation.
@@ -210,6 +215,11 @@ func (m mcpSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (map[st
 		points := make([]sentryread.Point, 0, len(axis.Buckets))
 		for _, b := range axis.Buckets {
 			if b.Value == nil {
+				continue
+			}
+			// A bucket that holds nothing of the window is not of it: the period is counted back from now in
+			// whole hours, so Sentry answers before a window's start and past the end of one that ended before now.
+			if !b.Time.Add(q.Bucket).After(q.Window.Start) || !b.Time.Before(q.Window.End) {
 				continue
 			}
 			points = append(points, sentryread.Point{At: b.Time, Value: *b.Value, Partial: b.Incomplete})

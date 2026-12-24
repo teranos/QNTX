@@ -38,8 +38,24 @@ func sentryAt(t *testing.T, asked *askedSentry) sentryAsker {
 	t.Helper()
 	sentry, err := sentryOver(appcfg.SentryConfig{API: "https://de.sentry.io", Organization: "garden", Project: "qntx-go"}, asked.call)
 	require.NoError(t, err)
+	// It is asked when the report's week ends, unless a test says another time.
+	sentryIsAskedAt(t, reportEnd)
 	return sentry
 }
+
+// sentryIsAskedAt sets the clock a period is counted back from, for one test.
+func sentryIsAskedAt(t *testing.T, now time.Time) {
+	t.Helper()
+	was := sentryNow
+	sentryNow = func() time.Time { return now }
+	t.Cleanup(func() { sentryNow = was })
+}
+
+// seriesSaidAt is when seriesSaid was answered, and seriesSaidWeek the week that ended then.
+var (
+	seriesSaidAt   = time.Date(2026, 12, 24, 12, 10, 0, 0, time.UTC)
+	seriesSaidWeek = sentryread.Window{Start: seriesSaidAt.Add(-reportWeek), End: seriesSaidAt}
+)
 
 // A table is asked with its fields named exactly, of the node's organization, region and project, over the
 // window back from now; the rows are what Sentry's search_metrics answered (as it did on 2026-11-13).
@@ -95,9 +111,11 @@ const seriesSaid = `{"resultType":"timeSeries","results":[],"timeSeries":{"reque
 func TestASeriesIsOneQuestionForEveryAxis(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string { return seriesSaid }}
 	cpu, netIn := "avg(value,qntx.host.cpu,gauge,-)", "avg(value,qntx.host.net.in,gauge,-)"
-	series, err := sentryAt(t, asked).Series(context.Background(), sentryread.SeriesQuery{
+	sentry := sentryAt(t, asked)
+	sentryIsAskedAt(t, seriesSaidAt)
+	series, err := sentry.Series(context.Background(), sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics, YAxes: []string{cpu, netIn}, Query: "metric.type:gauge environment:production",
-		Bucket: reportBucket, Window: sentryread.Window{Start: reportEnd.Add(-reportWeek), End: reportEnd},
+		Bucket: reportBucket, Window: seriesSaidWeek,
 	})
 	require.NoError(t, err)
 
@@ -116,6 +134,25 @@ func TestASeriesIsOneQuestionForEveryAxis(t *testing.T) {
 	assert.True(t, series[cpu][2].Partial)
 	require.Len(t, series[netIn], 4)
 	assert.Equal(t, 190000.0, series[netIn][2].Value)
+}
+
+// A week that ended before now is asked as far back as it began, and what Sentry answers of after its end is
+// not of it: the report's week ends where its last whole three hours ended, up to three hours before it is made.
+func TestAWeekThatEndedBeforeNowIsAskedBackToWhereItBegan(t *testing.T) {
+	asked := &askedSentry{answer: func(string, map[string]any) string { return seriesSaid }}
+	cpu, netIn := "avg(value,qntx.host.cpu,gauge,-)", "avg(value,qntx.host.net.in,gauge,-)"
+	sentry := sentryAt(t, asked)
+	sentryIsAskedAt(t, seriesSaidAt)
+	ended := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	series, err := sentry.Series(context.Background(), sentryread.SeriesQuery{
+		Dataset: sentryread.DatasetMetrics, YAxes: []string{cpu, netIn}, Query: "metric.type:gauge environment:production",
+		Bucket: reportBucket, Window: sentryread.Window{Start: ended.Add(-reportWeek), End: ended},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "172h", asked.calls[0]["period"], "seven days and the three hours and ten minutes since, a part of an hour counted whole")
+	require.Len(t, series[cpu], 2)
+	assert.True(t, series[cpu][1].At.Equal(time.Date(2026, 12, 24, 6, 0, 0, 0, time.UTC)), "the last three hours of the week")
+	require.Len(t, series[netIn], 2, "09:00 and 12:00 began when the week had ended")
 }
 
 // 「[Fable 5.2] A bucket of half an hour is asked in minutes: Sentry's interval is whole.」
