@@ -148,11 +148,16 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 		r.SentryErr = sentryErr.Error()
 		return r
 	}
-	env := s.sentryEnvironment
-	timed("downtime", func() { r.Down, r.DownErr = unreadIn(ctx, asked, env, r.Window) })
-	timed("load", func() { r.Load = loadIn(ctx, asked, env, r.Window, r.Down) })
-	timed("boots", func() { r.Boots, r.BootsErr = bootsIn(ctx, asked, env, r.Window) })
-	timed("queries", func() { r.Queries, r.QueriesErr = queriesIn(ctx, asked, env, r.Window) })
+	machine, err := s.sentryConfig.Machine()
+	if err != nil {
+		r.SentryErr = err.Error()
+		return r
+	}
+	from := sentFrom{environment: s.sentryEnvironment, machine: machine}
+	timed("downtime", func() { r.Down, r.DownErr = unreadIn(ctx, asked, from, r.Window) })
+	timed("load", func() { r.Load = loadIn(ctx, asked, from, r.Window, r.Down) })
+	timed("boots", func() { r.Boots, r.BootsErr = bootsIn(ctx, asked, from, r.Window) })
+	timed("queries", func() { r.Queries, r.QueriesErr = queriesIn(ctx, asked, from, r.Window) })
 	return r
 }
 
@@ -351,16 +356,16 @@ func reportedBy(ctx context.Context, reporter subsystem.Reported, w sentryread.W
 // What the node sent Sentry
 // ---------------------------------------------------------------------------
 
-// metricQuery narrows a question to one metric of this node's environment.
-func metricQuery(name, kind, env string) string {
-	return inEnvironment("metric.name:"+name+" metric.type:"+kind, env)
-}
+// 「[Opus 5.6] sentFrom is who sent a number: more than one machine reports into one environment, and」
+// 「[Opus 5.6] a node's report is of its own machine.」
+type sentFrom struct{ environment, machine string }
 
-func inEnvironment(query, env string) string {
-	if env != "" {
-		query += " environment:" + env
+// 「[Opus 5.6] only narrows a question to what this node sent.」
+func (f sentFrom) only(query string) string {
+	if f.environment != "" {
+		query += " environment:" + f.environment
 	}
-	return query
+	return query + " sentry.server.address:" + f.machine
 }
 
 func gauge(name string) string { return "avg(value," + name + ",gauge,-)" }
@@ -370,13 +375,13 @@ func gauge(name string) string { return "avg(value," + name + ",gauge,-)" }
 // 「[Fable 5.2] The five gauges of the machine in one question, a point each three hours. A」
 // 「[Fable 5.2] point in three hours the node sent no reading in is not a point: that time」
 // 「[Fable 5.2] is downtime's to say.」
-func loadIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window, down []sentryread.Window) load {
+func loadIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window, down []sentryread.Window) load {
 	cpu, memory, swap := gauge("qntx.host.cpu"), gauge("qntx.host.memory"), gauge("qntx.host.swap")
 	netIn, netOut := gauge("qntx.host.net.in"), gauge("qntx.host.net.out")
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
 		YAxes:   []string{cpu, memory, swap, netIn, netOut},
-		Query:   inEnvironment("metric.type:gauge", env),
+		Query:   from.only("metric.type:gauge"),
 		Bucket:  reportBucket,
 		Window:  w,
 	})
@@ -399,13 +404,13 @@ func loadIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Wi
 // 「[Fable 5.2] is time the node was down, and half hours that follow each other are one」
 // 「[Fable 5.2] span. The half hours before the first reading Sentry holds are not down: no」
 // 「[Fable 5.2] data yet is not downtime. A half hour Sentry does not hold whole is not read.」
-func unreadIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]sentryread.Window, string) {
+func unreadIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window) ([]sentryread.Window, string) {
 	const name = "qntx.host.cpu"
 	count := "count(value," + name + ",gauge,-)"
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
 		YAxes:   []string{count},
-		Query:   metricQuery(name, "gauge", env),
+		Query:   from.only("metric.name:" + name + " metric.type:gauge"),
 		Bucket:  reportUnread,
 		Window:  w,
 	})
@@ -475,12 +480,12 @@ func upTo(w sentryread.Window) sentryread.Window {
 //
 // 「[Fable 5.2] Each boot of the week: its subsystems' times together, and when the first of」
 // 「[Fable 5.2] them was taken. A boot is one trace.」
-func bootsIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]bootTook, string) {
+func bootsIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window) ([]bootTook, string) {
 	const took, began = "sum(value)", "min(timestamp_precise)"
 	rows, err := everyRow(ctx, sentry, sentryread.TableQuery{
 		Dataset: sentryread.DatasetMetrics,
 		Fields:  []string{"trace", took, began},
-		Query:   inEnvironment("metric.name:qntx.boot.subsystem.took", env),
+		Query:   from.only("metric.name:qntx.boot.subsystem.took"),
 		Window:  w,
 	}, upTo(w))
 	if err != nil {
@@ -502,12 +507,12 @@ func bootsIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.W
 // 「[Fable 5.2] Sentry answers a hundred rows a question: every query as a row was a hundred」
 // 「[Fable 5.2] questions and more for one mail, and more each week. No query's text is recorded」
 // 「[Fable 5.2] (ADR-042).」
-func queriesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]queryTook, string) {
+func queriesIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window) ([]queryTook, string) {
 	const slowest = "max(value,qntx.query.took,distribution,millisecond)"
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
 		YAxes:   []string{slowest},
-		Query:   inEnvironment("metric.type:distribution", env),
+		Query:   from.only("metric.type:distribution"),
 		Bucket:  reportSlowest,
 		Window:  w,
 	})
