@@ -109,6 +109,55 @@ func TestASpanGoesSevenDaysAfterItEndedAndDeleteEmptiesThem(t *testing.T) {
 	assert.Empty(t, readSpans(t, s, ""))
 }
 
+// "make sure QNTX can boot under a minute"
+// 「[Opus 5.6] A span is written to the file the spans have, not to the operational store. What that still」
+// 「[Opus 5.6] holds is read with it, and goes when its seven days are over.」
+func TestSpansStandInAFileOfTheirOwn(t *testing.T) {
+	s := spansServer(t)
+	at := time.Date(2026, 12, 24, 4, 0, 0, 0, time.UTC)
+	span := func(id, name string, ended time.Time) otlp.Ended {
+		return otlp.Ended{TraceID: "t", SpanID: id, Name: name, Started: ended.Add(-time.Second), Ended: ended}
+	}
+	require.NoError(t, writeSpans(context.Background(), s.nodeDB, []otlp.Ended{span("1", "before", at)}))
+
+	file := &checkpointed{}
+	s.SetSpansFile(&SpansFile{DB: qntxtest.CreateTestDB(t), WALCheckpointer: file, Close: func() error { file.closed = true; return nil }})
+	require.NoError(t, writeSpans(context.Background(), s.spansIn(), []otlp.Ended{span("2", "after", at.Add(time.Minute))}))
+	otlp.KeepOwn(span("", "the minute's", at.Add(2*time.Minute)))
+	s.writeSpansOnce(context.Background(), at.Add(3*time.Minute))
+
+	var inStore int
+	require.NoError(t, s.nodeDB.QueryRow(`SELECT count(*) FROM spans_kept`).Scan(&inStore))
+	assert.Equal(t, 1, inStore, "the operational store got no span more")
+	assert.Equal(t, 1, file.times, "the file's log is written in with each write")
+
+	names := func(spans []spanKept) (names []string) {
+		for _, span := range spans {
+			names = append(names, span.Name)
+		}
+		return names
+	}
+	assert.Equal(t, []string{"the minute's", "after", "before"}, names(readSpans(t, s, "")), "the latest first")
+	assert.Equal(t, []string{"before", "after"}, names(readSpans(t, s, "?trace=t")), "a trace as it went")
+
+	s.writeSpansOnce(context.Background(), at.Add(spansKeptFor+30*time.Second))
+	assert.Equal(t, []string{"the minute's", "after"}, names(readSpans(t, s, "")), "the store's goes once its time is over")
+
+	s.closeSpans()
+	assert.True(t, file.closed)
+}
+
+// 「[Opus 5.6] checkpointed counts how often the file's log was written in.」
+type checkpointed struct {
+	times  int
+	closed bool
+}
+
+func (c *checkpointed) WALCheckpoint(int64) (busy, walPages, checkpointedPages int, err error) {
+	c.times++
+	return 0, 0, 0, nil
+}
+
 // "no, nothing matters in comparison to healhy k, to k up"
 // 「[Opus 5.5] Each span is a save of its own: what was written before a span the store refuses stays written,」
 // 「[Opus 5.5] as it would not in one transaction, and the error says which and after how many.」

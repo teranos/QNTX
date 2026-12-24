@@ -47,6 +47,7 @@ type QNTXServer struct {
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
+	spansFile             *SpansFile          // where the spans the node ended stand; nil where they stand in the operational store
 	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again
 	approvalsHeld         approvalsHeld       // the open approvals as last read, until the node writes an approval line again
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
