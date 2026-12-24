@@ -63,9 +63,12 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 		return nil, errors.New("nobody has claimed this node, so there is no ROOT User to report to")
 	}
 
+	began := time.Now()
 	reader, why := s.sentryReader(ctx)
-	r := s.gatherReport(ctx, time.Now().UTC(), reader, why)
+	r := s.gatherReport(ctx, began.UTC(), reader, why)
+	gathered := time.Now()
 	mail, err := renderReport(ctx, r, s.drawChart)
+	drawn := time.Now()
 	if err != nil {
 		return nil, errors.Wrap(err, "the report could not be rendered")
 	}
@@ -77,7 +80,8 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 	if err != nil {
 		return sent, errors.Wrapf(err, "the report to the ROOT User %s was not sent", root.ID)
 	}
-	s.logger.Infow("Weekly report sent", "user", root.ID, "message_id", messageID, "attestation", attestationID)
+	s.logger.Infow("Weekly report sent", "user", root.ID, "message_id", messageID, "attestation", attestationID,
+		"gathered_ms", gathered.Sub(began).Milliseconds(), "drawn_ms", drawn.Sub(gathered).Milliseconds(), "sent_ms", time.Since(drawn).Milliseconds())
 	return sent, nil
 }
 

@@ -74,8 +74,11 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
 - 「[Fable 5.2] The node's own records: when each attestation was made, per namespace, and」
   「[Fable 5.2] when the node started (`node:started`).」
 - 「[Fable 5.2] Sentry: CPU, memory, swap, host.net.in and host.net.out, three hours a point;」
-  「[Fable 5.2] how long each boot took (`boot.subsystem.took`, a boot a trace); each query」
-  「[Fable 5.2] and how long it took; and downtime.」
+  how long each boot took (`boot.subsystem.took`, a boot a trace); the slowest query
+  of each half hour; and downtime.
+- A query is not a mark each: q timed 10,545 in the week to 24 December 2026, Sentry
+  answers a hundred rows a question, and the first mail made this way took q five and
+  a half minutes.
 - 「[Fable 5.2] Downtime is each half hour in which the node sent Sentry no CPU reading: the」
   node's own view of being down, sampled once a minute.
 - The report goes to the ROOT User's primary address through MailService
