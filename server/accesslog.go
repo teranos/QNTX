@@ -121,6 +121,20 @@ func RoutineSpan(s sdktrace.ReadOnlySpan) bool {
 		return heartbeatPaths[path] || polledReads[path] || strings.HasPrefix(path, "/comet/")
 	case trace.SpanKindConsumer:
 		return routineJobs[s.Name()]
+	case trace.SpanKindClient:
+		// 「[Opus 5.6] A peer asked for a poll's sake is as routine as the poll.」
+		isRoutine := false
+		for _, kv := range s.Attributes() {
+			switch kv.Key {
+			case attrPath:
+				isRoutine = heartbeatPaths[kv.Value.AsString()]
+			case attrStatus:
+				if kv.Value.AsInt64() >= http.StatusInternalServerError {
+					return false
+				}
+			}
+		}
+		return isRoutine
 	}
 	return false
 }

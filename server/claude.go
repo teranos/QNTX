@@ -272,9 +272,12 @@ func (s *QNTXServer) claudeHarness() *harness {
 			// 「[Opus 5.5] (part), so am does not either: a chat following a turn asks am」
 			// 「[Opus 5.5] every two seconds, and each ask started a Claude Code of its own.」
 			if binary, arrived, err := s.harnessHeldBy("claude").Now(); arrived && err == nil && spec.TokenRef == "" {
-				if status, err := s.claudeStatus(s.ctx, binary, agent); err == nil {
-					am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
+				status, err := s.claudeStatus(s.ctx, binary, agent)
+				if err != nil {
+					// 「[Opus 5.6] Not known is not signed out: why is said.」
+					am.NotReady = "whether it is signed in to Claude Code is not known: " + err.Error()
 				}
+				am.SignedIn, am.AuthMethod = status.SignedIn, status.AuthMethod
 			}
 			return am
 		},
@@ -376,6 +379,11 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 			}
 			if plan, err = secretref.Resolve(ctx, named.TokenRef); err != nil {
 				return false, &protocol.Refusal{Why: sigil.Failed, Says: "the Claude plan token am.toml names did not resolve: " + err.Error()}
+			}
+			if plan == "" {
+				if plan, err = s.yearTokenOf(agent); err != nil {
+					return false, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in of " + agent.namespace + " to Claude Code was not read: " + err.Error()}
+				}
 			}
 			// No plan token named is Claude Code on its own sign-in, which has
 			// to have happened: a turn with no credential at all is not run.

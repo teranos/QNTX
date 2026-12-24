@@ -144,6 +144,37 @@ func TestAuthWordsAreSaidByTheRootsHeardFromThePrimary(t *testing.T) {
 	assert.True(t, h.IsRoot(h.declaredWordsHeld()[0].Actor))
 }
 
+// "k can now run with no root list of its own, the way l does"
+// 「[Opus 5.6] k lists a key and what its role writes. Until q has said who the roots are the」
+// 「[Opus 5.6] key is admitted nowhere; from then on it is ATTESTOR in the namespaces its line」
+// 「[Opus 5.6] names and in no other, and it is refused again once the roots are gone.」
+func TestAGrantSpeaksForTheRootsHeardFromThePrimary(t *testing.T) {
+	h := &Handler{users: &memUsers{}, sessions: newSessionStore(1), tokens: newMemTokenStore(), logger: testLogger()}
+	h.configuredOrigin = signedNodeOrigin
+	require.NoError(t, h.SetPrimary("https://api.q.example"))
+	key, did := guest(t)
+	require.NoError(t, h.SetGrants(
+		[]DeclaredGrant{{Label: "t-mycelia", DID: did, Namespaces: []string{"ground"}, Roles: []string{"GROUND"}}},
+		[]DeclaredWords{{Write: []string{"*"}, Of: []string{"GROUND"}}}))
+
+	_, ok := presentedSigned(h, signature(t, key, did, signedNodeOrigin, time.Minute))
+	assert.False(t, ok, "admitted before the primary said who the roots are")
+
+	h.identities.setFromPrimary([]string{"github:1739143"})
+	admitted, ok := presentedSigned(h, signature(t, key, did, signedNodeOrigin, time.Minute))
+	require.True(t, ok, "refused though the primary said who the roots are")
+	assert.Equal(t, "github:1739143", admitted.Identity)
+	assert.Equal(t, string(LevelAttestor), admitted.LevelName())
+	assert.True(t, admitted.MayActIn("Ground"))
+	assert.False(t, admitted.MayActIn("default"))
+	assert.True(t, admitted.MayWrite("SessionStart"))
+	assert.False(t, h.MayGrantRoles(admitted))
+
+	h.identities.setFromPrimary(nil)
+	_, ok = presentedSigned(h, signature(t, key, did, signedNodeOrigin, time.Minute))
+	assert.False(t, ok, "admitted with nobody left to speak for")
+}
+
 // 「[Opus 5.5] A list of grants with nobody in auth.root_identities is refused: there is」
 // 「[Opus 5.5] nobody for them to speak for.」
 func TestAuthGrantsWithNoRootIsRefused(t *testing.T) {

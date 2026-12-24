@@ -22,6 +22,17 @@ type Handler struct {
 	Refuse  func(w http.ResponseWriter, status int, message string)
 	Respond func(w http.ResponseWriter, status int, data any)
 	Log     func(message string, keysAndValues ...any)
+	// "and Comet not working is pretty serious if you ask me."
+	// 「[Fable 5.2] Failed is told of a comet that did not build, from which ground where an engine named one:」
+	// 「[Fable 5.2] the node's own Error to raise. On q, 2026-12-23, three grounds did not build grove's comet and」
+	// 「[Fable 5.2] the node kept no Error of it: it was said only to the sky that asked.」
+	Failed func(n Name, rev string, err error)
+}
+
+func (h Handler) failed(n Name, rev string, err error) {
+	if h.Failed != nil {
+		h.Failed(n, rev, err)
+	}
 }
 
 // builds is what each comet's last build came to, by its key, until one is kept: building
@@ -156,6 +167,7 @@ func (h Handler) Start(n Name) error {
 	sacred.Go("comet.build."+key, func() {
 		if _, err := h.Builder.Build(h.Ctx, n); err != nil {
 			builds.Store(key, "its last build failed: "+err.Error())
+			h.failed(n, "", err)
 			return
 		}
 		builds.Delete(key)
@@ -200,6 +212,7 @@ func (h Handler) forEngine(n Name, rev, said string) string {
 		abi, err := h.Builder.Build(h.Ctx, n)
 		if err != nil {
 			engineBuilds.Store(key, "did not build: "+err.Error())
+			h.failed(n, rev, err)
 			return
 		}
 		if abi != n.ABI {

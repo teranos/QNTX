@@ -76,6 +76,13 @@ the record already holds those. A file with no mark counts everything it holds a
 「[Opus 5.5] Ground. Rows sent a file's worth at a time are still in memory when they are read.」
 「[Opus 5.5] Only the six-hourly send compacts.」
 
+"make sure QNTX can boot under a minute"
+
+「[Opus 5.6] Opening a namespace sends and does not compact. Ten minutes after it opened the」
+「[Opus 5.6] record is compacted if it holds files enough, so a namespace that rests, or a node」
+「[Opus 5.6] that restarts, before six hours are over is compacted too. On q on 2026-12-24 a start」
+「[Opus 5.6] compacted 635 MB of system for 58 seconds before the node answered anybody.」
+
 Before this the write went to an in-memory DuckDB buffer as well, flushed every five
 seconds: at a gigabyte a month that was 127,913 Parquet files and a whole-namespace
 merge every five minutes, and a crash between two flushes left rows in the landing

@@ -248,7 +248,7 @@ func (s *QNTXServer) keyValue(namespace, name string) (string, error) {
 			}
 		}
 	}
-	return s.unsealKey(namespace, sealed)
+	return s.openedKey(as, sealed)
 }
 
 // 「[Fable 5.2] sealerOf is the AEAD what is sealed for the purpose in a namespace is sealed with:」
@@ -291,6 +291,16 @@ func (s *QNTXServer) sealKey(namespace, value string) (string, error) {
 // unsealKey is what sealKey sealed for the namespace.
 func (s *QNTXServer) unsealKey(namespace, sealed string) (string, error) {
 	return s.unsealFor("keys", namespace, sealed)
+}
+
+// 「[Opus 5.6] openedKey is what sealKey sealed on the line as. It opens under the namespace as the line writes it:」
+// 「[Opus 5.6] Clean and clean are one namespace, and what was sealed for the one does not open for the other.」
+func (s *QNTXServer) openedKey(as *types.As, sealed string) (string, error) {
+	namespace, err := named.ItemsOf(keyLineSubject+" line "+as.ID+", the namespace it is of,", as.Contexts)
+	if err != nil {
+		return "", err
+	}
+	return s.unsealKey(namespace.First(), sealed)
 }
 
 // sealFor is value sealed for the purpose in the namespace: the nonce, then
