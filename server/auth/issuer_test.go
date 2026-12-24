@@ -174,6 +174,67 @@ func vouching(t *testing.T, client string) *Handler {
 	return node
 }
 
+// 「[Fable 5.2] vouchingSaying is an issuer that answers every token as said, as itself.」
+func vouchingSaying(t *testing.T, said introspection) *Handler {
+	t.Helper()
+	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		said.Issuer = "http://" + r.Host
+		require.NoError(t, json.NewEncoder(w).Encode(said))
+	}))
+	t.Cleanup(served.Close)
+	key, _ := otherNode(t)
+	node := handlerWithDoors(t)
+	node.tokens = newMemTokenStore()
+	node.nodeKey = key
+	require.NoError(t, node.SetPrimary(served.URL))
+	return node
+}
+
+// "this is what i was trying to make easier in a way."
+//
+// 「[Fable 5.2] A connector the issuer keeps itself is a connector at the node, and nobody」
+// 「[Fable 5.2] minted a client here for it: it stands at CONNECTOR in the namespace the」
+// 「[Fable 5.2] issuer names, and its agent is told what the issuer said. The same token」
+// 「[Fable 5.2] without the issuer's word is the person, as it was.」
+func TestAConnectorTheIssuerKeepsIsAConnectorHereWithNoMint(t *testing.T) {
+	token := "qntx_" + strings.Repeat("c", 64)
+	const client = "did:key:zlayesownconnector"
+	said := introspection{
+		Active: true, Subject: mastodonAccount, ClientID: client,
+		Level: string(LevelRoot), Namespaces: []string{"laye"}, Label: "laye",
+	}
+
+	node := vouchingSaying(t, said)
+	asThePerson, admitted := node.admissionOf(node.presented(bearing(token)))
+	require.True(t, admitted)
+	assert.NotEqual(t, string(LevelConnector), asThePerson.LevelName(), "nobody said it is a connector")
+	assert.Empty(t, node.ConnectorInstructions(client))
+
+	said.Connector = true
+	said.Instructions = "Laye is your ambassador who manages everything Ground Institute related to you."
+	node = vouchingSaying(t, said)
+	asConnector, admitted := node.admissionOf(node.presented(bearing(token)))
+	require.True(t, admitted, "a connector the issuer keeps was not admitted")
+	assert.Equal(t, string(LevelConnector), asConnector.LevelName())
+	assert.False(t, asConnector.IsRoot(), "ROOT said yes, and the connector is not ROOT")
+	assert.Equal(t, []string{"laye"}, asConnector.Namespaces)
+	assert.Equal(t, mastodonAccount, asConnector.Identity)
+	assert.Equal(t, client, asConnector.ClientDID)
+	assert.Equal(t, "laye", asConnector.TokenLabel)
+	assert.Equal(t, said.Instructions, node.ConnectorInstructions(client))
+}
+
+// 「[Fable 5.2] An issuer saying connector of a bearer through no client names no connector.」
+func TestAnIssuerSayingConnectorThroughNoClientIsNotTakenAtItsWord(t *testing.T) {
+	token := "qntx_" + strings.Repeat("d", 64)
+	node := vouchingSaying(t, introspection{
+		Active: true, Subject: mastodonAccount, Connector: true,
+		Level: string(LevelRoot), Namespaces: []string{"laye"}, Label: "laye",
+	})
+	_, admitted := node.admissionOf(node.presented(bearing(token)))
+	assert.False(t, admitted, "a bearer through no client was admitted because its issuer said connector")
+}
+
 // An issuer vouching for a bearer issued through no client is not taken at
 // its word: the node takes a bearer only from a client's flow, wherever it
 // was issued.

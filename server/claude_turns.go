@@ -132,6 +132,12 @@ func (w sessionWriter) rowsOf(m claudecode.Message, at time.Time) ([]*types.As, 
 		rows = append(rows, row)
 		return nil
 	}
+	// "governance needs to be observable"
+	for _, hook := range claudecode.HooksSaid(m) {
+		if err := add("Grounded"+hook.Event, map[string]any{"said": hook.Says}); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case m.Type == "system" && m.Subtype == "init":
 		source := "startup"

@@ -277,6 +277,7 @@ func agyConversationOf(home string) string {
 // 「[Opus 5.5] agyTurn runs said, writes its ACP updates down as the session's rows, and keeps」
 // 「[Opus 5.5] the session agy answered in.」
 func (s *QNTXServer) agyTurn(t turnRun, agent *rootAgent, said agy.Said) (*protocol.AgySaid, error) {
+	t.governs(governing{limits: [][2]string{{"model", said.Model}}})
 	// 「[Opus 5.5] A silent turn is told from beside the turn's own updates.」
 	var writing sync.Mutex
 	write := func(rows []*types.As, err error) {
