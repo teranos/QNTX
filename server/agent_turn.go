@@ -123,7 +123,7 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 
 	writes := sessionWriter{did: agent.did, session: session, resumed: resumes, effort: t.effort, element: t.element, screenshot: t.screenshot}
 	write, unwritten := s.sessionRows(agent, store, session, t.called)
-	// The Node Agent's git is its own (ADR-048, Its git).
+	// 「[Opus 5.6] The Node Agent's git is its own (ADR-048, Its git).」
 	//
 	// 「[Opus 5.6] A namespace agent has one where its namespace has repositories, and reads those alone」
 	// 「[Opus 5.6] (HandleGitHubCredential). Codex is handed no environment, so none there.」
