@@ -16,7 +16,7 @@ import (
 	"github.com/teranos/QNTX/server/sigil"
 )
 
-// aPluginIn is a plugin added from repo, enabled or not, standing in namespace.
+// 「[Opus 5.6] aPluginIn is a plugin added from repo, enabled or not, standing in namespace.」
 func aPluginIn(t *testing.T, s *QNTXServer, repo, name, namespace string, enabled bool) {
 	t.Helper()
 	records := s.pluginRecords()
