@@ -385,6 +385,7 @@ closingNamespaces:
 		}
 	}
 	s.logger.Infow("Namespaces closed", "took", time.Since(closeStart))
+	s.closeStores()
 
 	// Stop config watcher
 	if s.configWatcher != nil {

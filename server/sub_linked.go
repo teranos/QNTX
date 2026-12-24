@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
@@ -49,6 +50,7 @@ func (linkedSubsystem) Init(s *QNTXServer) error {
 		// What its messages say, for its sigils' fields to be described from
 		// when the signa are checked (signa.go, answeredOf).
 		parity.AlsoSays(decl.GetSays())
+		began := time.Now()
 		if err := sub.Start(linkedHost{s}); err != nil {
 			return errors.Wrapf(err, "the subsystem %s did not start", decl.GetName())
 		}
@@ -58,7 +60,7 @@ func (linkedSubsystem) Init(s *QNTXServer) error {
 			}
 		}
 		s.logger.Infow("A subsystem linked into this build started",
-			"subsystem", decl.GetName(), "signa", len(decl.GetSigna()), "standing", len(rows), "handlers", decl.GetHandlerNames(), "github_events", decl.GetGithubEvents())
+			"subsystem", decl.GetName(), "took_ms", time.Since(began).Milliseconds(), "signa", len(decl.GetSigna()), "standing", len(rows), "handlers", decl.GetHandlerNames(), "github_events", decl.GetGithubEvents())
 	}
 	return nil
 }
@@ -154,7 +156,7 @@ func (h linkedHost) Held(name string, migrations []subsystem.Migration) (subsyst
 	if err != nil {
 		return nil, err
 	}
-	return openHeld(path, migrations)
+	return h.s.holdStore(name, path, migrations)
 }
 
 // heldPath is where a subsystem's own DuckDB is kept: subsystems/<name>.duckdb
