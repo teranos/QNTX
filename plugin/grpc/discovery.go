@@ -957,7 +957,7 @@ func (m *PluginManager) start(ctx context.Context, pluginCfg PluginConfig) (runn
 		return m.launch(ctx, pluginCfg)
 	}
 	err := errors.Newf("plugin %s names %s: neither a binary to launch nor an address it runs at", pluginCfg.Name, pluginCfg.Source)
-	return nil, "", 0, errors.WithHint(err, "a plugin is found as a binary in [plugin] paths, or reached with RunningAt")
+	return nil, "", 0, errors.WithHint(err, "a plugin is found as a binary where the node installs plugins, or reached with RunningAt")
 }
 
 // launch starts a plugin's binary and waits until it answers as itself.
@@ -1714,7 +1714,7 @@ func (m *PluginManager) notJoined(name string, proxy *ExternalDomainProxy, regis
 }
 
 // EnablePlugin discovers, loads, registers, and initializes a plugin at runtime.
-// The plugin must not already be loaded. Search paths are used to find the binary.
+// The plugin must not already be loaded. Its binary is found where the node installs plugins.
 func (m *PluginManager) EnablePlugin(ctx context.Context, name string, searchPaths []string, registry *plugin.Registry, services plugin.ServiceRegistry) error {
 	// Skip if a retry loop is already working on this plugin
 	m.mu.RLock()

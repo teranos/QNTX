@@ -37,7 +37,8 @@ func TestAnUnreadableRecordIsAnError(t *testing.T) {
 // Launch args that are not a JSON list stop the plugin from loading, and say why.
 func TestMalformedArgsAreAnError(t *testing.T) {
 	logger := zaptest.NewLogger(t).Sugar()
-	cfg := &config.Config{Plugin: config.PluginConfig{Paths: []string{t.TempDir()}}}
+	t.Setenv("HOME", t.TempDir())
+	cfg := &config.Config{}
 	records := heldRecords{"pyre": {Name: "pyre", Enabled: true, Config: map[string]string{"args": "--name pyre"}}}
 
 	manager := NewPluginManager(logger, logger, "")

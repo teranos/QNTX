@@ -592,7 +592,6 @@ type AxConfig struct {
 
 // PluginConfig configures the domain plugin system
 type PluginConfig struct {
-	Paths       []string              `mapstructure:"paths"`        // Plugin search paths (e.g., ["~/.qntx/plugins", "./plugins"])
 	AccessToken []AccessTokenRef      `mapstructure:"access_token"` // One credential per forge host, for private plugin repos
 	Runtime     PluginRuntimeConfig   `mapstructure:"runtime"`      // Runtime configuration
 	WebSocket   PluginWebSocketConfig `mapstructure:"websocket"`    // WebSocket configuration

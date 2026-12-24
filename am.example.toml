@@ -404,9 +404,6 @@ projection_methods = ["umap"]
 [plugin]
 # Plugins are added, configured and enabled in the plugin element.
 
-# Where plugin binaries are looked for. Left out, nowhere: no plugin is found.
-paths = ["~/.qntx/plugins"]
-
 # The TypeScript plugin runtime. Left out, TypeScript plugins do not run.
 # [plugin.runtime]
 # typescript_runtime = "/path/to/QNTX/plugin/typescript/runtime/main.ts"

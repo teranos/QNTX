@@ -274,7 +274,7 @@ const (
 	// on: "true" or "false".
 	AttrWhole = "whole"
 
-	// AttrPlugin is which plugin: the ones ROOT enabled in am.toml.
+	// AttrPlugin is which plugin: the ones enabled in their records on the node.
 	AttrPlugin = "plugin"
 
 	// AttrPluginRoute is a route as the plugin declared it at Initialize,
