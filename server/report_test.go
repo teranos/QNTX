@@ -257,6 +257,16 @@ func TestTheWeekIsGatheredAsWhenEachThingHappened(t *testing.T) {
 	assert.True(t, r.Down[0].Start.Equal(reportEnd.Add(-48*time.Hour)) && r.Down[0].End.Equal(reportEnd.Add(-47*time.Hour)), "%v", r.Down[0])
 }
 
+// The week a report names ends where the last whole three hours ended, so its header and
+// its charts name the same week.
+func TestTheWeekEndsWhereTheLastWholeThreeHoursEnded(t *testing.T) {
+	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 19, 50, 41, 0, time.UTC)).Equal(time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)))
+	assert.True(t, weekEndingBy(time.Date(2026, 12, 25, 1, 13, 0, 0, time.UTC)).Equal(time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)))
+	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 21, 0, 0, 0, time.UTC)).Equal(time.Date(2026, 12, 24, 21, 0, 0, 0, time.UTC)))
+	// A report made on another clock ends on UTC's three hours, as Sentry's buckets and the charts do.
+	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 20, 50, 0, 0, time.FixedZone("CET", 3600))).Equal(time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)))
+}
+
 // A node times thousands of queries a week and Sentry answers a hundred rows a question:
 // the report asks one question for the slowest of each half hour, and never a row.
 func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {

@@ -114,6 +114,13 @@ type queryTook struct {
 	Ms float64
 }
 
+// weekEndingBy is where the week of a report made at now ends: where the last whole three
+// hours ended. The lines are a point each three hours and a chronograph leaves out the one
+// still running, so a week that ended at now was named to the minute and drawn up to three
+// hours short: the first mail q made named 19:26 and ended at 18:00, without the slowest
+// query of its week at 19:16.
+func weekEndingBy(now time.Time) time.Time { return now.UTC().Truncate(reportBucket) }
+
 // gatherReport asks every source for the week ending at end, and says how long each took
 // and how many questions Sentry was asked: a report that is slow to make is seen where.
 func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sentryAsker, sentryErr error) Report {
