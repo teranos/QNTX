@@ -27,6 +27,8 @@ const (
 type nodeMailer interface {
 	SendAsNode(ctx context.Context, userID string, m services.NodeMail) (messageID, attestationID string, err error)
 	SendAsNodeTo(ctx context.Context, u services.MailRecipient, m services.NodeMail) (messageID, attestationID string, err error)
+	// 「[Opus 5.6] SendHanded sends the mail another node handed over.」
+	SendHanded(ctx context.Context, did string, mail []byte) (messageID []byte, err error)
 }
 
 // notMailing is the node's mail while it has no mail service, and why: each
@@ -40,6 +42,8 @@ func (n notMailing) SendAsNode(context.Context, string, services.NodeMail) (stri
 func (n notMailing) SendAsNodeTo(context.Context, services.MailRecipient, services.NodeMail) (string, string, error) {
 	return "", "", n.why
 }
+
+func (n notMailing) SendHanded(context.Context, string, []byte) ([]byte, error) { return nil, n.why }
 
 type reportHandler struct{ server *QNTXServer }
 
