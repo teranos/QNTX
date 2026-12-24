@@ -84,6 +84,7 @@ type jobDelivered struct {
 		Name         string   `json:"name"`
 		WorkflowName string   `json:"workflow_name"`
 		HeadSHA      string   `json:"head_sha"`
+		CreatedAt    string   `json:"created_at"`
 		Labels       []string `json:"labels"`
 		Conclusion   string   `json:"conclusion"`
 	} `json:"workflow_job"`
@@ -97,6 +98,9 @@ type waitingJob struct {
 	WorkflowName string   `json:"workflow_name"`
 	Name         string   `json:"name"`
 	HeadSHA      string   `json:"head_sha"`
+	// 「[Opus 5.6] CreatedAt is since when the job waits, as GitHub says it: what a machine that」
+	// 「[Opus 5.6] holds back reads (github_runs.go).」
+	CreatedAt string `json:"created_at,omitempty"`
 }
 
 // 「[Fable 5.2] backlogKey is the key a job waits at.」
@@ -111,7 +115,7 @@ func backlogItem(job jobDelivered) ([]byte, error) {
 	if j.ID <= 0 || j.HTMLURL == "" {
 		return nil, errors.Newf("the workflow_job names no job: id %d, html_url %q", j.ID, j.HTMLURL)
 	}
-	item, err := json.Marshal(waitingJob{HTMLURL: j.HTMLURL, Labels: j.Labels, WorkflowName: j.WorkflowName, Name: j.Name, HeadSHA: j.HeadSHA})
+	item, err := json.Marshal(waitingJob{HTMLURL: j.HTMLURL, Labels: j.Labels, WorkflowName: j.WorkflowName, Name: j.Name, HeadSHA: j.HeadSHA, CreatedAt: j.CreatedAt})
 	if err != nil {
 		return nil, errors.Wrapf(err, "job %d did not marshal", j.ID)
 	}

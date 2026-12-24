@@ -623,6 +623,7 @@
   "protocol.GitHubRuns.enabled": "「[Opus 5.5] Whether this node starts runners of one job each now.」",
   "protocol.GitHubRuns.labels": "「[Opus 5.5] The labels this machine serves, besides self-hosted.」",
   "protocol.GitHubRuns.last": "「[Opus 5.5] What the node's last look for a job came to.」",
+  "protocol.GitHubRuns.later": "「[Opus 5.6] The labels this machine serves only for a job that has waited: work another」 「[Opus 5.6] machine does better while it is there.」",
   "protocol.GitHubRuns.running": "「[Opus 5.5] The runner this node runs now; empty when none.」",
   "protocol.GitHubRuns.slice": "「[Opus 5.5] The systemd slice a runner runs in; empty is the node's own.」",
   "protocol.GitHubRuns.user": "「[Opus 5.5] Who a runner runs as; empty is the node's own user.」",

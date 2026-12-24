@@ -22,3 +22,8 @@ control {
   name: "runs-slice"
   msg: "The systemd slice a runner runs in; empty is the node's own."
 }
+
+control {
+  name: "runs-later"
+  msg: "The labels this machine serves only for a job that has waited ${after}, comma separated: work another machine does better while it is there."
+}
