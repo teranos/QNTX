@@ -63,7 +63,7 @@ func TestATableIsAskedOfTheNodesSentryMCPWithItsFieldsExactly(t *testing.T) {
 	}, asked.calls[0])
 }
 
-// Logs are asked of search_logs, ranked and cut as they are asked for.
+// 「[Fable 5.2] Logs are asked of search_logs, ranked and cut as they are asked for.」
 func TestLogsAreAskedOfSearchLogs(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string { return `{"results":[]}` }}
 	_, err := sentryAt(t, asked).Table(context.Background(), sentryread.TableQuery{
@@ -76,8 +76,8 @@ func TestLogsAreAskedOfSearchLogs(t *testing.T) {
 	assert.Equal(t, 3, asked.calls[0]["limit"])
 }
 
-// The shape Sentry's search_metrics answered a time series of two axes in on 2026-12-24, with values made up: the
-// first bucket cut by the period, the last still running, and one the node sent nothing in.
+// 「[Fable 5.2] The shape Sentry's search_metrics answered a time series of two axes in on 2026-12-24, with values made up: the」
+// 「[Fable 5.2] first bucket cut by the period, the last still running, and one the node sent nothing in.」
 const seriesSaid = `{"resultType":"timeSeries","results":[],"timeSeries":{"requestedInterval":"3h","series":[
 {"yAxis":"avg(value,qntx.host.cpu,gauge,-)","intervalMs":10800000,"bucketCount":4,"buckets":[
 {"time":"2026-12-24T03:00:00.000Z","value":25.5,"incomplete":true,"incompleteReason":"EXCEEDS_QUERY_RANGE"},
@@ -90,8 +90,8 @@ const seriesSaid = `{"resultType":"timeSeries","results":[],"timeSeries":{"reque
 {"time":"2026-12-24T09:00:00.000Z","value":190000,"incomplete":false},
 {"time":"2026-12-24T12:00:00.000Z","value":170000,"incomplete":true,"incompleteReason":"NOT_ELAPSED"}]}]}}`
 
-// A series is one question for every axis: the tool's own time series over the period back from now, at the bucket
-// asked for. A bucket Sentry holds no value in is not a point, and one it does not hold whole says so.
+// 「[Fable 5.2] A series is one question for every axis: the tool's own time series over the period back from now, at the bucket」
+// 「[Fable 5.2] asked for. A bucket Sentry holds no value in is not a point, and one it does not hold whole says so.」
 func TestASeriesIsOneQuestionForEveryAxis(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string { return seriesSaid }}
 	cpu, netIn := "avg(value,qntx.host.cpu,gauge,-)", "avg(value,qntx.host.net.in,gauge,-)"
@@ -118,14 +118,14 @@ func TestASeriesIsOneQuestionForEveryAxis(t *testing.T) {
 	assert.Equal(t, 190000.0, series[netIn][2].Value)
 }
 
-// A bucket of half an hour is asked in minutes: Sentry's interval is whole.
+// 「[Fable 5.2] A bucket of half an hour is asked in minutes: Sentry's interval is whole.」
 func TestAHalfHourIsAskedInMinutes(t *testing.T) {
 	assert.Equal(t, "30m", intervalOf(reportUnread))
 	assert.Equal(t, "3h", intervalOf(reportBucket))
 }
 
-// Sentry answers the newest buckets of a series longer than a question holds, as it did on 2026-12-24 with 360 of
-// 1010. A series it cut is not drawn as if it were whole: it is an error that says how much came back.
+// 「[Fable 5.2] Sentry answers the newest buckets of a series longer than a question holds, as it did on 2026-12-24 with 360 of」
+// 「[Fable 5.2] 1010. A series it cut is not drawn as if it were whole: it is an error that says how much came back.」
 func TestASeriesSentryCutIsNotTakenForWhole(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string {
 		return `{"timeSeries":{"series":[{"yAxis":"count(value,qntx.host.cpu,gauge,-)","bucketCount":1010,"buckets":[
@@ -139,7 +139,7 @@ func TestASeriesSentryCutIsNotTakenForWhole(t *testing.T) {
 	assert.Contains(t, err.Error(), "Sentry answered 2 of the 1010 buckets of count(value,qntx.host.cpu,gauge,-)")
 }
 
-// An axis Sentry answered no series of is an error, and not a line with nothing on it.
+// 「[Fable 5.2] An axis Sentry answered no series of is an error, and not a line with nothing on it.」
 func TestAnAxisSentryDidNotAnswerIsSaid(t *testing.T) {
 	asked := &askedSentry{answer: func(string, map[string]any) string { return `{"timeSeries":{"series":[]}}` }}
 	_, err := sentryAt(t, asked).Series(context.Background(), sentryread.SeriesQuery{
@@ -150,7 +150,7 @@ func TestAnAxisSentryDidNotAnswerIsSaid(t *testing.T) {
 	assert.Contains(t, err.Error(), "answered no series of avg(value,qntx.host.cpu,gauge,-)")
 }
 
-// A tool that failed is said in its own words, once, where its chart would have been.
+// 「[Fable 5.2] A tool that failed is said in its own words, once, where its chart would have been.」
 func TestASentryToolThatFailedIsSaidInItsOwnWords(t *testing.T) {
 	_, err := sentryAnswer("search_metrics", &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "Organization garden not found"}}})
 	require.Error(t, err)
