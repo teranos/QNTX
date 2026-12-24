@@ -82,7 +82,7 @@ func TestAConnectorReleasesWhatWaitsAndPressesNothingElse(t *testing.T) {
 	}
 	assert.Nil(t, aPersonsToSay(asAPerson(), "release"), "a person's own press was refused")
 	assert.Empty(t, throughConnector(asAPerson()), "a person's own press is no connector's")
-	// An agent by its own key releases nothing, as before.
+	// 「[Fable 5.2] An agent by its own key releases nothing, as before.」
 	agent := httptest.NewRequest("POST", "/api/collected/release", nil)
 	agent = agent.WithContext(auth.WithAdmission(agent.Context(), auth.Admission{ClientDID: "did:key:agent", TokenDID: "did:key:agent"}))
 	require.NotNil(t, aPersonsToSay(sigil.WithCaller(agent.Context(), agent), "release"), "an agent's release was let through")
