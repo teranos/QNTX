@@ -5,7 +5,7 @@ control {
 
 control {
   name: "a-name-is-read-from-the-namespace"
-  msg: "a name is read from the namespace ${ground-namespace}, and no peer of this node serves it"
+  msg: "a name is read from the namespace ${ground-namespace}, and neither this node nor a peer of it serves you that"
 }
 
 control {
