@@ -25,7 +25,7 @@ control {
 
 control {
   name: "collected-release"
-  msg: "Delivers what waits for an agent now, as one thing said to it. A person's to say."
+  msg: "Delivers what waits for an agent now, as one thing said to it. A person's to say, in their own session or through their connector."
 }
 
 control {
