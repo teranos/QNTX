@@ -72,6 +72,7 @@ type QNTXServer struct {
 	a2aGRPC               http.HandlerFunc    // The node's A2A binding over gRPC (a2a_grpc.go)
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
+	stores                openStores          // 「[Opus 5.6] the DuckDBs of subsystems, open until the node stops (held_stores.go)」
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
 	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
 	loginMoves            sync.Mutex          // 「[Opus 5.6] held while a namespace's sign-in is looked for and moved (loginHome)」

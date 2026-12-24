@@ -8,6 +8,6 @@ import (
 )
 
 // openHeld has no DuckDB to open in this build: it links none.
-func openHeld(path string, _ []subsystem.Migration) (subsystem.Held, error) {
+func openHeld(path string, _ []subsystem.Migration) (heldStore, error) {
 	return nil, errors.Newf("this build links no DuckDB, so none is held at %s", path)
 }
