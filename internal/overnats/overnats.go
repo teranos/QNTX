@@ -184,17 +184,38 @@ func (l *Link) Close() {
 	l.conn.Close()
 }
 
-// 「[Opus 5.6] semver is version as a service of NATS says one: v0.57.0-12-gabc is 0.57.0-12-gabc, and」
-// 「[Opus 5.6] a build with no version is 0.0.0 under its own word.」
+// 「[Opus 5.6] goOnWithin is how long an asker has to say it has what was sent. One that is gone says」
+// 「[Opus 5.6] nothing, and its answer would hold its place among atOnce.」
+var goOnWithin = 30 * time.Second
+
+// 「[Opus 5.6] semver is version as a service of NATS says one: v0.57.0-12-gabc is 0.57.0-12-gabc. A」
+// 「[Opus 5.6] build that has a word or a commit for its version is 0.0.0 under that, and what follows」
+// 「[Opus 5.6] the numbers is one word: NATS takes no other form, and a node starts whatever it was built from.」
 func semver(version string) string {
 	version = strings.TrimPrefix(version, "v")
-	if version == "" {
-		return "0.0.0"
+	core, after, isAfter := strings.Cut(version, "-")
+	numbers := strings.Split(core, ".")
+	isRelease := len(numbers) == 3
+	for _, number := range numbers {
+		n, err := strconv.ParseUint(number, 10, 64)
+		isRelease = isRelease && err == nil && strconv.FormatUint(n, 10) == number
 	}
-	if version[0] < '0' || version[0] > '9' {
-		return "0.0.0-" + version
+	if isRelease && !isAfter {
+		return version
 	}
-	return version
+	if !isRelease {
+		core, after = "0.0.0", "build-"+version
+	}
+	after = strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '-'
+	}, after)
+	if strings.Trim(after, "0123456789") == "" {
+		after = "build-" + after
+	}
+	return core + "-" + after
 }
 
 // 「[Opus 5.6] Serve has what is asked of this node answered by served, which holds the gate.」
@@ -308,8 +329,10 @@ func (l *Link) answer(ctx context.Context, m micro.Request, served http.Handler)
 		if parts%partsAhead != 0 || part.Header.Get(lastHeader) != "" {
 			return l.conn.PublishMsg(part)
 		}
-		_, err := l.conn.RequestMsgWithContext(ctx, part)
-		return errors.Wrap(err, "the asker did not say it has what was sent")
+		waiting, waited := context.WithTimeout(ctx, goOnWithin)
+		defer waited()
+		_, err := l.conn.RequestMsgWithContext(waiting, part)
+		return errors.Wrapf(err, "the asker did not say within %s that it has what was sent", goOnWithin)
 	}}
 	if most, err := strconv.ParseInt(m.Headers().Get(mostHeader), 10, 64); err == nil {
 		out.most = most + 1 // 「[Opus 5.6] One more, so the asker sees it is too much.」

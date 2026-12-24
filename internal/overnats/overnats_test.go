@@ -275,6 +275,20 @@ func TestANodeThatLeavesAnswersWhatItWasAsked(t *testing.T) {
 	require.ErrorIs(t, err, ErrNowhere, "a node that left is asked another way")
 }
 
+// 「[Opus 5.6] Whatever a node was built from, NATS takes its version, and the node starts.」
+func TestEveryBuildHasAVersionNATSTakes(t *testing.T) {
+	for built, said := range map[string]string{
+		"v0.57.0": "0.57.0", "v0.57.0-2107-g75b96c0cb": "0.57.0-2107-g75b96c0cb",
+		"v1.2.3-rc_1": "1.2.3-rc-1", "v1.2.3-01": "1.2.3-build-01", "v1.2.3-": "1.2.3-build-", "dev": "0.0.0-build-dev", "": "0.0.0-build-", "0123456": "0.0.0-build-0123456", "75b96c0+dirty": "0.0.0-build-75b96c0-dirty", "v01.2.3": "0.0.0-build-01-2-3",
+	} {
+		assert.Equal(t, said, semver(built))
+		_, kKey := aKey(2)
+		kDID, _ := aKey(2)
+		k := linked(t, onNATS(t, kKey), kDID, kKey)
+		require.NoError(t, k.Serve(built, http.NotFoundHandler()), built)
+	}
+}
+
 // 「[Opus 5.6] Any tool of NATS finds the node as a service, and reads there what it answered and what」
 // 「[Opus 5.6] failed. What it refuses is an error to that tool too, in the headers NATS has for one.」
 func TestANodeIsAServiceAnyToolOfNATSReads(t *testing.T) {
@@ -318,15 +332,20 @@ func TestANodeIsAServiceAnyToolOfNATSReads(t *testing.T) {
 		require.NoError(t, sub.Unsubscribe())
 	}
 
-	require.Eventually(t, func() bool { return k.Stats().Ended == len(codes) }, 5*time.Second, 5*time.Millisecond)
-	var counted micro.Stats
-	found, err = tool.Request("$SRV.STATS.qntx", nil, 5*time.Second)
-	require.NoError(t, err)
-	require.NoError(t, json.Unmarshal(found.Data, &counted))
-	require.Len(t, counted.Endpoints, 1)
-	assert.Equal(t, len(codes), counted.Endpoints[0].NumRequests)
+	// 「[Opus 5.6] NATS counts a request once the node took it, and the node once it answered it.」
 	var own Stats
-	require.NoError(t, json.Unmarshal(counted.Endpoints[0].Data, &own))
+	require.Eventually(t, func() bool {
+		found, err := tool.Request("$SRV.STATS.qntx", nil, 5*time.Second)
+		if err != nil {
+			return false
+		}
+		var counted micro.Stats
+		if json.Unmarshal(found.Data, &counted) != nil || len(counted.Endpoints) != 1 {
+			return false
+		}
+		return json.Unmarshal(counted.Endpoints[0].Data, &own) == nil &&
+			counted.Endpoints[0].NumRequests == len(codes) && own.Ended == len(codes)
+	}, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, 1, own.Errors, "a refusal is no error of the node, and one that broke is")
 	assert.Zero(t, own.Now)
 	assert.Positive(t, own.Took)
@@ -359,6 +378,30 @@ func TestALongAnswerWaitsForItsAsker(t *testing.T) {
 	require.NoError(t, part.Respond(nil))
 	_, err = sub.NextMsg(5 * time.Second)
 	require.NoError(t, err)
+}
+
+// 「[Opus 5.6] An asker that is gone in the middle of a long answer holds no place in the node: its」
+// 「[Opus 5.6] answer ends, and is an error the node counts.」
+func TestAnAskerThatIsGoneHoldsNoPlace(t *testing.T) {
+	within := goOnWithin
+	goOnWithin = 100 * time.Millisecond
+	t.Cleanup(func() { goOnWithin = within })
+	kDID, kKey := aKey(2)
+	url := onNATS(t, kKey)
+	k := linked(t, url, kDID, kKey)
+	require.NoError(t, k.Serve("dev", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(make([]byte, 3*partsAhead*partBytes))
+	})))
+	require.NoError(t, k.conn.FlushTimeout(5*time.Second))
+	tool, err := nats.Connect(url, nats.UserInfo("tool", "tool"))
+	require.NoError(t, err)
+	t.Cleanup(tool.Close)
+	sub, err := tool.SubscribeSync(answered + "tool")
+	require.NoError(t, err)
+	require.NoError(t, tool.PublishMsg(&nats.Msg{Subject: asked + keyOf(kDID), Reply: answered + "tool", Header: nats.Header{pathHeader: {"/"}}}))
+	_, err = sub.NextMsg(5 * time.Second)
+	require.NoError(t, err)
+	require.Eventually(t, func() bool { said := k.Stats(); return said.Ended == 1 && said.Now == 0 && said.Errors == 1 }, 5*time.Second, 5*time.Millisecond)
 }
 
 // 「[Opus 5.6] Who asks and who answers are one trace.」

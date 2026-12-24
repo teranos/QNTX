@@ -97,7 +97,7 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 // 「[Opus 5.6] took, of whom, over NATS or HTTP, and how it ended. The span says the path and never the」
 // 「[Opus 5.6] question after it, which is the person's.」
 func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
-	route, _, _ := strings.Cut(path, "?")
+	route, question, _ := strings.Cut(path, "?")
 	ctx, span := otel.Tracer("github.com/teranos/QNTX/server/auth").Start(ctx, "ask "+peer.Label+" "+route,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attribute.String("url.path", route), attribute.String("server.address", peer.Label)))
@@ -108,7 +108,7 @@ func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, 
 	switch {
 	case answer.Err != nil:
 		outcome = "failed"
-		span.SetStatus(codes.Error, answer.Err.Error())
+		span.SetStatus(codes.Error, strings.ReplaceAll(answer.Err.Error(), "?"+question, ""))
 	case answer.Status >= http.StatusBadRequest:
 		outcome = "refused"
 	}
