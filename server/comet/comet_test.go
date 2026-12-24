@@ -192,14 +192,19 @@ func TestASandForAnotherPlatformIsBuiltByGroundsOwnGoal(t *testing.T) {
 		other = "x86_64-linux"
 	}
 	var ran [][]string
-	b := Builder{Node: ranNode{builtNode{builds: t.TempDir(), abi: "7"}, &ran}, NixBin: "/nix/bin"}
+	builds := t.TempDir()
+	kept := filepath.Join(builds, "ground-toolchain")
+	b := Builder{Node: ranNode{builtNode{builds: builds, abi: "7"}, &ran}, NixBin: "/nix/bin"}
 	abi, err := b.sandIn(context.Background(), t.TempDir(), nil, other)
 	require.NoError(t, err)
 	assert.Equal(t, "7", abi)
 
-	require.Len(t, ran, 2)
-	assert.Equal(t, []string{"develop", ".#default", "--command", "make", "sand"}, ran[0][len(ran[0])-5:])
-	assert.Equal(t, []string{"develop", ".#default", "--command", "make", "sand-for", "SAND_FOR=" + other}, ran[1][len(ran[1])-6:])
+	// "I do like things that last"
+	// 「[Opus 5.6] Each step enters the one kept toolchain, and the ones before it are let go of last.」
+	require.Len(t, ran, 3)
+	assert.Equal(t, []string{"develop", ".#default", "--profile", kept, "--command", "make", "sand"}, ran[0][len(ran[0])-7:])
+	assert.Equal(t, []string{"develop", ".#default", "--profile", kept, "--command", "make", "sand-for", "SAND_FOR=" + other}, ran[1][len(ran[1])-8:])
+	assert.Equal(t, []string{"profile", "wipe-history", "--profile", kept}, ran[2][len(ran[2])-4:])
 	for _, step := range ran {
 		for _, word := range step {
 			assert.NotContains(t, word, "ldc2")
@@ -212,7 +217,9 @@ func TestASandForAnotherPlatformIsBuiltByGroundsOwnGoal(t *testing.T) {
 	ran = nil
 	_, err = b.sandIn(context.Background(), t.TempDir(), nil, native)
 	require.NoError(t, err)
-	require.Len(t, ran, 1)
+	require.Len(t, ran, 2)
+	assert.Equal(t, []string{"make", "sand"}, ran[0][len(ran[0])-2:])
+	assert.Contains(t, ran[1], "wipe-history")
 
 	assert.Equal(t, "libground_sand.dylib", SandFile("x86_64-darwin"))
 	assert.Equal(t, "libground_sand.so", SandFile("x86_64-linux"))
