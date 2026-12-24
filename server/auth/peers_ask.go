@@ -5,11 +5,18 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/overnats"
 	errors "github.com/teranos/sacred-error"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // "the statusline of the primary, it needs to be a combination of all the
@@ -82,17 +89,55 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, []string{namespace}, path, within, most)
 }
 
+// "what kind of observability do we have over NATS ?"
+//
+// "like spans or measures or anything"
+//
+// 「[Opus 5.6] askPeer is one ask as one span, which goes on at the peer, and one measure: how long it」
+// 「[Opus 5.6] took, of whom, over NATS or HTTP, and how it ended. The span says the path and never the」
+// 「[Opus 5.6] question after it, which is the person's.」
 func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
+	route, question, _ := strings.Cut(path, "?")
+	ctx, span := otel.Tracer("github.com/teranos/QNTX/server/auth").Start(ctx, "ask "+peer.Label+" "+route,
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(attribute.String("url.path", route), attribute.String("server.address", peer.Label)))
+	defer span.End()
+	began := time.Now()
+	answer, way := h.askedPeer(ctx, admitted, level, peer, namespaces, path, within, most)
+	outcome := "answered"
+	switch {
+	case answer.Err != nil:
+		outcome = "failed"
+		span.SetStatus(codes.Error, strings.ReplaceAll(answer.Err.Error(), "?"+question, ""))
+	case answer.Status >= http.StatusBadRequest:
+		outcome = "refused"
+	}
+	span.SetAttributes(attribute.String("network.protocol.name", way),
+		attribute.Int("http.response.status_code", answer.Status), attribute.Int("http.response.body.size", len(answer.Body)))
+	measure.Took(measure.PeerAskedTook, time.Since(began),
+		measure.String(measure.AttrPeer, peer.Label), measure.String(measure.AttrWay, way), measure.String(measure.AttrOutcome, outcome))
+	return answer
+}
+
+// 「[Opus 5.6] The ways a peer is asked. Unasked is one that was signed for nobody.」
+const (
+	overNATS = "nats"
+	overHTTP = "http"
+	unasked  = "none"
+)
+
+// 「[Opus 5.6] askedPeer is what the peer answered, and the way it was asked.」
+func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) (PeerAnswer, string) {
 	answer := PeerAnswer{Name: peer.Label}
 	person, err := named.TextOf("the person asking", admitted.Identity)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "nobody to carry to %s", peer.Label)
-		return answer
+		return answer, unasked
 	}
 	carriedAs, err := h.carriedSignature(person.String(), admitted.DisplayName, level, peer, namespaces, time.Now())
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "this node did not sign to carry you to %s", peer.Label)
-		return answer
+		return answer, unasked
 	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
@@ -103,41 +148,42 @@ func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, 
 		case errors.Is(err, overnats.ErrNowhere):
 		case err != nil:
 			answer.Err = errors.Wrapf(err, "%s did not answer", peer.Label)
-			return answer
+			return answer, overNATS
 		case int64(len(over.Body)) > most:
 			answer.Err = errors.Newf("%s answered %s with more than %d bytes", peer.Label, path, most)
-			return answer
+			return answer, overNATS
 		default:
 			answer.Status, answer.Body = over.Status, over.Body
-			return answer
+			return answer, overNATS
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, peer.Origin.String()+path, nil)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s is not a path %s answers", path, peer.Label)
-		return answer
+		return answer, overHTTP
 	}
 	req.Header.Set("Authorization", carriedAs)
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s did not answer", peer.Label)
-		return answer
+		return answer, overHTTP
 	}
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if closeErr := resp.Body.Close(); closeErr != nil {
 		answer.Err = errors.Wrapf(closeErr, "the answer of %s did not close", peer.Label)
-		return answer
+		return answer, overHTTP
 	}
 	if readErr != nil {
 		answer.Err = errors.Wrapf(readErr, "the answer of %s did not read", peer.Label)
-		return answer
+		return answer, overHTTP
 	}
 	if int64(len(body)) > most {
 		answer.Err = errors.Newf("%s answered %s with more than %d bytes", peer.Label, path, most)
-		return answer
+		return answer, overHTTP
 	}
 	answer.Status, answer.Body = resp.StatusCode, body
-	return answer
+	return answer, overHTTP
 }
 
 // CarriedAs is the Authorization one request carrying the person admitted
