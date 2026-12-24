@@ -71,7 +71,7 @@ QNTX serves MCP through [`github.com/modelcontextprotocol/go-sdk`](https://githu
 
 > A connector stands at CONNECTOR, a rung no line names, and is offered what REACH lines grant the roles its client's label holds ([ADR-034](./ADR-034-roles-as-attestations.md)): a client whose label holds nothing is a connector offered nothing, however the person who said yes stands. Picking what a connector reaches is two lines, `REACH is 'staands' of APP` and `app is APP of <namespace>`.
 
-> A connector laye keeps itself is a connector here with no client minted on the node: laye says it is one, the namespace it stays in and what its agent is told, and the node takes its word, which only narrows what the token is.
+> 「[Fable 5.2] A connector laye keeps itself is a connector here with no client minted on the node: laye says it is one, the namespace it stays in and what its agent is told, and the node takes its word, which only narrows what the token is.」
 
 "this is what i was trying to make easier in a way."
 
