@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -36,7 +37,7 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 	}
 	admitted, ok := auth.AdmissionFrom(ctx)
 	if !ok || admitted.Identity == "" {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "what is collected is laye's, and laye is asked for a person: nobody the node admitted asks"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("what-is-collected-is-layes-and-laye")}
 	}
 	person := admitted.Identity
 	all, refused := s.layeShows(ctx, person, false)
@@ -52,7 +53,7 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 	case "release":
 		// ids that name nothing are no way to say everything, as at the node (collectedRelease).
 		if sent["ids"] != "" && len(idsOf(sent["ids"])) != len(strings.Split(sent["ids"], ",")) {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "ids", Says: "ids names each thing said that goes, separated by commas, and this names nothing in one of its places: leave it out to release everything that waits"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "ids", Says: governance.Say("ids-names-each-thing-said-that-goes")}
 		}
 		if ids := idsOf(sent["ids"]); len(ids) > 0 {
 			asked["ids"] = ids
@@ -127,7 +128,7 @@ func (s *QNTXServer) layeShows(ctx context.Context, person string, fresh bool) (
 	}
 	all := &protocol.CollectedAll{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(answered, all); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "laye's answer is not what is collected: " + err.Error() + ": " + string(answered)}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("layes-answer-is-not-what-is-collected", "error", err.Error(), "answered", string(answered))}
 	}
 	if all.Collected == nil {
 		all.Collected = []*protocol.Collected{}
@@ -202,7 +203,7 @@ func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]
 	case http.StatusNotFound:
 		why = sigil.NotFound
 	}
-	return nil, &protocol.Refusal{Why: why, Says: "laye answered " + path + " " + resp.Status + ": " + strings.TrimSpace(string(answered))}
+	return nil, &protocol.Refusal{Why: why, Says: governance.Say("laye-answered", "path", path, "status", resp.Status, "answered", strings.TrimSpace(string(answered)))}
 }
 
 // 「[Opus 5.5] collectedNamedIn is the DID of the agent something waits for in all, under its」
@@ -219,7 +220,7 @@ func collectedNamedIn(all *protocol.CollectedAll, name string) (string, *protoco
 			return one.GetDid(), nil
 		}
 	}
-	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "to", Says: "nothing is collected for " + name}
+	return "", &protocol.Refusal{Why: sigil.NotFound, Param: "to", Says: governance.Say("nothing-is-collected-for", "name", name)}
 }
 
 // 「[Opus 5.5] drawnAs is whether what waits for did in all is still what was drawn.」

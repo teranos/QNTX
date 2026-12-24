@@ -19,6 +19,8 @@ import (
 	"strings"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // 「[Opus 5.5] elementsCatalog is the catalog the island draws a surface of.」
@@ -220,7 +222,7 @@ func refusedPress(surface, title, why string) errors.Error {
 func (s *QNTXServer) answerWhole(w http.ResponseWriter, status int, failure errors.Error) {
 	raw, err := json.Marshal(failure)
 	if err != nil {
-		writeError(w, status, failure.Title()+" (and it did not encode: "+err.Error()+")")
+		writeError(w, status, governance.Say("and-it-did-not-encode", "title", failure.Title(), "error", err.Error()))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

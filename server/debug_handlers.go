@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // ConsoleLog represents a browser console message
@@ -71,11 +73,11 @@ func (cb *ConsoleBuffer) GetAll() []ConsoleLog {
 // Dev mode only.
 func (s *QNTXServer) HandleCrashTest(w http.ResponseWriter, r *http.Request) {
 	if !s.isDevMode() {
-		writeError(w, http.StatusForbidden, "Crash test only available in dev mode")
+		writeError(w, http.StatusForbidden, governance.Say("crash-test-only-available-in-dev-mode"))
 		return
 	}
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "POST only")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("post-only"))
 		return
 	}
 	type crashTester interface {
@@ -90,7 +92,7 @@ func (s *QNTXServer) HandleCrashTest(w http.ResponseWriter, r *http.Request) {
 		}
 		ct.CrashTest()
 	} else {
-		writeError(w, http.StatusNotImplemented, "store does not support crash test")
+		writeError(w, http.StatusNotImplemented, governance.Say("store-does-not-support-crash-test"))
 	}
 }
 
@@ -100,7 +102,7 @@ func (s *QNTXServer) HandleCrashTest(w http.ResponseWriter, r *http.Request) {
 func (s *QNTXServer) HandleDebug(w http.ResponseWriter, r *http.Request) {
 	// Only allow in dev mode
 	if !s.isDevMode() {
-		writeError(w, http.StatusForbidden, "Debug endpoint only available in dev mode")
+		writeError(w, http.StatusForbidden, governance.Say("debug-endpoint-only-available-in-dev-mode"))
 		return
 	}
 
@@ -116,11 +118,11 @@ func (s *QNTXServer) HandleDebug(w http.ResponseWriter, r *http.Request) {
 
 		// Validate input
 		if len(log.Message) > 10000 {
-			writeError(w, http.StatusBadRequest, "Message too long (max 10000 characters)")
+			writeError(w, http.StatusBadRequest, governance.Say("message-too-long-max-10000-characters"))
 			return
 		}
 		if len(log.Stack) > 50000 {
-			writeError(w, http.StatusBadRequest, "Stack trace too long (max 50000 characters)")
+			writeError(w, http.StatusBadRequest, governance.Say("stack-trace-too-long-max-50000-characters"))
 			return
 		}
 
@@ -146,6 +148,6 @@ func (s *QNTXServer) HandleDebug(w http.ResponseWriter, r *http.Request) {
 		respond(w, s.logger, http.StatusOK, logs)
 
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 	}
 }

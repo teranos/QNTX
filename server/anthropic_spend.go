@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -59,7 +60,7 @@ func (u *inUse) Store(source string) { u.v.Store(source) }
 func (s *QNTXServer) anthropicOrder(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what ROOT's agents spend is ordered through the gate, and this came through none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-roots-agents-spend-is-ordered-through")}
 	}
 	kept, refused := s.changeAnthropicLine(admitted.Identity, func(kept *anthropicKept) {
 		kept.first, kept.then = sent["first"], sent["then"] == "true"

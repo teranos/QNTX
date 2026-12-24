@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -63,17 +64,16 @@ func (s *QNTXServer) loginSigil() harnessSigil {
 	return harnessSigil{
 		sigil: &protocol.Sigil{
 			Name: "login",
-			Does: "Signs the agent in to Claude Code, by Claude Code's own flow. Called without a code it begins a sign-in and gives the URL to sign in at; " +
-				"called with the code shown there it finishes the sign-in. The node holds no credential: what the sign-in leaves is in the agent's own config dir.",
+			Does: governance.Say("claude-login-login"),
 			Takes: []*protocol.Param{
-				{Name: "code", Says: "The code shown after signing in at the URL. Not sent, a sign-in is begun and the URL given."},
-				{Name: "billing", OneOf: claudecode.Billings, Says: "Whose account pays: the Claude subscription, or the Console. Not sent, the subscription."},
+				{Name: "code", Says: governance.Say("login-code")},
+				{Name: "billing", OneOf: claudecode.Billings, Says: governance.Say("login-billing")},
 			},
 			Gives: []*protocol.Field{
-				{Name: "url", Says: "Where to sign in, while a sign-in is begun and not finished. Empty once finished."},
-				{Name: "signed_in", Says: "Whether Claude Code says the agent is signed in."},
-				{Name: "auth_method", Says: "How it is signed in, as Claude Code names it."},
-				{Name: "api_provider", Says: "Whose API it is signed in to, as Claude Code names it."},
+				{Name: "url", Says: governance.Say("login-url")},
+				{Name: "signed_in", Says: governance.Say("login-signed-in")},
+				{Name: "auth_method", Says: governance.Say("login-auth-method")},
+				{Name: "api_provider", Says: governance.Say("login-api-provider")},
 			},
 			Http: &protocol.Endpoint{Method: http.MethodPost, Path: nodeAgentPath + "/login"},
 		},
@@ -95,14 +95,14 @@ func (s *QNTXServer) claudeLogin(ctx context.Context, h *harness, sent sigil.Sen
 func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgent, sent sigil.Sent) (any, *protocol.Refusal) {
 	binary, err := s.harnessHeldBy(h.name).Path(ctx)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no Claude Code to sign in to: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-claude-code-to-2", "error", err.Error())}
 	}
 
 	if code := sent["code"]; code != "" {
 		pending, cancel := agent.signingIn.take()
 		if pending == nil {
 			return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "code",
-				Says: "no sign-in is begun to finish: call login without a code, sign in at the URL it gives, and hand the code back here"}
+				Says: governance.Say("no-sign-in-is-begun-to-finish")}
 		}
 		err := pending.Finish(code)
 		cancel()
@@ -131,11 +131,11 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 		err := pending.Abandon()
 		cancel()
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in begun before was not ended, so none begins over it: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-sign-in-begun-before-was-not", "error", err.Error())}
 		}
 	}
 	if err := agent.signingIn.takeUnended(); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in whose window closed was not ended, so none begins over it: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-sign-in-whose-window-closed-was", "error", err.Error())}
 	}
 	// Under the node's own context, not the caller's: the caller leaves, and
 	// the process waits for the code until the window ends.
@@ -144,7 +144,7 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 		Year: agent.login != "" && sent["billing"] != claudecode.BillingConsole}.Begin(window)
 	if err != nil {
 		cancel()
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the sign-in did not begin: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-sign-in-did-not-begin", "error", err.Error())}
 	}
 	agent.signingIn.mu.Lock()
 	agent.signingIn.pending, agent.signingIn.cancel = in, cancel
@@ -166,7 +166,7 @@ func (s *QNTXServer) loginAgent(ctx context.Context, h *harness, agent *rootAgen
 func (s *QNTXServer) signedIn(ctx context.Context, binary string, agent *rootAgent, url string) (any, *protocol.Refusal) {
 	status, err := s.claudeStatus(ctx, binary, agent)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "Claude Code did not say whether the agent is signed in: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("claude-code-did-not-say-whether-the", "error", err.Error())}
 	}
 	return map[string]any{"url": url, "signed_in": status.SignedIn, "auth_method": status.AuthMethod, "api_provider": status.APIProvider}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/plugin"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -588,12 +589,12 @@ func (h *StatusLineHandler) noteWriteFailure(err error) {
 // row has one line and cannot carry this; a click is where it goes.
 func (h *StatusLineHandler) Item(ctx context.Context, name string) (any, *protocol.Refusal) {
 	if name == "" {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "name", Says: "name is required"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "name", Says: governance.Say("name-is-required")}
 	}
 
 	admitted, ok := auth.AdmissionFrom(ctx)
 	if !ok {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: "no such item"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: governance.Say("no-such-item")}
 	}
 
 	// News first: it is the caller's, by id, and nothing else on the row is.
@@ -628,7 +629,7 @@ func (h *StatusLineHandler) Item(ctx context.Context, name string) (any, *protoc
 		if detail, ok := h.peerItemDetail(ctx, admitted, name); ok {
 			return detail, nil
 		}
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: "no such item: " + name}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name", Says: governance.Say("no-such-item-2", "name", name)}
 	}
 
 	hs := health[full]

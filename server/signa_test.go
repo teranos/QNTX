@@ -23,7 +23,8 @@ func sigilHTTP(t *testing.T, s *QNTXServer, path string) http.HandlerFunc {
 	t.Helper()
 	answered, bound := s.answeredFromSigils()[path]
 	require.True(t, bound, "no sigil is bound to "+path)
-	return answered
+	// 「[Opus 5.6] Asked as ROOT: the gate, which is not in front here, lets nobody through unnamed.」
+	return func(w http.ResponseWriter, r *http.Request) { answered(w, rootRequest(r)) }
 }
 
 // A path is answered from the sigils bound to it: the method picks the sigil,
@@ -41,7 +42,7 @@ func TestAPathIsAnsweredFromItsSigils(t *testing.T) {
 	metrics := answering["/api/staands/metrics"]
 
 	asked := httptest.NewRecorder()
-	metrics(asked, httptest.NewRequest(http.MethodGet, "/api/staands/metrics?market=clean&slug=boutique&type=page", nil))
+	metrics(asked, rootRequest(httptest.NewRequest(http.MethodGet, "/api/staands/metrics?market=clean&slug=boutique&type=page", nil)))
 	require.Equal(t, http.StatusOK, asked.Code, asked.Body.String())
 
 	// The refusal the connector never got: it names type.

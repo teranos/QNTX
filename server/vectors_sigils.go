@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/reach"
@@ -23,55 +24,55 @@ const vectorsPath = "/api/vectors/{index}"
 var providedSurfaces = []string{reach.OverHTTP, reach.OverSubsystem}
 
 func (s *QNTXServer) vectorsSignum() sigil.Signum {
-	index := &protocol.Param{Name: "index", Required: true, Says: "The index, one per model: its vectors all have the model's dimensions."}
+	index := &protocol.Param{Name: "index", Required: true, Says: governance.Say("vectors-index")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "vectors",
-			Description: "Vector search, a service a plugin provides (ADR-016): indexes of vectors, each found by its nearest.",
+			Description: governance.Say("vectors"),
 			Tags:        []string{"vectors", "search", "embeddings"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "create index",
-					Does: "Make an index for vectors of a number of dimensions. An index that is there already with those dimensions is no error.",
+					Does: governance.Say("vectors-create-index"),
 					Takes: []*protocol.Param{index,
-						{Name: "dimensions", Required: true, Kind: sigil.Count, Says: "How many numbers each vector in it holds."}},
+						{Name: "dimensions", Required: true, Kind: sigil.Count, Says: governance.Say("vectors-create-index-dimensions")}},
 					Answer:   "protocol.CreateIndexResponse",
 					Http:     &protocol.Endpoint{Method: http.MethodPut, Path: vectorsPath},
 					Surfaces: providedSurfaces,
 				},
 				{
 					Name: "add",
-					Does: "Put vectors into an index, each under its id. An id added again is replaced, not doubled.",
+					Does: governance.Say("vectors-add"),
 					Takes: []*protocol.Param{index,
-						{Name: "vectors", Required: true, Kind: sigil.List, Says: "The vectors, each an object with its id, its vector, a list of numbers, and the revision kept beside it, a number holds answers back."}},
+						{Name: "vectors", Required: true, Kind: sigil.List, Says: governance.Say("vectors-add-vectors")}},
 					Answer:   "protocol.AddVectorsResponse",
 					Http:     &protocol.Endpoint{Method: http.MethodPost, Path: vectorsPath + "/add"},
 					Surfaces: providedSurfaces,
 				},
 				{
 					Name: "delete",
-					Does: "Take vectors out of an index by their ids. An id the index does not hold is no error.",
+					Does: governance.Say("vectors-delete"),
 					Takes: []*protocol.Param{index,
-						{Name: "ids", Required: true, Kind: sigil.List, Says: "The ids of the vectors to take out."}},
+						{Name: "ids", Required: true, Kind: sigil.List, Says: governance.Say("vectors-delete-ids")}},
 					Answer:   "protocol.DeleteVectorsResponse",
 					Http:     &protocol.Endpoint{Method: http.MethodPost, Path: vectorsPath + "/delete"},
 					Surfaces: providedSurfaces,
 				},
 				{
 					Name: "holds",
-					Does: "Which of some ids an index holds, each with the revision it was added with. An index that is not there holds none.",
+					Does: governance.Say("vectors-holds"),
 					Takes: []*protocol.Param{index,
-						{Name: "ids", Required: true, Kind: sigil.List, Says: "The ids asked about."}},
+						{Name: "ids", Required: true, Kind: sigil.List, Says: governance.Say("vectors-holds-ids")}},
 					Answer:   "protocol.HoldsResponse",
 					Http:     &protocol.Endpoint{Method: http.MethodPost, Path: vectorsPath + "/holds"},
 					Surfaces: providedSurfaces,
 				},
 				{
 					Name: "search",
-					Does: "The vectors of an index nearest to one vector, nearest first, each by its id and its distance.",
+					Does: governance.Say("vectors-search"),
 					Takes: []*protocol.Param{index,
-						{Name: "vector", Required: true, Kind: sigil.List, Says: "The vector to search from, a list of numbers."},
-						{Name: "top_k", Required: true, Kind: sigil.Count, Says: "How many of the nearest to answer."}},
+						{Name: "vector", Required: true, Kind: sigil.List, Says: governance.Say("vectors-search-vector")},
+						{Name: "top_k", Required: true, Kind: sigil.Count, Says: governance.Say("vectors-search-top-k")}},
 					Answer:   "protocol.VectorSearchResponse",
 					Http:     &protocol.Endpoint{Method: http.MethodPost, Path: vectorsPath + "/search"},
 					Surfaces: providedSurfaces,
@@ -97,11 +98,11 @@ func failedProvided(service string, err error) *protocol.Refusal {
 // why there is none.
 func (s *QNTXServer) vectorRouter() (*services.VectorSearchServer, string, *protocol.Refusal) {
 	if s.servicesManager == nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "the node runs no services for plugins, so no vector search"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-runs-no-services-for-plugins")}
 	}
 	router := s.servicesManager.GetVectorSearchRouter()
 	if router == nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "the node runs no vector search service"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-runs-no-vector-search-service")}
 	}
 	return router, s.servicesManager.Endpoints().AuthToken, nil
 }
@@ -110,11 +111,11 @@ func (s *QNTXServer) vectorRouter() (*services.VectorSearchServer, string, *prot
 // there is none.
 func (s *QNTXServer) embeddingRouter() (*services.EmbeddingServer, string, *protocol.Refusal) {
 	if s.servicesManager == nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "the node runs no services for plugins, so no embedding"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-runs-no-services-for-plugins-2")}
 	}
 	router := s.servicesManager.GetEmbeddingRouter()
 	if router == nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "the node runs no embedding service"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-node-runs-no-embedding-service")}
 	}
 	return router, s.servicesManager.Endpoints().AuthToken, nil
 }
@@ -122,7 +123,7 @@ func (s *QNTXServer) embeddingRouter() (*services.EmbeddingServer, string, *prot
 // listOf is a list param read into into, or the refusal naming it.
 func listOf(sent sigil.Sent, param string, into any) *protocol.Refusal {
 	if err := json.Unmarshal([]byte(sent[param]), into); err != nil {
-		return &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: param + " does not read: " + err.Error()}
+		return &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: governance.Say("does-not-read", "param", param, "error", err.Error())}
 	}
 	return nil
 }
@@ -132,7 +133,7 @@ func listOf(sent sigil.Sent, param string, into any) *protocol.Refusal {
 func sentCount(sent sigil.Sent, param string) (int32, *protocol.Refusal) {
 	n, err := strconv.ParseInt(sent[param], 10, 32)
 	if err != nil {
-		return 0, &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: param + " is " + sent[param] + ", which is more than an index takes"}
+		return 0, &protocol.Refusal{Why: sigil.Invalid, Param: param, Says: governance.Say("is-which-is-more-than-an-index", "param", param, "sent", sent[param])}
 	}
 	return int32(n), nil
 }
@@ -168,7 +169,7 @@ func (s *QNTXServer) vectorsAdd(ctx context.Context, sent sigil.Sent) (any, *pro
 	vectors := make([]*protocol.VectorEntry, 0, len(entries))
 	for _, entry := range entries {
 		if entry.ID == "" {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "vectors", Says: "a vector was sent with no id"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "vectors", Says: governance.Say("a-vector-was-sent-with-no-id")}
 		}
 		vectors = append(vectors, &protocol.VectorEntry{Id: entry.ID, Vector: entry.Vector, Revision: entry.Revision})
 	}

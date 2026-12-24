@@ -18,6 +18,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/ory/fosite"
 	"github.com/teranos/QNTX/internal/admission"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -770,7 +771,7 @@ func (a answering) answer(path string, handler http.HandlerFunc) {
 
 // noLoginHere is what the ceremony answers on a node that has no ceremony.
 func noLoginHere(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "this node has no login", http.StatusNotFound)
+	http.Error(w, governance.Say("this-node-has-no-login"), http.StatusNotFound)
 }
 
 // tokensCollection dispatches on method for the /auth/tokens collection.
@@ -781,7 +782,7 @@ func (h *Handler) tokensCollection(w http.ResponseWriter, r *http.Request, p Pre
 	case http.MethodGet:
 		h.handleListTokens(w, r)
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 	}
 }
 
@@ -816,7 +817,7 @@ func (h *Handler) sessionOnly(next gated) http.HandlerFunc {
 		identity, ok := p.Admitted()
 		if !ok || !h.stillAdmitted(identity) {
 			h.refused.note(p.bearerPresented)
-			h.writeError(w, r, http.StatusUnauthorized, "no session", nil)
+			h.writeError(w, r, http.StatusUnauthorized, governance.Say("no-session"), nil)
 			return
 		}
 		// A person who is off mints nothing, for the same reason.
@@ -924,7 +925,7 @@ func (h *Handler) rejectOutOfReach(w http.ResponseWriter, r *http.Request, admit
 		measure.String(measure.AttrLevel, admitted.LevelName()),
 		measure.String(measure.AttrRoute, route),
 	)
-	says := "this route is not yours"
+	says := governance.Say("this-route-is-not-yours")
 	if h.outOfReach != nil {
 		if opens := h.outOfReach(admitted, route); opens != "" {
 			says += ": " + opens

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -228,7 +229,7 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	console.mu.Lock()
 	agentMade := console.bodies["agent"][0]
 	assert.Equal(t, "claude-opus-5-5", agentMade["model"].(map[string]any)["id"])
-	assert.Contains(t, agentMade["system"], "You run at Anthropic")
+	assert.Contains(t, agentMade["system"], governance.Say("every-element", "mcp", nodeAgentMCP))
 	servers := agentMade["mcp_servers"].([]any)
 	assert.Equal(t, s.authHandler.PublicOrigin()+"/mcp", servers[0].(map[string]any)["url"], "it reaches the node's MCP at its public origin")
 	assert.Equal(t, []any{"vlt_1"}, console.bodies["session"][0]["vault_ids"])
@@ -252,7 +253,7 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	sent := console.bodies["said"][len(console.bodies["said"])-1]["content"].([]any)
 	console.mu.Unlock()
 	require.Len(t, sent, 2)
-	assert.Equal(t, "weird resize happens\n\nThe screenshot of element canvas-1 is with this message.", sent[0].(map[string]any)["text"])
+	assert.Equal(t, governance.Together("\n\n", "weird resize happens", governance.Say("picture-at-anthropic", "element", "canvas-1")), sent[0].(map[string]any)["text"])
 	source := sent[1].(map[string]any)["source"].(map[string]any)
 	assert.Equal(t, "image/png", source["media_type"])
 	assert.Equal(t, base64.StdEncoding.EncodeToString(png), source["data"])
@@ -297,21 +298,19 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 // "Am Agent should have a direct link to A2A Agent and reverse"
 func TestAnElementsAgentKnowsTheOthersAndWhichItWorksWithDirectly(t *testing.T) {
 	am := managedIsSaidToBe(&rootAgent{element: "am-element", did: "did:key:am"})
-	assert.Contains(t, am, "Every element on the page is an agent of its own")
-	assert.Contains(t, am, "You work directly with a2a-card.")
-	assert.Contains(t, managedIsSaidToBe(&rootAgent{element: "a2a-card", did: "did:key:a2a"}), "You work directly with am-element.")
-	assert.NotContains(t, managedIsSaidToBe(&rootAgent{element: "ax-1", did: "did:key:ax"}), "You work directly with")
+	assert.Contains(t, am, governance.Say("every-element", "mcp", nodeAgentMCP))
+	assert.Contains(t, am, governance.Say("linked-elements", "linked", "a2a-card"))
+	assert.Contains(t, managedIsSaidToBe(&rootAgent{element: "a2a-card", did: "did:key:a2a"}), governance.Say("linked-elements", "linked", "am-element"))
+	assert.Equal(t, governance.Together(" ", governance.Say("every-element", "mcp", nodeAgentMCP), governance.Say("stories-of-an-element")), elementsAware("ax-1"), "an element linked to none is told of none")
 }
 
 // "having one agent be always in tune with one story, it would make it so you never have to make it shift frame, the contract is always clear."
 func TestAStorysAgentHasItsOneStoryAsItsContract(t *testing.T) {
 	story := managedIsSaidToBe(&rootAgent{element: "story-27-root-registers-the-node-with-anthropic", did: "did:key:story"})
-	assert.Contains(t, story, "You are the user story stories/27-root-registers-the-node-with-anthropic.feature of github.com/teranos/QNTX-Web, and nothing else")
-	assert.NotContains(t, story, "You are the element")
-	// "and because some stories may lead into each other, the stories could talk to the stories as well"
-	assert.Contains(t, story, "So is every other story, named story- and its file's name")
+	assert.Equal(t, governance.Together(" ", governance.Say("story-agent-at-anthropic", "did", "did:key:story", "mcp", nodeAgentMCP), governance.Say("every-element", "mcp", nodeAgentMCP),
+		governance.Say("story-agent", "story", "stories/27-root-registers-the-node-with-anthropic.feature")), story)
 	element := managedIsSaidToBe(&rootAgent{element: "approvals-element", did: "did:key:approvals"})
-	assert.Contains(t, element, "The user stories in stories/ of github.com/teranos/QNTX-Web that name you are your contract")
+	assert.Contains(t, element, governance.Say("stories-of-an-element"))
 }
 
 // "make 6SION set one, prep a pr"

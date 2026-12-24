@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/teranos/QNTX/ats"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -347,7 +348,7 @@ func (s *QNTXServer) pluginAnswer(plugin string, held *protocol.Sigil, declared 
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		failed := func(err error) (any, *protocol.Refusal) {
 			s.logger.Errorw("a plugin's sigil failed", "plugin", plugin, "sigil", held.GetName(), "error", err)
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: held.GetName() + " of " + plugin + " failed: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("of-failed", "held", held.GetName(), "plugin", plugin, "error", err.Error())}
 		}
 
 		p, ok := s.pluginRegistry.Get(plugin)

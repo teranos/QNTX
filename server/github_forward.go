@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/pulse/async"
 	"github.com/teranos/QNTX/server/sigil"
@@ -498,12 +499,12 @@ func (s *QNTXServer) SweepForwards() {
 func githubForwardSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "forward",
-		Does: "Set a node this node hands the App's webhook deliveries to, untouched, once it has verified them. The far node verifies them too, so it holds this node's webhook secret. Turned off, nothing goes there.",
+		Does: governance.Say("github-forward-forward"),
 		Takes: []*protocol.Param{
-			{Name: "url", Required: true, Says: "The far node's webhook URL."},
-			{Name: "enabled", Required: true, Says: "true or false."},
+			{Name: "url", Required: true, Says: governance.Say("forward-url")},
+			{Name: "enabled", Required: true, Says: governance.Say("forward-enabled")},
 		},
-		Gives: []*protocol.Field{{Name: "forward", Says: "The forward as it now stands."}},
+		Gives: []*protocol.Field{{Name: "forward", Says: governance.Say("forward-forward")}},
 		Http:  &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/forward"},
 	}
 }
@@ -511,7 +512,7 @@ func githubForwardSigil() *protocol.Sigil {
 func (g *gitHub) githubForward(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	if err := forwardURL(sent["url"]); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: err.Error()}

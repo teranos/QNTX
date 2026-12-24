@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -65,6 +66,9 @@ func (s *QNTXServer) gitEnvironment(agent *rootAgent) ([]string, error) {
 		origin = s.authHandler.PublicOrigin()
 	}
 	name, email := gitIdentityOf(agent.did, s.deps.cfg.Node.Name, origin)
+	if agent.namespace != auth.NamespaceSystem {
+		name = agent.namespace + " Agent"
+	}
 	config, err := agent.writeGitConfig(name, email, qntx, s.reachOf(agent))
 	if err != nil {
 		return nil, err

@@ -15,6 +15,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
 	"github.com/teranos/QNTX/server/sigil"
@@ -92,7 +93,7 @@ func a2aRefusal(base error, says string) error { return a2asdk.NewError(base, sa
 func (s *QNTXServer) taskAgentAt(r *http.Request, tenant string) (taskAgent, error) {
 	admitted, gated := auth.AdmissionFrom(r.Context())
 	if !gated {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrUnauthenticated, "a task is written down with who asked for it, and this asking came through no gate")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrUnauthenticated, governance.Say("a-task-is-written-down-with-who"))
 	}
 	if s.nodeAgent == nil && (tenant == "" || strings.HasPrefix(tenant, elementTenantPrefix)) {
 		return taskAgent{}, a2aRefusal(a2asdk.ErrUnsupportedOperation, s.thereIsNoNodeAgent().GetSays())
@@ -130,7 +131,7 @@ func (s *QNTXServer) taskAgentAt(r *http.Request, tenant string) (taskAgent, err
 	// What the lines say of the say over A2A, before anything is written or
 	// read: the gate asks again when the turn is asked.
 	if reaching, anyone := s.reachingOver(reach.OverA2A, ta.say); !onSurface(ta.say.sigil, reach.OverA2A) || !offeredTo(admitted, gated, reaching, anyone) {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrTaskNotFound, ta.called+" is no agent "+spokenBy(r)+" reaches over A2A")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("is-no-agent-reaches-over-a2a", "called", ta.called, "r", spokenBy(r)))
 	}
 	return ta, nil
 }
@@ -139,7 +140,7 @@ func (s *QNTXServer) taskAgentAt(r *http.Request, tenant string) (taskAgent, err
 func (s *QNTXServer) nodeTaskAgent() (taskAgent, error) {
 	say, found := s.sayOf(nodeAgentSignumName, nodeAgentSay)
 	if !found {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the "+nodeAgentSignumName+" signum has no "+nodeAgentSay+" to send the message to")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-signum-has-no-to-send-the", "node-agent-signum-name", nodeAgentSignumName, "node-agent-say", nodeAgentSay))
 	}
 	return taskAgent{
 		taskLines: s.systemTasks(s.nodeAgent.did), agent: s.nodeAgent, called: "the Node Agent", say: say,
@@ -159,7 +160,7 @@ func (s *QNTXServer) elementTaskAgent(element string) (taskAgent, error) {
 	}
 	say, found := s.sayOf("elements", "say")
 	if !found {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the elements signum has no say to send the message to")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-elements-signum-has-no-say-to"))
 	}
 	return taskAgent{
 		taskLines: s.systemTasks(agent.did), agent: agent, called: agent.called, say: say,
@@ -173,10 +174,10 @@ func (s *QNTXServer) elementTaskAgent(element string) (taskAgent, error) {
 func (s *QNTXServer) namespaceTaskAgent(admitted auth.Admission, namespace string) (taskAgent, error) {
 	line, set, err := s.agentLineOf(namespace)
 	if err != nil {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the agent of "+namespace+" was not read: "+err.Error())
+		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-agent-of-was-not-read", "namespace", namespace, "error", err.Error()))
 	}
 	if !set {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrUnsupportedOperation, namespace+" opted into no agent in Claude Code")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrUnsupportedOperation, governance.Say("opted-into-no-agent-in-claude-code", "namespace", namespace))
 	}
 	agent, refusal := s.holdNamespaceAgent(namespace, line.spec.Model, line.setBy)
 	if refusal != nil {
@@ -184,7 +185,7 @@ func (s *QNTXServer) namespaceTaskAgent(admitted auth.Admission, namespace strin
 	}
 	say, found := s.sayOf("agents", "say")
 	if !found {
-		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the agents signum has no say to send the message to")
+		return taskAgent{}, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-agents-signum-has-no-say-to"))
 	}
 	lines := taskLines{did: agent.did, namespace: namespace, write: func() (ats.AttestationStore, error) {
 		return s.held.Write(admitted, namespace)
@@ -204,7 +205,7 @@ func (s *QNTXServer) contextOf(ta taskAgent, asked string) (string, error) {
 	// are in here is the agent, by its DID.
 	if ta.named {
 		if asked != "" && asked != ta.did {
-			return "", a2aRefusal(a2asdk.ErrInvalidParams, ta.called+" is one agent, and context "+asked+" is not it")
+			return "", a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("is-one-agent-and-context-is-not", "called", ta.called, "asked", asked))
 		}
 		return ta.did, nil
 	}
@@ -219,11 +220,11 @@ func (s *QNTXServer) contextOf(ta taskAgent, asked string) (string, error) {
 	// "If an agent cannot accept a client-provided contextId, it MUST reject
 	// the request with an error and MUST NOT generate a new contextId" (§3.4.1).
 	if asked != "" && (!kept || asked != session) {
-		return "", a2aRefusal(a2asdk.ErrInvalidParams, ta.called+" is one session, and context "+asked+" is not it")
+		return "", a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("is-one-session-and-context-is-not", "called", ta.called, "asked", asked))
 	}
 	if !kept {
 		if err := ta.agent.keepIn(in.file, session); err != nil {
-			return "", a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the session of "+ta.called+" was not kept: "+err.Error())
+			return "", a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-session-of-was-not-kept", "called", ta.called, "error", err.Error()))
 		}
 	}
 	return session, nil
@@ -706,7 +707,7 @@ func (s *QNTXServer) settleTasksNoTurnLeft(agent *rootAgent, since time.Time) er
 			}
 			// Never taken, it was on the status row, which the node that
 			// stopped held in memory: it is on no row now, and was not received.
-			said = "the node stopped while it was on the status row, and it was not received"
+			said = governance.Say("the-node-stopped-while-it-was-on")
 		}
 		if err := s.endTask(s.systemTasks(did), id, a2asdk.TaskStateFailed, did, "", "", said); err != nil {
 			return err

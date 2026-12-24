@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	errors "github.com/teranos/sacred-error"
 )
@@ -44,12 +45,12 @@ var pictureClient = providerClient
 // GET /i/picture
 func (h *Handler) HandlePicture(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	admitted, gated := AdmissionFrom(r.Context())
 	if !gated {
-		h.writeError(w, r, http.StatusInternalServerError, "this route was served without a gate", nil)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("this-route-was-served-without-a-gate"), nil)
 		return
 	}
 	u, status, err := h.theUser(admitted)
@@ -59,7 +60,7 @@ func (h *Handler) HandlePicture(w http.ResponseWriter, r *http.Request) {
 	}
 	src := u.Picture()
 	if src == "" {
-		h.writeError(w, r, http.StatusNotFound, "no provider has shown this person", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-provider-has-shown-this-person"), nil)
 		return
 	}
 

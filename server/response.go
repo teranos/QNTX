@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
@@ -128,7 +129,7 @@ func handleError(w http.ResponseWriter, logger *zap.SugaredLogger, err error, co
 // readJSON reads and decodes a JSON request body
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-request-body", "err", fmt.Sprintf("%v", err)))
 		return errors.Wrap(err, "failed to decode JSON request body")
 	}
 	return nil
@@ -137,7 +138,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 // requireMethod checks if the request method matches the expected method
 func requireMethod(w http.ResponseWriter, r *http.Request, method string) bool {
 	if r.Method != method {
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 		return false
 	}
 	return true
@@ -150,7 +151,7 @@ func requireMethods(w http.ResponseWriter, r *http.Request, methods ...string) b
 			return true
 		}
 	}
-	writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+	writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 	return false
 }
 
