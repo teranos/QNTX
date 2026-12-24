@@ -115,7 +115,7 @@ func (s *QNTXServer) sessionWindows(ctx context.Context) ([]*protocol.AnthropicW
 
 // spend runs a ROOT agent's turn on what ROOT ordered: the first until it is
 // exhausted, then the other when ROOT ticked it. Any other agent's turn runs as said.
-func (s *QNTXServer) spend(agent *rootAgent, said claudecode.Said, shot shaken, governs func(governed) string, each func(claudecode.Message)) (claudecode.Answer, error) {
+func (s *QNTXServer) spend(agent *rootAgent, said claudecode.Said, shot shaken, governs func(governing) string, each func(claudecode.Message)) (claudecode.Answer, error) {
 	if agent.namespace != auth.NamespaceSystem {
 		said.Governed = governs(inClaudeCode(said))
 		return s.runClaude(s.ctx, said, each)

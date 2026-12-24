@@ -196,6 +196,13 @@ func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescripto
 }
 
 // 「[Opus 5.5] rnsAgentOf is the DID of the agent asking in ctx, or why what asks is no agent.」
+//
+// "it’s ridiculous, it should just be the user of connector"
+// 「[Fable 5.2] On q, 2026-12-24, Start asked through claude.ai's connector was refused: "an」
+// 「[Fable 5.2] activity is an agent's, asked by its own DID: i name names an agent by its own」
+// 「[Fable 5.2] DID, and this asks as a person". A person asks as themselves, through a」
+// 「[Fable 5.2] connector or in their own session: the caller is who the node admitted, and」
+// 「[Fable 5.2] the node derives that person's key for the service as it derives an agent's.」
 func rnsAgentOf(ctx context.Context) (string, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
@@ -206,10 +213,15 @@ func rnsAgentOf(ctx context.Context) (string, *protocol.Refusal) {
 		return "", &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("an-activity-is-an-agents-and-nobody")}
 	}
 	did, refusal := itsOwnDID(admitted)
-	if refusal != nil {
-		return "", &protocol.Refusal{Why: refusal.GetWhy(), Says: governance.Say("an-activity-is-an-agents-asked-by", "says", refusal.GetSays())}
+	if refusal == nil {
+		return did, nil
 	}
-	return did, nil
+	// 「[Fable 5.2] No agent by a DID of its own, and a person the node admitted: a token」
+	// 「[Fable 5.2] issued through another client than its grant's is neither, and is refused.」
+	if admitted.Grant == nil && admitted.Identity != "" {
+		return admitted.Identity, nil
+	}
+	return "", &protocol.Refusal{Why: refusal.GetWhy(), Says: governance.Say("an-activity-is-an-agents-asked-by", "says", refusal.GetSays())}
 }
 
 // 「[Opus 5.5] rnsTimestampsQuoted is sent with each Timestamp the contract takes quoted,」

@@ -194,7 +194,7 @@ func (s *QNTXServer) codexSay(ctx context.Context, sent sigil.Sent) (any, *proto
 				var persistErr error
 				var last string
 				said := codex.Said{Binary: binary, Home: agent.home, Session: thread, Says: t.says, Model: line.model, Sandbox: line.sandbox, System: agent.isSaidToBe(), MCPURL: s.reachOf(agent) + "/mcp", Ground: comet.AgentGround(agent.home), TrustHooks: true, Env: t.env}
-				t.governs(governed{told: said.System, limits: [][2]string{{"sandbox", said.Sandbox}, {"model", said.Model}}})
+				t.governs(governing{told: said.System, limits: [][2]string{{"sandbox", said.Sandbox}, {"model", said.Model}}})
 				answer, err := said.Run(runCtx, func(e codex.Event) {
 					if persistErr != nil {
 						return

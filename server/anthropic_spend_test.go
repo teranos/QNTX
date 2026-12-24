@@ -35,7 +35,7 @@ func spending(t *testing.T) (binary, ran string) {
 }
 
 // 「[Opus 5.6] ungoverned is a turn whose governance is not what is looked at.」
-func ungoverned(governed) string { return "" }
+func ungoverned(governing) string { return "" }
 
 func rootSaid(binary, home string) claudecode.Said {
 	return claudecode.Said{Binary: binary, Home: home, Session: "s-1", Says: "what is up", Model: "claude-opus-5-5", Effort: "low",

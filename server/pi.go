@@ -86,7 +86,7 @@ func (s *QNTXServer) piTurn(thinking string, said func(binary, session, says str
 		run: func(t turnRun) (proto.Message, error) {
 			var answer pi.Answer
 			handed := said("", t.session, "", t.env)
-			t.governs(governed{told: handed.System, limits: [][2]string{{"tools", fmt.Sprint(handed.Tools)}, {"model", handed.Model}, {"effort", handed.Thinking}}})
+			t.governs(governing{told: handed.System, limits: [][2]string{{"tools", fmt.Sprint(handed.Tools)}, {"model", handed.Model}, {"effort", handed.Thinking}}})
 			ended, err := saidInBackend(s.ctx, backend, t.says, handed, func(event a2asdk.Event) error {
 				var record pi.Event
 				carries, err := harnesswire.PrintedIn(event, &record)

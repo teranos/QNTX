@@ -19,17 +19,17 @@ import (
 // 「[Opus 5.6] works. It is built into one sand for all of them, which each turn names in GROUND_SAND」
 // 「[Opus 5.6] (ground source/sand/load.d): a sand is five minutes of q, and there is an agent an element.」
 
-// SandVar is the environment variable a turn names its own sand in, as ground reads it (source/comet.d).
+// 「[Opus 5.6, Fable 5.2] SandVar is the environment variable a turn names its own sand in, as ground reads it (source/comet.d).」
 const SandVar = "GROUND_SAND"
 
-// nodeNamed is the control that names the node to the machine itself. An agent reaches the node at
-// its own door (AgentDeclaration), so this one is not the agents'.
+// 「[Opus 5.6, Fable 5.2] nodeNamed is the control that names the node to the machine itself. An agent reaches the node at」
+// 「[Opus 5.6, Fable 5.2] its own door (AgentDeclaration), so this one is not the agents'.」
 const nodeNamed = "qntx.pbt"
 
-// sandsKept is how many commits of ground keep their sand: an agent stands on an older one until its next turn.
+// 「[Opus 5.6, Fable 5.2] sandsKept is how many commits of ground keep their sand: an agent stands on an older one until its next turn.」
 const sandsKept = 5
 
-// nodeControlsDir is where the node keeps the pbt it took last.
+// 「[Opus 5.6, Fable 5.2] nodeControlsDir is where the node keeps the pbt it took last.」
 func nodeControlsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -38,8 +38,8 @@ func nodeControlsDir() (string, error) {
 	return filepath.Join(home, ".qntx", "agents-controls"), nil
 }
 
-// nodeControls is each pbt the node took last, by the name it lands under in ground's controls/local;
-// taken is whether it took any repository's yet.
+// 「[Opus 5.6, Fable 5.2] nodeControls is each pbt the node took last, by the name it lands under in ground's controls/local;」
+// 「[Opus 5.6, Fable 5.2] taken is whether it took any repository's yet.」
 func nodeControls() (sand map[string]string, taken bool, err error) {
 	dir, err := nodeControlsDir()
 	if err != nil {
@@ -54,7 +54,7 @@ func nodeControls() (sand map[string]string, taken bool, err error) {
 	return sand, true, err
 }
 
-// controlsIn is each pbt in dir that is the agents', by the name it lands under.
+// 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
 func controlsIn(dir string) (map[string]string, error) {
 	found, err := filepath.Glob(filepath.Join(dir, "*.pbt"))
 	if err != nil {
@@ -74,18 +74,18 @@ func controlsIn(dir string) (map[string]string, error) {
 	return sand, nil
 }
 
-// named is whether the node names a repository of controls for its agents.
+// 「[Opus 5.6, Fable 5.2] named is whether the node names a repository of controls for its agents.」
 func (b Builder) named() bool { return b.Controls.Repo != "" }
 
-// takingControls is held by the one taking of controls that goes, and controlsHeld while the ones kept
-// are read or swapped.
+// 「[Opus 5.6, Fable 5.2] takingControls is held by the one taking of controls that goes, and controlsHeld while the ones kept」
+// 「[Opus 5.6, Fable 5.2] are read or swapped.」
 var (
 	takingControls sync.Mutex
 	controlsHeld   sync.RWMutex
 )
 
-// TakeControls takes the controls/ of the repository the node names, at its latest, in place of the
-// ones taken before. One that does not come leaves those; a node that names none keeps none.
+// 「[Opus 5.6, Fable 5.2] TakeControls takes the controls/ of the repository the node names, at its latest, in place of the」
+// 「[Opus 5.6, Fable 5.2] ones taken before. One that does not come leaves those; a node that names none keeps none.」
 func (b Builder) TakeControls(ctx context.Context) error {
 	takingControls.Lock()
 	defer takingControls.Unlock()
@@ -126,14 +126,14 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	return errors.Wrapf(os.Rename(taken, kept), "the controls of %s were not kept at %s", b.Controls, kept)
 }
 
-// standsOn is the commit of the ground the agent in home runs; an agent whose ground says none has none built.
+// 「[Opus 5.6, Fable 5.2] standsOn is the commit of the ground the agent in home runs; an agent whose ground says none has none built.」
 func standsOn(home string) (string, error) {
 	commit, err := os.ReadFile(putCommitFile(home))
 	return string(commit), errors.Wrapf(err, "the ground of the agent in %s says no commit, so no sand is known for it", home)
 }
 
-// nodeSandAt is where the sand of the node's controls is kept for the ground of one commit: ground
-// loads a sand of its own ABI alone.
+// 「[Opus 5.6, Fable 5.2] nodeSandAt is where the sand of the node's controls is kept for the ground of one commit: ground」
+// 「[Opus 5.6, Fable 5.2] loads a sand of its own ABI alone.」
 func (b Builder) nodeSandAt(commit string) (string, error) {
 	native, err := Native()
 	if err != nil {
@@ -142,7 +142,7 @@ func (b Builder) nodeSandAt(commit string) (string, error) {
 	return filepath.Join(b.Sands, short(commit), SandFile(native)), nil
 }
 
-// NodeSandStands is whether the agent in home holds the controls the node took last. Not holding them, it says why.
+// 「[Opus 5.6, Fable 5.2] NodeSandStands is whether the agent in home holds the controls the node took last. Not holding them, it says why.」
 func (b Builder) NodeSandStands(home string) error {
 	if !b.named() {
 		return nil
@@ -179,16 +179,16 @@ func (b Builder) nodeSandStands(commit string) error {
 	return nil
 }
 
-// nodeSandFailed is what the last build of one set of controls came to, and how often it was tried:
-// pbt that does not build is not compiled again for each agent.
+// 「[Opus 5.6, Fable 5.2] nodeSandFailed is what the last build of one set of controls came to, and how often it was tried:」
+// 「[Opus 5.6, Fable 5.2] pbt that does not build is not compiled again for each agent.」
 var nodeSandFailed struct {
 	of    string
 	tries int
 	err   error
 }
 
-// nodeSand builds the sand of the node's controls for the ground of commit, from ground, where none
-// stands. Its caller holds building.
+// 「[Opus 5.6, Fable 5.2] nodeSand builds the sand of the node's controls for the ground of commit, from ground, where none」
+// 「[Opus 5.6, Fable 5.2] stands. Its caller holds building.」
 func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Source) error {
 	if !b.named() {
 		return nil
@@ -223,8 +223,8 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	return nil
 }
 
-// BuildNodeSand builds the sand of the node's controls as they are now, where none stands: when they
-// are taken, so pbt that does not build is said then, and not when an agent is next spoken to.
+// 「[Opus 5.6, Fable 5.2] BuildNodeSand builds the sand of the node's controls as they are now, where none stands: when they」
+// 「[Opus 5.6, Fable 5.2] are taken, so pbt that does not build is said then, and not when an agent is next spoken to.」
 func (b Builder) BuildNodeSand(ctx context.Context) error {
 	if !b.named() {
 		return nil
@@ -279,7 +279,7 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 
 // "governance needs to be observable"
 
-// keepPbt keeps the pbt a sand was built from beside it, whole: a sand is a library, and says none of it.
+// 「[Opus 5.6, Fable 5.2] keepPbt keeps the pbt a sand was built from beside it, whole: a sand is a library, and says none of it.」
 func keepPbt(held string, sand map[string]string) error {
 	pbt, err := json.Marshal(sand)
 	if err != nil {
@@ -288,8 +288,8 @@ func keepPbt(held string, sand map[string]string) error {
 	return errors.Wrapf(os.WriteFile(held+".pbt", pbt, 0o644), "the pbt of the sand at %s was not written beside it", held)
 }
 
-// Pbt is the pbt the agent in home is governed by, by file, on a turn that names sand: the one its sand
-// was built from, which is not the newest where the newest did not build.
+// 「[Opus 5.6, Fable 5.2] Pbt is the pbt the agent in home is governed by, by file, on a turn that names sand: the one its sand」
+// 「[Opus 5.6, Fable 5.2] was built from, which is not the newest where the newest did not build.」
 func (b Builder) Pbt(home, sand string) (map[string]string, error) {
 	if sand == "" {
 		native, err := Native()
@@ -311,7 +311,7 @@ func (b Builder) Pbt(home, sand string) (map[string]string, error) {
 	return pbt, errors.Wrapf(json.Unmarshal(kept, &pbt), "the pbt of the sand at %s did not read", sand)
 }
 
-// dropOldSands leaves the sands of the last sandsKept commits.
+// 「[Opus 5.6, Fable 5.2] dropOldSands leaves the sands of the last sandsKept commits.」
 func (b Builder) dropOldSands() error {
 	entries, err := os.ReadDir(b.Sands)
 	if err != nil {
@@ -337,10 +337,10 @@ func (b Builder) dropOldSands() error {
 	return nil
 }
 
-// TurnSand is the sand a turn of the agent in home names in GROUND_SAND: its own where its rituals
-// have one, which carries the node's controls too, else the one of the node's controls. Empty where the
-// node's controls are none, and the turn names none. Controls that are in no sand yet are an error: the agent is
-// said nothing without them.
+// 「[Opus 5.6, Fable 5.2] TurnSand is the sand a turn of the agent in home names in GROUND_SAND: its own where its rituals」
+// 「[Opus 5.6, Fable 5.2] have one, which carries the node's controls too, else the one of the node's controls. Empty where the」
+// 「[Opus 5.6, Fable 5.2] node's controls are none, and the turn names none. Controls that are in no sand yet are an error: the agent is」
+// 「[Opus 5.6, Fable 5.2] said nothing without them.」
 func (b Builder) TurnSand(home string) (string, error) {
 	if !b.named() {
 		return "", nil

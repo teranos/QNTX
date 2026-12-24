@@ -60,7 +60,7 @@ type turnRun struct {
 	// env is the agent's git, as the harness hands it on.
 	env []string
 	// 「[Opus 5.6] governs is told all the agent is handed that governs it, as it is handed, and names it.」
-	governs func(is governed) string
+	governs func(is governing) string
 	writes  sessionWriter
 	write   func([]*types.As, error)
 	// unwritten is why a row of the session was not written down, when one
@@ -178,7 +178,7 @@ func (s *QNTXServer) sayInHarness(ctx context.Context, caller *http.Request, age
 
 	told, err := writes.told(says, spokenBy(caller), time.Now())
 	write([]*types.As{told}, err)
-	governs := func(is governed) string {
+	governs := func(is governing) string {
 		// 「[Opus 5.6] What runs elsewhere names its own harness, and holds none of this machine's ground.」
 		if is.harness == "" {
 			is.harness, is.pbt, is.sand = t.called, pbt, sand

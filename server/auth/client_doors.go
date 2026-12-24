@@ -104,9 +104,9 @@ type findsClients interface {
 }
 
 // ConnectorInstructions is what a connector's MCP server tells the agent on
-// initialize: the instructions on the client it was minted through, what the
-// issuer said of a connector it keeps itself, and none for a DID neither
-// answers to.
+// 「[Fable 5.2] initialize: the instructions on the client it was minted through, what the」
+// 「[Fable 5.2] issuer said of a connector it keeps itself, and none for a DID neither」
+// 「[Fable 5.2] answers to.」
 func (h *Handler) ConnectorInstructions(clientDID string) string {
 	client, ok := h.clientByDID(clientDID)
 	if !ok {

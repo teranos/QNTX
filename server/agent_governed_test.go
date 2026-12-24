@@ -24,7 +24,7 @@ func TestASessionSaysWhatGovernsItsAgent(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
 	in := &inHarness{file: claudeSessionFile, turn: make(chan struct{}, 1)}
 	named := []string{}
-	turn := func(is governed) {
+	turn := func(is governing) {
 		t.Helper()
 		caller := httptest.NewRequest(http.MethodPost, "/api/agent/say", nil)
 		_, refused := s.sayInHarness(sigil.WithCaller(context.Background(), caller), caller, s.nodeAgent, "how long has the box been up?", aTurn{
@@ -37,10 +37,10 @@ func TestASessionSaysWhatGovernsItsAgent(t *testing.T) {
 		})
 		require.Nil(t, refused)
 	}
-	first := governed{told: "You are the garden's agent.", limits: [][2]string{{"permission mode", "dontAsk"}}}
+	first := governing{told: "You are the garden's agent.", limits: [][2]string{{"permission mode", "dontAsk"}}}
 	turn(first)
 	turn(first)
-	turn(governed{told: "You are the orchard's agent.", limits: first.limits})
+	turn(governing{told: "You are the orchard's agent.", limits: first.limits})
 	turn(atAnthropic(&rootAgent{element: "am-element", did: "did:key:am"}, "claude-opus-5-5"))
 	turn(first)
 
@@ -68,7 +68,7 @@ func TestASessionSaysWhatGovernsItsAgent(t *testing.T) {
 
 // 「[Opus 5.6] What governs an agent is said with its pbt whole, each file under its name.」
 func TestWhatGovernsAnAgentIsSaidWithItsPbt(t *testing.T) {
-	is := governed{told: "You are an agent.", sand: "/sands/1111111/libground_sand.so",
+	is := governing{told: "You are an agent.", sand: "/sands/1111111/libground_sand.so",
 		pbt: map[string]string{"node-b.pbt": "scope { b }", "node-a.pbt": "scope { a }"}}
 	assert.Equal(t, "Told by the node:\nYou are an agent.\n\nsand: /sands/1111111/libground_sand.so\n\nnode-a.pbt:\nscope { a }\n\nnode-b.pbt:\nscope { b }", is.said())
 }

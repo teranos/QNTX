@@ -174,7 +174,7 @@ func vouching(t *testing.T, client string) *Handler {
 	return node
 }
 
-// vouchingSaying is an issuer that answers every token as said, as itself.
+// 「[Fable 5.2] vouchingSaying is an issuer that answers every token as said, as itself.」
 func vouchingSaying(t *testing.T, said introspection) *Handler {
 	t.Helper()
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -283,7 +283,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, SignInLabel: s.signIn(), GovernedLabel: s.Governed}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, GovernedLabel: s.Governed, SignInLabel: s.signIn()}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
