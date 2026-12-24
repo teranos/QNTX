@@ -8,12 +8,21 @@ package server
 // 「[Opus 5.5] Every span the node ends and does not call routine is written to spans_kept every」
 // 「[Opus 5.5] minute, as errors are to errors_kept. A row goes spansKeptFor after its span ended,」
 // 「[Opus 5.5] or when ROOT deletes it.」
+//
+// "make sure QNTX can boot under a minute"
+// "Software needs to be more lean, more based on what is actually happening."
+//
+// 「[Opus 5.6] They stand in a file of their own. On k on 2026-12-24 they were 766 of the 875 MB of the」
+// 「[Opus 5.6] operational store, which is read whole before each start, 27 s, and 21% of the time its slow」
+// 「[Opus 5.6] saves took in a day. What the operational store still holds goes once its seven days are over.」
 
 import (
 	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/teranos/QNTX/internal/otlp"
@@ -25,8 +34,51 @@ const (
 	spansKeptFor   = 7 * 24 * time.Hour
 	// 「[Opus 5.5] spansListed is how many rows one read answers, the latest ended first.」
 	spansListed = 500
-	spansPath   = "/api/spans"
+	// 「[Opus 5.6] spansWalMost is how large the log beside the spans' file grows before it starts over.」
+	spansWalMost = 4 << 20
+	spansPath    = "/api/spans"
 )
+
+// 「[Opus 5.6] SpansFile is the file the node keeps its spans in, opened as every store of it is.」
+type SpansFile struct {
+	DB *sql.DB
+	WALCheckpointer
+	Close func() error
+}
+
+// 「[Opus 5.6] SetSpansFile has the node keep its spans in file. Without one they stand in the operational store.」
+// 「[Opus 5.6] The write of every minute is started before the file is there.」
+func (s *QNTXServer) SetSpansFile(file *SpansFile) {
+	s.spansWrite.Lock()
+	defer s.spansWrite.Unlock()
+	s.spansFile = file
+}
+
+// 「[Opus 5.6] spansIn is where a span is written.」
+func (s *QNTXServer) spansIn() *sql.DB {
+	if s.spansFile != nil {
+		return s.spansFile.DB
+	}
+	return s.nodeDB
+}
+
+// 「[Opus 5.6] spansStand is everywhere a span can stand, the newest first.」
+func (s *QNTXServer) spansStand() []*sql.DB {
+	if s.spansFile != nil {
+		return []*sql.DB{s.spansFile.DB, s.nodeDB}
+	}
+	return []*sql.DB{s.nodeDB}
+}
+
+// 「[Opus 5.6] closeSpans is after the last write.」
+func (s *QNTXServer) closeSpans() {
+	if s.spansFile == nil {
+		return
+	}
+	if err := s.spansFile.Close(); err != nil {
+		s.logger.Named("spans").Errorw("The file the node keeps its spans in did not close", "error", err)
+	}
+}
 
 // 「[Opus 5.5] keepSpansKept writes what ended every spansKeptEvery. The last write is flushSpans', as the node stops.」
 func (s *QNTXServer) keepSpansKept() {
@@ -65,13 +117,20 @@ func (s *QNTXServer) writeSpansOnce(ctx context.Context, now time.Time) {
 	if missed > 0 {
 		s.logger.Named("spans").Warnw("Spans past what one write holds were not kept", "missed", missed)
 	}
-	if err := writeSpans(ctx, s.nodeDB, taken); err != nil {
+	if err := writeSpans(ctx, s.spansIn(), taken); err != nil {
 		// 「[Opus 5.5] Not given back: a span is one moment, and the next minute has its own.」
 		s.logger.Named("spans").Warnw("The spans the node ended were not written to spans_kept", "spans", len(taken), "error", err)
 	}
 	gone := now.Add(-spansKeptFor).UTC().Format(keptTime)
-	if err := dropSpansBefore(ctx, s.nodeDB, gone); err != nil {
-		s.logger.Named("spans").Warnw("Spans that ended before "+gone+" were not taken away", "error", err)
+	for _, db := range s.spansStand() {
+		if err := dropSpansBefore(ctx, db, gone); err != nil {
+			s.logger.Named("spans").Warnw("Spans that ended before "+gone+" were not taken away", "error", err)
+		}
+	}
+	if s.spansFile != nil {
+		if _, _, _, err := s.spansFile.WALCheckpoint(spansWalMost); err != nil {
+			s.logger.Named("spans").Warnw("The log of the file the node keeps its spans in was not written in", "error", err)
+		}
 	}
 }
 
@@ -167,6 +226,24 @@ func (s *QNTXServer) HandleSpans(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
+	kept := []spanKept{}
+	for _, db := range s.spansStand() {
+		spans, read := s.spansOf(w, r, db)
+		if !read {
+			return
+		}
+		kept = append(kept, spans...)
+	}
+	// 「[Opus 5.6] What the operational store still holds ended before all that is in the file.」
+	if r.URL.Query().Get("trace") != "" {
+		slices.SortStableFunc(kept, func(a, b spanKept) int { return strings.Compare(a.Started, b.Started) })
+	}
+	kept = kept[:min(len(kept), spansListed)]
+	respond(w, s.logger, http.StatusOK, map[string]any{"spans": kept, "count": len(kept)})
+}
+
+// 「[Opus 5.6] spansOf is what db holds of what r asks for; where read is false, w was answered why.」
+func (s *QNTXServer) spansOf(w http.ResponseWriter, r *http.Request, db *sql.DB) (kept []spanKept, read bool) {
 	query := `SELECT trace_id, span_id, parent_span_id, name, kind, started, ended, took_ns, status, status_message, attributes
 		FROM spans_kept ORDER BY ended DESC LIMIT ?`
 	args := []any{spansListed}
@@ -175,13 +252,12 @@ func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
 			FROM spans_kept WHERE trace_id = ? ORDER BY started LIMIT ?`
 		args = []any{trace, spansListed}
 	}
-	rows, err := s.nodeDB.QueryContext(r.Context(), query, args...)
+	rows, err := db.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		writeWrappedError(w, s.logger, err, "failed to read spans_kept", http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
-	kept := []spanKept{}
 	for rows.Next() {
 		var row spanKept
 		var attributes string
@@ -197,13 +273,26 @@ func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
 		writeWrappedError(w, s.logger, err, "failed to read every row of spans_kept", http.StatusInternalServerError)
 		return
 	}
-	respond(w, s.logger, http.StatusOK, map[string]any{"spans": kept, "count": len(kept)})
+	return kept, true
 }
 
 func (s *QNTXServer) deleteSpans(w http.ResponseWriter, r *http.Request) {
 	s.spansWrite.Lock()
 	defer s.spansWrite.Unlock()
-	gone, err := s.nodeDB.ExecContext(r.Context(), `DELETE FROM spans_kept`)
+	var deleted int64
+	for _, db := range s.spansStand() {
+		n, done := s.deleteSpansOf(w, r, db)
+		if !done {
+			return
+		}
+		deleted += n
+	}
+	respond(w, s.logger, http.StatusOK, map[string]any{"deleted": deleted})
+}
+
+// 「[Opus 5.6] deleteSpansOf empties what db holds; where done is false, w was answered why.」
+func (s *QNTXServer) deleteSpansOf(w http.ResponseWriter, r *http.Request, db *sql.DB) (deleted int64, done bool) {
+	gone, err := db.ExecContext(r.Context(), `DELETE FROM spans_kept`)
 	if err != nil {
 		writeWrappedError(w, s.logger, err, "failed to delete from spans_kept", http.StatusInternalServerError)
 		return
@@ -213,5 +302,5 @@ func (s *QNTXServer) deleteSpans(w http.ResponseWriter, r *http.Request) {
 		writeWrappedError(w, s.logger, err, "failed to count what was deleted from spans_kept", http.StatusInternalServerError)
 		return
 	}
-	respond(w, s.logger, http.StatusOK, map[string]any{"deleted": n})
+	return n, true
 }
