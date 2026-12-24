@@ -20,11 +20,26 @@ import (
 	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/internal/otlp"
 	"github.com/teranos/QNTX/internal/sqlclose"
+	"github.com/teranos/QNTX/server"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
 
 var driverOnce sync.Once
+
+// 「[Opus 5.6] openSpansFile opens the file the node keeps its spans in, beside the operational store.」
+func openSpansFile(dbPath string) (*server.SpansFile, error) {
+	path := strings.TrimSuffix(dbPath, ".db") + "-spans.db"
+	store, err := sqlitecgo.NewFileStore(path)
+	if err != nil {
+		return nil, errors.Wrapf(err, "the file the node keeps its spans in did not open at %s", path)
+	}
+	db := sql.OpenDB(rustdriver.Connector("spans", store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
+	db.SetMaxOpenConns(4)
+	return &server.SpansFile{DB: db, WALCheckpointer: store, Close: func() error {
+		return sqlclose.With(db.Close(), store.Close(), "the store of the spans")
+	}}, nil
+}
 
 // registerDriver registers the Rust SQL driver once per process, for either
 // backend. Every store this process opens, namespaces' included, goes through

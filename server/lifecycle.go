@@ -402,6 +402,7 @@ closingNamespaces:
 	s.flushErrors()
 	// 「[Opus 5.5] And the last of the spans the node ended.」
 	s.flushSpans()
+	s.closeSpans()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
 	s.setState(ServerStateStopped)

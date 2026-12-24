@@ -164,6 +164,12 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	bootLog.Infow("NewQNTXServer complete", "took", time.Since(srvStart))
 
+	spans, err := openSpansFile(dbPath)
+	if err != nil {
+		return err
+	}
+	srv.SetSpansFile(spans)
+
 	// A namespace created after boot is reached by opening its store on the
 	// first request that names it, rather than by restarting the node.
 	if no, ok := rustStore.(server.NamespaceOpener); ok {
