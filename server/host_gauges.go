@@ -2,6 +2,7 @@ package server
 
 import (
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/shirou/gopsutil/v3/disk"
@@ -27,17 +28,17 @@ func (s *QNTXServer) startHostGauges() {
 
 		// The first reading has nothing to subtract from, so it sets the
 		// baseline and says nothing about the network or swap.
-		lastIn, lastOut, lastAt := s.hostNetCounters()
+		lastNet, lastAt := s.hostNetCounters()
 		_, swapIn, swapOut, swapAt := s.hostSwapCounters()
 
 		for {
 			select {
 			case <-s.ctx.Done():
 				return
-			case at := <-ticker.C:
+			case <-ticker.C:
 				s.gaugeHostPressure()
 				s.gaugeHostDisk()
-				lastIn, lastOut, lastAt = s.gaugeHostNet(lastIn, lastOut, lastAt, at)
+				lastNet, lastAt = s.gaugeHostNet(lastNet, lastAt)
 				swapIn, swapOut, swapAt = s.gaugeHostSwap(swapIn, swapOut, swapAt)
 			}
 		}
@@ -77,39 +78,80 @@ func (s *QNTXServer) gaugeHostDisk() {
 	measure.Gauge(measure.HostDisk, usage.UsedPercent)
 }
 
-// hostNetCounters reads the totals every interface has carried since boot.
+// "It's like our net in and out for QNTX is quite high, and i dont know what it's for when not a lot is being done."
+// "mapping this, and knowing where it's spent"
+//
+// 「[Opus 5.6] carried is what the machine's interfaces have carried since boot, by what they are: its」
+// 「[Opus 5.6] cards, and the tunnels that run over them. What a tunnel carries its card carries too, wrapped,」
+// 「[Opus 5.6] and what loopback carries never leaves the machine. All of them summed was more than the」
+// 「[Opus 5.6] provider counted: on q, 376 GB since boot where its card had taken in 238.」
+type carried struct {
+	cardIn, cardOut, tunnelIn, tunnelOut uint64
+}
+
+// 「[Opus 5.6] carriedBy sorts each interface's totals by its flags: point to point is a tunnel (wg0,」
+// 「[Opus 5.6] tailscale0, utun), loopback is neither, and every other one is a card.」
+func carriedBy(counters []net.IOCountersStat, interfaces net.InterfaceStatList) carried {
+	flags := map[string][]string{}
+	for _, each := range interfaces {
+		flags[each.Name] = each.Flags
+	}
+	var c carried
+	for _, each := range counters {
+		of := flags[each.Name]
+		switch {
+		case slices.Contains(of, "loopback"):
+		case slices.Contains(of, "pointtopoint"):
+			c.tunnelIn += each.BytesRecv
+			c.tunnelOut += each.BytesSent
+		default:
+			c.cardIn += each.BytesRecv
+			c.cardOut += each.BytesSent
+		}
+	}
+	return c
+}
+
+// hostNetCounters reads the totals the interfaces have carried since boot.
 // A read that failed answers a zero time, which is what tells the next
 // difference it has nothing to subtract from.
-func (s *QNTXServer) hostNetCounters() (in, out uint64, at time.Time) {
-	counters, err := net.IOCounters(false)
+func (s *QNTXServer) hostNetCounters() (carried, time.Time) {
+	counters, err := net.IOCounters(true)
 	if err != nil || len(counters) == 0 {
 		s.logger.Warnw("The network interfaces did not answer",
 			"error", err, "counters", len(counters))
-		return 0, 0, time.Time{}
+		return carried{}, time.Time{}
 	}
-	return counters[0].BytesRecv, counters[0].BytesSent, time.Now()
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		s.logger.Warnw("The network interfaces did not say what they are", "error", err)
+		return carried{}, time.Time{}
+	}
+	return carriedBy(counters, interfaces), time.Now()
 }
 
 // gaugeHostNet records bytes a second since the last reading and returns the
-// new one. Counters reset when the host reboots, so a total that went backwards
-// is the machine starting over, not traffic.
-func (s *QNTXServer) gaugeHostNet(lastIn, lastOut uint64, lastAt, at time.Time) (uint64, uint64, time.Time) {
-	in, out, now := s.hostNetCounters()
-	if now.IsZero() {
-		return lastIn, lastOut, lastAt
+// new one. Counters reset when the host reboots or an interface comes up again,
+// so a total that went backwards is a start over, not traffic.
+func (s *QNTXServer) gaugeHostNet(last carried, lastAt time.Time) (carried, time.Time) {
+	now, at := s.hostNetCounters()
+	if at.IsZero() {
+		return last, lastAt
 	}
-	if lastAt.IsZero() || in < lastIn || out < lastOut {
-		return in, out, now
+	seconds := at.Sub(lastAt).Seconds()
+	if lastAt.IsZero() || seconds <= 0 {
+		return now, at
 	}
-
-	seconds := now.Sub(lastAt).Seconds()
-	if seconds <= 0 {
-		return in, out, now
+	rate := func(name string, was, is uint64) {
+		if is >= was {
+			measure.Gauge(name, float64(is-was)/seconds)
+		}
 	}
-
-	measure.Gauge(measure.HostNetIn, float64(in-lastIn)/seconds)
-	measure.Gauge(measure.HostNetOut, float64(out-lastOut)/seconds)
-	return in, out, now
+	rate(measure.HostNetIn, last.cardIn, now.cardIn)
+	rate(measure.HostNetOut, last.cardOut, now.cardOut)
+	rate(measure.HostNetTunnelIn, last.tunnelIn, now.tunnelIn)
+	rate(measure.HostNetTunnelOut, last.tunnelOut, now.tunnelOut)
+	return now, at
 }
 
 // hostSwapCounters reads how full swap is and what the kernel has moved

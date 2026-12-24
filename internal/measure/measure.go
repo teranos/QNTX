@@ -149,10 +149,17 @@ const (
 	HostMemory = "qntx.host.memory"
 	HostDisk   = "qntx.host.disk"
 
-	// HostNetIn and HostNetOut are bytes a second across every interface. The
-	// kernel counts from boot, and a total since boot answers nothing.
+	// 「[Opus 5.6] HostNetIn and HostNetOut are bytes a second over the machine's cards: what left it and」
+	// 「[Opus 5.6] reached it, as its provider counts. The kernel counts from boot, and a total since boot」
+	// 「[Opus 5.6] answers nothing.」
 	HostNetIn  = "qntx.host.net.in"
 	HostNetOut = "qntx.host.net.out"
+
+	// 「[Opus 5.6] HostNetTunnelIn and HostNetTunnelOut are the bytes a second of those that went through a」
+	// 「[Opus 5.6] tunnel, counted inside it: what the nodes say to each other. The cards' less these is what」
+	// 「[Opus 5.6] went elsewhere, and the wrapping.」
+	HostNetTunnelIn  = "qntx.host.net.tunnel.in"
+	HostNetTunnelOut = "qntx.host.net.tunnel.out"
 
 	// HostSwap is how much of swap is in use, HostSwapIn and HostSwapOut the
 	// bytes a second through it. Swap full and still costs nothing; swap read
