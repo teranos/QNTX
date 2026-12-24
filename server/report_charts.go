@@ -42,7 +42,7 @@ const (
 	loadTitle = "CPU, memory and swap, with restarts and downtime"
 	madeTitle = "Attestations created per namespace"
 	netTitle  = "Network and query time"
-	// What a query's mark says, over its panel.
+	// 「[Fable 5.2] What a query's mark says, over its panel.」
 	slowestUnit = "milliseconds the slowest query of each half hour took"
 )
 
@@ -243,8 +243,8 @@ func (r Report) madeChart(background string) reportChart {
 
 // "they become one chronograph over the week"
 //
-// The network as lines, and under them, on the same week, a mark for the slowest query
-// of each half hour, as tall as it took.
+// 「[Fable 5.2] The network as lines, and under them, on the same week, a mark for the slowest query」
+// 「[Fable 5.2] of each half hour, as tall as it took.」
 func (r Report) netChart(background string) reportChart {
 	c := reportChart{id: "net", title: netTitle}
 	if r.SentryErr != "" {
