@@ -1681,6 +1681,18 @@ func (m *PluginManager) killStalePluginProcesses(name string) {
 	}
 }
 
+// 「[Opus 5.6] InitializeAtBoot is how long a plugin of the node's boot has to initialize, also one」
+// 「[Opus 5.6] that comes up after it.」
+const InitializeAtBoot = 120 * time.Second
+
+// 「[Opus 5.6] initializesWithin is how long a plugin has to initialize, by why it is asked to.」
+func initializesWithin(reason BannerReason) time.Duration {
+	if reason == BannerBoot {
+		return InitializeAtBoot
+	}
+	return 30 * time.Second
+}
+
 // registerRestarted re-registers a successfully relaunched plugin with the
 // registry, initializes it with services and joins it to what the node has
 // handed over. Emits the banner after its health check completes (async) so
@@ -1703,13 +1715,14 @@ func (m *PluginManager) registerRestarted(ctx context.Context, name string, regi
 	}
 	registry.MarkReady(name)
 
-	// Initialize with a 30s deadline. Plugin ATS connectivity checks can take
+	// Initialize with a deadline. Plugin ATS connectivity checks can take
 	// 10-15s when the RustStore mutex is contended (5s watchdog alerts).
 	// Use a goroutine + select so we never block banner emission.
 	m.logger.Debugw("registerRestarted: calling Initialize", "plugin", name)
+	within := initializesWithin(reason)
 	initDone := make(chan error, 1)
 	go func() {
-		initCtx, initCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		initCtx, initCancel := context.WithTimeout(context.Background(), within)
 		defer initCancel()
 		initDone <- proxy.Initialize(initCtx, services)
 	}()
@@ -1721,8 +1734,8 @@ func (m *PluginManager) registerRestarted(ctx context.Context, name string, regi
 		if err != nil {
 			return m.notJoined(name, proxy, registry, reason, errors.Wrapf(err, "plugin %s did not initialize", name))
 		}
-	case <-time.After(30 * time.Second):
-		return m.notJoined(name, proxy, registry, reason, errors.Newf("plugin %s did not answer Initialize within 30s", name))
+	case <-time.After(within):
+		return m.notJoined(name, proxy, registry, reason, errors.Newf("plugin %s did not answer Initialize within %s", name, within))
 	}
 
 	roles, err := m.join(name, proxy)

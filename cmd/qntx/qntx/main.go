@@ -466,7 +466,7 @@ func (e pluginInit) initializeOne(p plugin.DomainPlugin) {
 	const initTimeout = 30 * time.Second
 	meta := p.Metadata()
 
-	initCtx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	initCtx, cancel := context.WithTimeout(context.Background(), grpc.InitializeAtBoot)
 	initDone := make(chan error, 1)
 	// Recovered, not just logged: a panic that only logged would
 	// leave initDone unsent and everything waiting on it waiting

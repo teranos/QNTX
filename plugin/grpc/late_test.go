@@ -92,3 +92,9 @@ func TestAPluginThatStaysDownAfterBootSaysWhy(t *testing.T) {
 	why, _ := registry.GetError("mock")
 	assert.Equal(t, "no such binary", why)
 }
+
+// 「[Opus 5.6] One that boot would have waited for is waited for when it comes up after boot.」
+func TestAPluginOfTheBootHasTheBootsTimeToInitialize(t *testing.T) {
+	assert.Equal(t, InitializeAtBoot, initializesWithin(BannerBoot))
+	assert.Less(t, initializesWithin(BannerRestart), InitializeAtBoot, "who asked for a restart is told sooner")
+}
