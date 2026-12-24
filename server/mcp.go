@@ -182,7 +182,7 @@ func (s *QNTXServer) HandleMCP(w http.ResponseWriter, r *http.Request) {
 	// "very large requests we should not want to deal with"
 	//
 	// The node's MCP server takes what the Node Agent's A2A agent takes, and a
-	// signum's what an agent at a tenant's takes.
+	// 「[Fable 5.2] signum's what an agent at a tenant's takes.」
 	most := nodeBodyMost
 	if _, named := mcpSignumOf(r.URL.Path); named {
 		most = tenantBodyMost
@@ -322,7 +322,7 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 	}
 
 	// Before anything is open the node serves nothing, and there is no route to
-	// make a tool of. A route is the node's, and no signum's.
+	// 「[Fable 5.2] make a tool of. A route is the node's, and no signum's.」
 	if s.served == nil || ofOne {
 		return server
 	}
