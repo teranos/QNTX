@@ -141,6 +141,66 @@ func TestAClosingNamespaceSendsAndDoesNotCompact(t *testing.T) {
 
 // "make sure QNTX can boot under a minute"
 //
+// 「[Opus 5.6] What a namespace sent and merged itself is not read back when it opens again, by a store」
+// 「[Opus 5.6] that was not there; what another wrote into its record is.」
+func TestANamespaceThatOpensAgainReadsOnlyWhatItHasNotSeen(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "qntx-operational.db")
+	location := "file://" + filepath.Join(dir, "record")
+	opens := func() (parquetRecord, *landed, func()) {
+		store, err := duckdbcgo.NewDuckdbStore(location, "Pond")
+		require.NoError(t, err)
+		record := parquetRecord{store}
+		landing, err := openLanding(dbPath, "Pond", record)
+		require.NoError(t, err)
+		return record, landing, func() {
+			require.NoError(t, landing.db.Close())
+			require.NoError(t, landing.Close())
+			require.NoError(t, store.Close())
+		}
+	}
+	says := func(id string, second int) *types.As {
+		return &types.As{
+			ID: id, Subjects: []string{"pond"}, Predicates: []string{"ripples"}, Contexts: []string{"dawn"},
+			Actors: []string{"heron"}, Timestamp: time.Date(2026, 12, 24, 0, 23, second, 0, time.UTC), Source: "test",
+		}
+	}
+	news := func(record parquetRecord, landing *landed) int {
+		held, err := landing.files.Read()
+		require.NoError(t, err)
+		files, err := record.Files()
+		require.NoError(t, err)
+		require.NotEmpty(t, files)
+		return len(files) - len(held)
+	}
+
+	record, landing, closes := opens()
+	for i := range 17 {
+		require.NoError(t, landing.CreateAttestation(says(fmt.Sprintf("AS-%d", i), i)))
+		require.NoError(t, sendLast(landing, record))
+	}
+	require.Zero(t, news(record, landing), "a file the namespace sent is not kept as held")
+	require.NoError(t, compact(landing, record))
+	count, err := record.FileCount()
+	require.NoError(t, err)
+	require.Equal(t, 1, count, "seventeen files were not merged")
+	require.Zero(t, news(record, landing), "the merge of what the namespace sent is not kept as held")
+	closes()
+
+	elsewhere, err := duckdbcgo.NewDuckdbStore(location, "Pond")
+	require.NoError(t, err)
+	_, err = elsewhere.WriteFile([]*types.As{says("AS-elsewhere", 30)})
+	require.NoError(t, err)
+	require.NoError(t, elsewhere.Close())
+
+	record, landing, closes = opens()
+	defer closes()
+	require.True(t, landing.AttestationExists("AS-elsewhere"), "what another wrote was not taken in")
+	require.Zero(t, news(record, landing))
+}
+
+// "make sure QNTX can boot under a minute"
+//
 // 「[Opus 5.6] A namespace that opens has sent what it held, and whoever opened it did not wait for a」
 // 「[Opus 5.6] compaction: that comes once it has been open for a while.」
 func TestAnOpeningNamespaceSendsAndCompactsLater(t *testing.T) {
