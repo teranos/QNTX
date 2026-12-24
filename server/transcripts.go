@@ -486,10 +486,17 @@ func turnOf(as *types.As) (transcriptTurn, bool) {
 		turn.Speaker, turn.Text = "error", attr("error")+": "+attr("last_assistant_message")
 	case "ritual:rite":
 		turn.Speaker, turn.Text = "rite", riteSaid(as.Attributes)
+	case governedPredicate:
+		turn.Speaker, turn.Text = "governed", attr("governed")
 	default:
 		event, grounded := strings.CutPrefix(predicate, "Grounded")
 		if !grounded {
 			return transcriptTurn{}, false
+		}
+		// 「[Opus 5.6] What a control said to an agent of the node, in the words the agent was told it.」
+		if said := attr("said"); said != "" {
+			turn.Speaker, turn.Text = "ground", event+": "+said
+			break
 		}
 		turn.Speaker, turn.Text = "ground", attr("control")+" on "+event
 	}
