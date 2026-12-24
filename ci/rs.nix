@@ -67,6 +67,7 @@ in
         "scripts/with-etcd.sh"
         "scripts/with-etcd.test.sh"
         "ats/storage/etcdcgo/**"
+        "server/machine_says*.go"
         "flake.lock"
         ".github/workflows/rs.yml"
       ];
@@ -282,6 +283,13 @@ in
           name = "Test the Go side";
           run = ''
             scripts/with-etcd.sh result-etcd/bin nix develop --command bash -c 'make rust-sqlite rust-etcd && export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustetcd -v -timeout 5m ./ats/storage/etcdcgo/...'
+          '';
+        }
+
+        {
+          name = "Test what the node knows of its machine";
+          run = ''
+            scripts/with-etcd.sh result-etcd/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustsqlite,rustetcd -v -timeout 10m -run "^TestTheMachine" ./server/'
           '';
         }
       ];
