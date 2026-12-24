@@ -234,10 +234,14 @@ func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
 		}
 		kept = append(kept, spans...)
 	}
-	// 「[Opus 5.6] What the operational store still holds ended before all that is in the file.」
-	if r.URL.Query().Get("trace") != "" {
-		slices.SortStableFunc(kept, func(a, b spanKept) int { return strings.Compare(a.Started, b.Started) })
-	}
+	// 「[Opus 5.6] A minute written before the file was open stands in the operational store, after what the」
+	// 「[Opus 5.6] file holds of the run before.」
+	slices.SortStableFunc(kept, func(a, b spanKept) int {
+		if r.URL.Query().Get("trace") != "" {
+			return strings.Compare(a.Started, b.Started)
+		}
+		return strings.Compare(b.Ended, a.Ended)
+	})
 	kept = kept[:min(len(kept), spansListed)]
 	respond(w, s.logger, http.StatusOK, map[string]any{"spans": kept, "count": len(kept)})
 }
