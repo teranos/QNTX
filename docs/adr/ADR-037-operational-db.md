@@ -97,7 +97,16 @@ as one RFC3339 instant, written only after every row landed; a person deletes it
 make the next open take in the whole record. It is not the file's newest row: the
 first landing files took writes for a quarter hour before they ever read the record,
 and their newest row said nothing about what they lacked. No mark, or a file holding
-nothing, is a first open and takes in the whole record. Each landing file keeps a WAL of
+nothing, is a first open and takes in the whole record.
+
+「[Opus 5.6] A record that holds no file the landing file is not known to hold whole is not read when」
+「[Opus 5.6] the namespace opens. Which files those are is kept beside it in `<slug>.db.files`, a path」
+「[Opus 5.6] to a line: every file listed before a take-in that finished, every file the landing file」
+「[Opus 5.6] sent since, and every merge of only such files. A node that stopped before writing it, or」
+「[Opus 5.6] a file from anywhere else, has the record read from the mark on. On q on 2026-12-24 a start」
+「[Opus 5.6] read back the 635 MB its own compaction had just written, for 34 seconds, and took in nothing.」
+
+Each landing file keeps a WAL of
 its own, checkpointed after a take-in and by the same pulse that checkpoints the
 operational db; the first take-in left `default.db-wal` at 680 MB before that was so.
 
