@@ -4,13 +4,13 @@ control {
 }
 
 control {
-  name: "this-connector-was-minted-in-its-mcp"
-  msg: "this connector was minted in ${own}: its MCP server is /mcp/${own}"
+  name: "a-connector-answers-at-a-signums-mcp"
+  msg: "a connector answers at a signum's MCP server, /mcp/<signum>, and this names none: the node's MCP server is no connector's"
 }
 
 control {
-  name: "mcp-serves-a-connector-minted-in-and"
-  msg: "/mcp/${named} serves a connector minted in ${named}, and this caller is none: the node's MCP server is /mcp"
+  name: "mcp-serves-a-signum-to-a-connector-and"
+  msg: "/mcp/${named} serves the signum ${named} to a connector, and this caller is none: the node's MCP server is /mcp"
 }
 
 control {

@@ -131,23 +131,26 @@ var calledThroughSchema = map[string]any{
 	},
 }
 
-// "I actually think this part should be split up into, Node MCP server and Namespace MCP server's"
+// "a plugin exposes a signum, and that plugin is a connector to something,"
+// "you would expect it's signum to be the only real authority on what goes in there."
+// "so everything is its own capability in a more truer sense  of the word"
 
-// mcpNamespaceOf is the namespace an MCP URL names: /mcp/<namespace> is that
-// namespace's server, as /a2a/<tenant>/ is its agent, and /mcp is the node's.
-func mcpNamespaceOf(path string) (string, bool) {
+// 「[Fable 5.2] mcpSignumOf is the signum an MCP URL names: /mcp/<signum> is that signum's」
+// 「[Fable 5.2] server, and /mcp is the node's (ADR-038).」
+func mcpSignumOf(path string) (string, bool) {
 	rest, under := strings.CutPrefix(path, "/mcp/")
 	if !under {
 		return "", false
 	}
-	namespace, _, _ := strings.Cut(rest, "/")
-	return namespace, namespace != ""
+	signum, _, _ := strings.Cut(rest, "/")
+	return signum, signum != ""
 }
 
-// mcpServerRefuses is why the MCP server r asks is not its caller's, or zero.
-// A connector answers at the server of the namespace it was minted in (ADR-038).
+// 「[Fable 5.2] mcpServerRefuses is why the MCP server r asks is not its caller's, or zero.」
+// 「[Fable 5.2] A connector answers at a signum's server, in the one namespace its client」
+// 「[Fable 5.2] names (ADR-038).」
 func mcpServerRefuses(r *http.Request) (int, string) {
-	named, namesOne := mcpNamespaceOf(r.URL.Path)
+	named, namesOne := mcpSignumOf(r.URL.Path)
 	admitted, known := auth.AdmissionFrom(r.Context())
 	// A connector stands at CONNECTOR. ROOT through a client is ROOT's client,
 	// and is the node's like anyone but a connector (ADR-038).
@@ -155,14 +158,14 @@ func mcpServerRefuses(r *http.Request) (int, string) {
 		if len(admitted.Namespaces) != 1 {
 			return http.StatusForbidden, governance.Say("a-connector-acts-in-one-namespace-and", "namespaces", fmt.Sprintf("%d", len(admitted.Namespaces)))
 		}
-		if own := admitted.Namespaces[0]; !namesOne || named != own {
-			return http.StatusNotFound, governance.Say("this-connector-was-minted-in-its-mcp", "own", fmt.Sprintf("%s", own))
+		if !namesOne {
+			return http.StatusNotFound, governance.Say("a-connector-answers-at-a-signums-mcp")
 		}
 		return 0, ""
 	}
 	// Anyone but a connector is the node's.
 	if namesOne {
-		return http.StatusNotFound, governance.Say("mcp-serves-a-connector-minted-in-and", "named", fmt.Sprintf("%s", named))
+		return http.StatusNotFound, governance.Say("mcp-serves-a-signum-to-a-connector-and", "named", fmt.Sprintf("%s", named))
 	}
 	return 0, ""
 }
@@ -179,10 +182,9 @@ func (s *QNTXServer) HandleMCP(w http.ResponseWriter, r *http.Request) {
 	// "very large requests we should not want to deal with"
 	//
 	// The node's MCP server takes what the Node Agent's A2A agent takes, and a
-	// namespace's what an agent at a tenant's takes: /mcp/<namespace> is that
-	// namespace's server as /a2a/<tenant>/ is its agent.
+	// signum's what an agent at a tenant's takes.
 	most := nodeBodyMost
-	if _, named := mcpNamespaceOf(r.URL.Path); named {
+	if _, named := mcpSignumOf(r.URL.Path); named {
 		most = tenantBodyMost
 	}
 	if r.Body != nil {
@@ -244,10 +246,21 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 		options.Instructions = s.authHandler.ConnectorInstructions(admitted.ClientDID)
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "qntx", Version: version.VersionTag}, options)
+	// "they aren't like things that are part of every MCP ever"
+	//
+	// 「[Fable 5.2] A signum's server holds that signum's sigils and nothing beside them:」
+	// 「[Fable 5.2] no other signum's, and no route's. One no signum is named by holds nothing.」
+	own, ofOne := mcpSignumOf(r.URL.Path)
 	// A sigil is one tool, read from the sigil itself (ADR-039). Its path gates
 	// itself and is no route tool below, so one thing is offered once.
 	signa := s.checkedSigna()
+	if ofOne && !slices.ContainsFunc(signa, func(signum sigil.Signum) bool { return signum.GetName() == own }) && s.logger != nil {
+		s.logger.Warnw("an MCP server was asked for that no signum is named by, and it holds nothing", "named", own, "path", r.URL.Path)
+	}
 	for _, signum := range signa {
+		if ofOne && signum.GetName() != own {
+			continue
+		}
 		for _, sigil := range signum.GetSigils() {
 			held := heldBy{signum: signum.GetName(), sigil: sigil, answer: signum.Answers[sigil.GetName()]}
 			if !onSurface(sigil, reach.OverMCP) {
@@ -309,8 +322,8 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 	}
 
 	// Before anything is open the node serves nothing, and there is no route to
-	// make a tool of.
-	if s.served == nil {
+	// make a tool of. A route is the node's, and no signum's.
+	if s.served == nil || ofOne {
 		return server
 	}
 	for _, route := range s.served.Routes() {
