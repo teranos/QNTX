@@ -142,7 +142,7 @@ func TestANameIsRefusedWhereNoPeerServesTheGroundNamespace(t *testing.T) {
 	w := httptest.NewRecorder()
 	srv.served.ServeHTTP(w, asBearer(http.MethodGet, "/api/transcripts?name=Natsu", tokens[auth.LevelRoot]))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
-	assert.Contains(t, w.Body.String(), "no peer of this node serves it")
+	assert.Contains(t, w.Body.String(), "neither this node nor a peer of it serves you that")
 }
 
 // 「[Opus 5.6] keepsSessions is linkedForTest with the sigil the sessions of a namespace are read by. It」
@@ -196,6 +196,7 @@ func TestTheNodeThatKeepsTheSessionsAnswersThemByNameToo(t *testing.T) {
 	namedNode(t)
 	srv, tokens := pluginServingServer(t, "other")
 	keyedNode(srv)
+	keeps.host = linkedHost{s: srv}
 	store, _ := createTestStore(t)
 	in := gardens{store: map[string]*handed{groundNamespace: {AttestationStore: store}}, owner: map[string]string{}}
 	srv.held.SetKnown(in)
