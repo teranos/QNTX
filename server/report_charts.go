@@ -42,6 +42,8 @@ const (
 	loadTitle = "CPU, memory and swap, with restarts and downtime"
 	madeTitle = "Attestations created per namespace"
 	netTitle  = "Network and query time"
+	// What a query's mark says, over its panel.
+	slowestUnit = "milliseconds the slowest query of each half hour took"
 )
 
 // 「[Fable 5.2] chartDrawer draws one chart as a PNG.」
@@ -241,8 +243,8 @@ func (r Report) madeChart(background string) reportChart {
 
 // "they become one chronograph over the week"
 //
-// 「[Fable 5.2] The network as lines, and under them, on the same week, a mark for each」
-// 「[Fable 5.2] query as tall as it took.」
+// The network as lines, and under them, on the same week, a mark for the slowest query
+// of each half hour, as tall as it took.
 func (r Report) netChart(background string) reportChart {
 	c := reportChart{id: "net", title: netTitle}
 	if r.SentryErr != "" {
@@ -272,7 +274,7 @@ func (r Report) netChart(background string) reportChart {
 			events = append(events, []any{q.At.Unix(), "query", q.Ms})
 		}
 		chart["events"] = events
-		chart["apart"] = map[string]string{"query": "milliseconds a query took"}
+		chart["apart"] = map[string]string{"query": slowestUnit}
 		chart["points"] = []string{"query"}
 	}
 	c.chart = chart

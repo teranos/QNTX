@@ -213,6 +213,13 @@ func (answeringSentry) Series(_ context.Context, q sentryread.SeriesQuery) (map[
 					p.Value = 0
 				}
 			}
+			// The one half hour a query was timed in is the one an hour before the week ends.
+			if strings.HasPrefix(y, "max(") {
+				p.Value = 0
+				if at.Equal(q.Window.End.Add(-time.Hour)) {
+					p.Value = 12.5
+				}
+			}
 			series[y] = append(series[y], p)
 		}
 	}
@@ -224,8 +231,6 @@ func (answeringSentry) Table(_ context.Context, q sentryread.TableQuery) ([]map[
 	case "trace":
 		return []map[string]any{{"trace": "012ddd478bad4888afee412ee5a58f68", "sum(value)": 4000.0,
 			"min(timestamp_precise)": float64(q.Window.End.Add(-24 * time.Hour).UnixNano())}}, nil
-	case "timestamp":
-		return []map[string]any{{"timestamp": q.Window.End.Add(-time.Hour).Format(time.RFC3339), "value": 12.5}}, nil
 	}
 	return nil, errors.Newf("the report asked Sentry for a table of %v, which this test holds none of", q.Fields)
 }
@@ -247,9 +252,49 @@ func TestTheWeekIsGatheredAsWhenEachThingHappened(t *testing.T) {
 	assert.WithinDuration(t, reportEnd.Add(-24*time.Hour), r.Boots[0].At, time.Millisecond)
 	require.Len(t, r.Queries, 1)
 	assert.Equal(t, 12.5, r.Queries[0].Ms)
-	assert.True(t, r.Queries[0].At.Equal(reportEnd.Add(-time.Hour)))
+	assert.True(t, r.Queries[0].At.Equal(reportEnd.Add(-time.Hour).Add(15*time.Minute)), "the middle of its half hour: %v", r.Queries[0].At)
 	require.Len(t, r.Down, 1)
 	assert.True(t, r.Down[0].Start.Equal(reportEnd.Add(-48*time.Hour)) && r.Down[0].End.Equal(reportEnd.Add(-47*time.Hour)), "%v", r.Down[0])
+}
+
+// A node times thousands of queries a week and Sentry answers a hundred rows a question:
+// the report asks one question for the slowest of each half hour, and never a row.
+func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {
+	asked := &countingSentry{}
+	w := sentryread.Window{Start: reportEnd.Add(-reportWeek), End: reportEnd}
+	queries, said := queriesIn(context.Background(), asked, "production", w)
+	require.Empty(t, said)
+	assert.Equal(t, 1, asked.series)
+	assert.Zero(t, asked.tables)
+	assert.Equal(t, []string{"max(value,qntx.query.took,distribution,millisecond)"}, asked.last.YAxes)
+	assert.Equal(t, 30*time.Minute, asked.last.Bucket)
+	assert.Equal(t, "metric.type:distribution environment:production", asked.last.Query)
+	// A half hour nothing was timed in holds no mark, and the first one stands inside the week.
+	require.Len(t, queries, 2)
+	assert.True(t, queries[0].At.Equal(w.Start), "%v", queries[0].At)
+	assert.Equal(t, 62369.3, queries[1].Ms)
+	assert.True(t, queries[1].At.Equal(reportEnd.Add(-45*time.Minute)), "%v", queries[1].At)
+}
+
+// countingSentry answers the slowest query of three half hours: the one the week begins
+// in the middle of, one nothing was timed in, and the one an hour before the week ends.
+type countingSentry struct {
+	series, tables int
+	last           sentryread.SeriesQuery
+}
+
+func (c *countingSentry) Series(_ context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error) {
+	c.series, c.last = c.series+1, q
+	return map[string][]sentryread.Point{q.YAxes[0]: {
+		{At: q.Window.Start.Add(-20 * time.Minute), Value: 8, Partial: true},
+		{At: q.Window.Start.Add(10 * time.Minute), Value: 0},
+		{At: q.Window.End.Add(-time.Hour), Value: 62369.3},
+	}}, nil
+}
+
+func (c *countingSentry) Table(context.Context, sentryread.TableQuery) ([]map[string]any, error) {
+	c.tables++
+	return nil, nil
 }
 
 // 「[Fable 5.2] weekOf is a week of a node as the report gathers it: two restarts, one of」
@@ -429,7 +474,7 @@ func TestTheNetworkAndTheQueriesAreOneChronograph(t *testing.T) {
 	assert.Contains(t, events, []any{r.Load.NetIn[0].At.Unix(), "net in", 120.0})
 	assert.Contains(t, events, []any{r.Load.NetOut[0].At.Unix(), "net out", 80.0})
 	assert.Contains(t, events, []any{reportEnd.Add(-time.Hour).Unix(), "query", 12.5})
-	assert.Equal(t, map[string]string{"query": "milliseconds a query took"}, c.chart["apart"])
+	assert.Equal(t, map[string]string{"query": "milliseconds the slowest query of each half hour took"}, c.chart["apart"])
 	assert.Equal(t, []string{"query"}, c.chart["points"])
 	assert.Equal(t, "kB per second", c.chart["unit"])
 	assert.Empty(t, c.said)

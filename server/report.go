@@ -35,6 +35,8 @@ const (
 	// 「[Fable 5.2] Downtime is read a half hour at a time: a week of half hours is what one」
 	// 「[Fable 5.2] question of Sentry holds.」
 	reportUnread = 30 * time.Minute
+	// A query's mark is the slowest of a half hour, for the same reason.
+	reportSlowest = 30 * time.Minute
 	// 「[Fable 5.2] A question of Sentry answers this many rows and no more.」
 	sentryRows = 100
 )
@@ -105,34 +107,62 @@ type bootTook struct {
 	Seconds float64
 }
 
-// 「[Fable 5.2] queryTook is one query: when it ran, and how long it took.」
+// queryTook is the slowest query of a half hour: the middle of that half hour, and how
+// long that query took.
 type queryTook struct {
 	At time.Time
 	Ms float64
 }
 
-// gatherReport asks every source for the week ending at end.
+// gatherReport asks every source for the week ending at end, and says how long each took
+// and how many questions Sentry was asked: a report that is slow to make is seen where.
 func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sentryAsker, sentryErr error) Report {
 	r := Report{
 		Node:   s.nodeActor(),
 		Name:   s.nodeNamed(),
 		Window: sentryread.Window{Start: end.Add(-reportWeek), End: end},
 	}
+	var took []any
+	timed := func(part string, gather func()) {
+		began := time.Now()
+		gather()
+		took = append(took, part+"_ms", time.Since(began).Milliseconds())
+	}
+	asked := &countedSentry{sentryAsker: sentry}
+	defer func() {
+		s.logger.Infow("The weekly report was gathered", append([]any{"sentry_questions", asked.questions}, took...)...)
+	}()
 
-	r.Starts, r.StartsErr = s.startsIn(r.Window)
-	r.Made, r.MadeErr = s.attestationsPerNamespace(r.Window)
-	r.Linked = linkedParts(ctx, r.Window)
+	timed("starts", func() { r.Starts, r.StartsErr = s.startsIn(r.Window) })
+	timed("made", func() { r.Made, r.MadeErr = s.attestationsPerNamespace(r.Window) })
+	timed("linked", func() { r.Linked = linkedParts(ctx, r.Window) })
 
 	if sentryErr != nil {
 		r.SentryErr = sentryErr.Error()
 		return r
 	}
 	env := s.sentryEnvironment
-	r.Down, r.DownErr = unreadIn(ctx, sentry, env, r.Window)
-	r.Load = loadIn(ctx, sentry, env, r.Window, r.Down)
-	r.Boots, r.BootsErr = bootsIn(ctx, sentry, env, r.Window)
-	r.Queries, r.QueriesErr = queriesIn(ctx, sentry, env, r.Window)
+	timed("downtime", func() { r.Down, r.DownErr = unreadIn(ctx, asked, env, r.Window) })
+	timed("load", func() { r.Load = loadIn(ctx, asked, env, r.Window, r.Down) })
+	timed("boots", func() { r.Boots, r.BootsErr = bootsIn(ctx, asked, env, r.Window) })
+	timed("queries", func() { r.Queries, r.QueriesErr = queriesIn(ctx, asked, env, r.Window) })
 	return r
+}
+
+// countedSentry counts what Sentry is asked for one report.
+type countedSentry struct {
+	sentryAsker
+	questions int
+}
+
+func (c *countedSentry) Table(ctx context.Context, q sentryread.TableQuery) ([]map[string]any, error) {
+	c.questions++
+	return c.sentryAsker.Table(ctx, q)
+}
+
+func (c *countedSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error) {
+	c.questions++
+	return c.sentryAsker.Series(ctx, q)
 }
 
 // ---------------------------------------------------------------------------
@@ -460,28 +490,39 @@ func bootsIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.W
 
 // "they become one chronograph over the week"
 //
-// 「[Fable 5.2] Each query of the week, when it ran and how long it took. No query's text is」
-// 「[Fable 5.2] recorded (ADR-042).」
+// The slowest query of each half hour of the week, in one question. A node times
+// thousands of queries a week (q timed 10,545 in the week to 24 December 2026), and
+// Sentry answers a hundred rows a question: every query as a row was a hundred
+// questions and more for one mail, and more each week. No query's text is recorded
+// (ADR-042).
 func queriesIn(ctx context.Context, sentry sentryAsker, env string, w sentryread.Window) ([]queryTook, string) {
-	rows, err := everyRow(ctx, sentry, sentryread.TableQuery{
+	const slowest = "max(value,qntx.query.took,distribution,millisecond)"
+	series, err := sentry.Series(ctx, sentryread.SeriesQuery{
 		Dataset: sentryread.DatasetMetrics,
-		Fields:  []string{"timestamp", "value"},
-		Query:   metricQuery("qntx.query.took", "distribution", env),
-		Sort:    "-timestamp",
+		YAxes:   []string{slowest},
+		Query:   inEnvironment("metric.type:distribution", env),
+		Bucket:  reportSlowest,
 		Window:  w,
-	}, upTo(w))
+	})
 	if err != nil {
 		return nil, err.Error()
 	}
-	queries := make([]queryTook, 0, len(rows))
-	for _, row := range rows {
-		at, err := time.Parse(time.RFC3339, text(row["timestamp"]))
-		if err != nil {
-			return nil, "Sentry answered a query at " + text(row["timestamp"]) + ", which is not a time: " + err.Error()
+	var queries []queryTook
+	for _, p := range series[slowest] {
+		// A half hour no query was timed in holds no slowest one.
+		if p.Value <= 0 {
+			continue
 		}
-		queries = append(queries, queryTook{At: at.UTC(), Ms: number(row["value"])})
+		// The mark stands in the middle of its half hour, and inside the week.
+		at := p.At.Add(reportSlowest / 2)
+		if at.Before(w.Start) {
+			at = w.Start
+		}
+		if !at.Before(w.End) {
+			at = w.End.Add(-time.Second)
+		}
+		queries = append(queries, queryTook{At: at, Ms: p.Value})
 	}
-	slices.SortFunc(queries, func(a, b queryTook) int { return a.At.Compare(b.At) })
 	return queries, ""
 }
 
