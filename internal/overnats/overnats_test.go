@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func aKey(seed byte) (string, ed25519.PrivateKey) {
@@ -29,6 +32,16 @@ func aKey(seed byte) (string, ed25519.PrivateKey) {
 
 // 「[Opus 5.6] onNATS is a NATS server that lets in these keys alone, and where it is.」
 func onNATS(t *testing.T, keys ...ed25519.PrivateKey) string {
+	t.Helper()
+	server, err := natsserver.NewServer(lettingIn(t, keys...))
+	require.NoError(t, err)
+	go server.Start()
+	t.Cleanup(server.Shutdown)
+	require.True(t, server.ReadyForConnections(5*time.Second))
+	return server.ClientURL()
+}
+
+func lettingIn(t *testing.T, keys ...ed25519.PrivateKey) *natsserver.Options {
 	t.Helper()
 	opts := &natsserver.Options{Host: "127.0.0.1", Port: -1, NoLog: true, NoSigs: true}
 	for _, key := range keys {
@@ -42,12 +55,7 @@ func onNATS(t *testing.T, keys ...ed25519.PrivateKey) string {
 		}})
 	}
 	opts.Users = []*natsserver.User{{Username: "tool", Password: "tool"}}
-	server, err := natsserver.NewServer(opts)
-	require.NoError(t, err)
-	go server.Start()
-	t.Cleanup(server.Shutdown)
-	require.True(t, server.ReadyForConnections(5*time.Second))
-	return server.ClientURL()
+	return opts
 }
 
 func linked(t *testing.T, url, did string, key ed25519.PrivateKey) *Link {
@@ -209,6 +217,38 @@ func TestANodeWhoseNATSIsOffAsksNobody(t *testing.T) {
 }
 
 // 「[Opus 5.6] A node that leaves stops what takes too long before its stores close.」
+func TestANodeNATSTurnsAwaySaysSoOnceAndGoesOnTrying(t *testing.T) {
+	_, known := aKey(1)
+	did, key := aKey(2)
+	server, err := natsserver.NewServer(lettingIn(t, known))
+	require.NoError(t, err)
+	go server.Start()
+	t.Cleanup(server.Shutdown)
+	require.True(t, server.ReadyForConnections(5*time.Second))
+
+	heard, said := observer.New(zap.InfoLevel)
+	link, err := Open(server.ClientURL(), did, key, zap.New(heard).Sugar())
+	require.NoError(t, err, "a node starts without its NATS")
+	t.Cleanup(link.Close)
+	away := func() []observer.LoggedEntry {
+		return said.FilterMessage("The node is not on NATS, and goes on trying").All()
+	}
+	require.Eventually(t, func() bool { return len(away()) == 1 }, 10*time.Second, 20*time.Millisecond)
+	assert.Contains(t, fmt.Sprint(away()[0].ContextMap()["error"]), "authorization violation")
+
+	// 「[Opus 5.6] More tries than nats.go gives a refused key by itself.」
+	require.Eventually(t, func() bool {
+		seen, err := server.Varz(nil)
+		return err == nil && seen.TotalConnections >= 4
+	}, 30*time.Second, 50*time.Millisecond)
+	assert.Len(t, away(), 1, "the same refusal is said once")
+
+	now := lettingIn(t, known, key)
+	now.Port = server.Addr().(*net.TCPAddr).Port
+	require.NoError(t, server.ReloadOptions(now))
+	require.Eventually(t, link.conn.IsConnected, 30*time.Second, 50*time.Millisecond, "a node let in later is on NATS without starting again")
+}
+
 func TestANodeThatLeavesStopsWhatTakesTooLong(t *testing.T) {
 	within := closeWithin
 	closeWithin = 100 * time.Millisecond
