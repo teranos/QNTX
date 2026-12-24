@@ -48,6 +48,9 @@ func (s *QNTXServer) mailWiring() services.MailWiring {
 	}
 	if s.mailConfig.SES.Enabled {
 		w.Transport = services.Having[services.MailTransport](services.SESTransport{Region: s.mailConfig.SES.Region})
+	} else if s.deps.cfg.NATS.URL != "" {
+		w.Transport = services.Having[services.MailTransport](services.HandedTransport(s.handOverMail))
+		w.From = services.MailFrom(mailedByAnother)
 	}
 	if s.authHandler != nil {
 		w.Recipients = services.Having[services.MailRecipients](s.mailRecipient)
@@ -58,6 +61,38 @@ func (s *QNTXServer) mailWiring() services.MailWiring {
 		"from", s.mailConfig.From,
 		"keeps_users", s.authHandler != nil)
 	return w
+}
+
+// "because Q should be the one owning this?"
+//
+// 「[Opus 5.6] A node without a transport of its own hands its mail to one that has, over the NATS they」
+// 「[Opus 5.6] share. That one says who it is from.」
+const (
+	mailWork        = "mail"
+	mailedByAnother = "the node that mails it"
+)
+
+// 「[Opus 5.6] handOverMail has a node that mails send this one's mail.」
+func (s *QNTXServer) handOverMail(ctx context.Context, mail []byte) ([]byte, error) {
+	link := s.handsOver.Load()
+	if link == nil {
+		return nil, errors.New("this node sends no mail itself (mail.ses.enabled in am.toml), and is not on NATS yet to hand it to one that does")
+	}
+	signed, err := s.authHandler.SignWork(mailWork)
+	if err != nil {
+		return nil, err
+	}
+	id, err := link.HandOver(ctx, mailWork, signed, mail)
+	return id, errors.Wrap(err, "this node sends no mail itself (mail.ses.enabled in am.toml), and handed it over")
+}
+
+// 「[Opus 5.6] mailForAnother sends the mail of a node this one knows.」
+func (s *QNTXServer) mailForAnother(ctx context.Context, authorization string, mail []byte) ([]byte, error) {
+	did, err := s.authHandler.WorkFrom(mailWork, authorization)
+	if err != nil {
+		return nil, err
+	}
+	return s.nodeMailer.SendHanded(ctx, did, mail)
 }
 
 // mailRecords is where the mail service keeps the templates it fills and the
