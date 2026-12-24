@@ -7,11 +7,11 @@ import (
 
 // "governance needs to be observable"
 
-// HookSaid is what a hook told the agent, and on which event.
+// 「[Opus 5.6, Fable 5.2] HookSaid is what a hook told the agent, and on which event.」
 type HookSaid struct{ Event, Says string }
 
-// HooksSaid is each thing m says a hook told the agent, in the words the agent was told it: what it
-// added to what the agent reads, what kept the agent from ending its turn, and the tool call it refused.
+// 「[Opus 5.6, Fable 5.2] HooksSaid is each thing m says a hook told the agent, in the words the agent was told it: what it」
+// 「[Opus 5.6, Fable 5.2] added to what the agent reads, what kept the agent from ending its turn, and the tool call it refused.」
 func HooksSaid(m Message) []HookSaid {
 	switch m.Type {
 	case "attachment":
@@ -26,7 +26,7 @@ func HooksSaid(m Message) []HookSaid {
 	return nil
 }
 
-// attached is an attachment of a session's own log.
+// 「[Opus 5.6, Fable 5.2] attached is an attachment of a session's own log.」
 func attached(raw json.RawMessage) []HookSaid {
 	var a struct {
 		Type          string          `json:"type"`
@@ -55,7 +55,7 @@ func attached(raw json.RawMessage) []HookSaid {
 	return nil
 }
 
-// printed is what a hook printed, as Claude Code reads it.
+// 「[Opus 5.6, Fable 5.2] printed is what a hook printed, as Claude Code reads it.」
 func printed(event, output string) []HookSaid {
 	var said struct {
 		Reason   string `json:"reason"`
@@ -69,7 +69,7 @@ func printed(event, output string) []HookSaid {
 	return saidOn(event, said.Specific.AdditionalContext, said.Reason)
 }
 
-// refused is each tool call of a user message that a hook refused: Claude Code answers the call with
+// 「[Opus 5.6, Fable 5.2] refused is each tool call of a user message that a hook refused: Claude Code answers the call with」
 // "PreToolUse:<tool> hook error: " and what the hook said.
 func refused(m Message) []HookSaid {
 	said := []HookSaid{}
