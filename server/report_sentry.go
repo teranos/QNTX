@@ -151,7 +151,7 @@ func (m mcpSentry) Table(ctx context.Context, q sentryread.TableQuery) ([]map[st
 	return rows, nil
 }
 
-// intervalOf is a bucket as the Sentry MCP's tools take one: whole hours, or minutes.
+// 「[Fable 5.2] intervalOf is a bucket as the Sentry MCP's tools take one: whole hours, or minutes.」
 func intervalOf(bucket time.Duration) string {
 	if bucket%time.Hour == 0 {
 		return fmt.Sprintf("%dh", int(bucket/time.Hour))
@@ -159,9 +159,9 @@ func intervalOf(bucket time.Duration) string {
 	return fmt.Sprintf("%dm", int(bucket/time.Minute))
 }
 
-// Series asks for every axis per bucket in one question: the tool's own time series, over the period back from now.
-// A bucket Sentry holds no value for is not a point. Sentry answers the newest buckets of a series that is longer
-// than a question holds, and a series it cut is an error that says so.
+// 「[Fable 5.2] Series asks for every axis per bucket in one question: the tool's own time series, over the period back from now.」
+// 「[Fable 5.2] A bucket Sentry holds no value for is not a point. Sentry answers the newest buckets of a series that is longer」
+// 「[Fable 5.2] than a question holds, and a series it cut is an error that says so.」
 func (m mcpSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error) {
 	if q.Bucket <= 0 {
 		return nil, errors.Newf("a series of %s needs its bucket", strings.Join(q.YAxes, ", "))
