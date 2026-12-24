@@ -31,7 +31,7 @@ An identity owns it.
 「[Opus 5.5] Do the nodes that already exist rename their `default`, or keep it while only new nodes get the new name?」
 > "so the default namespace get's its name once and doesnt change"
 
-「[Opus 5.5] Does `system` stay `system` on every node?」
+「[Fable 5.2] Does `system` stay `system` on every node?」
 > "system is never served"
 
 - 「[Opus 5.5] A node made from now on names its default `default-<the slug of its name>`: T's is `default-t`.」
