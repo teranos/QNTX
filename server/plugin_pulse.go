@@ -73,8 +73,8 @@ func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, er
 }
 
 // 「[Opus 5.5] saysNow is what the machine says; nothing where that was not read.」
-// 「[Opus 5.6] Which is said here, once, as machineHoldsJobs does: a watch that broke is told to」
-// 「[Opus 5.6] whoever looks first, and the next look watches again.」
+// 「[Opus 5.6] Which is said here, once, as machineHoldsJobs does: what this look could not read, the」
+// 「[Opus 5.6] next one of machineHoldsJobs may read, and then nobody said it.」
 func (p *pulsePlugins) saysNow() machineSaid {
 	said, err := p.says(p.machine)
 	unread := ""

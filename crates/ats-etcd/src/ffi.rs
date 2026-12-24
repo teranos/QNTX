@@ -659,6 +659,32 @@ pub extern "C" fn etcd_watch_now(watch: *const EtcdWatch) -> HeldResultC {
     })
 }
 
+/// 「[Opus 5.6] The key is read and watched once more, after its watch was over.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_watch_again(watch: *mut EtcdWatch) -> StorageResultC {
+    qntx_ffi_common::guarded_result("etcd_watch_again", || {
+        const CALL: &str = "etcd_watch_again";
+        if watch.is_null() {
+            return StorageResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "watch",
+                }
+                .crosses(CALL),
+            );
+        }
+        let watch = unsafe { &mut *watch };
+        match watch.again() {
+            Ok(()) => StorageResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+            },
+            Err(e) => StorageResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn etcd_watch_free(watch: *mut EtcdWatch) {
@@ -770,6 +796,13 @@ mod tests {
         assert!(!now.success);
         assert_eq!(sacred_of(now.error_msg).ffi_call(), Some("etcd_watch_now"));
         etcd_held_result_free(now);
+        let again = etcd_watch_again(ptr::null_mut());
+        assert!(!again.success);
+        assert_eq!(
+            sacred_of(again.error_msg).ffi_call(),
+            Some("etcd_watch_again")
+        );
+        etcd_storage_result_free(again);
     }
 
     /// 「[Opus 5.5] JSON past its length is a sacred error naming its call, not a sentence

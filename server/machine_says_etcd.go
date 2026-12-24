@@ -8,6 +8,7 @@ import (
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
 )
 
 // "regardless of policy, we are being terribly inefficient"
@@ -17,7 +18,9 @@ import (
 // 「[Opus 5.6] Opened, the machine's key is watched: its mycelia says a change to etcd, etcd says it」
 // 「[Opus 5.6] here, and a look reads what was said last. Each look was a read before, which etcd's」
 // 「[Opus 5.6] leader asks every member about.」
-func machineSaysOfNode() func(machine string) (machineSaid, error) {
+// 「[Opus 5.6] A watch that broke is said in the log, and the same look reads and watches once more: the」
+// 「[Opus 5.6] watch ends when the members lose their leader, which is when a machine may be saying no.」
+func machineSaysOfNode(logger *zap.SugaredLogger) func(machine string) (machineSaid, error) {
 	var mu sync.Mutex
 	watched := map[string]*etcdcgo.Watch{}
 	return func(machine string) (machineSaid, error) {
@@ -39,6 +42,12 @@ func machineSaysOfNode() func(machine string) (machineSaid, error) {
 			watch, watched[machine] = opened, opened
 		}
 		said, err := watch.Now()
+		if err != nil {
+			logger.Errorw("The watch of what the machine says broke, and it is read and watched again", "machine", machine, "error", err)
+			if err = watch.Again(); err == nil {
+				said, err = watch.Now()
+			}
+		}
 		if err != nil {
 			watch.Close()
 			delete(watched, machine)

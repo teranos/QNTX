@@ -181,14 +181,15 @@ fn a_watch_is_over_when_its_way_to_etcd_is() {
     let key = format!("{at}a");
 
     let proxy = Proxy::to(&endpoint());
-    let watch = EtcdWatch::open_as(&proxy.endpoint(), &key, None).unwrap();
+    let mut watch = EtcdWatch::open_as(&proxy.endpoint(), &key, None).unwrap();
     assert_eq!(watch.now().unwrap().unwrap().0, b"1");
     proxy.cut();
     let (took, why) = over(&watch, Duration::from_secs(5));
     println!("cut: over after {took:?}: {why}");
     assert!(watch.now().is_err(), "over, it says something again");
 
-    let watch = EtcdWatch::open_as(&proxy.endpoint(), &key, None).unwrap();
+    watch.again().unwrap();
+    assert_eq!(watch.now().unwrap().unwrap().0, b"1");
     proxy.hush();
     let (took, why) = over(&watch, Duration::from_secs(20));
     println!("hushed: over after {took:?}: {why}");

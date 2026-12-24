@@ -12,7 +12,7 @@ use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use ats_etcd::EtcdKeys;
+use ats_etcd::{EtcdKeys, EtcdWatch};
 use etcd_client::{Client, ConnectOptions, Permission, PermissionType};
 
 struct Etcd {
@@ -123,4 +123,16 @@ fn a_node_keeps_reading_after_etcd_forgets_its_token() {
         "after etcd forgot the token, the names were not read"
     );
     assert_eq!(keys.value("alder").unwrap(), None);
+
+    // 「[Opus 5.6] A watch uses its token when it begins and not after. Begun again once etcd forgot」
+    // 「[Opus 5.6] it, it signs in afresh.」
+    let user = Some(("qntx", "qntx-word"));
+    let mut watch = EtcdWatch::open_as(&etcd.at, "/names/alder", user).unwrap();
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(watch.now().unwrap(), None, "the watch itself needs none");
+    watch.again().unwrap();
+    assert_eq!(watch.now().unwrap(), None);
+
+    // 「[Opus 5.6] What its user may not read, it may not watch, and that is said at the opening.」
+    assert!(EtcdWatch::open_as(&etcd.at, "/keys/alder", user).is_err());
 }

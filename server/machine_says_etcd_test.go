@@ -53,7 +53,7 @@ func straight(endpoint string) string { return endpoint }
 func TestTheMachineIsAskedOfOnceHoweverOftenPulseLooks(t *testing.T) {
 	endpoint, machine, puts := saysItself(t, straight)
 	puts(`{"says":"I am ready for work"}`, 60)
-	holds := machineHoldsJobs(machine, machineSaysOfNode(), zap.NewNop().Sugar())
+	holds := machineHoldsJobs(machine, machineSaysOfNode(zap.NewNop().Sugar()), zap.NewNop().Sugar())
 
 	before := etcdtest.Requests(t, endpoint)
 	for range 40 {
@@ -70,8 +70,8 @@ func TestTheMachineIsAskedOfOnceHoweverOftenPulseLooks(t *testing.T) {
 // 「[Opus 5.6] the key once the lease it stands under ends.」
 func TestTheMachineChangesWhatItSaysAndPulseHasIt(t *testing.T) {
 	_, machine, puts := saysItself(t, straight)
-	says := machineSaysOfNode()
 	core, logged := observer.New(zapcore.ErrorLevel)
+	says := machineSaysOfNode(zap.New(core).Sugar())
 	holds := machineHoldsJobs(machine, says, zap.New(core).Sugar())
 	comesTo := func(want string) {
 		t.Helper()
@@ -97,6 +97,7 @@ type wayTo struct {
 	listener net.Listener
 	mu       sync.Mutex
 	open     []net.Conn
+	shut     bool
 }
 
 func newWayTo(t *testing.T, endpoint string) *wayTo {
@@ -120,8 +121,16 @@ func newWayTo(t *testing.T, endpoint string) *wayTo {
 				continue
 			}
 			w.mu.Lock()
-			w.open = append(w.open, in, out)
+			shut := w.shut
+			if !shut {
+				w.open = append(w.open, in, out)
+			}
 			w.mu.Unlock()
+			if shut {
+				in.Close()
+				out.Close()
+				continue
+			}
 			go io.Copy(out, in)
 			go io.Copy(in, out)
 		}
@@ -138,33 +147,77 @@ func (w *wayTo) cut() {
 	w.open = nil
 }
 
-// 「[Opus 5.6] A way to etcd that breaks is said once, and Pulse takes jobs without the machine until」
-// 「[Opus 5.6] its next look, which has what the machine says by then.」
-func TestTheMachineIsUnreadOnceWhenTheWayToEtcdBreaks(t *testing.T) {
+// 「[Opus 5.6] shuts the way, or opens it: shut, it carries nobody.」
+func (w *wayTo) shuts(shut bool) {
+	w.mu.Lock()
+	w.shut = shut
+	w.mu.Unlock()
+}
+
+const (
+	watchBroke    = "The watch of what the machine says broke, and it is read and watched again"
+	takenAnyway   = "What the machine says was not read, so Pulse takes jobs without it"
+	overloadedNow = `{"says":"i am overloaded","why":"work stands still for memory"}`
+	overloadedToo = `{"says":"i am overloaded","why":"and it still does"}`
+)
+
+// "i am overloaded"
+//
+// 「[Opus 5.6] The watch is cut while the machine says no, and etcd is well: it is said, once, and no look」
+// 「[Opus 5.6] of Pulse goes without the machine for it. The members lose their leader when a machine's」
+// 「[Opus 5.6] work stands still, so a watch ends in the minute the machine is to be heard.」
+func TestTheMachineHoldsPulseThroughABrokenWatch(t *testing.T) {
 	var way *wayTo
 	_, machine, puts := saysItself(t, func(endpoint string) string {
 		way = newWayTo(t, endpoint)
 		return "http://" + way.listener.Addr().String()
 	})
 	core, logged := observer.New(zapcore.ErrorLevel)
-	holds := machineHoldsJobs(machine, machineSaysOfNode(), zap.New(core).Sugar())
+	logger := zap.New(core).Sugar()
+	holds := machineHoldsJobs(machine, machineSaysOfNode(logger), logger)
 
-	puts(`{"says":"i am overloaded","why":"before"}`, 60)
-	require.Equal(t, machine+" says i am overloaded: before", holds())
-	way.cut()
-	puts(`{"says":"i am overloaded","why":"after"}`, 60)
-
-	require.Eventually(t, func() bool {
-		held := holds()
-		if logged.Len() > 0 {
-			require.Empty(t, held, "what was not read holds nothing")
-			return true
+	puts(overloadedNow, 60)
+	require.Equal(t, machine+" says i am overloaded: work stands still for memory", holds())
+	for cut := 1; cut <= 3; cut++ {
+		way.cut()
+		for began := time.Now(); logged.Len() < cut; {
+			require.Less(t, time.Since(began), 10*time.Second, "cut %d was not said", cut)
+			require.Equal(t, machine+" says i am overloaded: work stands still for memory", holds(),
+				"cut %d: a look went without the machine", cut)
 		}
-		return false
-	}, 10*time.Second, 20*time.Millisecond, "the way to etcd broke, and nothing said so")
-	for range 10 {
-		require.Equal(t, machine+" says i am overloaded: after", holds())
 	}
-	require.Equal(t, 1, logged.Len(), "it is said once: %v", logged.All())
-	require.Equal(t, "What the machine says was not read, so Pulse takes jobs without it", logged.All()[0].Message)
+	for range 40 {
+		require.NotEmpty(t, holds())
+	}
+	require.Equal(t, 3, logged.FilterMessage(watchBroke).Len(), "three cuts, each said once: %v", logged.All())
+	require.Equal(t, 3, logged.Len(), "and nothing else is said: %v", logged.All())
+
+	puts(overloadedToo, 60)
+	require.Eventually(t, func() bool { return holds() == machine+" says i am overloaded: and it still does" },
+		10*time.Second, 20*time.Millisecond, "what it says after the cuts is not watched")
+}
+
+// 「[Opus 5.6] Only where etcd does not answer does Pulse go without the machine, as it did; and the look」
+// 「[Opus 5.6] after etcd answers again has what the machine says by then.」
+func TestTheMachineIsUnreadOnlyWhileEtcdDoesNotAnswer(t *testing.T) {
+	var way *wayTo
+	_, machine, puts := saysItself(t, func(endpoint string) string {
+		way = newWayTo(t, endpoint)
+		return "http://" + way.listener.Addr().String()
+	})
+	core, logged := observer.New(zapcore.ErrorLevel)
+	logger := zap.New(core).Sugar()
+	holds := machineHoldsJobs(machine, machineSaysOfNode(logger), logger)
+
+	puts(overloadedNow, 60)
+	require.NotEmpty(t, holds())
+	way.shuts(true)
+	way.cut()
+	require.Eventually(t, func() bool { return holds() == "" }, 30*time.Second, 20*time.Millisecond, "etcd does not answer, and Pulse still holds")
+	require.Equal(t, 1, logged.FilterMessage(watchBroke).Len(), "%v", logged.All())
+	require.Equal(t, 1, logged.FilterMessage(takenAnyway).Len(), "%v", logged.All())
+
+	puts(overloadedToo, 60)
+	way.shuts(false)
+	require.Equal(t, machine+" says i am overloaded: and it still does", holds())
 }

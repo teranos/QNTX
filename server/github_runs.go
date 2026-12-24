@@ -83,7 +83,7 @@ type oneJobRuns struct {
 func newOneJobRuns(host gitHubHost) *oneJobRuns {
 	return &oneJobRuns{
 		host:   host,
-		says:   machineSaysOfNode(),
+		says:   machineSaysOfNode(host.log()),
 		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
 		status: askJobStatus(host.askGitHub),

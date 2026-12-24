@@ -69,6 +69,7 @@ void etcd_held_result_free(HeldResultC result);
 
 WatchOpenResultC etcd_watch_new_as(const char *endpoint, const char *key, const char *user, const char *password);
 HeldResultC etcd_watch_now(const EtcdWatch *watch);
+StorageResultC etcd_watch_again(EtcdWatch *watch);
 void etcd_watch_free(EtcdWatch *watch);
 void etcd_watch_open_result_free(WatchOpenResultC result);
 

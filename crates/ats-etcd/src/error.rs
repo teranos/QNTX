@@ -68,7 +68,12 @@ impl EtcdError {
     /// etcd's --auth-token-ttl is forgotten, and asking again with it is refused
     /// every time.
     pub(crate) fn stale_token(&self) -> bool {
-        matches!(self, EtcdError::Etcd(e) if e.to_string().contains("invalid auth token"))
+        const REFUSED: &str = "invalid auth token";
+        match self {
+            EtcdError::Etcd(e) => e.to_string().contains(REFUSED),
+            EtcdError::WatchOver { why, .. } => why.contains(REFUSED),
+            _ => false,
+        }
     }
 }
 

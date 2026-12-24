@@ -47,7 +47,7 @@ func WatchAs(endpoint, key, user, password string) (*Watch, error) {
 }
 
 // 「[Opus 5.6] Now is what the key holds, as etcd said it last; no value and revision 0 while etcd does」
-// 「[Opus 5.6] not hold it. An error is the end of the watch: the key is watched again by a new one.」
+// 「[Opus 5.6] not hold it. An error is the end of the watch, until the key is watched Again.」
 func (w *Watch) Now() (Kept, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -67,6 +67,21 @@ func (w *Watch) Now() (Kept, error) {
 		return Kept{}, errors.Wrapf(err, "what %s holds is not JSON", w.key)
 	}
 	return Kept{Value: []byte(held.Value), Revision: held.Revision}, nil
+}
+
+// 「[Opus 5.6] Again reads the key and watches it once more, after its watch ended.」
+func (w *Watch) Again() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return errors.Newf("the watch of %s is closed", w.key)
+	}
+	result := C.etcd_watch_again((*C.EtcdWatch)(w.ptr))
+	defer C.etcd_storage_result_free(result)
+	if !result.success {
+		return failed(result.error_msg, "%s is not watched again", w.key)
+	}
+	return nil
 }
 
 // 「[Opus 5.6] Close ends the watch and its connection. Safe to call more than once.」
