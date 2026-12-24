@@ -77,6 +77,10 @@ type AgentConfig struct {
 	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
 	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
 	Ground string `mapstructure:"ground"`
+	// "we can maintain the pbt for the ground comets that impact this laptop on l"
+	// 「[Fable 5.2] Controls is the directory this machine keeps its controls in. Each pbt there is in the」
+	// 「[Fable 5.2] sand of each agent the node runs, beside the rituals of its grove checkout. Empty: none.」
+	Controls string `mapstructure:"controls"`
 }
 
 // "Let's say that I don't like how it's putting Claude on a pedestal."

@@ -33,7 +33,10 @@ func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-n
 
 // AgentSand is the agent's sand besides ground's own controls: its declaration, and each pbt of its
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
-func AgentSand(home, url string) (map[string]string, error) {
+// 「[Fable 5.2] And each pbt in machine, the directory am.toml names as where this machine keeps its」
+// 「[Fable 5.2] controls: empty, and the sand holds none of them. A directory named that is not there is」
+// 「[Fable 5.2] said, and no sand is made without what a person named.」
+func AgentSand(home, url, machine string) (map[string]string, error) {
 	sand := map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
 	controls := filepath.Join(AgentGrove(home), "controls")
 	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
@@ -46,6 +49,23 @@ func AgentSand(home, url string) (map[string]string, error) {
 			return nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
 		}
 		sand["grove-"+filepath.Base(path)] = string(pbt)
+	}
+	if machine == "" {
+		return sand, nil
+	}
+	info, err := os.Stat(machine)
+	if err != nil {
+		return nil, errors.Wrapf(err, "am.toml names %s as where this machine keeps its controls, and it was not read", machine)
+	}
+	if !info.IsDir() {
+		return nil, errors.Newf("am.toml names %s as where this machine keeps its controls, and it is no directory", machine)
+	}
+	kept, err := machinePbt(machine, machine)
+	if err != nil {
+		return nil, err
+	}
+	for name, pbt := range kept {
+		sand[name] = pbt
 	}
 	return sand, nil
 }
@@ -83,7 +103,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err != nil {
 		return err
 	}
-	sand, err := AgentSand(home, url)
+	sand, err := AgentSand(home, url, b.Machine)
 	if err != nil {
 		return err
 	}
@@ -180,8 +200,9 @@ func controlsDigest(sand map[string]string) string {
 // SandStands is whether the sand the agent in home holds is the one its grove checkout's controls
 // make now: none where it has no rituals, and built from these controls where it has. Not standing,
 // it says why, and the agent's ground is built again.
-func SandStands(home, url string) error {
-	sand, err := AgentSand(home, url)
+// 「[Fable 5.2] The machine's controls are counted with them, read from machine as AgentSand reads them.」
+func SandStands(home, url, machine string) error {
+	sand, err := AgentSand(home, url, machine)
 	if err != nil {
 		return err
 	}
@@ -207,7 +228,7 @@ func SandStands(home, url string) error {
 	}
 	built, err := os.ReadFile(held + ".controls")
 	if err != nil || string(built) != controlsDigest(sand) {
-		return errors.Newf("the controls of the agent's grove checkout changed since the sand at %s was built", held)
+		return errors.Newf("the controls the agent's sand is made of, its grove checkout's and its machine's, changed since the sand at %s was built", held)
 	}
 	return nil
 }

@@ -34,7 +34,7 @@ func TestTheAgentsSandDeclaresTheRitualsOfItsGroveCheckout(t *testing.T) {
 	home := t.TempDir()
 	groveCheckout(t, home, map[string]string{"grove.pbt": willow, "moon.pbt": "project {\n  path: \"/sbvh-nl/grove\"\n  ritual moon {\n    orchard\n  }\n}\n", "README.md": "not a control"})
 
-	sand, err := AgentSand(home, "http://127.0.0.1:8772")
+	sand, err := AgentSand(home, "http://127.0.0.1:8772", "")
 	require.NoError(t, err)
 	assert.Equal(t, AgentDeclaration(filepath.Join(home, "work"), "http://127.0.0.1:8772"), sand["comet.pbt"])
 	assert.Equal(t, willow, sand["grove-grove.pbt"])
@@ -45,9 +45,86 @@ func TestTheAgentsSandDeclaresTheRitualsOfItsGroveCheckout(t *testing.T) {
 // An agent with no grove checkout declares no ritual: its sand is its work and its node.
 func TestAnAgentWithoutAGroveCheckoutDeclaresNoRitual(t *testing.T) {
 	home := t.TempDir()
-	sand, err := AgentSand(home, "http://127.0.0.1:8772")
+	sand, err := AgentSand(home, "http://127.0.0.1:8772", "")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), "http://127.0.0.1:8772")}, sand)
+}
+
+// rca is a machine's ritual as t.sbvh.nl's controls/rca.pbt declares one.
+const rca = "rites incident {\n  NOTE { eval: \"test -d incidents\" }\n}\n\nproject {\n  origin: \"sbvh-nl/t.sbvh.nl\"\n\n  ritual rca {\n    incident\n  }\n}\n"
+
+// machineControls is a directory a machine keeps its controls in, holding pbt.
+func machineControls(t *testing.T, pbt map[string]string) string {
+	t.Helper()
+	controls := t.TempDir()
+	for name, text := range pbt {
+		require.NoError(t, os.WriteFile(filepath.Join(controls, name), []byte(text), 0o644))
+	}
+	return controls
+}
+
+// "we can maintain the pbt for the ground comets that impact this laptop on l"
+// 「[Fable 5.2] On t, 2026-12-24, the ritual t.sbvh.nl's controls declare was performed from a sand built by」
+// 「[Fable 5.2] hand. The agent's sand holds each pbt the machine keeps where am.toml names, as a comet」
+// 「[Fable 5.2] carries its machine's, beside the rituals of its grove checkout.」
+func TestTheAgentsSandHoldsTheControlsItsMachineKeeps(t *testing.T) {
+	home := t.TempDir()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	machine := machineControls(t, map[string]string{"rca.pbt": rca, "README.md": "not a control"})
+
+	sand, err := AgentSand(home, "http://127.0.0.1:8772", machine)
+	require.NoError(t, err)
+	assert.Equal(t, rca, sand["machine-rca.pbt"])
+	assert.Equal(t, willow, sand["grove-grove.pbt"])
+	assert.Len(t, sand, 3)
+}
+
+// 「[Fable 5.2] A machine's controls alone make a sand: an agent with no grove checkout holds them.」
+func TestAnAgentWithoutAGroveCheckoutHoldsItsMachinesControls(t *testing.T) {
+	carried := t.TempDir()
+	t.Setenv("HOME", carried)
+	home := t.TempDir()
+	machine := machineControls(t, map[string]string{"rca.pbt": rca})
+	builds := t.TempDir()
+
+	require.NoError(t, Builder{Node: agentNode{builds: builds}, NixBin: "/nix/bin", Machine: machine}.BuildAgent(context.Background(), home, "http://127.0.0.1:8772"))
+
+	built, err := os.ReadFile(filepath.Join(builds, "comet-agent-"+filepath.Base(home), "ground", "controls", "local", "machine-rca.pbt"))
+	require.NoError(t, err)
+	assert.Contains(t, string(built), "ritual rca")
+	require.NoError(t, SandStands(home, "http://127.0.0.1:8772", machine))
+}
+
+// 「[Fable 5.2] A control the machine changed or added since the build is one the sand does not hold: it does」
+// 「[Fable 5.2] not stand, and is built again.」
+func TestAnAgentsSandStandsOnlyForTheMachinesControlsItWasBuiltFrom(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	const url = "http://127.0.0.1:8772"
+	machine := machineControls(t, map[string]string{"rca.pbt": rca})
+	require.Error(t, SandStands(home, url, machine), "a machine's controls that arrived after the build")
+
+	require.NoError(t, Builder{Node: agentNode{builds: t.TempDir()}, NixBin: "/nix/bin", Machine: machine}.BuildAgent(context.Background(), home, url))
+	require.NoError(t, SandStands(home, url, machine))
+
+	require.NoError(t, os.WriteFile(filepath.Join(machine, "rca.pbt"), []byte(rca+"\n# changed\n"), 0o644))
+	require.Error(t, SandStands(home, url, machine), "a machine's control that changed")
+}
+
+// 「[Fable 5.2] A directory a person named that is not there is said: no sand is made without it.」
+func TestAMachinesControlsNamedAndNotThereAreSaid(t *testing.T) {
+	home := t.TempDir()
+	gone := filepath.Join(t.TempDir(), "controls")
+
+	_, err := AgentSand(home, "http://127.0.0.1:8772", gone)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), gone)
+
+	file := filepath.Join(t.TempDir(), "controls")
+	require.NoError(t, os.WriteFile(file, []byte("no directory"), 0o644))
+	_, err = AgentSand(home, "http://127.0.0.1:8772", file)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is no directory")
 }
 
 // agentNode builds whatever make is asked for, in the tree it is asked in.
@@ -145,21 +222,21 @@ func TestAnAgentsSandStandsOnlyForTheControlsItWasBuiltFrom(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	home := t.TempDir()
 	const url = "http://127.0.0.1:8772"
-	require.NoError(t, SandStands(home, url), "an agent with no grove checkout needs no sand")
+	require.NoError(t, SandStands(home, url, ""), "an agent with no grove checkout needs no sand")
 
 	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
-	require.Error(t, SandStands(home, url), "a grove checkout that arrived after the build")
+	require.Error(t, SandStands(home, url, ""), "a grove checkout that arrived after the build")
 
 	buildAgent(t, home)
-	require.NoError(t, SandStands(home, url))
+	require.NoError(t, SandStands(home, url, ""))
 
 	groveCheckout(t, home, map[string]string{"grove.pbt": willow + "\n# changed\n"})
-	require.Error(t, SandStands(home, url), "a control that changed")
+	require.Error(t, SandStands(home, url, ""), "a control that changed")
 	buildAgent(t, home)
-	require.NoError(t, SandStands(home, url))
+	require.NoError(t, SandStands(home, url, ""))
 
 	groveCheckout(t, home, map[string]string{"moon.pbt": "project {\n  path: \"/sbvh-nl/grove\"\n}\n"})
-	require.Error(t, SandStands(home, url), "a control that was added")
+	require.Error(t, SandStands(home, url, ""), "a control that was added")
 }
 
 // Qodo on #1535: a build with no rituals left removes the sand this agent's build kept, and only that.
@@ -175,10 +252,10 @@ func TestRemovedRitualsLeaveNoSandTheAgentKept(t *testing.T) {
 	require.FileExists(t, held)
 
 	require.NoError(t, os.RemoveAll(AgentGrove(home)))
-	require.Error(t, SandStands(home, "http://127.0.0.1:8772"), "a sand still held for rituals that are gone")
+	require.Error(t, SandStands(home, "http://127.0.0.1:8772", ""), "a sand still held for rituals that are gone")
 	buildAgent(t, home)
 	assert.NoFileExists(t, held)
-	require.NoError(t, SandStands(home, "http://127.0.0.1:8772"))
+	require.NoError(t, SandStands(home, "http://127.0.0.1:8772", ""))
 }
 
 // Another agent's build, with no rituals of its own, leaves the sand it did not build.
@@ -194,6 +271,6 @@ func TestAnotherAgentsBuildLeavesTheSandItDidNotKeep(t *testing.T) {
 	held, err := AgentLocalSand(platform)
 	require.NoError(t, err)
 	assert.FileExists(t, held)
-	require.NoError(t, SandStands(node, "http://127.0.0.1:8772"))
-	require.NoError(t, SandStands(other, "http://127.0.0.1:8772"))
+	require.NoError(t, SandStands(node, "http://127.0.0.1:8772", ""))
+	require.NoError(t, SandStands(other, "http://127.0.0.1:8772", ""))
 }

@@ -363,7 +363,7 @@ func (s *QNTXServer) claudePart(named agentSpec, sent sigil.Sent, agent *rootAge
 				s.logger.Named("comet").Infow("An agent is given the ground mycelia put", "home", agent.home, "because", err.Error())
 				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 			}
-			if err := comet.SandStands(agent.home, reach); err != nil && !comet.Building(agent.home) {
+			if err := comet.SandStands(agent.home, reach, s.machineControlsAt()); err != nil && !comet.Building(agent.home) {
 				s.logger.Named("comet").Infow("An agent's ground is built again: its sand does not stand", "home", agent.home, "reach", reach, "because", err.Error())
 				s.cometHandler().Builder.GroundAgent(s.ctx, agent.home, reach, s.keepGroundReaching(reach), s.logger.Named("comet").Infow)
 			}

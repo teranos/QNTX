@@ -30,7 +30,7 @@ func (s *QNTXServer) HandleComet(w http.ResponseWriter, r *http.Request) {
 // cometHandler is package comet, answering in the node's JSON and building with the node's GitHub App and nix.
 func (s *QNTXServer) cometHandler() comet.Handler {
 	return comet.Handler{
-		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin, Put: s.groundPutAt()},
+		Builder: comet.Builder{Node: cometNode{s}, NixBin: nixBin, Put: s.groundPutAt(), Machine: s.machineControlsAt()},
 		Ctx:     s.ctx,
 		Refuse:  writeError,
 		Respond: func(w http.ResponseWriter, status int, data any) { respond(w, s.logger, status, data) },
@@ -65,6 +65,14 @@ func (s *QNTXServer) groundPutAt() string {
 		return ""
 	}
 	return s.deps.cfg.Agent.Ground
+}
+
+// 「[Fable 5.2] machineControlsAt is where am.toml says this machine keeps its controls, or empty.」
+func (s *QNTXServer) machineControlsAt() string {
+	if s.deps == nil || s.deps.cfg == nil {
+		return ""
+	}
+	return s.deps.cfg.Agent.Controls
 }
 
 // "AS AN A2A AGENT, IT ALSO NEEDS TO SHACKLE ITSELF UNDER GROUND"
@@ -134,7 +142,7 @@ func (s *QNTXServer) groundAgent(home string) {
 	// Its sand is built to reach the node at the agent's door, as its ground
 	// is: built to reach the node itself, what the ground says there is
 	// nobody's, and Lamplighter's ground say was answered 401.
-	if err := comet.SandStands(home, reach); err != nil {
+	if err := comet.SandStands(home, reach, s.machineControlsAt()); err != nil {
 		s.logger.Named("comet").Infow("An agent's ground is built again: its sand does not stand", "home", home, "because", err.Error())
 		build()
 		return

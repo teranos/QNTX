@@ -40,6 +40,13 @@ type Builder struct {
 	NixBin string
 	// 「[Fable 5.2] Put is where mycelia puts ground on this machine; empty, and the node builds it (put.go).」
 	Put string
+	// "we can maintain the pbt for the ground comets that impact this laptop on l"
+	// "another thing i want is that rituals run on the box from now on, not locally on my machine per se."
+	// 「[Fable 5.2] Machine is the directory this machine keeps its controls in, as am.toml names it: each pbt」
+	// 「[Fable 5.2] there is in the sand of an agent the node runs, as a comet carries its machine's. On t,」
+	// 「[Fable 5.2] 2026-12-24, the ritual t.sbvh.nl's controls declare was performed from a sand built by」
+	// 「[Fable 5.2] hand: the node's agent held grove's rituals and none of its own machine's.」
+	Machine string
 }
 
 // "one build at a time"
@@ -133,7 +140,13 @@ func machineSand(machine, named string) (map[string]string, error) {
 	if info.IsDir() {
 		return nil, errors.Newf("%s's controls/qntx.pbt is a directory, where the node is named in a file", named)
 	}
-	found, err := filepath.Glob(filepath.Join(machine, "controls", "*.pbt"))
+	return machinePbt(filepath.Join(machine, "controls"), named)
+}
+
+// 「[Fable 5.2] machinePbt is each pbt in controls, the directory named keeps its controls in, by the name」
+// 「[Fable 5.2] it lands under in ground's controls/local.」
+func machinePbt(controls, named string) (map[string]string, error) {
+	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
 	if err != nil {
 		return nil, errors.Wrapf(err, "the controls of %s were not listed", named)
 	}
