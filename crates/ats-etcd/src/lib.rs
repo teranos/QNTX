@@ -8,6 +8,7 @@
 
 pub mod error;
 pub mod keys;
+pub mod watch;
 
 #[cfg(feature = "ffi")]
 pub mod ffi;
@@ -23,6 +24,7 @@ use tokio::runtime::Runtime;
 
 pub use crate::error::{EtcdError, Result};
 pub use crate::keys::EtcdKeys;
+pub use crate::watch::EtcdWatch;
 
 type StoreResult<T> = std::result::Result<T, StoreError>;
 

@@ -20,6 +20,7 @@ import (
 	"github.com/teranos/QNTX/internal/measure"
 	plugingrpc "github.com/teranos/QNTX/plugin/grpc"
 	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
 )
 
 const (
@@ -43,8 +44,10 @@ type pulsePlugins struct {
 	machine string
 	says    func(machine string) (machineSaid, error)
 	needs   keepsNeeds
+	logger  *zap.SugaredLogger
 
 	mu        sync.Mutex
+	unread    string           // 「[Opus 5.6] why what the machine says was not read, as it was said last」
 	known     map[string]int64 // 「[Opus 5.5] what each needs, in bytes; 0 where no run told」
 	available map[string]int64 // 「[Opus 5.5] what was available as each was started」
 }
@@ -61,7 +64,7 @@ func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, er
 	if s.deps.cfg.Etcd.Endpoint == "" {
 		says = func(string) (machineSaid, error) { return machineSaid{}, nil }
 	}
-	plugins := &pulsePlugins{s: s, machine: machineName(), says: says, needs: s.nodeRecords(),
+	plugins := &pulsePlugins{s: s, machine: machineName(), says: says, needs: s.nodeRecords(), logger: s.logger,
 		known: map[string]int64{}, available: map[string]int64{}}
 	s.daemon.RunPlugins(plugins, plugins.overloaded)
 	if pm, err := s.getPluginManager(); err == nil {
@@ -69,12 +72,21 @@ func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, er
 	}
 }
 
-// 「[Opus 5.5] saysNow is what the machine says; nothing where that was not read, which」
-// 「[Opus 5.5] machineHoldsJobs says in the log.」
+// 「[Opus 5.5] saysNow is what the machine says; nothing where that was not read.」
+// 「[Opus 5.6] Which is said here, once, as machineHoldsJobs does: a watch that broke is told to」
+// 「[Opus 5.6] whoever looks first, and the next look watches again.」
 func (p *pulsePlugins) saysNow() machineSaid {
 	said, err := p.says(p.machine)
+	unread := ""
 	if err != nil {
-		return machineSaid{}
+		said, unread = machineSaid{}, err.Error()
+	}
+	p.mu.Lock()
+	changed := unread != p.unread
+	p.unread = unread
+	p.mu.Unlock()
+	if err != nil && changed {
+		p.logger.Errorw("What the machine says was not read, so Pulse runs plugins without it", "machine", p.machine, "error", err)
 	}
 	return said
 }

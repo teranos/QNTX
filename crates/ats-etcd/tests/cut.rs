@@ -5,25 +5,61 @@
 //! proxy here that cuts every connection it carries on cue.」
 
 use std::collections::HashMap;
-use std::io::copy;
+use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use ats::attestation::Attestation;
 use ats::storage::AttestationStore;
 use std::collections::BTreeMap;
 
-use ats_etcd::{EtcdKeys, EtcdStore};
+use ats_etcd::{EtcdKeys, EtcdStore, EtcdWatch};
 
 fn endpoint() -> String {
     std::env::var("QNTX_ETCD_ENDPOINT")
         .expect("QNTX_ETCD_ENDPOINT names no etcd; run under scripts/with-etcd.sh")
 }
 
+/// 「[Opus 5.6] What went over a way, both directions together: how many bytes, in how many pieces.」
+#[derive(Default)]
+struct Carried {
+    bytes: AtomicU64,
+    pieces: AtomicU64,
+}
+
+impl Carried {
+    fn so_far(&self) -> (u64, u64) {
+        (
+            self.bytes.load(Ordering::SeqCst),
+            self.pieces.load(Ordering::SeqCst),
+        )
+    }
+}
+
+/// 「[Opus 5.6] Carries what `from` says to `to`, and loses it once hushed.」
+fn carry(mut from: TcpStream, mut to: TcpStream, hushed: &AtomicBool, carried: &Carried) {
+    let mut said = [0; 16 * 1024];
+    while let Ok(n) = from.read(&mut said) {
+        if n == 0 {
+            break;
+        }
+        carried.bytes.fetch_add(n as u64, Ordering::SeqCst);
+        carried.pieces.fetch_add(1, Ordering::SeqCst);
+        if !hushed.load(Ordering::SeqCst) && to.write_all(&said[..n]).is_err() {
+            break;
+        }
+    }
+}
+
 /// 「[Opus 5.5] A proxy to etcd on a port of its own; cut shuts every connection it carries.」
+/// 「[Opus 5.6] hush leaves them open and carries nothing more, as a way that broke and said nothing.」
 struct Proxy {
     port: u16,
+    hushed: Arc<AtomicBool>,
+    carried: Arc<Carried>,
     live: Arc<Mutex<Vec<TcpStream>>>,
 }
 
@@ -34,6 +70,10 @@ impl Proxy {
         let port = listener.local_addr().unwrap().port();
         let live: Arc<Mutex<Vec<TcpStream>>> = Arc::default();
         let held = live.clone();
+        let hushed: Arc<AtomicBool> = Arc::default();
+        let hush = hushed.clone();
+        let carried: Arc<Carried> = Arc::default();
+        let count = carried.clone();
         thread::spawn(move || {
             for client in listener.incoming() {
                 let Ok(client) = client else { continue };
@@ -42,21 +82,27 @@ impl Proxy {
                 };
                 held.lock().unwrap().push(client.try_clone().unwrap());
                 held.lock().unwrap().push(server.try_clone().unwrap());
-                let (mut c1, mut s1) = (client.try_clone().unwrap(), server.try_clone().unwrap());
-                let (mut c2, mut s2) = (client, server);
-                thread::spawn(move || {
-                    copy(&mut c1, &mut s1).ok();
-                });
-                thread::spawn(move || {
-                    copy(&mut s2, &mut c2).ok();
-                });
+                let (c1, s1) = (client.try_clone().unwrap(), server.try_clone().unwrap());
+                let (up, down) = (hush.clone(), hush.clone());
+                let (upward, downward) = (count.clone(), count.clone());
+                thread::spawn(move || carry(c1, s1, &up, &upward));
+                thread::spawn(move || carry(server, client, &down, &downward));
             }
         });
-        Proxy { port, live }
+        Proxy {
+            port,
+            hushed,
+            carried,
+            live,
+        }
     }
 
     fn endpoint(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
+    }
+
+    fn hush(&self) {
+        self.hushed.store(true, Ordering::SeqCst);
     }
 
     fn cut(&self) {
@@ -107,4 +153,90 @@ fn keys_are_set_after_the_connection_was_cut() {
     keys.set(&two).unwrap();
     proxy.cut();
     assert_eq!(keys.held().unwrap(), two);
+}
+
+/// 「[Opus 5.6] How long it took until the watch said it is over, and its words.」
+fn over(watch: &EtcdWatch, within: Duration) -> (Duration, String) {
+    let begun = Instant::now();
+    loop {
+        match watch.now() {
+            Err(why) => return (begun.elapsed(), format!("{why:?}")),
+            Ok(held) => assert!(
+                begun.elapsed() < within,
+                "after {within:?} it still says {held:?}"
+            ),
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// 「[Opus 5.6] A watch whose way to etcd is gone does not go on saying what it heard last: cut, it is」
+/// 「[Opus 5.6] over at once; and where nothing says it broke, once a try of it was not answered.」
+#[test]
+fn a_watch_is_over_when_its_way_to_etcd_is() {
+    let at = format!("/cut-watch/{}/", std::process::id());
+    let mut keys = EtcdKeys::open(&endpoint(), &at).unwrap();
+    let one: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"1".to_vec())].into();
+    keys.set(&one).unwrap();
+    let key = format!("{at}a");
+
+    let proxy = Proxy::to(&endpoint());
+    let watch = EtcdWatch::open_as(&proxy.endpoint(), &key, None).unwrap();
+    assert_eq!(watch.now().unwrap().unwrap().0, b"1");
+    proxy.cut();
+    let (took, why) = over(&watch, Duration::from_secs(5));
+    println!("cut: over after {took:?}: {why}");
+    assert!(watch.now().is_err(), "over, it says something again");
+
+    let watch = EtcdWatch::open_as(&proxy.endpoint(), &key, None).unwrap();
+    proxy.hush();
+    let (took, why) = over(&watch, Duration::from_secs(20));
+    println!("hushed: over after {took:?}: {why}");
+    keys.set(&BTreeMap::new()).unwrap();
+}
+
+// "It's like our net in and out for QNTX is quite high, and i dont know what it's for when not a lot is being done."
+//
+/// 「[Opus 5.6] A node with no member of etcd beside it is told over the wire, and its way is tried over」
+/// 「[Opus 5.6] it too. Over the same 40 s: a read each second on one way, the watch alone on another,」
+/// 「[Opus 5.6] and mycelia putting what it may at most, once in 15 s (running.d, EVERY).」
+#[test]
+fn a_watch_carries_less_over_the_wire_than_the_reads_it_stands_for() {
+    let at = format!("/wire/{}/", std::process::id());
+    let mut keys = EtcdKeys::open(&endpoint(), &at).unwrap();
+    let mut says = |n: u8| {
+        let whole: BTreeMap<String, Vec<u8>> = [("a".to_string(), vec![b'0' + n; 600])].into();
+        keys.set(&whole).unwrap();
+    };
+    says(0);
+    let key = format!("{at}a");
+
+    let (asked, told) = (Proxy::to(&endpoint()), Proxy::to(&endpoint()));
+    let reading = EtcdKeys::open(&asked.endpoint(), &at).unwrap();
+    let watch = EtcdWatch::open_as(&told.endpoint(), &key, None).unwrap();
+    reading.read(std::slice::from_ref(&key)).unwrap();
+    thread::sleep(Duration::from_secs(1));
+
+    let (asked_before, told_before) = (asked.carried.so_far(), told.carried.so_far());
+    let begun = Instant::now();
+    for second in 0..40 {
+        if second % 15 == 5 {
+            says(1 + second / 15);
+        }
+        reading.read(std::slice::from_ref(&key)).unwrap();
+        thread::sleep(Duration::from_secs(u64::from(second) + 1).saturating_sub(begun.elapsed()));
+    }
+    let less = |after: (u64, u64), before: (u64, u64)| (after.0 - before.0, after.1 - before.1);
+    let asked = less(asked.carried.so_far(), asked_before);
+    let told = less(told.carried.so_far(), told_before);
+    println!(
+        "40 reads of 600 bytes: {} bytes in {} pieces",
+        asked.0, asked.1
+    );
+    println!(
+        "the watch, told 3 times: {} bytes in {} pieces",
+        told.0, told.1
+    );
+    assert_eq!(watch.now().unwrap().unwrap().0, vec![b'3'; 600]);
+    assert!(told.0 * 5 < asked.0 && told.1 * 5 < asked.1);
 }

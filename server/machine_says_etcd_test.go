@@ -71,7 +71,8 @@ func TestTheMachineIsAskedOfOnceHoweverOftenPulseLooks(t *testing.T) {
 func TestTheMachineChangesWhatItSaysAndPulseHasIt(t *testing.T) {
 	_, machine, puts := saysItself(t, straight)
 	says := machineSaysOfNode()
-	holds := machineHoldsJobs(machine, says, zap.NewNop().Sugar())
+	core, logged := observer.New(zapcore.ErrorLevel)
+	holds := machineHoldsJobs(machine, says, zap.New(core).Sugar())
 	comesTo := func(want string) {
 		t.Helper()
 		require.Eventually(t, func() bool { return holds() == want }, 10*time.Second, 20*time.Millisecond, "want held by %q", want)
@@ -88,6 +89,7 @@ func TestTheMachineChangesWhatItSaysAndPulseHasIt(t *testing.T) {
 	said, err := says(machine)
 	require.NoError(t, err)
 	require.Equal(t, machineSaid{}, said, "its lease ended, and it still says something")
+	require.Zero(t, logged.Len(), "it says nothing, which is no failure to read it: %v", logged.All())
 }
 
 // 「[Opus 5.6] wayTo is a way to etcd that can be cut, as a restart of etcd cuts it.」
