@@ -42,6 +42,12 @@ const (
 type machineSaid struct {
 	Says string `json:"says"`
 	Why  string `json:"why"`
+	// "so QNTX is given 5m at least to do things before it get's killed again."
+	//
+	// 「[Opus 5.6] What the machine says apart from its services being let be and what its mycelia puts」
+	// 「[Opus 5.6] (Ground-Institute/mycelia running.d); empty where it is the same.」
+	Itself    string `json:"itself"`
+	ItselfWhy string `json:"itself_why"`
 	// 「[Opus 5.5] What memory it could give without swapping, in bytes; 0 where it says none.」
 	MemAvailable int64 `json:"mem_available"`
 }
@@ -94,6 +100,15 @@ func machineName() string {
 // "that decides is th runner gets to do anything at all"
 // "so it should, based on Mycelia readings,"
 //
+// 「[Opus 5.6] forItsOwn is what the machine says to a node that has work of its own: that the node is」
+// 「[Opus 5.6] let be holds the work of others, and no job of the node.」
+func (s machineSaid) forItsOwn() machineSaid {
+	if s.Itself != "" {
+		s.Says, s.Why = s.Itself, s.ItselfWhy
+	}
+	return s
+}
+
 // 「[Opus 5.5] machineHoldsJobs is what Pulse asks before it takes a job. A machine that says nothing of」
 // 「[Opus 5.5] itself holds no job: a node whose machine has no mycelia works as it did. What was not」
 // 「[Opus 5.5] read is said once, and holds nothing either.」
@@ -112,7 +127,7 @@ func machineHoldsJobs(name string, says func(machine string) (machineSaid, error
 		if said.Says == "" {
 			return ""
 		}
-		if why := said.holds(); why != "" {
+		if why := said.forItsOwn().holds(); why != "" {
 			return name + " says " + why
 		}
 		return ""

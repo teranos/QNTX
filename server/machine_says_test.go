@@ -31,6 +31,9 @@ func TestPulseHoldsJobsOnWhatTheMachineSays(t *testing.T) {
 		{said: machineSaid{Says: "i am overloaded", Why: "work stands still for memory"}, want: "K says i am overloaded: work stands still for memory"},
 		{said: machineSaid{Says: "i am not ready for work", Why: "i am low on battery"}, want: "K says i am not ready for work: i am low on battery"},
 		{said: machineSaid{Says: "i am working", Why: "it builds"}, want: "K says i am working: it builds"},
+		// "so QNTX is given 5m at least to do things before it get's killed again."
+		{said: machineSaid{Says: "i am not ready for work", Why: "K has answered healthy for 21 s, and is let be until it has for 540 s", Itself: "I am ready for work"}},
+		{said: machineSaid{Says: "i am not ready for work", Why: "K is let be; its person is using it", Itself: "i am not ready for work", ItselfWhy: "its person is using it"}, want: "K says i am not ready for work: its person is using it"},
 		{},
 		{unread: errors.New("etcd did not answer")},
 	} {
