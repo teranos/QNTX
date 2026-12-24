@@ -99,10 +99,15 @@ func requireAxFinds(t *testing.T, landing *landed, u *namespaces.Universe) {
 type asksAfter struct {
 	parquetRecord
 	asked int
+	told  chan struct{}
 }
 
 func (r *asksAfter) afterSend(name string) error {
 	r.asked++
+	select {
+	case r.told <- struct{}{}:
+	default:
+	}
 	return r.parquetRecord.afterSend(name)
 }
 
@@ -131,6 +136,59 @@ func TestAClosingNamespaceSendsAndDoesNotCompact(t *testing.T) {
 
 	require.NoError(t, landing.CreateAttestation(says("AS-STAYS")))
 	require.NoError(t, sendAndCompact(landing, kept))
+	require.Equal(t, 1, kept.asked)
+}
+
+// "make sure QNTX can boot under a minute"
+//
+// 「[Opus 5.6] A namespace that opens has sent what it held, and whoever opened it did not wait for a」
+// 「[Opus 5.6] compaction: that comes once it has been open for a while.」
+func TestAnOpeningNamespaceSendsAndCompactsLater(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "qntx-operational.db")
+	store, err := duckdbcgo.NewDuckdbStore("file://"+filepath.Join(dir, "record"), "Pond")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, store.Close()) })
+	kept := &asksAfter{parquetRecord: parquetRecord{store}, told: make(chan struct{}, 1)}
+	says := func(id string) *types.As {
+		return &types.As{
+			ID: id, Subjects: []string{"pond"}, Predicates: []string{"ripples"}, Contexts: []string{"dawn"},
+			Actors: []string{"heron"}, Timestamp: time.Date(2026, 12, 24, 0, 23, 0, 0, time.UTC), Source: "test",
+		}
+	}
+
+	first, err := openLanding(dbPath, "Pond", kept)
+	require.NoError(t, err)
+	require.NoError(t, first.CreateAttestation(says("AS-SENT")))
+	require.NoError(t, sendLast(first, kept))
+	require.NoError(t, first.CreateAttestation(says("AS-LEFT")))
+	require.NoError(t, first.db.Close())
+	require.NoError(t, first.Close())
+
+	again, err := openLanding(dbPath, "Pond", kept)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, again.db.Close())
+		require.NoError(t, again.Close())
+	})
+	count, err := kept.FileCount()
+	require.NoError(t, err)
+	require.Equal(t, 2, count, "what was left as it closed was not sent as it opened")
+	require.Zero(t, kept.asked, "whoever opened the namespace waited for a compaction")
+
+	was := compactAfterOpen
+	compactAfterOpen = time.Millisecond
+	t.Cleanup(func() { compactAfterOpen = was })
+	running, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go sendEvery(running, again, kept, "Pond", done)
+	select {
+	case <-kept.told:
+	case <-time.After(30 * time.Second):
+		t.Fatal("a namespace that stays open was never compacted")
+	}
+	stop()
+	<-done
 	require.Equal(t, 1, kept.asked)
 }
 
