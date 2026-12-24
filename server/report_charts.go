@@ -14,9 +14,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// The weekly mail's three chronographs, as chronograph's chart() takes each
-// (teranos/chronograph), drawn as a picture by the chronopy plugin: pyre with
-// chronograph inside.
+// 「[Fable 5.2] The weekly mail's three chronographs, as chronograph's chart() takes each」
+// 「[Fable 5.2] (teranos/chronograph), drawn as a picture by the chronopy plugin: pyre with」
+// 「[Fable 5.2] chronograph inside.」
 //
 // "all of this is much better doable using a teranos/chronograph svg"
 //
@@ -36,7 +36,7 @@ const (
 	chartRed    = "239,68,68"
 	chartGrey   = "212,212,212"
 
-	// A start is coloured by the boot Sentry holds within this of it.
+	// 「[Fable 5.2] A start is coloured by the boot Sentry holds within this of it.」
 	bootNear = time.Minute
 
 	loadTitle = "CPU, memory and swap, with restarts and downtime"
@@ -44,10 +44,10 @@ const (
 	netTitle  = "Network and query time"
 )
 
-// chartDrawer draws one chart as a PNG.
+// 「[Fable 5.2] chartDrawer draws one chart as a PNG.」
 type chartDrawer func(ctx context.Context, chart map[string]any) ([]byte, error)
 
-// drawChart asks the chronopy plugin for a chart's picture.
+// 「[Fable 5.2] drawChart asks the chronopy plugin for a chart's picture.」
 func (s *QNTXServer) drawChart(ctx context.Context, chart map[string]any) ([]byte, error) {
 	body, err := json.Marshal(chart)
 	if err != nil {
@@ -74,8 +74,8 @@ func (s *QNTXServer) drawChart(ctx context.Context, chart map[string]any) ([]byt
 	return resp.Body, nil
 }
 
-// reportChart is one chronograph of the mail: what chart() is handed, and what
-// is said under it in plain words. A chart with nothing to draw has no chart.
+// 「[Fable 5.2] reportChart is one chronograph of the mail: what chart() is handed, and what」
+// 「[Fable 5.2] is said under it in plain words. A chart with nothing to draw has no chart.」
 type reportChart struct {
 	id    string
 	title string
@@ -87,8 +87,8 @@ func (r Report) charts(background string) []reportChart {
 	return []reportChart{r.loadChart(background), r.madeChart(background), r.netChart(background)}
 }
 
-// chartOf is what every chart of the mail is handed: the week, three hours a
-// bin, a label a day, in the zone the mail names.
+// 「[Fable 5.2] chartOf is what every chart of the mail is handed: the week, three hours a」
+// 「[Fable 5.2] bin, a label a day, in the zone the mail names.」
 func (r Report) chartOf(title, unit string, events [][]any, background string) map[string]any {
 	return map[string]any{
 		"events":     events,
@@ -124,7 +124,7 @@ func (r Report) loadChart(background string) reportChart {
 	boots := r.Boots
 	switch {
 	case r.SentryErr != "":
-		// Why Sentry was not asked is said once, here, and not under every chart it would have filled.
+		// 「[Fable 5.2] Why Sentry was not asked is said once, here, and not under every chart it would have filled.」
 		c.said = append(c.said, "CPU, memory, swap, how long each boot took, downtime, the network and the queries are not in this mail: "+r.SentryErr)
 	default:
 		if r.Load.Err != "" {
@@ -181,9 +181,9 @@ func (r Report) loadChart(background string) reportChart {
 	return c
 }
 
-// bootsOf is how long the boot of each start took, in seconds: the boot Sentry
-// holds nearest the start and within a minute of it, each boot one start's.
-// A start Sentry holds no boot of has none.
+// 「[Fable 5.2] bootsOf is how long the boot of each start took, in seconds: the boot Sentry」
+// 「[Fable 5.2] holds nearest the start and within a minute of it, each boot one start's.」
+// 「[Fable 5.2] A start Sentry holds no boot of has none.」
 func bootsOf(starts []time.Time, boots []bootTook) []*float64 {
 	took := make([]*float64, len(starts))
 	taken := make([]bool, len(boots))
@@ -209,7 +209,7 @@ func bootsOf(starts []time.Time, boots []bootTook) []*float64 {
 //
 // "but dont fucking delete iyt"
 //
-// A line a namespace, the busiest first.
+// 「[Fable 5.2] A line a namespace, the busiest first.」
 func (r Report) madeChart(background string) reportChart {
 	c := reportChart{id: "made", title: madeTitle}
 	if r.MadeErr != "" {
@@ -241,19 +241,19 @@ func (r Report) madeChart(background string) reportChart {
 
 // "they become one chronograph over the week"
 //
-// The network as lines, and under them, on the same week, a mark for each
-// query as tall as it took.
+// 「[Fable 5.2] The network as lines, and under them, on the same week, a mark for each」
+// 「[Fable 5.2] query as tall as it took.」
 func (r Report) netChart(background string) reportChart {
 	c := reportChart{id: "net", title: netTitle}
 	if r.SentryErr != "" {
-		// Said once, under the first chart.
+		// 「[Fable 5.2] Said once, under the first chart.」
 		return c
 	}
 	events := [][]any{}
 	if r.Load.Err != "" {
 		c.said = append(c.said, "The network is not in this chart: "+r.Load.Err)
 	}
-	// Sentry holds bytes a second.
+	// 「[Fable 5.2] Sentry holds bytes a second.」
 	events = eventsOf(events, "net in", r.Load.NetIn, 1000)
 	events = eventsOf(events, "net out", r.Load.NetOut, 1000)
 	switch {
