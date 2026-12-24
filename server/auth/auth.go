@@ -479,6 +479,17 @@ func (h *Handler) admissionOf(p Presented) (Admission, bool) {
 			if minted && !client.Node {
 				return h.admittedAsConnector(*grant), true
 			}
+			// "laye owns identity, laye owns login, laye owns A2A"
+			// "this is what i was trying to make easier in a way."
+			//
+			// 「[Fable 5.2] A connector the issuer keeps itself was minted by nobody here. The」
+			// 「[Fable 5.2] issuer says it is one, and it is admitted as one: at CONNECTOR, in」
+			// 「[Fable 5.2] the namespace the issuer names, reaching what the lines grant its」
+			// 「[Fable 5.2] label. Taken at its word this only narrows: without it the same」
+			// 「[Fable 5.2] token is the person.」
+			if !minted && grant.ConnectorAtIssuer {
+				return h.admittedAsConnector(*grant), true
+			}
 			return h.admittedAsThePerson(*grant), true
 		}
 		// 「[Opus 5.5] A token holds roles by its label, its name.」
