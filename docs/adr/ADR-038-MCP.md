@@ -57,9 +57,23 @@ QNTX serves MCP through [`github.com/modelcontextprotocol/go-sdk`](https://githu
 
 "I actually think this part should be split up into, Node MCP server and Namespace MCP server's"
 
-> The node's MCP server is `/mcp`, and a namespace's is `/mcp/<namespace>`, as A2A's node is `/a2a/` and a namespace's agent `/a2a/<tenant>/`.
+"they are indeed publicly accessible, but"
 
-> A connector answers at the server of the namespace its client was minted in, and anywhere else is refused with where its own is. Anyone else is the node's.
+"there is like a misunderstanding in the code, they aren't like things that are part of every MCP ever"
+
+"a plugin exposes a signum, and that plugin is a connector to something,"
+
+"you would expect it's signum to be the only real authority on what goes in there."
+
+"similarily, I would expect the same for any other plugin."
+
+"so everything is its own capability in a more truer sense  of the word"
+
+> 「[Fable 5.2] The node's MCP server is `/mcp`, and a signum's is `/mcp/<signum>`.」
+
+> 「[Fable 5.2] A signum's server holds that signum's sigils and nothing beside them: no other signum's, and no route's.」
+
+> 「[Fable 5.2] A connector answers at a signum's server and is refused at the node's. Anyone else is the node's.」
 
 "i wish it was easier to find out, when logged in, what the mcp url is."
 

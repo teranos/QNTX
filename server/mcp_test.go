@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -309,21 +310,56 @@ func mcpAskedAs(admitted auth.Admission, path string) *httptest.ResponseRecorder
 	return w
 }
 
-// "I actually think this part should be split up into, Node MCP server and Namespace MCP server's"
+// "similarily, I would expect the same for any other plugin."
 //
-// A connector answers at the MCP server of the namespace its client was minted
-// in, and the refusal anywhere else says where that is.
-func TestAConnectorAnswersAtItsNamespacesMCPServer(t *testing.T) {
+// 「[Fable 5.2] A connector answers at a signum's MCP server, whatever namespace its client」
+// 「[Fable 5.2] names, and the node's server is not a connector's.」
+func TestAConnectorAnswersAtASignumsMCPServer(t *testing.T) {
 	connector := auth.Admitted(auth.LevelConnector, "Clean")
 	connector.ClientDID = "did:key:zconnector"
 
-	at := mcpAskedAs(connector, "/mcp/Clean")
-	assert.NotEqual(t, http.StatusNotFound, at.Code, at.Body.String())
-	for _, elsewhere := range []string{"/mcp", "/mcp/", "/mcp/default"} {
-		refused := mcpAskedAs(connector, elsewhere)
-		assert.Equal(t, http.StatusNotFound, refused.Code, elsewhere)
-		assert.Contains(t, refused.Body.String(), "/mcp/Clean", elsewhere)
+	for _, signums := range []string{"/mcp/cleanAPI", "/mcp/datapunt", "/mcp/Clean"} {
+		at := mcpAskedAs(connector, signums)
+		assert.NotEqual(t, http.StatusNotFound, at.Code, signums+": "+at.Body.String())
+		assert.NotEqual(t, http.StatusForbidden, at.Code, signums+": "+at.Body.String())
 	}
+	for _, theNodes := range []string{"/mcp", "/mcp/"} {
+		refused := mcpAskedAs(connector, theNodes)
+		assert.Equal(t, http.StatusNotFound, refused.Code, theNodes)
+		assert.Contains(t, refused.Body.String(), "a connector answers at a signum's MCP server", theNodes)
+	}
+}
+
+// "a plugin exposes a signum, and that plugin is a connector to something,"
+// "you would expect it's signum to be the only real authority on what goes in there."
+// "they aren't like things that are part of every MCP ever"
+func TestASignumIsItsOwnMCP(t *testing.T) {
+	srv := servedForTest(t)
+	offeredAt := func(path string, admitted auth.Admission) []string {
+		asked := httptest.NewRequest(http.MethodPost, path, nil)
+		asked = asked.WithContext(auth.WithAdmission(asked.Context(), admitted))
+		var names []string
+		for _, tool := range toolsOfferedFor(t, srv, asked) {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+	reachingAll := auth.Admitted(auth.LevelRoot)
+
+	theNodes := offeredAt("/mcp/", reachingAll)
+	assert.True(t, slices.ContainsFunc(theNodes, func(name string) bool { return strings.HasPrefix(name, "i_") }),
+		"the node's server lost the signum i")
+	assert.True(t, slices.ContainsFunc(theNodes, func(name string) bool { return strings.HasPrefix(name, "http_") }),
+		"the node's server lost its routes")
+
+	staands := offeredAt("/mcp/staands", reachingAll)
+	require.NotEmpty(t, staands, "the signum staands' own server holds nothing of it")
+	for _, name := range staands {
+		assert.True(t, strings.HasPrefix(name, "staands_"), name+" is not staands', and is in staands' MCP")
+	}
+
+	assert.Empty(t, offeredAt("/mcp/no-signum-is-named-this", reachingAll),
+		"a server no signum is named by holds something")
 }
 
 // The node's MCP server is /mcp, for every caller that is no connector, as before.
