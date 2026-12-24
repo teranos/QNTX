@@ -11,13 +11,13 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// The weekly report as a mail (ADR-042): the node under its own name, then its
-// week as three chronographs, each a picture the html shows inline. A mail
-// shows no SVG. The text beside it names the charts and says what is not in
-// them: a chart has no text to be.
+// 「[Fable 5.2] The weekly report as a mail (ADR-042): the node under its own name, then its」
+// 「[Fable 5.2] week as three chronographs, each a picture the html shows inline. A mail」
+// 「[Fable 5.2] shows no SVG. The text beside it names the charts and says what is not in」
+// 「[Fable 5.2] them: a chart has no text to be.」
 
-// renderReport is the mail the report is sent as. A chart that is not drawn
-// says why where it would have stood, and the mail still goes out.
+// 「[Fable 5.2] renderReport is the mail the report is sent as. A chart that is not drawn」
+// 「[Fable 5.2] says why where it would have stood, and the mail still goes out.」
 func renderReport(ctx context.Context, r Report, draw chartDrawer) (services.NodeMail, error) {
 	ink, err := services.MailGraphColours()
 	if err != nil {
@@ -40,7 +40,7 @@ func renderReport(ctx context.Context, r Report, draw chartDrawer) (services.Nod
 				c.chart = nil
 			} else {
 				images = append(images, services.InlineImage{ContentID: c.id, ContentType: "image/png", FileName: c.id + ".png", Data: picture})
-				// The picture carries its own title.
+				// 「[Fable 5.2] The picture carries its own title.」
 				section.Headless = true
 				section.HTML = fmt.Sprintf(`<img src="cid:%s" width="%d" height="%d" alt="%s" style="display:block;width:100%%;max-width:%dpx;height:auto;margin:0 0 4px">`,
 					c.id, chartWidth, height, c.title, chartWidth)
@@ -67,8 +67,8 @@ func renderReport(ctx context.Context, r Report, draw chartDrawer) (services.Nod
 	}, nil
 }
 
-// pictureOf is a chart drawn, and how tall the mail shows it at the width it
-// shows every chart. What came back is read as the PNG it has to be.
+// 「[Fable 5.2] pictureOf is a chart drawn, and how tall the mail shows it at the width it」
+// 「[Fable 5.2] shows every chart. What came back is read as the PNG it has to be.」
 func pictureOf(ctx context.Context, draw chartDrawer, chart map[string]any) ([]byte, int, error) {
 	picture, err := draw(ctx, chart)
 	if err != nil {
@@ -114,8 +114,8 @@ func linkedSections(parts []linkedPart) []services.MailSection {
 	return sections
 }
 
-// renderReportText is the mail for a client that shows no html: which charts
-// the html holds, what is not in them, and what the linked subsystems said.
+// 「[Fable 5.2] renderReportText is the mail for a client that shows no html: which charts」
+// 「[Fable 5.2] the html holds, what is not in them, and what the linked subsystems said.」
 func renderReportText(title string, r Report, charts []reportChart) string {
 	var b strings.Builder
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
