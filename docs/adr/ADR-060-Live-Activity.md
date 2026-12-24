@@ -3,7 +3,7 @@
 Date: 2026-11-14
 Status: Decided, mostly implemented. Next up is [iOS Widgets](https://github.com/teranos/ios-common/blob/main/iOS%20Widgets.md)
 
-「[Opus 5.5] What waits on a person is a Live Activity」
+What waits on a person is a Live Activity
 "the magic island on iPhone and OSX"
 
 ## The rule
