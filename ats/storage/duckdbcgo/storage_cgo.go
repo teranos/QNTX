@@ -398,6 +398,59 @@ func (s *DuckdbStore) Compact() (files int, bytes uint64, err error) {
 	return int(result.files), uint64(result.bytes), nil
 }
 
+// 「[Opus 5.6] Files is the Parquet files the namespace holds, by path (storage.FiledRecord).」
+func (s *DuckdbStore) Files() ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return filesFrom(C.duckdb_storage_files((*C.DuckdbStore)(s.ptr)), "duckdb file listing failed")
+}
+
+// 「[Opus 5.6] HeldFiles is those of them the landing file holds every row of (storage.FiledRecord).」
+func (s *DuckdbStore) HeldFiles() ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return filesFrom(C.duckdb_storage_held_files((*C.DuckdbStore)(s.ptr)), "duckdb did not say which files are held")
+}
+
+// 「[Opus 5.6] HoldFiles says which those are (storage.FiledRecord).」
+func (s *DuckdbStore) HoldFiles(files []string) error {
+	if files == nil {
+		files = []string{}
+	}
+	named, err := json.Marshal(files)
+	if err != nil {
+		return errors.Wrapf(err, "failed to marshal the paths of %d files", len(files))
+	}
+	cNamed := C.CString(string(named))
+	defer C.free(unsafe.Pointer(cNamed))
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	result := C.duckdb_storage_hold_files((*C.DuckdbStore)(s.ptr), cNamed)
+	defer C.duckdb_storage_result_free(result)
+	if !result.success {
+		return failed(result.error_msg, "duckdb did not take the paths of %d files", len(files))
+	}
+	return nil
+}
+
+func filesFrom(result C.FilesResultC, whenFailed string) ([]string, error) {
+	defer C.duckdb_files_result_free(result)
+
+	if !result.success {
+		return nil, failed(result.error_msg, whenFailed)
+	}
+	raw := C.GoString(result.files_json)
+	var files []string
+	if err := json.Unmarshal([]byte(raw), &files); err != nil {
+		return nil, errors.Wrapf(err, "the store's file paths are %d bytes and did not parse", len(raw))
+	}
+	return files, nil
+}
+
 // Asked is one reader, one kind of request, and how many of them the store
 // has made of its location. Of is the name make parity gives the same thing,
 // so a row here and a row there are about one subject.

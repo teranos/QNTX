@@ -114,7 +114,13 @@ func (t tracing) Keys() []string {
 
 // 「[Opus 5.6] Open puts the node on the NATS at url under did, signing with key. A NATS that is off is」
 // 「[Opus 5.6] dialed again until it answers: a node starts without it.」
+//
+// 「[Opus 5.6] An address with a user or a password in it is refused: the node has its key, and what it」
+// 「[Opus 5.6] says of the address would say those.」
 func Open(url, did string, key ed25519.PrivateKey, logger *zap.SugaredLogger) (*Link, error) {
+	if strings.Contains(url, "@") {
+		return nil, errors.New("[nats] url in am.toml holds a user or a password: a node is on NATS under its own key, so name the address alone")
+	}
 	public, ok := key.Public().(ed25519.PublicKey)
 	if !ok {
 		return nil, errors.New("the node's key holds no public half")

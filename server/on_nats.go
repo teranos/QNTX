@@ -18,12 +18,12 @@ func (s *QNTXServer) goOnNATS(served http.Handler) error {
 		return nil
 	}
 	if s.nodeDID == nil {
-		return errors.Newf("am.toml names NATS at %s, and this node has no key to be there under", url)
+		return errors.New("am.toml names a NATS, and this node has no key to be there under")
 	}
 	// 「[Opus 5.6] A node without a login takes everybody at its loopback for ROOT, and on NATS it would」
 	// 「[Opus 5.6] take everybody there for ROOT.」
 	if !s.authEnabled {
-		return errors.Newf("am.toml names NATS at %s, and this node asks nobody who they are (auth.enabled = false)", url)
+		return errors.New("am.toml names a NATS, and this node asks nobody who they are (auth.enabled = false)")
 	}
 	link, err := overnats.Open(url, s.nodeDID.DID, s.nodeDID.PrivateKey, s.logger)
 	if err != nil {

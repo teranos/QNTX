@@ -216,6 +216,16 @@ func TestANodeWhoseNATSIsOffAsksNobody(t *testing.T) {
 	assert.Less(t, time.Since(began), 5*time.Second)
 }
 
+// 「[Opus 5.6] A password in the address is refused, and is not in what is said of it.」
+func TestAnAddressWithAPasswordIsRefusedWithoutSayingIt(t *testing.T) {
+	did, key := aKey(1)
+	for _, url := range []string{"nats://heron:pondwater@127.0.0.1:4222", "nats://pondwater@127.0.0.1:4222"} {
+		_, err := Open(url, did, key, zap.NewNop().Sugar())
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "pondwater")
+	}
+}
+
 // 「[Opus 5.6] A node its NATS does not let in says why, once, and is on it as soon as it is let in.」
 func TestANodeNATSTurnsAwaySaysSoOnceAndGoesOnTrying(t *testing.T) {
 	_, known := aKey(1)

@@ -297,6 +297,7 @@ type landed struct {
 	db     *sql.DB
 	name   string
 	sent   storage.FileSentMark
+	files  storage.FilesMark
 	unsent atomic.Int64
 	// 「[Opus 5.5] filled is told once a file's worth waits unsent (storage.SendBatch).」
 	//
@@ -383,6 +384,17 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		return nil, err
 	}
 
+	filed, inFiles := record.(storage.FiledRecord)
+	if inFiles {
+		held, err := landing.files.Read()
+		if err != nil {
+			return fail(errors.Wrapf(err, "the landing file of %s could not say which files it holds", name))
+		}
+		if err := filed.HoldFiles(held); err != nil {
+			return fail(errors.Wrapf(err, "the record of %s did not take which files are held", name))
+		}
+	}
+
 	_, hasSent, err := landing.sent.Read()
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not read its send mark", name))
@@ -406,6 +418,9 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not take in its record", name))
 	}
+	if err := keepHeldFiles(landing, record); err != nil {
+		return fail(err)
+	}
 	elapsed := time.Since(started)
 	logger.Logger.Infow("Namespace taken in from the record",
 		"namespace", name,
@@ -414,6 +429,8 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		"since", took.Since.UTC().Format(time.RFC3339Nano),
 		"found", took.Found,
 		"taken_in", took.TakenIn,
+		"files", took.Files,
+		"news", took.News,
 		"took", elapsed,
 	)
 	whole := measure.String(measure.AttrWhole, strconv.FormatBool(took.Whole))
@@ -452,7 +469,7 @@ func openLandingFile(dbPath, name string) (*landed, error) {
 	}
 	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	db.SetMaxOpenConns(4)
-	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}, filled: make(chan struct{}, 1)}, nil
+	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}, files: storage.FilesMark{Path: path + ".files"}, filled: make(chan struct{}, 1)}, nil
 }
 
 // WALCheckpoint checkpoints the operational db and every landing file, each by
@@ -709,7 +726,7 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	}
 	compactOnce := func() {
 		defer sacred.Said("parquet.compact." + name)
-		if err := record.afterSend(name); err != nil {
+		if err := compact(landing, record); err != nil {
 			logger.Logger.Errorw("The record did not compact after its namespace opened", "store", name, "error", err)
 		}
 	}
@@ -737,7 +754,29 @@ func sendAndCompact(landing *landed, record record) error {
 	if err != nil || sent == 0 {
 		return err
 	}
-	return record.afterSend(landing.name)
+	return compact(landing, record)
+}
+
+// 「[Opus 5.6] compact lets the record do what it does after a send, and keeps which files are held after it.」
+func compact(landing *landed, record record) error {
+	if err := record.afterSend(landing.name); err != nil {
+		return err
+	}
+	return keepHeldFiles(landing, record)
+}
+
+// 「[Opus 5.6] keepHeldFiles writes which of the record's files the landing file holds whole, for the next」
+// 「[Opus 5.6] open. A node that stops before it is written reads the record then, as it did every time.」
+func keepHeldFiles(landing *landed, record record) error {
+	filed, inFiles := record.(storage.FiledRecord)
+	if !inFiles {
+		return nil
+	}
+	held, err := filed.HeldFiles()
+	if err != nil {
+		return errors.Wrapf(err, "the record of %s did not say which files are held", landing.name)
+	}
+	return landing.files.Write(held)
 }
 
 // 「[Opus 5.5] sendLast sends and compacts nothing: the send of a namespace that closes, and of a file's worth waiting.」
@@ -764,7 +803,7 @@ func sendWhatWaits(landing *landed, record record) (int, error) {
 	logger.Logger.Infow("Sent to the record", "store", name, "record", record.what(), "rows", sent, "took", took)
 	measure.Took(measure.StoreSent, took, store)
 	measure.Sized(measure.StoreSentRows, sent, store)
-	return sent, nil
+	return sent, keepHeldFiles(landing, record)
 }
 
 // parquetRecord is Parquet at the node's location.
