@@ -69,7 +69,7 @@ fn what_did_not_change_is_not_put_again() {
     assert_eq!(keys.revision_of("a").unwrap(), first);
 }
 
-/// 「[Opus 5.5] What a prefix holds is read a key at a time: six values of 900 KB are
+/// 「[Opus 5.6] What a prefix holds is read in as many answers as it takes: six values of 900 KB are」
 /// 「[Opus 5.5] past the 4 MiB one gRPC answer may carry, and set and held still work,」
 /// 「[Opus 5.5] the delete among them (CodeRabbit on #1768).」」
 #[test]
