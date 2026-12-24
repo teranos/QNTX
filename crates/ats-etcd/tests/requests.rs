@@ -16,8 +16,8 @@ fn endpoint() -> String {
         .expect("QNTX_ETCD_ENDPOINT names no etcd; run under scripts/with-etcd.sh")
 }
 
-/// 「[Opus 5.6] The Range and Txn requests etcd says it has begun.」
-fn requests() -> u64 {
+/// 「[Opus 5.6] What etcd counts of itself, as it says it now.」
+fn metrics() -> String {
     let at = endpoint();
     let at = at.trim_start_matches("http://");
     let mut to = TcpStream::connect(at).unwrap();
@@ -28,21 +28,38 @@ fn requests() -> u64 {
     .unwrap();
     let mut said = String::new();
     to.read_to_string(&mut said).unwrap();
-    let counted: Vec<u64> = said
-        .lines()
-        .filter(|l| l.starts_with("grpc_server_started_total{"))
-        .filter(|l| {
-            l.contains("grpc_method=\"Range\",grpc_service=\"etcdserverpb.KV\"")
-                || l.contains("grpc_method=\"Txn\",grpc_service=\"etcdserverpb.KV\"")
+    said
+}
+
+/// 「[Opus 5.6] The one number under `name` whose labels hold `of`; None where etcd has counted none yet.」
+fn counted(said: &str, name: &str, of: &str) -> Option<u64> {
+    said.lines()
+        .filter(|line| line.split(['{', ' ']).next() == Some(name) && line.contains(of))
+        .map(|line| line.rsplit(' ').next().unwrap().parse::<f64>().unwrap() as u64)
+        .next()
+}
+
+/// 「[Opus 5.6] The Range and Txn requests etcd says it has begun.」
+fn requests() -> u64 {
+    let said = metrics();
+    ["Range", "Txn"]
+        .map(|method| {
+            let of = format!("grpc_method=\"{method}\",grpc_service=\"etcdserverpb.KV\"");
+            counted(&said, "grpc_server_started_total", &of).expect("etcd counts it from its start")
         })
-        .map(|l| l.rsplit(' ').next().unwrap().parse().unwrap())
-        .collect();
-    assert_eq!(
-        counted.len(),
-        2,
-        "etcd's metrics do not count both:\n{said}"
-    );
-    counted.iter().sum()
+        .iter()
+        .sum()
+}
+
+/// 「[Opus 5.6] What was put through raft: written to every member's log.」
+fn proposals() -> u64 {
+    counted(&metrics(), "etcd_server_proposals_committed_total", "").unwrap()
+}
+
+/// 「[Opus 5.6] The transactions etcd answered as reads.」
+fn read_only_transactions() -> u64 {
+    let of = "success=\"true\",type=\"ReadonlyTxn\"";
+    counted(&metrics(), "etcd_server_request_duration_seconds_count", of).unwrap_or(0)
 }
 
 fn costs<T>(what: impl FnOnce() -> T) -> (T, u64) {
@@ -77,6 +94,8 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     }
     assert_eq!(asked, 1, "22 keys by name, and one etcd does not hold");
 
+    nothing_read_is_written(&keys, &named);
+
     let (none, asked) = costs(|| keys.read(&[]).unwrap());
     assert!(none.is_empty());
     assert_eq!(asked, 0, "no key");
@@ -103,6 +122,48 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     assert_eq!(read.len(), 6);
     assert!(read.values().all(|(value, _)| value.len() == 900_000));
 
+    a_write_is_written(&mut keys);
     keys.set(&BTreeMap::new()).unwrap();
     assert!(keys.held().unwrap().is_empty());
+}
+
+/// 「[Opus 5.6] A transaction etcd puts through raft is a write to every member's log, which costs more」
+/// 「[Opus 5.6] than the reads it stands for. One of gets alone is not (etcd 3.7.3, v3_server.go, Txn).」
+fn nothing_read_is_written(keys: &EtcdKeys, named: &[String]) {
+    const TIMES: u64 = 10;
+    let before = read_only_transactions();
+    keys.read(named).unwrap();
+    assert_eq!(
+        read_only_transactions() - before,
+        1,
+        "etcd took it as a read"
+    );
+
+    // 「[Opus 5.6] A lease another test left can end meanwhile, and that is written; and etcd counts a」
+    // 「[Opus 5.6] write a moment after it answered it. Neither is there each time, a read's own would be.」
+    let mut moved = Vec::new();
+    for _ in 0..5 {
+        let before = proposals();
+        for _ in 0..TIMES {
+            keys.held().unwrap();
+            keys.read(named).unwrap();
+        }
+        moved.push(proposals() - before);
+        if moved.last() == Some(&0) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    panic!("ten of held() and of read() were written to raft's log each time: {moved:?}");
+}
+
+/// 「[Opus 5.6] The same count does move for a write, so its standing still says something.」
+fn a_write_is_written(keys: &mut EtcdKeys) {
+    let before = proposals();
+    for i in 0..10 {
+        keys.set(&BTreeMap::from([("000".to_string(), vec![b'a' + i])]))
+            .unwrap();
+    }
+    let moved = proposals() - before;
+    assert!(moved >= 9, "ten writes moved it by {moved}");
 }
