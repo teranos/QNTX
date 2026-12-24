@@ -46,7 +46,7 @@ location = "s3://bucket/prefix"
 
 A record of what is being merged is written first and removed last. The merged file then decides what an interrupted run left behind: absent, the sources are still the whole store; whole, its rows are held twice and the sources go; partial, it goes. The next open reads the record and finishes accordingly, holding every row throughout.
 
-"Software needs to be more lean, more based on what is actually happening." A file larger than all the others together is left out of a merge until they have grown to its size: on 2026-12-24 q read and wrote 637 MB to take in sixteen small files. A file is rewritten until it reaches 1 GB. Apache Parquet's own recommendation is a 1 GB row group and one row group per file; DuckDB's is 100 MB to 10 GB per file. At 1 GB the whole-rewrite stops being the obvious answer, and a second ADR answers it then.
+「[Opus 5.6] "Software needs to be more lean, more based on what is actually happening." A file larger than all the others together is left out of a merge until they have grown to its size: on 2026-12-24 q read and wrote 637 MB to take in sixteen small files. A file is rewritten until it reaches 1 GB. Apache Parquet's own recommendation is a 1 GB row group and one row group per file; DuckDB's is 100 MB to 10 GB per file. At 1 GB the whole-rewrite stops being the obvious answer, and a second ADR answers it then.」
 
 Multi-value fields (`subjects`, `predicates`, `contexts`, `actors`) store as Parquet `LIST<VARCHAR>` — a native DuckDB type that round-trips through Parquet's `LIST` logical type. Reads run through DuckDB's `read_parquet(...)`; predicates push down through Parquet row-group statistics.
 
