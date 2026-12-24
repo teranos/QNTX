@@ -60,21 +60,32 @@ func TestWhatAConnectorSaysToTheNodeAgentIsCollected(t *testing.T) {
 	assert.False(t, s.collectsFor(&rootAgent{}, httptest.NewRequest("POST", "/api/agent/say", nil)), "an agent that is not the Node Agent")
 }
 
-// 「[Fable 5.2] What waits is released, held, put off, canceled and edited by a person in」
-// 「[Fable 5.2] their own session. Through a connector each press is refused, whoever」
-// 「[Fable 5.2] signed the connector in.」
-func TestAConnectorPressesNothingOfWhatWaits(t *testing.T) {
+// "Then I think connector originated release is fine to have, because this isn’t a session and it has no name"
+//
+// 「[Fable 5.2] What waits is released through a connector. It is held, put off, canceled」
+// 「[Fable 5.2] and edited by a person in their own session: through a connector each of」
+// 「[Fable 5.2] those is refused, whoever signed the connector in.」
+func TestAConnectorReleasesWhatWaitsAndPressesNothingElse(t *testing.T) {
 	connector := auth.Admission{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"}
 	r := httptest.NewRequest("POST", "/api/collected/release", nil)
 	r = r.WithContext(auth.WithAdmission(r.Context(), connector))
 	asConnector := sigil.WithCaller(r.Context(), r)
-	for _, press := range []string{"hold", "release", "later", "cancel", "edit"} {
+	assert.Nil(t, aPersonsToSay(asConnector, "release"), "a connector's release was refused")
+	assert.Equal(t, "did:key:token", throughConnector(asConnector), "the release is logged as its connector's")
+	for _, press := range []string{"hold", "later", "cancel", "edit"} {
 		refused := aPersonsToSay(asConnector, press)
 		require.NotNil(t, refused, "a connector's %s was let through", press)
 		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), press)
-		assert.Contains(t, refused.GetSays(), governance.Say("collected-through-a-connector", "does", press), press)
+		said := governance.Say("collected-is-a-persons-to-say-in", "does", press)
+		require.NotEmpty(t, said, press)
+		assert.Equal(t, said, refused.GetSays(), press)
 	}
 	assert.Nil(t, aPersonsToSay(asAPerson(), "release"), "a person's own press was refused")
+	assert.Empty(t, throughConnector(asAPerson()), "a person's own press is no connector's")
+	// An agent by its own key releases nothing, as before.
+	agent := httptest.NewRequest("POST", "/api/collected/release", nil)
+	agent = agent.WithContext(auth.WithAdmission(agent.Context(), auth.Admission{ClientDID: "did:key:agent", TokenDID: "did:key:agent"}))
+	require.NotNil(t, aPersonsToSay(sigil.WithCaller(agent.Context(), agent), "release"), "an agent's release was let through")
 }
 
 // What a person said and the node's signature go to laye over HTTPS, or to

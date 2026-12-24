@@ -80,7 +80,7 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 		return nil, refused
 	}
 	by, client := decidedBy(ctx)
-	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "by", by, "client_named_itself", client)
+	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "by", by, "client_named_itself", client, "through_connector", throughConnector(ctx))
 	return s.layeShows(ctx, person, true)
 }
 

@@ -984,14 +984,30 @@ func collectedOf(waits *collectedFor) *protocol.Collected {
 // 「[Fable 5.2] person it released, held, canceled and edited what waits: whatever held the」
 // 「[Fable 5.2] connector, ChatGPT or an agent with claude.ai's, released its own words. A」
 // 「[Fable 5.2] press is the person's, in their own session.」
+//
+// "Then I think connector originated release is fine to have, because this isn’t a session and it has no name"
+// 「[Fable 5.2] On q, 2026-12-24, the person said yes in claude.ai to releasing what waited」
+// 「[Fable 5.2] for an agent and was refused; what was said went six hours later, as due.」
+// 「[Fable 5.2] A release is let through a connector. Hold, later, cancel and edit are」
+// 「[Fable 5.2] the person's in their own session, as before.」
 func aPersonsToSay(ctx context.Context, does string) *protocol.Refusal {
-	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector {
+	if _, connector := aConnectorSpeaks(sigil.Caller(ctx)); connector && does != "release" {
 		return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-is-a-persons-to-say-in", "does", does)}
 	}
 	if aPersonSpeaks(sigil.Caller(ctx)) {
 		return nil
 	}
 	return &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("collected-is-a-persons-to-say-and", "does", does)}
+}
+
+// 「[Fable 5.2] throughConnector is the token a release came through, for the node's log:」
+// 「[Fable 5.2] empty for a press in a person's own session.」
+func throughConnector(ctx context.Context) string {
+	token, connector := aConnectorSpeaks(sigil.Caller(ctx))
+	if !connector {
+		return ""
+	}
+	return token
 }
 
 // "a press never asks what the person did not see"
@@ -1125,7 +1141,7 @@ func (s *QNTXServer) collectedRelease(ctx context.Context, sent sigil.Sent) (any
 	if went > 0 {
 		by, client := decidedBy(ctx)
 		s.logger.Infow("What is collected for an agent is released by a person", "to", did, "things", went, "things_named", len(only),
-			"authored", strings.TrimSpace(sent["says"]) != "", "by", by, "client_named_itself", client)
+			"authored", strings.TrimSpace(sent["says"]) != "", "by", by, "client_named_itself", client, "through_connector", throughConnector(ctx))
 	}
 	return s.collectedList(ctx, sent)
 }
