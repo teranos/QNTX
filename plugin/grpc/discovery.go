@@ -1715,7 +1715,7 @@ func (m *PluginManager) registerRestarted(ctx context.Context, name string, regi
 	}
 	registry.MarkReady(name)
 
-	// Initialize with a deadline. Plugin ATS connectivity checks can take
+	// 「[Opus 5.6] Initialize with a deadline. Plugin ATS connectivity checks can take」
 	// 10-15s when the RustStore mutex is contended (5s watchdog alerts).
 	// Use a goroutine + select so we never block banner emission.
 	m.logger.Debugw("registerRestarted: calling Initialize", "plugin", name)
