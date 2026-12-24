@@ -235,7 +235,7 @@ func (s *QNTXServer) transcriptsOfGround(ctx context.Context, caller *http.Reque
 		}
 		held, is := answer.(*protocol.Transcripts)
 		if !is {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: groundNamespace + " answered what is no transcript"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-answered-what-is-no-transcript", "ground-namespace", groundNamespace)}
 		}
 		return held, nil
 	}, true

@@ -732,7 +732,7 @@ func seesStaandsOf(ctx context.Context, market string) bool {
 	return admitted.MaySeeSystem() || admitted.MayActIn(market)
 }
 
-// staandsList is every stand across the markets the caller sees, with what arrived at each.
+// 「[Opus 5.6] staandsList is every stand across the markets the caller sees, with what arrived at each.」
 func (s *QNTXServer) staandsList(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	// The window the activity covers, in AX's own words. Naming none is a
 	// stand's whole life, which is what this answered before it could be asked.
@@ -818,7 +818,7 @@ func (s *QNTXServer) writeStaandDef(ctx context.Context, market, slug, predicate
 	})
 }
 
-// liveStaands is every stand that stands now, across the markets sees says. The
+// 「[Opus 5.6] liveStaands is every stand that stands now, across the markets sees says. The」
 // definitions are read from system, the latest line per stand decides, and a
 // stand whose latest is a delete is left out. Each live stand is then filled
 // with the activity read from the market it feeds.

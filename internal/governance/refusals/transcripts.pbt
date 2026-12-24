@@ -47,3 +47,8 @@ control {
   name: "could-not-read-session"
   msg: "could not read session ${session}: ${error}"
 }
+
+control {
+  name: "the-namespace-answered-what-is-no-transcript"
+  msg: "${ground-namespace} answered what is no transcript"
+}

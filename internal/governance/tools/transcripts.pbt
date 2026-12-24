@@ -5,7 +5,7 @@ control {
 
 control {
   name: "transcripts-read"
-  msg: "Every session Ground recorded here, newest first, as turns: what the person asked, what the agent answered, the tools it reached for, what Ground's controls said, what governed the agent where the node ran it, what a rite found, and an API error in the words it came in."
+  msg: "The sessions Ground recorded, newest first: when each ran, on which model, how often the person spoke in it, and the last thing the person and the agent said. One session, by its id or its name, is read whole, as turns: what the person asked, what the agent answered, the tools it reached for, what Ground's controls said, what governed the agent where the node ran it, what a rite found, and an API error in the words it came in."
 }
 
 control {

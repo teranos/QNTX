@@ -16,7 +16,7 @@ import (
 // 「[Opus 5.6] record names the namespace it stands in (ADR-046). They are read out of ROOT's own lines, so no」
 // 「[Opus 5.6] agent can name itself one.」
 
-// repositoriesOf is every repository of namespace, as owner/repo, by name.
+// 「[Opus 5.6] repositoriesOf is every repository of namespace, as owner/repo, by name.」
 func (s *QNTXServer) repositoriesOf(namespace string) ([]string, error) {
 	records, err := s.pluginRecords().Plugins()
 	if err != nil {
@@ -40,8 +40,8 @@ func (s *QNTXServer) repositoriesOf(namespace string) ([]string, error) {
 	return repositories, nil
 }
 
-// readsRepository is whether who asks is an agent the node runs in a namespace,
-// and owner/repo is a repository of that namespace.
+// 「[Opus 5.6] readsRepository is whether who asks is an agent the node runs in a namespace,」
+// 「[Opus 5.6] and owner/repo is a repository of that namespace.」
 //
 // 「[Opus 5.6] Any other token acting there is not its agent, and is minted nothing.」
 func (s *QNTXServer) readsRepository(admitted auth.Admission, owner, repo string) (bool, error) {
@@ -56,7 +56,7 @@ func (s *QNTXServer) readsRepository(admitted auth.Admission, owner, repo string
 		if err != nil {
 			return false, err
 		}
-		// GitHub reads a repository's name in any case.
+		// 「[Opus 5.6] GitHub reads a repository's name in any case.」
 		return slices.ContainsFunc(repositories, func(held string) bool { return strings.EqualFold(held, owner+"/"+repo) }), nil
 	}
 	return false, nil

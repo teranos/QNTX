@@ -63,14 +63,14 @@ func (s *GitHubServer) InstallationToken(ctx context.Context, owner, repo string
 	return s.repositoryToken(ctx, owner, repo, owner+"/"+repo, nil)
 }
 
-// ReadingToken is InstallationToken narrowed to reading what the repository
-// holds: GitHub refuses a push with it.
+// 「[Opus 5.6] ReadingToken is InstallationToken narrowed to reading what the repository」
+// 「[Opus 5.6] holds: GitHub refuses a push with it.」
 func (s *GitHubServer) ReadingToken(ctx context.Context, owner, repo string) (InstallationToken, error) {
 	return s.repositoryToken(ctx, owner, repo, owner+"/"+repo+"#reading", &protocol.GitHubAppsAppsAppPermissions{Contents: "read"})
 }
 
-// repositoryToken is a token for owner/repo that may do what permissions says,
-// or all the App may when it says nothing, kept as keptAs.
+// 「[Opus 5.6] repositoryToken is a token for owner/repo that may do what permissions says,」
+// 「[Opus 5.6] or all the App may when it says nothing, kept as keptAs.」
 func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs string, permissions *protocol.GitHubAppsAppsAppPermissions) (InstallationToken, error) {
 	key := owner + "/" + repo
 	s.mu.Lock()
