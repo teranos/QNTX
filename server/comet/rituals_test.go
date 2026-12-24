@@ -50,10 +50,10 @@ func TestAnAgentWithoutAGroveCheckoutDeclaresNoRitual(t *testing.T) {
 	assert.Equal(t, map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), "http://127.0.0.1:8772")}, sand)
 }
 
-// rca is a machine's ritual as t.sbvh.nl's controls/rca.pbt declares one.
+// 「[Fable 5.2] rca is a machine's ritual as t.sbvh.nl's controls/rca.pbt declares one.」
 const rca = "rites incident {\n  NOTE { eval: \"test -d incidents\" }\n}\n\nproject {\n  origin: \"sbvh-nl/t.sbvh.nl\"\n\n  ritual rca {\n    incident\n  }\n}\n"
 
-// machineControls is a directory a machine keeps its controls in, holding pbt.
+// 「[Fable 5.2] machineControls is a directory a machine keeps its controls in, holding pbt.」
 func machineControls(t *testing.T, pbt map[string]string) string {
 	t.Helper()
 	controls := t.TempDir()
