@@ -257,7 +257,7 @@ func loadPluginsAsync(cfg *config.Config, pluginLogger *zap.SugaredLogger, regis
 		return
 	}
 
-	loadedPlugins := manager.GetAllPlugins()
+	loadedPlugins := manager.TakeAtBoot()
 	acc := manager.Accumulator()
 	registeredNames := registerLoaded(loadedPlugins, registry, acc, pluginLogger)
 	markNeverLoaded(manager, registry, enabledNames, registeredNames)
@@ -268,6 +268,7 @@ func loadPluginsAsync(cfg *config.Config, pluginLogger *zap.SugaredLogger, regis
 
 	// Start health polling — detect plugin crashes and restart automatically
 	if defaultServer != nil && defaultServer.GetServices() != nil {
+		manager.Up(registry, defaultServer.GetServices())
 		manager.StartHealthPolling(registry, defaultServer.GetServices())
 	}
 
