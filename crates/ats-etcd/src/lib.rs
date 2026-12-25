@@ -2,9 +2,9 @@
 //! 「[Opus 5.5] `/attestations/<namespace>/`, and each attestation is one key under it,」
 //! 「[Opus 5.5] held by a lease of SPAN.」」
 
-// "「[Opus 5.5] which would be around 3 days」"
+// "which would be around 3 days"
 
-// "「[Opus 5.5] isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?」"
+// "isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?"
 
 pub mod error;
 pub mod keys;

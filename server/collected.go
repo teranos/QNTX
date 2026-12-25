@@ -253,7 +253,7 @@ type collection struct {
 	failed func(error)
 }
 
-// "「[Opus 5.5] our gap is kv」"
+// "our gap is kv"
 
 // 「[Opus 5.5] collectedKeeper keeps what is collected a key for each agent, by its
 // 「[Opus 5.5] DID, the value what collected list says of it: a reader watches the keys」

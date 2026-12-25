@@ -15,9 +15,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// "「[Fable 5.2] WHY DO YOU THINK PARITY EXIST」"
+// "WHY DO YOU THINK PARITY EXIST"
 //
-// "「[Fable 5.2] WHY DO YOU THINK WE PIN THINGS」"
+// "WHY DO YOU THINK WE PIN THINGS"
 //
 // 「[Fable 5.2] The node serves what the a2a-go it pins serves: each binding the SDK ships a」
 // 「[Fable 5.2] server for, in the version that server speaks. What it serves is read from」
