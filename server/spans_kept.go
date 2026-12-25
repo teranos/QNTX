@@ -25,6 +25,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/otlp"
 	errors "github.com/teranos/sacred-error"
 )
@@ -212,7 +213,7 @@ type spanKept struct {
 // 「[Opus 5.5] span of one trace with ?trace=; DELETE empties the table.」
 func (s *QNTXServer) HandleSpans(w http.ResponseWriter, r *http.Request) {
 	if s.nodeDB == nil {
-		writeError(w, http.StatusServiceUnavailable, "this node keeps no spans: it has no database of its own")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("this-node-keeps-no-spans-it-has"))
 		return
 	}
 	switch r.Method {
@@ -221,7 +222,7 @@ func (s *QNTXServer) HandleSpans(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		s.deleteSpans(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, spansPath+" answers GET and DELETE")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-get-and-delete", "spans-path", spansPath))
 	}
 }
 
@@ -234,10 +235,14 @@ func (s *QNTXServer) listSpans(w http.ResponseWriter, r *http.Request) {
 		}
 		kept = append(kept, spans...)
 	}
-	// 「[Opus 5.6] What the operational store still holds ended before all that is in the file.」
-	if r.URL.Query().Get("trace") != "" {
-		slices.SortStableFunc(kept, func(a, b spanKept) int { return strings.Compare(a.Started, b.Started) })
-	}
+	// 「[Opus 5.6] A minute written before the file was open stands in the operational store, after what the」
+	// 「[Opus 5.6] file holds of the run before.」
+	slices.SortStableFunc(kept, func(a, b spanKept) int {
+		if r.URL.Query().Get("trace") != "" {
+			return strings.Compare(a.Started, b.Started)
+		}
+		return strings.Compare(b.Ended, a.Ended)
+	})
 	kept = kept[:min(len(kept), spansListed)]
 	respond(w, s.logger, http.StatusOK, map[string]any{"spans": kept, "count": len(kept)})
 }
@@ -254,7 +259,7 @@ func (s *QNTXServer) spansOf(w http.ResponseWriter, r *http.Request, db *sql.DB)
 	}
 	rows, err := db.QueryContext(r.Context(), query, args...)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to read spans_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-spans-kept"), http.StatusInternalServerError)
 		return
 	}
 	defer rows.Close()
@@ -263,14 +268,14 @@ func (s *QNTXServer) spansOf(w http.ResponseWriter, r *http.Request, db *sql.DB)
 		var attributes string
 		if err := rows.Scan(&row.TraceID, &row.SpanID, &row.ParentSpanID, &row.Name, &row.Kind, &row.Started, &row.Ended,
 			&row.TookNs, &row.Status, &row.StatusMessage, &attributes); err != nil {
-			writeWrappedError(w, s.logger, err, "failed to read a row of spans_kept", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-a-row-of-spans"), http.StatusInternalServerError)
 			return
 		}
 		row.Attributes = json.RawMessage(attributes)
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {
-		writeWrappedError(w, s.logger, err, "failed to read every row of spans_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-every-row-of-spans"), http.StatusInternalServerError)
 		return
 	}
 	return kept, true
@@ -294,12 +299,12 @@ func (s *QNTXServer) deleteSpans(w http.ResponseWriter, r *http.Request) {
 func (s *QNTXServer) deleteSpansOf(w http.ResponseWriter, r *http.Request, db *sql.DB) (deleted int64, done bool) {
 	gone, err := db.ExecContext(r.Context(), `DELETE FROM spans_kept`)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to delete from spans_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-delete-from-spans-kept"), http.StatusInternalServerError)
 		return
 	}
 	n, err := gone.RowsAffected()
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to count what was deleted from spans_kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-count-what-was-deleted-from"), http.StatusInternalServerError)
 		return
 	}
 	return n, true

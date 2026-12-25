@@ -14,6 +14,7 @@
 package namespaces
 
 import (
+	"context"
 	"sort"
 	"sync"
 	"time"
@@ -329,6 +330,23 @@ func (h *Held) Read(namespace string) (Reading, error) {
 		return nil, err
 	}
 	return u.Store(), nil
+}
+
+// 「[Opus 5.6] MadeIn says how many attestations a namespace was given in [start, end], by the start of」
+// 「[Opus 5.6] each `every`. counted is false for one that has no sqlite of its own to count in.」
+func (h *Held) MadeIn(ctx context.Context, namespace string, start, end time.Time, every time.Duration) (made map[int64]int, counted bool, err error) {
+	if namespace == auth.NamespaceSystem && !h.KeepsSystem() {
+		return nil, false, nil
+	}
+	u, err := h.universeIn(namespace)
+	if err != nil {
+		return nil, false, err
+	}
+	if u.Sqlite() == nil {
+		return nil, false, nil
+	}
+	made, err = storage.MadeIn(ctx, u.Sqlite(), start, end, every)
+	return made, true, err
 }
 
 // Write hands back a store for the namespace an admission acts in. system is

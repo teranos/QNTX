@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -38,7 +39,7 @@ func (s *QNTXServer) amSignum() sigil.Signum {
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "version",
-					Does:   "Which build is running, in full: the whole commit, not the seven characters the connect frame sends.",
+					Does:   governance.Say("am-signum-name-version"),
 					Answer: "protocol.VersionInfo",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/am/version"},
 				},
@@ -46,9 +47,9 @@ func (s *QNTXServer) amSignum() sigil.Signum {
 					// "am node same thing": am node answers the Agent Card the
 					// asker would be given.
 					Name: "node",
-					Does: "What the node says of itself, as the A2A agent card the asker would be given, as a2a-go writes it.",
+					Does: governance.Say("am-signum-name-node"),
 					Gives: []*protocol.Field{
-						{Name: "card", Says: "The card, as a2a-go writes it.", Message: "lf.a2a.v1.AgentCard"},
+						{Name: "card", Says: governance.Say("am-signum-name-node-card"), Message: "lf.a2a.v1.AgentCard"},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/am/node"},
 				},
@@ -57,28 +58,28 @@ func (s *QNTXServer) amSignum() sigil.Signum {
 				amRoomsSigils()[1],
 				{
 					Name:   "syscap",
-					Does:   "What this build can do: the storage backend and the parser it was built against. What the connect frame pushes, asked for.",
+					Does:   governance.Say("am-signum-name-syscap"),
 					Answer: "protocol.SystemCapabilitiesMessage",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/am/syscap"},
 				},
 				{
 					Name:  "item",
-					Does:  "What one item on the status line is doing, in full: news by its id, a failing handler or watcher with its exact error, or a plugin's health.",
-					Takes: []*protocol.Param{{Name: "name", Required: true, Says: "The item, by the name the status line gives it."}},
-					Gives: []*protocol.Field{{Name: "name", Says: "The item, and whatever it carries in full."}},
+					Does:  governance.Say("am-signum-name-item"),
+					Takes: []*protocol.Param{{Name: "name", Required: true, Says: governance.Say("am-signum-name-item-name")}},
+					Gives: []*protocol.Field{{Name: "name", Says: governance.Say("am-signum-name-item-name-2")}},
 					Http:  &protocol.Endpoint{Method: http.MethodGet, Path: "/am/statusline/{name}"},
 				},
 				{
 					Name: "ground",
-					Does: "What this node does for Ground, for whoever asks: the pushes and dispatched runs it waits on in their place, what it concluded, and how many conclusions it left on the status line since it began.",
+					Does: governance.Say("am-signum-name-ground"),
 					Gives: []*protocol.Field{
-						{Name: "started", Says: "When this process began answering, as RFC 3339. What it left before then went with the process that left it."},
-						{Name: "left", Says: "How many conclusions it left on the status line for the caller since then."},
-						{Name: "watches", Says: "The standing watchers that reach ci.watch: each one's id, its name, and the predicates Ground attests that set it off."},
-						{Name: "news", Says: "What ci.watch said for the caller, newest first: each wait and each conclusion, when it was left, until when the status line carries it, and what the item holds in full."},
-						{Name: "failed", Says: "What ci.watch could not do in the last day, newest first: when, the exact error, and which run of it."},
-						{Name: "ug", Says: "What the node sees of ug: when the caller's tmux bar last asked for the status line, how often since this process began and by the minute over the last hour; each session whose status line posted a usage reading in the last day, with its first, its latest and its readings by the hour; and each window ug read, with what it read over that day."},
-						{Name: "comets", Says: "Each repository the node keeps a comet of (ADR-050), as the Ground element draws it: the repository, that it is built and observed, the heaviest build's size in MB, how often its default branch moved in the last week, and each platform's build with its sha256 digest, its bytes and when it was built."},
+						{Name: "started", Says: governance.Say("am-signum-name-ground-started")},
+						{Name: "left", Says: governance.Say("am-signum-name-ground-left")},
+						{Name: "watches", Says: governance.Say("am-signum-name-ground-watches")},
+						{Name: "news", Says: governance.Say("am-signum-name-ground-news")},
+						{Name: "failed", Says: governance.Say("am-signum-name-ground-failed")},
+						{Name: "ug", Says: governance.Say("am-signum-name-ground-ug")},
+						{Name: "comets", Says: governance.Say("am-signum-name-ground-comets")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/am/ground"},
 				},
@@ -109,7 +110,7 @@ type amNode struct {
 func (s *QNTXServer) amNode(ctx context.Context, _ sigil.Sent) (any, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the card names where its caller reached the node, and this asking carried no request"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-card-names-where-its-caller-reached")}
 	}
 	body, err := cardJSON(s.a2aCard(caller).sdk())
 	if err != nil {

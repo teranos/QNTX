@@ -18,6 +18,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
@@ -581,7 +582,7 @@ func (s *QNTXServer) usagePressed(w http.ResponseWriter, ctx context.Context, gh
 	}
 	said, err := s.usageGitHubNow(ctx, s.usageTime())
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "the press was kept, and what stands now was not read", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("the-press-was-kept-and-what-stands"), http.StatusInternalServerError)
 		return
 	}
 	onARepo := slices.ContainsFunc(said.Owners, func(owner usageOwner) bool {
@@ -616,7 +617,7 @@ func (s *QNTXServer) HandleUsageRepo(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil || says != 1 {
-		s.usageRefused(w, "A press on a repository says one of give, paused and each", err)
+		s.usageRefused(w, governance.Say("a-press-on-a-repository-says-one"), err)
 		return
 	}
 	press := repoPress{paused: asked.Paused}
@@ -628,7 +629,7 @@ func (s *QNTXServer) HandleUsageRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	gh, asks := s.usageGitHub()
 	if !asks {
-		s.usageRefused(w, "This node does not sign as the GitHub App, so it holds no repository", "press it on the node that does")
+		s.usageRefused(w, governance.Say("this-node-does-not-sign-as-the"), governance.Say("press-it-on-the-node-that-does"))
 		return
 	}
 	// 「[Fable 5.2] A press that reached the node is carried through, waited for or not.」
@@ -662,14 +663,14 @@ func (s *QNTXServer) keepRepoPress(w http.ResponseWriter, ctx context.Context, r
 	now := s.usageTime()
 	stands, err := s.usageGitHubNow(ctx, now)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "what "+repo+" is billed was not read, so nothing was pressed", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("what-is-billed-was-not-read-so", "repo", repo), http.StatusInternalServerError)
 		return false
 	}
 	known := slices.ContainsFunc(stands.Owners, func(owner usageOwner) bool {
 		return slices.ContainsFunc(owner.Repos, func(one usageRepo) bool { return one.Repo == repo })
 	})
 	if !known {
-		s.usageRefused(w, "GitHub bills no such repository", repo)
+		s.usageRefused(w, governance.Say("github-bills-no-such-repository"), repo)
 		return false
 	}
 	monday, _ := usageWeek(now)
@@ -678,20 +679,20 @@ func (s *QNTXServer) keepRepoPress(w http.ResponseWriter, ctx context.Context, r
 	case press.cents > 0:
 		if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_limits (name, cents, at) VALUES (?, ?, ?)
 			ON CONFLICT (name) DO UPDATE SET cents = excluded.cents, at = excluded.at`, repo, press.cents, now.UTC().Format(time.RFC3339)); err != nil {
-			writeWrappedError(w, s.logger, err, "the ceiling of "+repo+" was not kept", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("the-ceiling-of-was-not-kept", "repo", repo), http.StatusInternalServerError)
 			return false
 		}
 		s.logger.Named("usage").Infow("The ceiling of a repository was said", "repo", repo, "cents", press.cents)
 	case press.paused == nil:
 		if err := s.giveRepo(ctx, repo, week); err != nil {
-			writeWrappedError(w, s.logger, err, "nothing was given "+repo, http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("nothing-was-given", "repo", repo), http.StatusInternalServerError)
 			return false
 		}
 		s.logger.Named("usage").Infow("A repository was given more this week", "repo", repo, "cents", usageGives, "week", week)
 	default:
 		if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_hits (repo, week, at, paused) VALUES (?, ?, ?, ?)
 			ON CONFLICT (repo, week) DO UPDATE SET paused = excluded.paused`, repo, week, now.UTC().Format(time.RFC3339), *press.paused); err != nil {
-			writeWrappedError(w, s.logger, err, "that "+repo+" is paused or resumed was not kept", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("that-is-paused-or-resumed-was-not", "repo", repo), http.StatusInternalServerError)
 			return false
 		}
 		s.logger.Named("usage").Infow("A repository was paused or resumed", "repo", repo, "paused", *press.paused, "week", week)
@@ -728,7 +729,7 @@ func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 		Max   *float64 `json:"max"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&asked); err != nil || (asked.Each == nil) == (asked.Max == nil) {
-		s.usageRefused(w, "A limit names dollars a week for each repository, or dollars a month for an organization", err)
+		s.usageRefused(w, governance.Say("a-limit-names-dollars-a-week-for"), err)
 		return
 	}
 	if asked.Max != nil {
@@ -742,13 +743,13 @@ func (s *QNTXServer) HandleUsageLimit(w http.ResponseWriter, r *http.Request) {
 	}
 	gh, asks := s.usageGitHub()
 	if !asks {
-		s.usageRefused(w, "This node does not sign as the GitHub App, so it holds no repository", "say it on the node that does")
+		s.usageRefused(w, governance.Say("this-node-does-not-sign-as-the"), governance.Say("say-it-on-the-node-that-does"))
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
 	if _, err := s.nodeDB.ExecContext(ctx, `INSERT INTO usage_limits (name, cents, at) VALUES (?, ?, ?)
 		ON CONFLICT (name) DO UPDATE SET cents = excluded.cents, at = excluded.at`, usageEach, cents, time.Now().UTC().Format(time.RFC3339)); err != nil {
-		writeWrappedError(w, s.logger, err, "the ceiling of each repository was not kept", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("the-ceiling-of-each-repository-was-not"), http.StatusInternalServerError)
 		return
 	}
 	s.logger.Named("usage").Infow("The ceiling of each repository was said", "cents", cents)
@@ -761,12 +762,12 @@ const usageMonthMaxMost = 100000
 // 「[Opus 5.5] usageMonthMax says an organization's Actions budget on GitHub, which keeps it in whole dollars.」
 func (s *QNTXServer) usageMonthMax(w http.ResponseWriter, r *http.Request, owner string, dollars float64) {
 	if dollars != math.Trunc(dollars) || dollars < 1 || dollars > usageMonthMaxMost {
-		s.usageRefused(w, "GitHub keeps a month's max in whole dollars, from $1 to $100000", dollars)
+		s.usageRefused(w, governance.Say("github-keeps-a-months-max-in-whole"), dollars)
 		return
 	}
 	gh, asks := s.usageGitHub()
 	if !asks {
-		s.usageRefused(w, "This node does not sign as the GitHub App, so it holds no budget", "say it on the node that does")
+		s.usageRefused(w, governance.Say("this-node-does-not-sign-as-the-2"), governance.Say("say-it-on-the-node-that-does"))
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())

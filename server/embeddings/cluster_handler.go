@@ -6,6 +6,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/projectctx"
 )
 
@@ -25,17 +26,17 @@ type ClusterResponse struct {
 // HandleCluster runs HDBSCAN clustering on all stored embeddings (POST /api/embeddings/cluster).
 func (h *Handler) HandleCluster(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if h.Service == nil {
-		http.Error(w, "Embedding service not available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("embedding-service-not-available"), http.StatusServiceUnavailable)
 		return
 	}
 
 	if h.ClusterFunc == nil {
-		http.Error(w, "Clustering not available (no embedding provider plugin)", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("clustering-not-available-no-embedding-provider-plugin"), http.StatusServiceUnavailable)
 		return
 	}
 

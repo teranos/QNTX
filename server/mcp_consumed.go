@@ -35,6 +35,7 @@ import (
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/admission"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/mcpclient"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/sacred"
@@ -195,10 +196,10 @@ type consumedAttempt struct {
 func consumedUsing(ctx context.Context) (auth.Admission, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return auth.Admission{}, &protocol.Refusal{Why: sigil.Failed, Says: "the MCP servers the node consumes are asked for through the gate, and this asking came through none"}
+		return auth.Admission{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-mcp-servers-the-node-consumes-are")}
 	}
 	if !admitted.IsRoot() {
-		return auth.Admission{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: "the MCP servers the node consumes are ROOT's"}
+		return auth.Admission{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("the-mcp-servers-the-node-consumes-are-2")}
 	}
 	return admitted, nil
 }
@@ -206,56 +207,56 @@ func consumedUsing(ctx context.Context) (auth.Admission, *protocol.Refusal) {
 // 「[Opus 5.5] consumedSignum is the MCP servers the node consumes.」
 func (s *QNTXServer) consumedSignum() sigil.Signum {
 	at := "/api/mcp"
-	name := &protocol.Param{Name: "name", Required: true, Says: "What the node calls the server, e.g. linear."}
+	name := &protocol.Param{Name: "name", Required: true, Says: governance.Say("mcp-consumed-name")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "mcp",
-			Description: "The MCP servers of other systems the node consumes: ROOT's alone, connected by whoever stands at ROOT, the node's agents included, with a person at ROOT saying yes at the server when it asks for one, the grant kept sealed and never answered back, and served to the node's agents as MCP servers of their own, through the node.",
+			Description: governance.Say("mcp"),
 			Tags:        []string{"mcp"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "list",
-					Does: "The MCP servers the node consumes: each one's name, URL, who connected it and when. A grant is never answered.",
+					Does: governance.Say("mcp-list"),
 					Gives: []*protocol.Field{
-						{Name: "name", Says: "What the node calls the server."},
-						{Name: "url", Says: "Where the server answers."},
-						{Name: "by", Says: "Who connected it, or whose call last refreshed its token."},
-						{Name: "at", Says: "When, as RFC 3339."},
+						{Name: "name", Says: governance.Say("mcp-list-name")},
+						{Name: "url", Says: governance.Say("mcp-list-url")},
+						{Name: "by", Says: governance.Say("mcp-list-by")},
+						{Name: "at", Says: governance.Say("mcp-list-at")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: at},
 				},
 				{
 					Name: "connect",
-					Does: "Connects the node to an MCP server at a URL. A server that asks for authorization answers with where to say yes; once the yes comes back, the grant is kept sealed under the name. A server that asks for none answers with its tools.",
+					Does: governance.Say("mcp-connect"),
 					Takes: []*protocol.Param{name,
-						{Name: "url", Required: true, Says: "Where the server answers, over https."}},
+						{Name: "url", Required: true, Says: governance.Say("mcp-connect-url")}},
 					Gives: []*protocol.Field{
-						{Name: "name", Says: "What the node calls the server."},
-						{Name: "url", Says: "Where the server answers."},
-						{Name: "authorize", Says: "Where a person at ROOT says yes, in a browser logged in here. An agent hands it to them. Empty when the server asked for none."},
-						{Name: "tools", Says: "The names of the server's tools, when it answered without a yes. Empty while a yes is waited on."},
+						{Name: "name", Says: governance.Say("mcp-connect-name")},
+						{Name: "url", Says: governance.Say("mcp-connect-url-2")},
+						{Name: "authorize", Says: governance.Say("mcp-connect-authorize")},
+						{Name: "tools", Says: governance.Say("mcp-connect-tools")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodPost, Path: at},
 				},
 				{
 					Name:  "tools",
-					Does:  "The tools an MCP server the node consumes lists, asked of it on the grant kept for it. A token that expired is refreshed, and what the refresh issued is kept.",
+					Does:  governance.Say("mcp-tools"),
 					Takes: []*protocol.Param{name},
 					Gives: []*protocol.Field{
-						{Name: "name", Says: "The tool's name, as the server lists it."},
-						{Name: "description", Says: "What the server says the tool does."},
+						{Name: "name", Says: governance.Say("mcp-tools-name")},
+						{Name: "description", Says: governance.Say("mcp-tools-description")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: at + "/tools"},
 				},
 				{
 					Name:  "drop",
-					Does:  "Drops an MCP server the node consumes, and the grant kept for it.",
+					Does:  governance.Say("mcp-drop"),
 					Takes: []*protocol.Param{name},
 					Gives: []*protocol.Field{
-						{Name: "name", Says: "What the node calls the server."},
-						{Name: "url", Says: "Where the server answers."},
-						{Name: "by", Says: "Who connected it, or whose call last refreshed its token."},
-						{Name: "at", Says: "When, as RFC 3339."},
+						{Name: "name", Says: governance.Say("mcp-drop-name")},
+						{Name: "url", Says: governance.Say("mcp-drop-url")},
+						{Name: "by", Says: governance.Say("mcp-drop-by")},
+						{Name: "at", Says: governance.Say("mcp-drop-at")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodPost, Path: at + "/drop"},
 				},
@@ -325,14 +326,14 @@ func (s *QNTXServer) consumedConnect(ctx context.Context, sent sigil.Sent) (any,
 			return nil, &protocol.Refusal{Why: sigil.Missing, Param: "name", Says: err.Error()}
 		}
 		if !consumedName.MatchString(name.String()) || name.String() == nodeAgentMCP {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: "the node's agents are given the server under its name, so it is lowercase letters, digits and _, and not " + nodeAgentMCP + ", the node's own"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name", Says: governance.Say("the-nodes-agents-are-given-the-server", "node-agent-mcp", nodeAgentMCP)}
 		}
 		at, refused := consumedURLOf(sent["url"])
 		if refused != nil {
 			return nil, refused
 		}
 		if s.authHandler == nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node serves no auth, so no authorization can come back to it"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-serves-no-auth-so-no")}
 		}
 		attempt := s.consume(admitted, name.String(), at)
 		answered := consumedConnecting{Name: name.String(), URL: at, Tools: []string{}}
@@ -346,7 +347,7 @@ func (s *QNTXServer) consumedConnect(ctx context.Context, sent sigil.Sent) (any,
 			answered.Tools = attempt.tools
 			return answered, nil
 		case <-time.After(consumedWait):
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: at + " neither asked for a yes nor answered within " + consumedWait.String()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("neither-asked-for-a-yes-nor-answered", "at", at, "consumed-wait", consumedWait.String())}
 		}
 	})
 }
@@ -355,10 +356,10 @@ func (s *QNTXServer) consumedConnect(ctx context.Context, sent sigil.Sent) (any,
 func consumedURLOf(raw string) (string, *protocol.Refusal) {
 	at, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || at.Host == "" {
-		return "", &protocol.Refusal{Why: sigil.Missing, Param: "url", Says: "url is where the MCP server answers, and " + raw + " is no URL with a host"}
+		return "", &protocol.Refusal{Why: sigil.Missing, Param: "url", Says: governance.Say("url-is-where-the-mcp-server-answers", "raw", raw)}
 	}
 	if at.Scheme != "https" {
-		return "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "url", Says: "the node reaches an MCP server over https, and " + at.String() + " is " + at.Scheme}
+		return "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "url", Says: governance.Say("the-node-reaches-an-mcp-server-over", "at", at.String(), "scheme", at.Scheme)}
 	}
 	return at.String(), nil
 }
@@ -541,7 +542,7 @@ func (s *QNTXServer) consumedConn(ctx context.Context, admitted auth.Admission, 
 	var handler mcpauth.OAuthHandler
 	if grant != nil {
 		if s.authHandler == nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node serves no auth, so no authorization can come back to it"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-serves-no-auth-so-no")}
 		}
 		again := func(context.Context, *mcpauth.AuthorizationArgs) (*mcpauth.AuthorizationResult, error) {
 			return nil, errors.Newf("%s no longer takes the grant the node keeps for it: say yes again with mcp connect", at)
@@ -701,7 +702,7 @@ func (s *QNTXServer) grantOf(name string) (string, *consumedGrant, error) {
 // 「[Opus 5.5] code by /auth/mcp/return.」
 func (s *QNTXServer) handleConsumedCallback(w http.ResponseWriter, r *http.Request) {
 	if s.authHandler == nil {
-		http.Error(w, "this node serves no auth, so no yes comes back to it", http.StatusNotFound)
+		http.Error(w, governance.Say("this-node-serves-no-auth-so-no-2"), http.StatusNotFound)
 		return
 	}
 	switch r.Method {
@@ -717,7 +718,7 @@ func (s *QNTXServer) handleConsumedCallback(w http.ResponseWriter, r *http.Reque
 			ErrorDescription string `json:"error_description"`
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&sent); err != nil {
-			writeError(w, http.StatusBadRequest, "a yes is posted as JSON: state, code, iss, error, error_description")
+			writeError(w, http.StatusBadRequest, governance.Say("a-yes-is-posted-as-json-state"))
 			return
 		}
 		q := url.Values{}
@@ -731,7 +732,7 @@ func (s *QNTXServer) handleConsumedCallback(w http.ResponseWriter, r *http.Reque
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]any{"connected": ok && status == http.StatusOK, "says": says})
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 	}
 }
 
@@ -799,7 +800,7 @@ const consumedAppReturn = "qntx://mcp"
 // 「[Opus 5.5] is finished only by a person at ROOT (finishConsumed).」
 func (s *QNTXServer) handleConsumedReturn(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	q := r.URL.Query()
@@ -810,7 +811,7 @@ func (s *QNTXServer) handleConsumedReturn(w http.ResponseWriter, r *http.Request
 			s.authHandler.RenderCeremonyPage(w, http.StatusBadRequest, false, "This yes is unknown, already finished, or older than ten minutes")
 			return
 		}
-		http.Error(w, "this yes is unknown, already finished, or older than ten minutes", http.StatusBadRequest)
+		http.Error(w, governance.Say("this-yes-is-unknown-already-finished-or"), http.StatusBadRequest)
 		return
 	}
 	carried := url.Values{}
@@ -873,11 +874,11 @@ func (s *QNTXServer) HandleConsumedServer(w http.ResponseWriter, r *http.Request
 	if r.Body != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, int64(nodeBodyMost)+1))
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "the MCP request body did not read: "+err.Error())
+			writeError(w, http.StatusBadRequest, governance.Say("the-mcp-request-body-did-not-read", "error", err.Error()))
 			return
 		}
 		if len(body) > nodeBodyMost {
-			writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the MCP request body is more than the %d bytes %s takes", nodeBodyMost, r.URL.Path))
+			writeError(w, http.StatusRequestEntityTooLarge, governance.Say("the-mcp-request-body-is-more-than-2", "node-body-most", fmt.Sprintf("%d", nodeBodyMost), "path", fmt.Sprintf("%s", r.URL.Path)))
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))

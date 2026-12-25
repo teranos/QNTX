@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -286,14 +287,14 @@ func (s *QNTXServer) connectGoogleKey(ctx context.Context, token, by, namespace 
 		return "", err
 	}
 	if !held {
-		return "", &auth.GoogleCloudFix{Says: "Connect this node to Google Cloud first, in Node Connectors.", Full: "the node has no GOOGLE line"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("connect-this-node-to-google-cloud-first"), Full: "the node has no GOOGLE line"}
 	}
 	lines, err := s.googleCostLines(googleCostsLineSubject)
 	if err != nil {
 		return "", err
 	}
 	if len(lines) == 0 {
-		return "", &auth.GoogleCloudFix{Says: "Connect costs first: a key is made only where what it spends is read.", Full: "the node has no " + googleCostsLineSubject + " line"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("connect-costs-first-a-key-is-made"), Full: "the node has no " + googleCostsLineSubject + " line"}
 	}
 	account, _ := lines[0].Attributes["billing_account"].(string)
 	if account == "" {

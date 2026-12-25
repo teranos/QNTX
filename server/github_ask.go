@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/sigil"
@@ -20,21 +21,21 @@ func githubAskSigils() []*protocol.Sigil {
 	return []*protocol.Sigil{
 		{
 			Name: "ask",
-			Does: "Asks GitHub one thing through GitHubService, as the App's installation where the repository is: a pull request opened, a branch read, a workflow run listed. github operations lists what can be asked and what each takes.",
+			Does: governance.Say("github-ask-ask"),
 			Takes: []*protocol.Param{
-				{Name: "operation", Required: true, Says: "The operation, by its name: CreateAPullRequest."},
-				{Name: "request", Required: true, Says: "What the operation takes, as a JSON object with GitHub's own names: {\"owner\": \"...\", \"repo\": \"...\"}, and {} for an operation that takes nothing."},
-				{Name: "installation", Says: "The App's installation to ask as, by its id, for what it reaches without a repository named. Empty asks as the installation where the repository is."},
+				{Name: "operation", Required: true, Says: governance.Say("ask-operation")},
+				{Name: "request", Required: true, Says: governance.Say("ask-request")},
+				{Name: "installation", Says: governance.Say("ask-installation")},
 			},
 			Gives: []*protocol.Field{
-				{Name: "answer", Says: "What GitHub answered, as the operation gives it."},
-				{Name: "untold", Says: "Empty, or, when the node did not write down that the asker is involved in the pull request asked about: why, and that it is told nothing when the pull request is merged or closed."},
+				{Name: "answer", Says: governance.Say("ask-answer")},
+				{Name: "untold", Says: governance.Say("ask-untold")},
 			},
 			Http: &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/ask"},
 		},
 		{
 			Name:   "operations",
-			Does:   "Everything github ask can be asked: each operation's name, where it goes on GitHub and the fields it takes.",
+			Does:   governance.Say("github-ask-operations"),
 			Answer: "protocol.GitHubOperations",
 			Http:   &protocol.Endpoint{Method: http.MethodGet, Path: githubPath + "/operations"},
 		},
@@ -60,7 +61,7 @@ func (g *gitHub) githubAsk(ctx context.Context, sent sigil.Sent) (any, *protocol
 	if named := sent["installation"]; named != "" {
 		installation, err := strconv.ParseInt(named, 10, 64)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "installation", Says: "the installation " + strconv.Quote(named) + " is not an id"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "installation", Says: governance.Say("the-installation-is-not-an-id", "named", strconv.Quote(named))}
 		}
 		as = services.AsInstallationOf(ctx, installation)
 	}
@@ -70,7 +71,7 @@ func (g *gitHub) githubAsk(ctx context.Context, sent sigil.Sent) (any, *protocol
 	switch {
 	case err == nil:
 	case errors.As(err, &noSuch):
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "operation", Says: err.Error() + "; github operations lists what it has"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "operation", Says: governance.Say("github-operations-lists-what-it-has", "error", err.Error())}
 	case errors.As(err, &notTaken):
 		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "request", Says: err.Error()}
 	default:
@@ -86,7 +87,7 @@ func (g *gitHub) githubAsk(ctx context.Context, sent sigil.Sent) (any, *protocol
 	var answered map[string]any
 	for _, into := range []any{&said, &answered} {
 		if err := json.Unmarshal(raw, into); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what " + operation + " answered did not read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-answered-did-not-read", "operation", operation, "error", err.Error())}
 		}
 	}
 	if !said.Success {

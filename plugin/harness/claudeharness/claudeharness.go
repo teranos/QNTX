@@ -44,6 +44,8 @@ type Run struct {
 	Own    string
 	// 「[Fable 5.2] Reached is whether the agent's Claude Code reached the node since it started.」
 	Reached bool
+	// 「[Opus 5.6] Governed names what governs the agent as it is said this.」
+	Governed string
 }
 
 // 「[Opus 5.5] RunOf is how s is run, as core sends it to the plugin.」
@@ -52,6 +54,7 @@ func RunOf(s claudecode.Said) Run {
 		Home: s.Home, Session: s.Session, Resumes: s.Resumes, Model: s.Model, Effort: s.Effort,
 		Token: s.Token, System: s.System, MCP: s.MCP, Mode: s.Mode, Allow: s.Allow, In: s.In,
 		Env: s.Env, Apart: s.Apart, Herdr: s.Herdr, Agents: s.Agents, Own: s.Own, Reached: s.Reached,
+		Governed: s.Governed,
 	}
 }
 
@@ -105,7 +108,7 @@ func (r Run) said(binary, says string, started, waits func(string)) claudecode.S
 		Binary: binary, Home: r.Home, Session: r.Session, Resumes: r.Resumes, Says: says,
 		Model: r.Model, Effort: r.Effort, Token: r.Token, System: r.System, MCP: r.MCP,
 		Mode: r.Mode, Allow: r.Allow, In: r.In, Env: r.Env, Apart: r.Apart, Herdr: r.Herdr,
-		Agents: r.Agents, Own: r.Own, Reached: r.Reached, Started: started, Waits: waits,
+		Agents: r.Agents, Own: r.Own, Reached: r.Reached, Governed: r.Governed, Started: started, Waits: waits,
 	}
 }
 

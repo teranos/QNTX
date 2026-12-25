@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -49,8 +50,8 @@ func TestWhatGoesSaysWhereThePersonPressed(t *testing.T) {
 	weft := collectedSaid{From: "Weft", At: at, Says: "k runs mycelia v0.22.0"}
 	first := func(said string) string { return strings.SplitN(said, "\n", 2)[0] }
 
-	assert.Equal(t, "ROOT released this to you from the island: Weft said it at 11:25.",
+	assert.Equal(t, governance.Say("released-by-root")+" "+governance.Say("released-from", "from", "the island")+": "+governance.Say("said-once", "who", "Weft", "when", "at 11:25"),
 		first(asOneThing([]collectedSaid{weft}, letGo{Root: true, From: "the island"}, at.Add(time.Hour))))
-	assert.Equal(t, "Released by itself, as it was due: Weft said it at 11:25.",
+	assert.Equal(t, governance.Say("released-by-itself")+": "+governance.Say("said-once", "who", "Weft", "when", "at 11:25"),
 		first(asOneThing([]collectedSaid{weft}, letGo{Due: true, From: "the island"}, at.Add(time.Hour))))
 }

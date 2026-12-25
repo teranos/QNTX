@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "key per session"
@@ -25,15 +27,15 @@ const admitPath = "/auth/admit"
 // what the session is called; signed by the admitting key.
 func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the form did not read", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-form-did-not-read"), shown{err})
 		return
 	}
 	if _, signed := signedAssertion(r); !signed {
-		h.writeError(w, r, http.StatusUnauthorized, "a key admits a session's key by signing as itself", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("a-key-admits-a-sessions-key-by"), nil)
 		return
 	}
 	// A signature is presented once (signedGrant spends its id): the gate's
@@ -44,7 +46,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		admitting, ok = h.admissionOf(h.presented(r))
 	}
 	if !ok {
-		h.writeError(w, r, http.StatusUnauthorized, "the signing key is not admitted", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("the-signing-key-is-not-admitted"), nil)
 		return
 	}
 	held, asThePerson, status, why := h.admitter(admitting)
@@ -55,28 +57,28 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	carried := h.carriedByPrimary(admitting)
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "did is no did:key", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("did-is-no-did-key"), shown{err})
 		return
 	}
 	if did == held.DID {
-		h.writeError(w, r, http.StatusBadRequest, "a key does not admit itself", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("a-key-does-not-admit-itself"), nil)
 		return
 	}
 	if was, already := h.tokenOf(did); already {
 		// 「[Opus 5.5] The person, approving a key again, is its newest word: what it was held」
 		// 「[Opus 5.5] as goes, and it is held as they approve it now.」
 		if !carried {
-			h.writeError(w, r, http.StatusConflict, did+" is already held", nil)
+			h.writeError(w, r, http.StatusConflict, governance.Say("is-already-held", "did", did), nil)
 			return
 		}
 		if err := h.tokens.Revoke(was.ID); err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, "what "+did+" was held as was not let go", shown{err})
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("what-was-held-as-was-not-let", "did", did), shown{err})
 			return
 		}
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if label == "" {
-		h.writeError(w, r, http.StatusBadRequest, "label is what the session is called, and is required", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("label-is-what-the-session-is-called"), nil)
 		return
 	}
 	// The session's grant ends with the admitting key's.
@@ -84,7 +86,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	if held.ExpiresAt != nil && *held.ExpiresAt != "" {
 		ends, err := time.Parse(time.RFC3339Nano, *held.ExpiresAt)
 		if err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, "the admitting key's expiry does not read", shown{err})
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-admitting-keys-expiry-does-not-read"), shown{err})
 			return
 		}
 		until = &ends
@@ -111,7 +113,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, held.MintedBy, map[string]any{
 			"asked": "token store", "doing": "issue", "label": label, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "the session's key was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-sessions-key-was-not-written"), shown{err})
 		return
 	}
 	h.attest(PredicateMinted, held.MintedBy, map[string]any{
@@ -139,7 +141,7 @@ func (h *Handler) admitter(admitting Admission) (TokenInfo, bool, int, string) {
 	// 「[Opus 5.5] ROOT, until it is revoked.」
 	if h.carriedByPrimary(admitting) {
 		if !admitting.IsRoot() {
-			return TokenInfo{}, false, http.StatusForbidden, admitting.Identity + " is not ROOT here, and admitting a key is ROOT's"
+			return TokenInfo{}, false, http.StatusForbidden, governance.Say("is-not-root-here-and-admitting-a", "identity", admitting.Identity)
 		}
 		return TokenInfo{
 			DID:                 admitting.TokenDID,
@@ -153,11 +155,11 @@ func (h *Handler) admitter(admitting Admission) (TokenInfo, bool, int, string) {
 	// The same key `i name` names: its own client, said yes to at the passkey.
 	// A token issued through another client, or a person's session, admits none.
 	if admitting.Grant != nil || admitting.TokenDID == "" || admitting.TokenDID != admitting.ClientDID {
-		return TokenInfo{}, false, http.StatusForbidden, "only a key the person said yes to admits a session's key"
+		return TokenInfo{}, false, http.StatusForbidden, governance.Say("only-a-key-the-person-said-yes")
 	}
 	held, live := h.askingToken(admitting.TokenDID)
 	if !live {
-		return TokenInfo{}, false, http.StatusUnauthorized, "this node holds no live grant for " + admitting.TokenDID
+		return TokenInfo{}, false, http.StatusUnauthorized, governance.Say("this-node-holds-no-live-grant-for", "token-did", admitting.TokenDID)
 	}
 	return held, true, 0, ""
 }

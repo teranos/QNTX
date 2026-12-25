@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"io"
 	"net/http"
@@ -181,7 +182,7 @@ func (s *QNTXServer) HandleFiles(w http.ResponseWriter, r *http.Request) {
 		}
 		id := strings.TrimPrefix(r.URL.Path, "/api/files/")
 		if id == "" || id == r.URL.Path {
-			http.Error(w, "file ID required", http.StatusBadRequest)
+			http.Error(w, governance.Say("file-id-required"), http.StatusBadRequest)
 			return
 		}
 		// "i want it to be directly accesible"
@@ -189,18 +190,18 @@ func (s *QNTXServer) HandleFiles(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(id, assetNamePrefix) {
 			fileID, found, err := s.fileIDOf(id)
 			if err != nil {
-				writeWrappedError(w, s.logger, err, "what this node holds did not read", http.StatusInternalServerError)
+				writeWrappedError(w, s.logger, err, governance.Say("what-this-node-holds-did-not-read"), http.StatusInternalServerError)
 				return
 			}
 			if !found {
-				http.Error(w, "this node holds no "+id, http.StatusNotFound)
+				http.Error(w, governance.Say("this-node-holds-no", "id", id), http.StatusNotFound)
 				return
 			}
 			id = fileID
 		}
 		s.handleFileServe(w, r, id)
 	default:
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 	}
 }
 
@@ -209,7 +210,7 @@ func (s *QNTXServer) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize)
 
 	if err := r.ParseMultipartForm(maxUploadSize); err != nil {
-		http.Error(w, "file too large (max 50MB)", http.StatusRequestEntityTooLarge)
+		http.Error(w, governance.Say("file-too-large-max-50mb"), http.StatusRequestEntityTooLarge)
 		return
 	}
 
@@ -227,7 +228,7 @@ func (s *QNTXServer) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, refused.said, refused.status)
 			return
 		}
-		http.Error(w, "failed to store file", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-store-file"), http.StatusInternalServerError)
 		return
 	}
 	respond(w, s.logger, http.StatusOK, kept)
@@ -475,7 +476,7 @@ func (s *QNTXServer) handleFileServe(w http.ResponseWriter, r *http.Request, id 
 	// Sanitize: only allow alphanumeric, hyphens, dots
 	for _, c := range id {
 		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.') {
-			http.Error(w, "invalid file ID", http.StatusBadRequest)
+			http.Error(w, governance.Say("invalid-file-id"), http.StatusBadRequest)
 			return
 		}
 	}
@@ -483,14 +484,14 @@ func (s *QNTXServer) handleFileServe(w http.ResponseWriter, r *http.Request, id 
 	dir, err := s.filesDir()
 	if err != nil {
 		s.logger.Errorw("Failed to resolve files directory for serve", "error", err, "dbPath", s.dbPath)
-		http.Error(w, "failed to resolve storage directory", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-resolve-storage-directory"), http.StatusInternalServerError)
 		return
 	}
 
 	// Try exact match first (id already includes extension)
 	path := filepath.Clean(filepath.Join(dir, id))
 	if !strings.HasPrefix(path, dir) {
-		http.Error(w, "invalid file ID", http.StatusBadRequest)
+		http.Error(w, governance.Say("invalid-file-id"), http.StatusBadRequest)
 		return
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -503,7 +504,7 @@ func (s *QNTXServer) handleFileServe(w http.ResponseWriter, r *http.Request, id 
 	// That is the caller's mistake, not a missing file.
 	matches, err := filepath.Glob(filepath.Join(dir, id+".*"))
 	if err != nil {
-		http.Error(w, "malformed file ID", http.StatusBadRequest)
+		http.Error(w, governance.Say("malformed-file-id"), http.StatusBadRequest)
 		return
 	}
 	if len(matches) == 1 {
@@ -511,7 +512,7 @@ func (s *QNTXServer) handleFileServe(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 
-	http.Error(w, "file not found", http.StatusNotFound)
+	http.Error(w, governance.Say("file-not-found"), http.StatusNotFound)
 }
 
 // mimeByExtension maps file extensions to MIME types.

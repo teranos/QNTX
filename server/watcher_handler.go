@@ -11,6 +11,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -65,18 +66,18 @@ func (h *WatcherHandler) HandleWatchers(w http.ResponseWriter, r *http.Request) 
 		h.handleCreateWatcher(w, r)
 	case http.MethodPut:
 		if watcherID == "" {
-			http.Error(w, "Watcher ID required", http.StatusBadRequest)
+			http.Error(w, governance.Say("watcher-id-required"), http.StatusBadRequest)
 			return
 		}
 		h.handleUpdateWatcher(w, r, watcherID)
 	case http.MethodDelete:
 		if watcherID == "" {
-			http.Error(w, "Watcher ID required", http.StatusBadRequest)
+			http.Error(w, governance.Say("watcher-id-required"), http.StatusBadRequest)
 			return
 		}
 		h.handleDeleteWatcher(w, r, watcherID)
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 	}
 }
 
@@ -454,7 +455,7 @@ func (h *WatcherHandler) HandleWatcherQueueStats(w http.ResponseWriter, r *http.
 		return
 	}
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 

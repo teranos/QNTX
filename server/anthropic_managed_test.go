@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -185,7 +186,7 @@ func TestANewElementAtAnthropicIsHandedNoToken(t *testing.T) {
 	rootAsksAnthropic(t, s, "order", sigil.Sent{"first": anthropicConsole})
 	home := t.TempDir()
 	agent := &rootAgent{home: home, namespace: auth.NamespaceSystem, element: "canvas-1", sessionDir: filepath.Join(elementsDir, "canvas-1"), did: "did:key:element"}
-	_, err := s.spend(agent, rootSaid(filepath.Join(t.TempDir(), "no-claude-code-is-run"), home), shaken{}, func(claudecode.Message) {})
+	_, err := s.spend(agent, rootSaid(filepath.Join(t.TempDir(), "no-claude-code-is-run"), home), shaken{}, ungoverned, func(claudecode.Message) {})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "OAuth")
 	console.mu.Lock()
@@ -213,7 +214,7 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	said := rootSaid(filepath.Join(t.TempDir(), "no-claude-code-is-run"), home)
 
 	var seen []claudecode.Message
-	answer, err := s.spend(agent, said, shaken{}, func(m claudecode.Message) { seen = append(seen, m) })
+	answer, err := s.spend(agent, said, shaken{}, ungoverned, func(m claudecode.Message) { seen = append(seen, m) })
 	require.NoError(t, err)
 	assert.Equal(t, "the element answered at Anthropic", answer.Text)
 	assert.False(t, answer.IsError)
@@ -228,14 +229,14 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	console.mu.Lock()
 	agentMade := console.bodies["agent"][0]
 	assert.Equal(t, "claude-opus-5-5", agentMade["model"].(map[string]any)["id"])
-	assert.Contains(t, agentMade["system"], "You run at Anthropic")
+	assert.Contains(t, agentMade["system"], governance.Say("every-element", "mcp", nodeAgentMCP))
 	servers := agentMade["mcp_servers"].([]any)
 	assert.Equal(t, s.authHandler.PublicOrigin()+"/mcp", servers[0].(map[string]any)["url"], "it reaches the node's MCP at its public origin")
 	assert.Equal(t, []any{"vlt_1"}, console.bodies["session"][0]["vault_ids"])
 	assert.Equal(t, []any{map[string]any{"type": "memory_store", "memory_store_id": "memstore_1"}}, console.bodies["session"][0]["resources"], "its Memory, in every Session")
 	console.mu.Unlock()
 
-	again, err := s.spend(agent, said, shaken{}, func(claudecode.Message) {})
+	again, err := s.spend(agent, said, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Equal(t, "sesn_1", again.Session, "shaken again: the same Session")
 	console.mu.Lock()
@@ -246,13 +247,13 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	picture := filepath.Join(t.TempDir(), "shot.png")
 	png := []byte("\x89PNG\r\n\x1a\n" + "the rest of a picture")
 	require.NoError(t, os.WriteFile(picture, png, 0o600))
-	_, err = s.spend(agent, said, shaken{says: "weird resize happens", element: "canvas-1", screenshot: picture}, func(claudecode.Message) {})
+	_, err = s.spend(agent, said, shaken{says: "weird resize happens", element: "canvas-1", screenshot: picture}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	console.mu.Lock()
 	sent := console.bodies["said"][len(console.bodies["said"])-1]["content"].([]any)
 	console.mu.Unlock()
 	require.Len(t, sent, 2)
-	assert.Equal(t, "weird resize happens\n\nThe screenshot of element canvas-1 is with this message.", sent[0].(map[string]any)["text"])
+	assert.Equal(t, governance.Together("\n\n", "weird resize happens", governance.Say("picture-at-anthropic", "element", "canvas-1")), sent[0].(map[string]any)["text"])
 	source := sent[1].(map[string]any)["source"].(map[string]any)
 	assert.Equal(t, "image/png", source["media_type"])
 	assert.Equal(t, base64.StdEncoding.EncodeToString(png), source["data"])
@@ -266,7 +267,7 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	console.mu.Lock()
 	console.ended["sesn_1"] = true
 	console.mu.Unlock()
-	anew, err := s.spend(agent, said, shaken{}, func(claudecode.Message) {})
+	anew, err := s.spend(agent, said, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Equal(t, "sesn_2", anew.Session)
 	console.mu.Lock()
@@ -280,7 +281,7 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 	console.mu.Unlock()
 	onSonnet := said
 	onSonnet.Model = "claude-sonnet-5-5"
-	moved, err := s.spend(agent, onSonnet, shaken{}, func(claudecode.Message) {})
+	moved, err := s.spend(agent, onSonnet, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	console.mu.Lock()
 	assert.Equal(t, 1, console.made["agent version"])
@@ -297,21 +298,19 @@ func TestAnElementsAgentOnTheConsoleRunsAtAnthropicAndGoesOnInItsOneSession(t *t
 // "Am Agent should have a direct link to A2A Agent and reverse"
 func TestAnElementsAgentKnowsTheOthersAndWhichItWorksWithDirectly(t *testing.T) {
 	am := managedIsSaidToBe(&rootAgent{element: "am-element", did: "did:key:am"})
-	assert.Contains(t, am, "Every element on the page is an agent of its own")
-	assert.Contains(t, am, "You work directly with a2a-card.")
-	assert.Contains(t, managedIsSaidToBe(&rootAgent{element: "a2a-card", did: "did:key:a2a"}), "You work directly with am-element.")
-	assert.NotContains(t, managedIsSaidToBe(&rootAgent{element: "ax-1", did: "did:key:ax"}), "You work directly with")
+	assert.Contains(t, am, governance.Say("every-element", "mcp", nodeAgentMCP))
+	assert.Contains(t, am, governance.Say("linked-elements", "linked", "a2a-card"))
+	assert.Contains(t, managedIsSaidToBe(&rootAgent{element: "a2a-card", did: "did:key:a2a"}), governance.Say("linked-elements", "linked", "am-element"))
+	assert.Equal(t, governance.Together(" ", governance.Say("every-element", "mcp", nodeAgentMCP), governance.Say("stories-of-an-element")), elementsAware("ax-1"), "an element linked to none is told of none")
 }
 
 // "having one agent be always in tune with one story, it would make it so you never have to make it shift frame, the contract is always clear."
 func TestAStorysAgentHasItsOneStoryAsItsContract(t *testing.T) {
 	story := managedIsSaidToBe(&rootAgent{element: "story-27-root-registers-the-node-with-anthropic", did: "did:key:story"})
-	assert.Contains(t, story, "You are the user story stories/27-root-registers-the-node-with-anthropic.feature of github.com/teranos/QNTX-Web, and nothing else")
-	assert.NotContains(t, story, "You are the element")
-	// "and because some stories may lead into each other, the stories could talk to the stories as well"
-	assert.Contains(t, story, "So is every other story, named story- and its file's name")
+	assert.Equal(t, governance.Together(" ", governance.Say("story-agent-at-anthropic", "did", "did:key:story", "mcp", nodeAgentMCP), governance.Say("every-element", "mcp", nodeAgentMCP),
+		governance.Say("story-agent", "story", "stories/27-root-registers-the-node-with-anthropic.feature")), story)
 	element := managedIsSaidToBe(&rootAgent{element: "approvals-element", did: "did:key:approvals"})
-	assert.Contains(t, element, "The user stories in stories/ of github.com/teranos/QNTX-Web that name you are your contract")
+	assert.Contains(t, element, governance.Say("stories-of-an-element"))
 }
 
 // "make 6SION set one, prep a pr"
@@ -339,7 +338,7 @@ func TestAnElementsSessionAtAnthropicIsMadeWithTheCapRootSet(t *testing.T) {
 	}
 
 	// 「[Opus 5.5] None set: the Session is made with the node's default, in the cents Anthropic takes.」
-	answer, err := s.spend(agent, said, shaken{}, func(claudecode.Message) {})
+	answer, err := s.spend(agent, said, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Equal(t, "sesn_1", answer.Session)
 	console.mu.Lock()
@@ -350,7 +349,7 @@ func TestAnElementsSessionAtAnthropicIsMadeWithTheCapRootSet(t *testing.T) {
 	// 「[Opus 5.5] Qodo's review of #1519: updated in place, the old cap's paused work resumed before this turn's」
 	// 「[Opus 5.5] stream was open, and a cap below what was spent was refused on every turn after.」
 	rootAsksAnthropic(t, s, "cap", sigil.Sent{"amount": "30"})
-	again, err := s.spend(agent, said, shaken{}, func(claudecode.Message) {})
+	again, err := s.spend(agent, said, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Equal(t, "sesn_2", again.Session)
 	console.mu.Lock()
@@ -369,7 +368,7 @@ func TestAnElementsSessionAtAnthropicIsMadeWithTheCapRootSet(t *testing.T) {
 	delete(console.budget, "sesn_2")
 	console.running["sesn_2"] = true
 	console.mu.Unlock()
-	anew, err := s.spend(agent, said, shaken{}, func(claudecode.Message) {})
+	anew, err := s.spend(agent, said, shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Equal(t, "sesn_3", anew.Session)
 	console.mu.Lock()
@@ -384,7 +383,7 @@ func TestAnElementsSessionAtAnthropicIsMadeWithTheCapRootSet(t *testing.T) {
 	console.stop = "budget_reached"
 	console.mu.Unlock()
 	var ended []claudecode.Message
-	capped, err := s.spend(agent, said, shaken{}, func(m claudecode.Message) { ended = append(ended, m) })
+	capped, err := s.spend(agent, said, shaken{}, ungoverned, func(m claudecode.Message) { ended = append(ended, m) })
 	require.NoError(t, err)
 	assert.True(t, capped.IsError)
 	// 「[Opus 5.5] Qodo's review of #1519: the result said success, so live showed a failed turn as "success: …".」

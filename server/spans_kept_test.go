@@ -140,8 +140,11 @@ func TestSpansStandInAFileOfTheirOwn(t *testing.T) {
 	assert.Equal(t, []string{"the minute's", "after", "before"}, names(readSpans(t, s, "")), "the latest first")
 	assert.Equal(t, []string{"before", "after"}, names(readSpans(t, s, "?trace=t")), "a trace as it went")
 
+	require.NoError(t, writeSpans(context.Background(), s.nodeDB, []otlp.Ended{span("3", "before the file was open", at.Add(90*time.Second))}))
+	assert.Equal(t, []string{"the minute's", "before the file was open", "after", "before"}, names(readSpans(t, s, "")), "wherever it stands")
+
 	s.writeSpansOnce(context.Background(), at.Add(spansKeptFor+30*time.Second))
-	assert.Equal(t, []string{"the minute's", "after"}, names(readSpans(t, s, "")), "the store's goes once its time is over")
+	assert.Equal(t, []string{"the minute's", "before the file was open", "after"}, names(readSpans(t, s, "")), "the store's goes once its time is over")
 
 	s.closeSpans()
 	assert.True(t, file.closed)

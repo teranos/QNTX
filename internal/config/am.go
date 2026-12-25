@@ -77,6 +77,11 @@ type AgentConfig struct {
 	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
 	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
 	Ground string `mapstructure:"ground"`
+	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
+	//
+	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
+	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none.」
+	Controls string `mapstructure:"controls"`
 }
 
 // "Let's say that I don't like how it's putting Claude on a pedestal."

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "everything that was in the room since the agent was told gets told all at
@@ -94,9 +96,9 @@ var trustFlag = regexp.MustCompile(`^⚠️\s*_Switch Trust flagged this message
 // it, oldest first.
 func Digest(said []Said, truncated bool) string {
 	var out strings.Builder
-	out.WriteString("What was said in the room since you were last told:\n")
+	out.WriteString(governance.Say("room-said-since") + "\n")
 	if truncated {
-		out.WriteString("(Older than this was not read.)\n")
+		out.WriteString(governance.Say("room-older-unread") + "\n")
 	}
 	type pull struct {
 		repo   string

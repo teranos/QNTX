@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -116,7 +118,7 @@ func mintedByTheNode(owner, repo string) (string, string, error) {
 	}
 	// git prints a helper's stderr: a push this cannot carry says so before GitHub refuses it.
 	if minted.Contents != "write" {
-		fmt.Fprintf(os.Stderr, "qntx: this credential may %q the contents of %s/%s, so a push with it is refused by GitHub\n", minted.Contents, owner, repo)
+		fmt.Fprintln(os.Stderr, governance.Say("this-credential-may-the-contents-of", "contents", strconv.Quote(minted.Contents), "owner", owner, "repo", repo))
 	}
 	return minted.Username, minted.Password, nil
 }

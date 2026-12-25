@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -215,7 +216,7 @@ func (h *Handler) rejectBecome(w http.ResponseWriter, r *http.Request, userID, b
 func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id string) {
 	route, _ := p.Admitted()
 	if p.BecomingBy != "" || h.levelOf(route) != LevelRoot {
-		h.writeError(w, r, http.StatusForbidden, "a User is become by ROOT", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("a-user-is-become-by-root"), nil)
 		return
 	}
 	u, found, err := h.userByID(id)
@@ -227,26 +228,26 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 		return
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User "+id, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user", "id", id), nil)
 		return
 	}
 	if u.Level == LevelRoot {
-		h.writeError(w, r, http.StatusBadRequest, "ROOT is itself, and becomes nobody who is ROOT", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("root-is-itself-and-becomes-nobody-who"), nil)
 		return
 	}
 	if u.SwitchedOff() {
-		h.writeError(w, r, http.StatusConflict, "User "+id+" is switched off by "+u.DisabledBy+", and is admitted at no gate", nil)
+		h.writeError(w, r, http.StatusConflict, governance.Say("user-is-switched-off-by-and-is", "id", id, "disabled-by", u.DisabledBy), nil)
 		return
 	}
 	if h.levelOf(routeOf(u)) == "" {
-		h.writeError(w, r, http.StatusConflict, "nothing admits User "+id+", so being them is being nobody", nil)
+		h.writeError(w, r, http.StatusConflict, governance.Say("nothing-admits-user-so-being-them-is", "id", id), nil)
 		return
 	}
 	var own []string
 	if h.tokens != nil {
 		held, err := h.tokens.List()
 		if err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, "the token store did not answer", shown{err})
+			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-token-store-did-not-answer"), shown{err})
 			return
 		}
 		for _, t := range held {
@@ -276,12 +277,12 @@ func (h *Handler) become(w http.ResponseWriter, r *http.Request, p Presented, id
 // POST /i/unbecome
 func (h *Handler) HandleUnbecome(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	p := h.presented(r)
 	if !p.SessionLive || p.BecomingBy == "" {
-		h.writeError(w, r, http.StatusConflict, "this session is not being anybody", nil)
+		h.writeError(w, r, http.StatusConflict, governance.Say("this-session-is-not-being-anybody"), nil)
 		return
 	}
 	x, revoked, err := h.unbecome(hashOf(p.sessionToken))

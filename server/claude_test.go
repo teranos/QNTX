@@ -298,7 +298,7 @@ func TestTheNodeAgentsSessionReadsAsATranscriptItSigned(t *testing.T) {
 	require.NoError(t, err)
 	wrote, kept := system.(*handed)
 	require.True(t, kept, "the system store is not the one this test handed it")
-	require.Len(t, wrote.rows, 4)
+	require.Len(t, wrote.rows, 5)
 	for _, row := range wrote.rows {
 		assert.Equal(t, s.nodeAgent.did, row.SignerDID, "%s is not signed by the agent", row.Predicates[0])
 		assert.NotEmpty(t, row.Signature)
@@ -364,7 +364,7 @@ func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
 	holds(t, s.nodeAgentSignum(), "session", newest)
 
 	all, two := whole.(*protocol.SessionTranscript).GetTranscript(), newest.(*protocol.SessionTranscript).GetTranscript()
-	require.Len(t, all.GetTurns(), 4)
+	require.Len(t, all.GetTurns(), 5)
 	var said [][2]string
 	for _, turn := range two.GetTurns() {
 		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
@@ -376,7 +376,7 @@ func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
 
 	more, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "50"})
 	require.Nil(t, refused)
-	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 4, "asking for more than there are gives them all")
+	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 5, "asking for more than there are gives them all")
 }
 
 // 「[Opus 5.5] paramNamed is the param of sig named name, or nil.」
@@ -398,6 +398,9 @@ func sessionSaid(t *testing.T, s *QNTXServer) [][2]string {
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
 	for _, turn := range answer.(*protocol.SessionTranscript).GetTranscript().GetTurns() {
+		if turn.GetSpeaker() == "governed" {
+			continue // 「[Opus 5.6] Said by the node of every harness alike (agent_governed_test.go).」
+		}
 		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
 	}
 	return said

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 )
 
@@ -17,12 +18,12 @@ import (
 // python provider's gRPC PythonService, regardless of plugin name.
 func (s *QNTXServer) HandlePythonExecute(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if s.pythonClient == nil {
-		http.Error(w, "No python provider available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("no-python-provider-available"), http.StatusServiceUnavailable)
 		return
 	}
 
@@ -32,7 +33,7 @@ func (s *QNTXServer) HandlePythonExecute(w http.ResponseWriter, r *http.Request)
 		ElementID   string `json:"element_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request body: "+err.Error(), http.StatusBadRequest)
+		http.Error(w, governance.Say("invalid-request-body-3", "error", err.Error()), http.StatusBadRequest)
 		return
 	}
 
