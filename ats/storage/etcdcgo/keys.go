@@ -17,7 +17,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// "「[Opus 5.5] our gap is kv」"
+// "our gap is kv"
 
 // 「[Opus 5.5] Keys are what the node holds as a map, kept in etcd key by key under
 // 「[Opus 5.5] one prefix, so a reader watches the prefix and has it as the node does.」」

@@ -2,7 +2,7 @@
 //! 「[Opus 5.5] map is kept there key by key, so a reader watches the prefix and has it」
 //! 「[Opus 5.5] as the node does. No lease: a key stands until the node says it is gone.」」
 
-// "「[Opus 5.5] our gap is kv」"
+// "our gap is kv"
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
