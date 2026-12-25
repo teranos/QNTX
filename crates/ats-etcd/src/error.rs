@@ -76,7 +76,16 @@ impl EtcdError {
         const REFUSED: &str = "invalid auth token";
         match self {
             EtcdError::Etcd(e) => e.to_string().contains(REFUSED),
+            EtcdError::Tried { each, .. } => each.iter().any(Self::stale_token),
             _ => false,
+        }
+    }
+
+    /// 「[Opus 5.6] How many tries failed in it: one that was tried twice in its turn is two.」
+    fn tries(&self) -> usize {
+        match self {
+            EtcdError::Tried { each, .. } => each.iter().map(Self::tries).sum(),
+            _ => 1,
         }
     }
 }
@@ -138,8 +147,8 @@ impl EtcdError {
                 format!("{call} was handed {argument} of {length} bytes, past the {most} it takes")
             }
             EtcdError::WatchOver { key, .. } => format!("the watch of {key} is over"),
-            EtcdError::Tried { key, each } => {
-                format!("{key} was tried, and {} of the tries failed", each.len())
+            EtcdError::Tried { key, .. } => {
+                format!("{key} was tried, and {} of the tries failed", self.tries())
             }
             EtcdError::BadArgument { call, argument, .. } => {
                 format!("{call} was handed {argument} that is not a string")

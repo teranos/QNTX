@@ -14,7 +14,7 @@ use etcd_client::{
 use tokio::runtime::Runtime;
 
 use crate::error::{EtcdError, Result};
-use crate::once_more;
+use crate::{after, once_more};
 
 /// 「[Opus 5.5] How long open waits for etcd to answer, as the window does.」
 pub(crate) const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -143,17 +143,20 @@ impl EtcdKeys {
     /// refused before anything in it is done, so asking it again does it once.
     fn asked<T>(&self, once: impl Fn() -> Result<T>) -> Result<T> {
         match once() {
-            Err(e) if e.stale_token() => {
+            Err(stale) if stale.stale_token() => {
                 let user = self
                     .user
                     .as_ref()
                     .map(|(name, password)| (name.as_str(), password.as_str()));
-                let fresh = connect(&self.runtime, &self.endpoint, &asking(), user)?;
-                *self
-                    .client
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
-                once()
+                let signed_in = connect(&self.runtime, &self.endpoint, &asking(), user);
+                let answered = signed_in.and_then(|fresh| {
+                    *self
+                        .client
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+                    once()
+                });
+                after(&self.prefix, stale, answered)
             }
             answered => answered,
         }
@@ -189,7 +192,7 @@ impl EtcdKeys {
         self.runtime.block_on(async {
             let mut under = Vec::new();
             loop {
-                let (got, _) = once_more(|| {
+                let (got, _) = once_more(&self.prefix, || {
                     let mut client = client.clone();
                     let from = from.clone();
                     let options = of(GetOptions::new().with_range(end.clone()).with_limit(page));
@@ -221,7 +224,7 @@ impl EtcdKeys {
         self.asked(|| {
             let client = self.client();
             self.runtime.block_on(async {
-                let (got, _) = once_more(|| {
+                let (got, _) = once_more(&key, || {
                     let mut client = client.clone();
                     let key = key.clone();
                     async move { client.get(key, None).await }
@@ -276,13 +279,12 @@ impl EtcdKeys {
             self.asked(|| {
                 let client = self.client();
                 self.runtime
-                    .block_on(once_more(|| {
+                    .block_on(once_more(&key, || {
                         let mut client = client.clone();
                         let (key, value) = (key.clone(), value.clone());
                         async move { client.put(key, value, None).await }
                     }))
                     .map(|_| ())
-                    .map_err(EtcdError::from)
             })?;
         }
         for name in &names {
@@ -291,13 +293,12 @@ impl EtcdKeys {
                 self.asked(|| {
                     let client = self.client();
                     self.runtime
-                        .block_on(once_more(|| {
+                        .block_on(once_more(&key, || {
                             let mut client = client.clone();
                             let key = key.clone();
                             async move { client.delete(key, None).await }
                         }))
                         .map(|_| ())
-                        .map_err(EtcdError::from)
                 })?;
             }
         }
@@ -323,7 +324,7 @@ impl EtcdKeys {
                 let (mut left, mut at_once) = (keys, READ_AT_ONCE);
                 while !left.is_empty() {
                     let (these, after) = left.split_at(at_once.min(left.len()));
-                    let (got, _) = once_more(|| {
+                    let (got, _) = once_more(&these.join(", "), || {
                         let mut client = client.clone();
                         let gets: Vec<TxnOp> = these
                             .iter()
