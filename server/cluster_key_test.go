@@ -4,12 +4,18 @@ import (
 	"crypto/ed25519"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/cluster"
+	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/nodedid"
+	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // 「[Fable 5.2] sharedEtcd is the etcd two nodes share, as the cluster asks it.」
@@ -109,4 +115,37 @@ func TestANamespaceIsTheSameAtEveryNodeOfTheCluster(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotEqual(t, atQ.did, atK.did, own)
 	}
+}
+
+// 「[Fable 5.2] A node that held the key, did not stand, and holds it again within the hour: all」
+// 「[Fable 5.2] three are written, through the logger as the node runs it, which writes the same line」
+// 「[Fable 5.2] within the hour as its 1st, 4th, 16th.」
+func TestANodeThatHoldsTheKeyAgainSaysSo(t *testing.T) {
+	core, written := observer.New(zapcore.InfoLevel)
+	before := logger.Logger
+	logger.Logger = zap.New(core).Sugar()
+	logger.CollectRepeats()
+	t.Cleanup(func() { logger.Logger = before })
+
+	q := aNode(1)
+	q.logger = logger.Logger
+	q.cluster = &cluster.Cluster{DID: q.nodeDID.DID, Names: []string{"did:key:k", "did:key:l"}}
+
+	said := joinSaid{last: "not asked yet"}
+	at := time.Date(2026, 12, 24, 22, 11, 31, 0, time.UTC)
+	q.sayJoin(&said, nil, at)
+	q.sayJoin(&said, nil, at.Add(10*time.Second))
+	out := at.Add(10*time.Minute + 49*time.Second)
+	q.sayJoin(&said, errors.New("/cluster/ was not opened in etcd"), out)
+	q.sayJoin(&said, errors.New("/cluster/ was not opened in etcd"), out.Add(10*time.Second))
+	q.sayJoin(&said, nil, out.Add(31*time.Second))
+	q.sayJoin(&said, nil, out.Add(41*time.Second))
+
+	lines := written.All()
+	require.Len(t, lines, 3, "each change once, and the pass that changes nothing says nothing")
+	assert.Equal(t, "This node holds the cluster's key", lines[0].Message)
+	assert.NotContains(t, lines[0].ContextMap(), "not_since", "a node that held it from its first pass has no since")
+	assert.Equal(t, "This node does not stand in the cluster", lines[1].Message)
+	assert.Equal(t, "This node holds the cluster's key", lines[2].Message)
+	assert.Equal(t, "2026-12-24T22:22:20Z", lines[2].ContextMap()["not_since"])
 }

@@ -52,7 +52,7 @@ func (s *QNTXServer) standInCluster(cfg *appcfg.Config, primary func(did string)
 
 // 「[Fable 5.2] joinCluster joins until the node stops, and says each change of how that goes once.」
 func (s *QNTXServer) joinCluster() {
-	last := "not asked yet"
+	said := joinSaid{last: "not asked yet"}
 	ticker := time.NewTicker(joinsEvery)
 	defer ticker.Stop()
 	for {
@@ -60,26 +60,49 @@ func (s *QNTXServer) joinCluster() {
 		if err == nil {
 			err = s.agentsAreTheClusters()
 		}
-		now := ""
-		if err != nil {
-			now = err.Error()
-		}
-		if now != last {
-			last = now
-			switch {
-			case err == nil:
-				s.logger.Infow("This node holds the cluster's key", "names", len(s.cluster.Names))
-			case errors.Is(err, cluster.ErrNoKey):
-				s.logger.Infow("This node asked for the cluster's key, and waits for the node that names it")
-			default:
-				s.logger.Errorw("This node does not stand in the cluster", "error", err)
-			}
-		}
+		s.sayJoin(&said, err, time.Now())
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+}
+
+// 「[Fable 5.2] joinSaid is what the join said last, and since when this node holds no key.」
+type joinSaid struct {
+	last     string
+	notSince time.Time
+}
+
+// 「[Fable 5.2] sayJoin says how a pass went where that differs from the pass before. A node that」
+// 「[Fable 5.2] holds the key again says since when it did not. On q, 2026-12-24, the node said it」
+// 「[Fable 5.2] held the key at 22:11:31, did not stand at 22:22:20, and held it again by 22:22:51:」
+// 「[Fable 5.2] that last line was the same as the first, the logger writes the same line within」
+// 「[Fable 5.2] the hour as its 1st, 4th, 16th (internal/logger/collect.go), and so it was not written.」
+func (s *QNTXServer) sayJoin(said *joinSaid, err error, at time.Time) {
+	now := ""
+	if err != nil {
+		now = err.Error()
+	}
+	if err != nil && said.notSince.IsZero() {
+		said.notSince = at
+	}
+	if now == said.last {
+		return
+	}
+	said.last = now
+	switch {
+	case err == nil && said.notSince.IsZero():
+		s.logger.Infow("This node holds the cluster's key", "names", len(s.cluster.Names))
+	case err == nil:
+		s.logger.Infow("This node holds the cluster's key", "names", len(s.cluster.Names),
+			"not_since", said.notSince.UTC().Format(time.RFC3339))
+		said.notSince = time.Time{}
+	case errors.Is(err, cluster.ErrNoKey):
+		s.logger.Infow("This node asked for the cluster's key, and waits for the node that names it")
+	default:
+		s.logger.Errorw("This node does not stand in the cluster", "error", err)
 	}
 }
 
