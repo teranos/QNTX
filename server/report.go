@@ -117,8 +117,7 @@ type queryTook struct {
 // 「[Fable 5.2] weekEndingBy is where the week of a report made at now ends: where the last whole three」
 // 「[Fable 5.2] hours ended. The lines are a point each three hours and a chronograph leaves out the one」
 // 「[Fable 5.2] still running, so a week that ended at now was named to the minute and drawn up to three」
-// 「[Fable 5.2] hours short: the first mail q made named 19:26 and ended at 18:00, without the slowest」
-// 「[Fable 5.2] query of its week at 19:16.」
+// 「[Fable 5.2] hours short: the first mail q made named 19:26 and ended at 18:00.」
 func weekEndingBy(now time.Time) time.Time { return now.UTC().Truncate(reportBucket) }
 
 // 「[Fable 5.2] gatherReport asks every source for the week ending at end, and says how long each took」
@@ -141,7 +140,7 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 	}()
 
 	timed("starts", func() { r.Starts, r.StartsErr = s.startsIn(r.Window) })
-	timed("made", func() { r.Made, r.MadeErr = s.attestationsPerNamespace(r.Window) })
+	timed("made", func() { r.Made, r.MadeErr = s.attestationsPerNamespace(ctx, r.Window) })
 	timed("linked", func() { r.Linked = linkedParts(ctx, r.Window) })
 
 	if sentryErr != nil {
@@ -188,7 +187,7 @@ func (c *countedSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (m
 // "but dont fucking delete iyt"
 //
 // 「[Fable 5.2] When each was made, three hours a point, and not how many there were.」
-func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceMade, string) {
+func (s *QNTXServer) attestationsPerNamespace(ctx context.Context, w sentryread.Window) ([]namespaceMade, string) {
 	if s.held == nil {
 		return nil, "this node holds no stores"
 	}
@@ -209,12 +208,18 @@ func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceM
 	}
 	made := make([]namespaceMade, 0, len(names))
 	for _, name := range names {
-		m := namespaceMade{Namespace: name, Buckets: map[int64]int{}}
-		store, err := s.held.Read(name)
-		if err == nil {
-			err = attestationsMadeIn(store, w.Start, w.End, storage.MaxAttestationLimit, func(at time.Time) {
-				m.Buckets[at.UTC().Truncate(reportBucket).Unix()]++
-			})
+		m := namespaceMade{Namespace: name}
+		var counted bool
+		var err error
+		m.Buckets, counted, err = s.held.MadeIn(ctx, name, w.Start, w.End, reportBucket)
+		if err == nil && !counted {
+			m.Buckets = map[int64]int{}
+			var store namespaces.Reading
+			if store, err = s.held.Read(name); err == nil {
+				err = attestationsMadeIn(store, w.Start, w.End, storage.MaxAttestationLimit, func(at time.Time) {
+					m.Buckets[at.UTC().Truncate(reportBucket).Unix()]++
+				})
+			}
 		}
 		if err != nil {
 			m.Err, m.Buckets = err.Error(), nil
@@ -502,11 +507,10 @@ func bootsIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryrea
 
 // "they become one chronograph over the week"
 //
-// 「[Fable 5.2] The slowest query of each half hour of the week, in one question. A node times」
-// 「[Fable 5.2] thousands of queries a week (q timed 10,545 in the week to 24 December 2026), and」
-// 「[Fable 5.2] Sentry answers a hundred rows a question: every query as a row was a hundred」
-// 「[Fable 5.2] questions and more for one mail, and more each week. No query's text is recorded」
-// 「[Fable 5.2] (ADR-042).」
+// 「[Fable 5.2] The slowest query of each half hour of the week, in one question. A node can time」
+// 「[Fable 5.2] thousands of queries a week, as k does, and Sentry answers a hundred rows a question:」
+// 「[Fable 5.2] every query as a row was a hundred questions and more for one mail. No query's text」
+// 「[Fable 5.2] is recorded (ADR-042).」
 func queriesIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window) ([]queryTook, string) {
 	const slowest = "max(value,qntx.query.took,distribution,millisecond)"
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{

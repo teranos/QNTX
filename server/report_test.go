@@ -307,7 +307,7 @@ func TestTheWeekEndsWhereTheLastWholeThreeHoursEnded(t *testing.T) {
 	assert.True(t, weekEndingBy(time.Date(2026, 12, 24, 20, 50, 0, 0, time.FixedZone("CET", 3600))).Equal(time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)))
 }
 
-// 「[Fable 5.2] A node times thousands of queries a week and Sentry answers a hundred rows a question:」
+// 「[Fable 5.2] A node can time thousands of queries a week and Sentry answers a hundred rows a question:」
 // 「[Fable 5.2] the report asks one question for the slowest of each half hour, and never a row.」
 func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {
 	asked := &countingSentry{}
