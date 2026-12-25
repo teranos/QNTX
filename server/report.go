@@ -117,8 +117,7 @@ type queryTook struct {
 // 「[Fable 5.2] weekEndingBy is where the week of a report made at now ends: where the last whole three」
 // 「[Fable 5.2] hours ended. The lines are a point each three hours and a chronograph leaves out the one」
 // 「[Fable 5.2] still running, so a week that ended at now was named to the minute and drawn up to three」
-// 「[Fable 5.2] hours short: the first mail q made named 19:26 and ended at 18:00, without the slowest」
-// 「[Fable 5.2] query of its week at 19:16.」
+// 「[Fable 5.2] hours short: the first mail q made named 19:26 and ended at 18:00.」
 func weekEndingBy(now time.Time) time.Time { return now.UTC().Truncate(reportBucket) }
 
 // 「[Fable 5.2] gatherReport asks every source for the week ending at end, and says how long each took」
@@ -502,11 +501,10 @@ func bootsIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryrea
 
 // "they become one chronograph over the week"
 //
-// 「[Fable 5.2] The slowest query of each half hour of the week, in one question. A node times」
-// 「[Fable 5.2] thousands of queries a week (q timed 10,545 in the week to 24 December 2026), and」
-// 「[Fable 5.2] Sentry answers a hundred rows a question: every query as a row was a hundred」
-// 「[Fable 5.2] questions and more for one mail, and more each week. No query's text is recorded」
-// 「[Fable 5.2] (ADR-042).」
+// 「[Fable 5.2] The slowest query of each half hour of the week, in one question. A node can time」
+// 「[Fable 5.2] thousands of queries a week, as k does, and Sentry answers a hundred rows a question:」
+// 「[Fable 5.2] every query as a row was a hundred questions and more for one mail. No query's text」
+// 「[Fable 5.2] is recorded (ADR-042).」
 func queriesIn(ctx context.Context, sentry sentryAsker, from sentFrom, w sentryread.Window) ([]queryTook, string) {
 	const slowest = "max(value,qntx.query.took,distribution,millisecond)"
 	series, err := sentry.Series(ctx, sentryread.SeriesQuery{

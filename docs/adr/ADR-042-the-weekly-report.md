@@ -76,9 +76,10 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
 - 「[Fable 5.2] Sentry: CPU, memory, swap, host.net.in and host.net.out, three hours a point;」
   「[Fable 5.2] how long each boot took (`boot.subsystem.took`, a boot a trace); the slowest query」
   「[Fable 5.2] of each half hour; and downtime.」
-- 「[Fable 5.2] A query is not a mark each: q timed 10,545 in the week to 24 December 2026, Sentry」
-  「[Fable 5.2] answers a hundred rows a question, and the first mail made this way took q five and」
-  「[Fable 5.2] a half minutes.」
+- 「[Fable 5.2] A query is not a mark each: a node can time thousands in a week and Sentry answers a」
+  「[Fable 5.2] hundred rows a question. In the week to 24 December 2026 Sentry held 14,404 of k's and」
+  「[Fable 5.2] 20 of q's. The first mail made this way asked for both, and took q five and a half」
+  「[Fable 5.2] minutes.」
 - 「[Fable 5.2] Downtime is each half hour in which the node sent Sentry no CPU reading: the」
   node's own view of being down, sampled once a minute.
 - 「[Fable 5.2] The week ends where the last whole three hours ended, so the header and the charts」
