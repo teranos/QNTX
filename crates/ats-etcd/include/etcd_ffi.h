@@ -47,6 +47,14 @@ typedef struct {
     char *json;
 } HeldResultC;
 
+typedef struct EtcdWatch EtcdWatch;
+
+typedef struct {
+    bool success;
+    char *error_msg;
+    EtcdWatch *watch;
+} WatchOpenResultC;
+
 KeysOpenResultC etcd_keys_new(const char *endpoint, const char *prefix);
 KeysOpenResultC etcd_keys_new_as(const char *endpoint, const char *prefix, const char *user, const char *password);
 void etcd_keys_free(EtcdKeys *keys);
@@ -58,6 +66,12 @@ HeldResultC etcd_keys_present(EtcdKeys *keys, const char *name, const char *valu
 StorageResultC etcd_keys_absent(EtcdKeys *keys, int64_t lease);
 void etcd_keys_open_result_free(KeysOpenResultC result);
 void etcd_held_result_free(HeldResultC result);
+
+WatchOpenResultC etcd_watch_new_as(const char *endpoint, const char *key, const char *user, const char *password);
+HeldResultC etcd_watch_now(const EtcdWatch *watch);
+StorageResultC etcd_watch_again(EtcdWatch *watch);
+void etcd_watch_free(EtcdWatch *watch);
+void etcd_watch_open_result_free(WatchOpenResultC result);
 
 OpenResultC etcd_storage_new(const char *endpoint, const char *ns);
 void etcd_storage_free(EtcdStore *store);

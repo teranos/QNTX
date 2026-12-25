@@ -6,51 +6,21 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/cluster"
+	"github.com/teranos/QNTX/internal/testing/etcdtest"
 	errors "github.com/teranos/sacred-error"
 )
 
 // "It's like our net in and out for QNTX is quite high, and i dont know what it's for when not a lot is being done."
 
-// 「[Opus 5.6] requests is how many Range and Txn requests etcd says it has begun.」
 func requests(t *testing.T) int {
 	t.Helper()
-	answer, err := http.Get(endpoint(t) + "/metrics")
-	if err != nil {
-		t.Fatalf("etcd's metrics: %v", err)
-	}
-	defer answer.Body.Close()
-	said, err := io.ReadAll(answer.Body)
-	if err != nil {
-		t.Fatalf("etcd's metrics did not read: %v", err)
-	}
-	total, counted := 0, 0
-	for line := range strings.Lines(string(said)) {
-		if !strings.HasPrefix(line, "grpc_server_started_total{") || !strings.Contains(line, `grpc_service="etcdserverpb.KV"`) {
-			continue
-		}
-		if !strings.Contains(line, `grpc_method="Range"`) && !strings.Contains(line, `grpc_method="Txn"`) {
-			continue
-		}
-		n, err := strconv.Atoi(strings.TrimSpace(line[strings.LastIndexByte(line, ' '):]))
-		if err != nil {
-			t.Fatalf("etcd's count did not read: %q: %v", line, err)
-		}
-		total, counted = total+n, counted+1
-	}
-	if counted != 2 {
-		t.Fatalf("etcd counts %d of Range and Txn, want both", counted)
-	}
-	return total
+	return etcdtest.Requests(t, endpoint(t))
 }
 
 // 「[Opus 5.6] clusterKeys is /cluster/ as the server hands it to the cluster (server/cluster_key_etcd.go).」

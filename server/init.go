@@ -72,7 +72,7 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	poolConfig.Workers = deps.cfg.Pulse.Workers
 	registry := async.NewHandlerRegistry()
 	daemon := async.NewWorkerPoolWithRegistry(ctx, db, deps.cfg, poolConfig, serverLogger, registry, nil)
-	says := machineSaysOfNode()
+	says := machineSaysOfNode(serverLogger)
 	if cfg.Etcd.Endpoint != "" {
 		daemon.AskMachine(machineHoldsJobs(machineName(), says, serverLogger))
 	}

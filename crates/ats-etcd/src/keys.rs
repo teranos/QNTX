@@ -17,7 +17,7 @@ use crate::error::{EtcdError, Result};
 use crate::once_more;
 
 /// 「[Opus 5.5] How long open waits for etcd to answer, as the window does.」
-const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// 「[Opus 5.5] How many names one page of names holds: names alone, far under 4 MiB.」
 const NAMES_PAGE: i64 = 1000;
@@ -52,28 +52,38 @@ pub struct EtcdKeys {
     prefix: String,
 }
 
+/// 「[Opus 5.6] How etcd is asked: each request is given up on after `OPEN_TIMEOUT`.」
+pub(crate) fn asking() -> ConnectOptions {
+    ConnectOptions::new()
+        .with_connect_timeout(OPEN_TIMEOUT)
+        .with_timeout(OPEN_TIMEOUT)
+}
+
 /// A client of the etcd at `endpoint`, signed in as `user` where etcd
 /// authenticates anyone, and as nobody where it does not yet.
-fn connect(runtime: &Runtime, endpoint: &str, user: Option<(&str, &str)>) -> Result<Client> {
-    let options = || {
-        ConnectOptions::new()
-            .with_connect_timeout(OPEN_TIMEOUT)
-            .with_timeout(OPEN_TIMEOUT)
-    };
+pub(crate) fn connect(
+    runtime: &Runtime,
+    endpoint: &str,
+    options: &ConnectOptions,
+    user: Option<(&str, &str)>,
+) -> Result<Client> {
     runtime
         .block_on(async {
             let asked = match user {
                 Some((name, password)) => {
-                    match Client::connect([endpoint], Some(options().with_user(name, password)))
-                        .await
+                    match Client::connect(
+                        [endpoint],
+                        Some(options.clone().with_user(name, password)),
+                    )
+                    .await
                     {
                         Err(e) if e.to_string().contains("authentication is not enabled") => {
-                            Client::connect([endpoint], Some(options())).await
+                            Client::connect([endpoint], Some(options.clone())).await
                         }
                         connected => connected,
                     }
                 }
-                None => Client::connect([endpoint], Some(options())).await,
+                None => Client::connect([endpoint], Some(options.clone())).await,
             };
             let mut client = asked?;
             client.status().await?;
@@ -106,7 +116,7 @@ impl EtcdKeys {
             .enable_all()
             .build()
             .map_err(EtcdError::Runtime)?;
-        let client = connect(&runtime, endpoint, user)?;
+        let client = connect(&runtime, endpoint, &asking(), user)?;
         Ok(Self {
             runtime,
             client: Mutex::new(client),
@@ -134,7 +144,7 @@ impl EtcdKeys {
                     .user
                     .as_ref()
                     .map(|(name, password)| (name.as_str(), password.as_str()));
-                let fresh = connect(&self.runtime, &self.endpoint, user)?;
+                let fresh = connect(&self.runtime, &self.endpoint, &asking(), user)?;
                 *self
                     .client
                     .lock()
@@ -492,7 +502,7 @@ fn fitting<T>(
 }
 
 /// 「[Opus 5.5] A whole key starts at `/`.」
-fn whole(key: &str) -> Result<()> {
+pub(crate) fn whole(key: &str) -> Result<()> {
     if key.len() > 1 && key.starts_with('/') {
         Ok(())
     } else {
