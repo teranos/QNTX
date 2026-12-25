@@ -223,5 +223,5 @@ The node answered 502 to the press that merged teranos/QNTX#1732. The pull
 request was merged. The node logs the reason of such an answer since
 teranos/QNTX#1734.
 
-[[QNTX]] [Live Activities](https://github.com/teranos/ios-common/blob/main/Live%20Activities.md)
+[[QNTX]] [Live Activities](https://github.com/teranos/ios-common/blob/main/remote-notification-service/Live%20Activities.md)
 
