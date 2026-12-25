@@ -183,7 +183,7 @@ impl EtcdKeys {
                 })
                 .await?;
                 // 「[Opus 5.5] A page is a count, and names can be long: an answer past what
-                // gRPC decodes is asked again with half the page, down to one name, which
+                // 「[Opus 5.6] gRPC decodes is asked again with half the page, down to one name, which」
                 // always fits under etcd's own request limit (CodeRabbit on #1768).」
                 let Some(mut got) = got else {
                     page /= 2;
