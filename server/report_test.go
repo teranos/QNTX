@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/png"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,45 @@ func TestTheStartsAreWhenThisNodeStartedInTheWeek(t *testing.T) {
 	assert.True(t, starts[1].Equal(reportEnd.Add(-2*time.Hour)), "%s", starts[1])
 }
 
+// 「[Opus 5.6] ofQ is q's machine, one of those that report into production.」
+var ofQ = sentFrom{environment: "production", machine: "q-api-box"}
+
+// 「[Opus 5.6] keepsQuestions answers as answeringSentry does, and keeps what each question was narrowed to.」
+type keepsQuestions struct {
+	answeringSentry
+	queries []string
+}
+
+func (k *keepsQuestions) Series(ctx context.Context, q sentryread.SeriesQuery) (map[string][]sentryread.Point, error) {
+	k.queries = append(k.queries, q.Query)
+	return k.answeringSentry.Series(ctx, q)
+}
+
+func (k *keepsQuestions) Table(ctx context.Context, q sentryread.TableQuery) ([]map[string]any, error) {
+	k.queries = append(k.queries, q.Query)
+	return k.answeringSentry.Table(ctx, q)
+}
+
+// 「[Opus 5.6] q and k report into one environment: every question of a node's report names its own machine,」
+// 「[Opus 5.6] by the name Sentry was started with, or the hostname where am.toml says none.」
+func TestAReportIsOfItsOwnMachine(t *testing.T) {
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+	for said, machine := range map[string]string{"q-api-box": "q-api-box", "": hostname} {
+		s := rootKnowingServer(t)
+		s.sentryEnvironment = "production"
+		s.sentryConfig.ServerName = said
+		asked := &keepsQuestions{}
+		r := s.gatherReport(context.Background(), reportEnd, asked, nil)
+		require.Empty(t, r.SentryErr)
+		require.NotEmpty(t, asked.queries)
+		for _, query := range asked.queries {
+			assert.Contains(t, strings.Fields(query), "environment:production")
+			assert.Contains(t, strings.Fields(query), "sentry.server.address:"+machine)
+		}
+	}
+}
+
 // 「[Fable 5.2] seriesOf is a Sentry that answers every series with what it holds, and no table.」
 type seriesOf map[string][]sentryread.Point
 
@@ -133,13 +173,13 @@ func TestDowntimeIsEachHalfHourWithNoReading(t *testing.T) {
 		{At: at(8), Value: 0, Partial: true}, // still being taken in
 	}}
 
-	down, said := unreadIn(context.Background(), held, "production", sentryread.Window{Start: start, End: reportEnd})
+	down, said := unreadIn(context.Background(), held, ofQ, sentryread.Window{Start: start, End: reportEnd})
 	assert.Empty(t, said)
 	require.Len(t, down, 2)
 	assert.True(t, down[0].Start.Equal(at(3)) && down[0].End.Equal(at(5)), "%v", down[0])
 	assert.True(t, down[1].Start.Equal(at(6)) && down[1].End.Equal(at(7)), "%v", down[1])
 
-	_, said = unreadIn(context.Background(), seriesOf{count: {{At: at(0), Value: 0}}}, "production", sentryread.Window{Start: start, End: reportEnd})
+	_, said = unreadIn(context.Background(), seriesOf{count: {{At: at(0), Value: 0}}}, ofQ, sentryread.Window{Start: start, End: reportEnd})
 	assert.Contains(t, said, "Sentry holds no CPU reading of this week")
 }
 
@@ -272,13 +312,13 @@ func TestTheWeekEndsWhereTheLastWholeThreeHoursEnded(t *testing.T) {
 func TestTheQueriesOfAWeekAreOneQuestion(t *testing.T) {
 	asked := &countingSentry{}
 	w := sentryread.Window{Start: reportEnd.Add(-reportWeek), End: reportEnd}
-	queries, said := queriesIn(context.Background(), asked, "production", w)
+	queries, said := queriesIn(context.Background(), asked, ofQ, w)
 	require.Empty(t, said)
 	assert.Equal(t, 1, asked.series)
 	assert.Zero(t, asked.tables)
 	assert.Equal(t, []string{"max(value,qntx.query.took,distribution,millisecond)"}, asked.last.YAxes)
 	assert.Equal(t, 30*time.Minute, asked.last.Bucket)
-	assert.Equal(t, "metric.type:distribution environment:production", asked.last.Query)
+	assert.Equal(t, "metric.type:distribution environment:production sentry.server.address:q-api-box", asked.last.Query)
 	// 「[Fable 5.2] A half hour nothing was timed in holds no mark, and the first one stands inside the week.」
 	require.Len(t, queries, 2)
 	assert.True(t, queries[0].At.Equal(w.Start), "%v", queries[0].At)
