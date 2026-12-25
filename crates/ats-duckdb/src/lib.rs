@@ -346,6 +346,25 @@ const MERGE_AT_MOST: usize = 250;
 /// 「[Opus 5.5] file had 1.9 GB read and written again, two to three minutes each time.」
 const FULL_AT: u64 = 1_000_000_000;
 
+/// "Software needs to be more lean, more based on what is actually happening."
+///
+/// 「[Opus 5.6] The files worth reading and writing again, in the order they came: one larger than all the」
+/// 「[Opus 5.6] others together is left as it is, until they have grown to its size. On 2026-12-24 q read and」
+/// 「[Opus 5.6] wrote 637 MB of its own namespace to take in sixteen small files.」
+fn worth_rewriting(mut files: Vec<(String, u64)>) -> Vec<String> {
+    loop {
+        let together: u64 = files.iter().map(|(_, bytes)| bytes).sum();
+        match files
+            .iter()
+            .position(|(_, bytes)| *bytes > together - bytes)
+        {
+            Some(large) => files.remove(large),
+            None => break,
+        };
+    }
+    files.into_iter().map(|(path, _)| path).collect()
+}
+
 /// Where the record of a compaction underway sits: beside the files it is
 /// merging, under a name `parquet_glob` skips, so a reader opens the files
 /// alone.
@@ -550,7 +569,7 @@ impl DuckdbStore {
         if files.len() < COMPACT_AT {
             return Ok(Merged::default());
         }
-        let open = self.not_full(files, full)?;
+        let open = worth_rewriting(self.not_full(files, full)?);
         if open.len() < COMPACT_AT {
             return Ok(Merged::default());
         }
@@ -558,11 +577,12 @@ impl DuckdbStore {
     }
 
     /// 「[Opus 5.5] The files a merge may take: those under `full` bytes, in the order they came.」
-    fn not_full(&self, files: Vec<String>, full: u64) -> Result<Vec<String>> {
+    fn not_full(&self, files: Vec<String>, full: u64) -> Result<Vec<(String, u64)>> {
         let mut open = Vec::with_capacity(files.len());
         for path in files {
-            if self.objects.size(Object::ParquetFiles, &path)? < full {
-                open.push(path);
+            let bytes = self.objects.size(Object::ParquetFiles, &path)?;
+            if bytes < full {
+                open.push((path, bytes));
             }
         }
         Ok(open)
@@ -605,7 +625,8 @@ impl DuckdbStore {
     ///
     /// This works on files. Rows in the buffer reach one through `flush`.
     pub fn compact(&self) -> Result<Merged> {
-        self.merge(self.not_full(self.parquet_files()?, FULL_AT)?)
+        let open = self.not_full(self.parquet_files()?, FULL_AT)?;
+        self.merge(open.into_iter().map(|(path, _)| path).collect())
     }
 
     /// 「[Opus 5.5] Merges `sources`, oldest first, into one file.」
@@ -1463,6 +1484,54 @@ mod tests {
         assert_eq!(left.len(), 2);
         assert_eq!(left[0], big[0]);
         assert_eq!(store.count().unwrap(), 40 + COMPACT_AT);
+    }
+
+    // 「[Opus 5.6] What a large file costs to rewrite is weighed against what is new.」
+    #[test]
+    fn a_file_larger_than_the_others_together_is_not_worth_rewriting() {
+        let files = |sizes: &[u64]| -> Vec<(String, u64)> {
+            sizes.iter().map(|b| (b.to_string(), *b)).collect()
+        };
+        assert_eq!(worth_rewriting(files(&[635, 1, 2, 2])), ["1", "2", "2"]);
+        assert_eq!(worth_rewriting(files(&[635, 40, 3, 4, 5])), ["3", "4", "5"]);
+        assert_eq!(worth_rewriting(files(&[6, 1, 2, 3])), ["6", "1", "2", "3"]);
+        assert!(worth_rewriting(files(&[635])).is_empty());
+        assert!(worth_rewriting(files(&[])).is_empty());
+    }
+
+    // 「[Opus 5.6] The small files become one beside the large one, and every row stays held.」
+    #[test]
+    fn a_large_file_is_not_read_to_take_in_small_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = store(&dir);
+        let mut large = sample_attestation("AS-large");
+        large.source = (0..40_000)
+            .map(|i: u64| format!("{:x}", i.wrapping_mul(0x9E37_79B9_7F4A_7C15)))
+            .collect();
+        store.put(large).unwrap();
+        store.flush().unwrap();
+        let first = store.parquet_files().unwrap();
+
+        for i in 1..COMPACT_AT {
+            store
+                .put(sample_attestation(&format!("AS-small-{i}")))
+                .unwrap();
+            store.flush().unwrap();
+        }
+        assert_eq!(store.parquet_files().unwrap().len(), COMPACT_AT);
+        assert_eq!(store.compact_when_crowded().unwrap(), Merged::default());
+
+        store.put(sample_attestation("AS-one-more")).unwrap();
+        store.flush().unwrap();
+        let merged = store.compact_when_crowded().unwrap();
+        assert_eq!(merged.files, COMPACT_AT);
+        let size = |path: &str| store.objects.size(Object::ParquetFiles, path).unwrap();
+        assert!(merged.bytes < size(&first[0]));
+
+        let left = store.parquet_files().unwrap();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0], first[0]);
+        assert_eq!(store.count().unwrap(), 1 + COMPACT_AT);
     }
 
     // A merge wants two files, and answers zero below that.

@@ -297,7 +297,11 @@ func (b Builder) stepApart(ctx context.Context, src string, env []string, name s
 	for _, each := range env {
 		args = append(args, "--setenv="+each)
 	}
-	command := append([]string{"nice", "-n", "19", filepath.Join(b.NixBin, "nix")}, b.inGround(src, "make", goalOf(name))...)
+	entered, err := b.inGround(src, "make", goalOf(name))
+	if err != nil {
+		return err
+	}
+	command := append([]string{"nice", "-n", "19", filepath.Join(b.NixBin, "nix")}, entered...)
 	quoted := make([]string, len(command))
 	for i, word := range command {
 		quoted[i] = shellQuoted(word)
@@ -357,7 +361,7 @@ func (b Builder) sandIn(ctx context.Context, src string, env []string, platform 
 	if err != nil {
 		return "", err
 	}
-	if err := b.step(ctx, src, env, b.inGround(src, "make", "sand")); err != nil {
+	if err := b.stepInGround(ctx, src, env, "make", "sand"); err != nil {
 		return "", err
 	}
 	abi, err := BuiltABI(src)
@@ -365,11 +369,11 @@ func (b Builder) sandIn(ctx context.Context, src string, env []string, platform 
 		return "", err
 	}
 	if platform != native {
-		if err := b.step(ctx, src, env, b.inGround(src, "make", "sand-for", "SAND_FOR="+platform)); err != nil {
+		if err := b.stepInGround(ctx, src, env, "make", "sand-for", "SAND_FOR="+platform); err != nil {
 			return "", err
 		}
 	}
-	return abi, nil
+	return abi, b.dropOldToolchains(ctx, src, env)
 }
 
 // keepBuilt puts the binary built in src as name at kept, with its digest beside it.
@@ -400,10 +404,48 @@ func goalOf(name string) string {
 	return name
 }
 
-// inGround is args run in ground's own dev shell, the toolchain its flake.lock pins.
-func (b Builder) inGround(src string, args ...string) []string {
+// 「[Opus 5.6] inGround is args run in ground's own dev shell, the toolchain its flake.lock pins, kept at toolchain.」
+func (b Builder) inGround(src string, args ...string) ([]string, error) {
+	kept, err := b.toolchain()
+	if err != nil {
+		return nil, err
+	}
 	nix := filepath.Join(b.NixBin, "nix")
-	return append([]string{"shell", "--inputs-from", src, "nixpkgs#gnumake", "-c", nix, "develop", ".#default", "--command"}, args...)
+	return append([]string{"shell", "--inputs-from", src, "nixpkgs#gnumake", "-c", nix,
+		"develop", ".#default", "--profile", kept, "--command"}, args...), nil
+}
+
+// "I do like things that last"
+//
+// 「[Opus 5.6] toolchain is the nix profile ground's dev shell is entered through. A profile is a GC root, so」
+// 「[Opus 5.6] no collect takes the toolchain however full the disk is. On q a collect every half hour threw」
+// 「[Opus 5.6] out 2.7 GB until 2026-12-24, and the next build fetched them again.」
+func (b Builder) toolchain() (string, error) {
+	builds, err := b.Node.BuildsDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(builds, "ground-toolchain"), nil
+}
+
+// 「[Opus 5.6] dropOldToolchains lets go of every toolchain but the one just built with: each that ground's」
+// 「[Opus 5.6] flake.lock ever pinned is a root of its own, and together they would fill the disk.」
+func (b Builder) dropOldToolchains(ctx context.Context, src string, env []string) error {
+	kept, err := b.toolchain()
+	if err != nil {
+		return err
+	}
+	return errors.Wrapf(b.step(ctx, src, env, []string{"profile", "wipe-history", "--profile", kept}),
+		"the toolchains ground was built with before were not let go of at %s", kept)
+}
+
+// 「[Opus 5.6] stepInGround is step in ground's own dev shell.」
+func (b Builder) stepInGround(ctx context.Context, src string, env []string, args ...string) error {
+	entered, err := b.inGround(src, args...)
+	if err != nil {
+		return err
+	}
+	return b.step(ctx, src, env, entered)
 }
 
 // step runs one nix invocation in src at nice 19, so the node it builds on keeps answering.
