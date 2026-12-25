@@ -140,7 +140,7 @@ func (s *QNTXServer) gatherReport(ctx context.Context, end time.Time, sentry sen
 	}()
 
 	timed("starts", func() { r.Starts, r.StartsErr = s.startsIn(r.Window) })
-	timed("made", func() { r.Made, r.MadeErr = s.attestationsPerNamespace(r.Window) })
+	timed("made", func() { r.Made, r.MadeErr = s.attestationsPerNamespace(ctx, r.Window) })
 	timed("linked", func() { r.Linked = linkedParts(ctx, r.Window) })
 
 	if sentryErr != nil {
@@ -187,7 +187,7 @@ func (c *countedSentry) Series(ctx context.Context, q sentryread.SeriesQuery) (m
 // "but dont fucking delete iyt"
 //
 // 「[Fable 5.2] When each was made, three hours a point, and not how many there were.」
-func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceMade, string) {
+func (s *QNTXServer) attestationsPerNamespace(ctx context.Context, w sentryread.Window) ([]namespaceMade, string) {
 	if s.held == nil {
 		return nil, "this node holds no stores"
 	}
@@ -211,7 +211,7 @@ func (s *QNTXServer) attestationsPerNamespace(w sentryread.Window) ([]namespaceM
 		m := namespaceMade{Namespace: name}
 		var counted bool
 		var err error
-		m.Buckets, counted, err = s.held.MadeIn(s.ctx, name, w.Start, w.End, reportBucket)
+		m.Buckets, counted, err = s.held.MadeIn(ctx, name, w.Start, w.End, reportBucket)
 		if err == nil && !counted {
 			m.Buckets = map[int64]int{}
 			var store namespaces.Reading
