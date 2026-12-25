@@ -100,6 +100,7 @@
       "ats/so/actions/prompt/store.go",
       "ats/storage/embedding_sweep.go",
       "ats/storage/lands_first.go",
+      "ats/storage/made_in.go",
       "ats/storage/query_store.go",
       "ats/storage/retrieval.go",
       "ats/storage/rich_search.go",

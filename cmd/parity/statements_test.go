@@ -1,8 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/teranos/QNTX/server/parity"
 )
 
 // TestTablesNamed_EveryClauseThatReachesAThing: a statement welds Go to SQLite
@@ -123,5 +128,43 @@ func TestRender_SitesNestUnderTheirThing(t *testing.T) {
 	}
 	if !strings.Contains(out, "      ats/storage/watcher_store.go:155") {
 		t.Errorf("site is not indented under its thing:\n%s", out)
+	}
+}
+
+// "can it be made to lie less ?"
+//
+// 「[Opus 5.6] The files the written storage names are the ones whose SQL reaches each thing now. Only the」
+// 「[Opus 5.6] source is read, so this runs wherever Go changes: on 2026-12-25 a new file read attestations,」
+// 「[Opus 5.6] nothing ran that would have said so, and it stood on main until another change was tested.」
+func TestTheWrittenSitesAreWhereTheStatementsAre(t *testing.T) {
+	root := filepath.Join("..", "..")
+	written, err := os.ReadFile(filepath.Join(root, parity.StorageFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored []parity.Stored
+	if err := json.Unmarshal(written, &stored); err != nil {
+		t.Fatalf("%s did not read: %v", parity.StorageFile, err)
+	}
+	known := make(map[string]bool, len(stored))
+	for _, thing := range stored {
+		known[thing.Name] = true
+	}
+	sites, err := StatementSites(root, known)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, thing := range stored {
+		body, err := Written(root, []Thing{{Name: thing.Name, Sites: sites[thing.Name]}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var now []parity.Stored
+		if err := json.Unmarshal(body, &now); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := strings.Join(thing.Sites, "\n"), strings.Join(now[0].Sites, "\n"); got != want {
+			t.Errorf("%s says %s is reached from\n%s\nand the source says from\n%s\nrun make parity", parity.StorageFile, thing.Name, got, want)
+		}
 	}
 }
