@@ -16,19 +16,21 @@ fn endpoint() -> String {
         .expect("QNTX_ETCD_ENDPOINT names no etcd; run under scripts/with-etcd.sh")
 }
 
-/// 「[Opus 5.6] What etcd counts of itself, as it says it now.」
+/// 「[Opus 5.6] What etcd counts of itself, as it says it now. Asked in HTTP/1.0: in 1.1 etcd sends it in」
+/// 「[Opus 5.6] chunks, and the size of a chunk stands in the middle of a line it cut.」
 fn metrics() -> String {
     let at = endpoint();
     let at = at.trim_start_matches("http://");
     let mut to = TcpStream::connect(at).unwrap();
-    write!(
-        to,
-        "GET /metrics HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
+    write!(to, "GET /metrics HTTP/1.0\r\nHost: {at}\r\n\r\n").unwrap();
     let mut said = String::new();
     to.read_to_string(&mut said).unwrap();
-    said
+    let (head, counts) = said.split_once("\r\n\r\n").unwrap();
+    assert!(
+        head.contains(" 200 ") && !head.contains("chunked"),
+        "{head}"
+    );
+    counts.to_string()
 }
 
 /// 「[Opus 5.6] The one number under `name` whose labels hold `of`; None where etcd has counted none yet.」

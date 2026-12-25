@@ -404,7 +404,7 @@ func goalOf(name string) string {
 	return name
 }
 
-// inGround is args run in ground's own dev shell, the toolchain its flake.lock pins, kept at toolchain.
+// 「[Opus 5.6] inGround is args run in ground's own dev shell, the toolchain its flake.lock pins, kept at toolchain.」
 func (b Builder) inGround(src string, args ...string) ([]string, error) {
 	kept, err := b.toolchain()
 	if err != nil {
@@ -439,7 +439,7 @@ func (b Builder) dropOldToolchains(ctx context.Context, src string, env []string
 		"the toolchains ground was built with before were not let go of at %s", kept)
 }
 
-// stepInGround is step in ground's own dev shell.
+// 「[Opus 5.6] stepInGround is step in ground's own dev shell.」
 func (b Builder) stepInGround(ctx context.Context, src string, env []string, args ...string) error {
 	entered, err := b.inGround(src, args...)
 	if err != nil {

@@ -112,7 +112,7 @@ func carriedBy(counters []net.IOCountersStat, interfaces net.InterfaceStatList) 
 	return c
 }
 
-// hostNetCounters reads the totals the interfaces have carried since boot.
+// 「[Opus 5.6] hostNetCounters reads the totals the interfaces have carried since boot.」
 // A read that failed answers a zero time, which is what tells the next
 // difference it has nothing to subtract from.
 func (s *QNTXServer) hostNetCounters() (carried, time.Time) {
@@ -131,8 +131,8 @@ func (s *QNTXServer) hostNetCounters() (carried, time.Time) {
 }
 
 // gaugeHostNet records bytes a second since the last reading and returns the
-// new one. Counters reset when the host reboots or an interface comes up again,
-// so a total that went backwards is a start over, not traffic.
+// 「[Opus 5.6] new one. Counters reset when the host reboots or an interface comes up again,」
+// 「[Opus 5.6] so a total that went backwards is a start over, not traffic.」
 func (s *QNTXServer) gaugeHostNet(last carried, lastAt time.Time) (carried, time.Time) {
 	now, at := s.hostNetCounters()
 	if at.IsZero() {
