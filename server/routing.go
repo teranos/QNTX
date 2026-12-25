@@ -82,6 +82,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(sentryRaisePath, s.HandleSentryRaise)
 	s.answer(sentryDayPath, s.HandleSentryDay)
 	s.answer(sentryProjectPath, s.HandleSentryProject)
+	s.answer(sentryUsagePath, s.HandleSentryUsage)
 	// 「[Fable 5.2] The Usage element: what is billed and used, +$0.50, Pause, and the ceiling a week (usage.go).」
 	s.answer(usagePath, s.HandleUsage)
 	s.answer(usageSentryPath, s.HandleUsageSentry)
