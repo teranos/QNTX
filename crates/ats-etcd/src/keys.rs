@@ -7,7 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use etcd_client::{Client, Compare, CompareOp, ConnectOptions, GetOptions, PutOptions, Txn, TxnOp};
+use etcd_client::{
+    Client, Compare, CompareOp, ConnectOptions, GetOptions, KeyValue, PutOptions, Txn, TxnOp,
+    TxnOpResponse,
+};
 use tokio::runtime::Runtime;
 
 use crate::error::{EtcdError, Result};
@@ -18,6 +21,15 @@ const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// 「[Opus 5.5] How many names one page of names holds: names alone, far under 4 MiB.」
 const NAMES_PAGE: i64 = 1000;
+
+// "regardless of policy, we are being terribly inefficient"
+//
+/// 「[Opus 5.6] How many keys one page holds when their values come with them: fewer, so the page」
+/// 「[Opus 5.6] that turns out too large was not much to ask for.」
+const VALUES_PAGE: i64 = 128;
+
+/// 「[Opus 5.6] How many keys one transaction reads: what etcd takes in one, --max-txn-ops.」
+const READ_AT_ONCE: usize = 128;
 
 /// 「[Opus 5.5] gRPC's OUT_OF_RANGE, what an answer past the decoding limit is said as.
 /// etcd-client's tonic is not the workspace's, so the code is named by its number.」
@@ -141,61 +153,51 @@ impl EtcdKeys {
     }
 
     fn names_once(&self) -> Result<Vec<String>> {
+        let under = self.under(NAMES_PAGE, GetOptions::with_keys_only)?;
+        Ok(under.iter().filter_map(|kv| self.name_of(kv)).collect())
+    }
+
+    /// 「[Opus 5.6] The name a key goes by under the prefix.」
+    fn name_of(&self, kv: &KeyValue) -> Option<String> {
+        kv.key()
+            .strip_prefix(self.prefix.as_bytes())
+            .map(|name| String::from_utf8_lossy(name).into_owned())
+    }
+
+    /// 「[Opus 5.6] Every key under the prefix, `page` of them to a request, each request as `of` has it.」
+    fn under(&self, mut page: i64, of: impl Fn(GetOptions) -> GetOptions) -> Result<Vec<KeyValue>> {
         let client = self.client();
-        let prefix = self.prefix.clone();
-        let mut end = prefix.clone().into_bytes();
+        let mut from = self.prefix.clone().into_bytes();
+        let mut end = from.clone();
         if let Some(last) = end.last_mut() {
             *last += 1;
         }
         self.runtime.block_on(async {
-            let mut names = Vec::new();
-            let mut from = prefix.clone().into_bytes();
-            // 「[Opus 5.5] A page is a count, and names can be long: an answer past what
-            // gRPC decodes is asked again with half the page, down to one name, which
-            // always fits under etcd's own request limit (CodeRabbit on #1768).」
-            let mut page = NAMES_PAGE;
+            let mut under = Vec::new();
             loop {
-                let asked = once_more(|| {
+                let (got, _) = once_more(|| {
                     let mut client = client.clone();
-                    let (from, end) = (from.clone(), end.clone());
-                    async move {
-                        client
-                            .get(
-                                from,
-                                Some(
-                                    GetOptions::new()
-                                        .with_range(end)
-                                        .with_keys_only()
-                                        .with_limit(page),
-                                ),
-                            )
-                            .await
-                    }
+                    let from = from.clone();
+                    let options = of(GetOptions::new().with_range(end.clone()).with_limit(page));
+                    async move { fitting(client.get(from, Some(options)).await, page > 1) }
                 })
-                .await
-                .map(|(got, _)| got);
-                let got = match asked {
-                    Err(etcd_client::Error::GRpcStatus(status))
-                        if status.code() as i32 == GRPC_OUT_OF_RANGE && page > 1 =>
-                    {
-                        page /= 2;
-                        continue;
-                    }
-                    other => other?,
+                .await?;
+                // 「[Opus 5.5] A page is a count, and names can be long: an answer past what
+                // 「[Opus 5.6] gRPC decodes is asked again with half the page, down to one name, which」
+                // always fits under etcd's own request limit (CodeRabbit on #1768).」
+                let Some(mut got) = got else {
+                    page /= 2;
+                    continue;
                 };
-                for kv in got.kvs() {
-                    if let Some(name) = kv.key().strip_prefix(prefix.as_bytes()) {
-                        names.push(String::from_utf8_lossy(name).into_owned());
-                    }
-                }
-                let Some(last) = got.kvs().last() else { break };
-                if !got.more() {
+                let more = got.more();
+                under.append(&mut got.take_kvs());
+                let Some(last) = under.last().filter(|_| more) else {
                     break;
-                }
+                };
                 from = last.key().to_vec();
                 from.push(0);
             }
-            Ok(names)
+            Ok(under)
         })
     }
 
@@ -216,16 +218,17 @@ impl EtcdKeys {
         })
     }
 
-    /// 「[Opus 5.5] What the prefix holds, each key by its name under the prefix, read a
-    /// 「[Opus 5.5] value at a time.」」
+    /// 「[Opus 5.6] What the prefix holds, each key by its name under the prefix. Names and values come」
+    /// 「[Opus 5.6] in one request: read a value at a time, /cluster/ was 17 of the 27 requests a node」
+    /// 「[Opus 5.6] made every ten seconds, and etcd's leader asks every member before it answers one.」
     pub fn held(&self) -> Result<BTreeMap<String, Vec<u8>>> {
-        let mut held = BTreeMap::new();
-        for name in self.names()? {
-            if let Some(value) = self.value(&name)? {
-                held.insert(name, value);
-            }
-        }
-        Ok(held)
+        self.asked(|| {
+            Ok(self
+                .under(VALUES_PAGE, |options| options)?
+                .into_iter()
+                .filter_map(|kv| Some((self.name_of(&kv)?, kv.into_key_value().1)))
+                .collect())
+        })
     }
 
     /// 「[Opus 5.5] The revision a key was last put at; None when the prefix does not hold it.」
@@ -303,16 +306,32 @@ impl EtcdKeys {
             let client = self.client();
             self.runtime.block_on(async {
                 let mut read = BTreeMap::new();
-                for key in keys {
+                let (mut left, mut at_once) = (keys, READ_AT_ONCE);
+                while !left.is_empty() {
+                    let (these, after) = left.split_at(at_once.min(left.len()));
                     let (got, _) = once_more(|| {
                         let mut client = client.clone();
-                        let key = key.clone();
-                        async move { client.get(key, None).await }
+                        let gets: Vec<TxnOp> = these
+                            .iter()
+                            .map(|key| TxnOp::get(key.as_str(), None))
+                            .collect();
+                        async move {
+                            fitting(client.txn(Txn::new().and_then(gets)).await, these.len() > 1)
+                        }
                     })
                     .await?;
-                    if let Some(kv) = got.kvs().first() {
-                        read.insert(key.clone(), (kv.value().to_vec(), kv.mod_revision()));
+                    let Some(got) = got else {
+                        at_once = these.len() / 2;
+                        continue;
+                    };
+                    for (key, said) in these.iter().zip(got.op_responses()) {
+                        if let TxnOpResponse::Get(said) = said {
+                            if let Some(kv) = said.kvs().first() {
+                                read.insert(key.clone(), (kv.value().to_vec(), kv.mod_revision()));
+                            }
+                        }
                     }
+                    left = after;
                 }
                 Ok(read)
             })
@@ -453,6 +472,22 @@ impl EtcdKeys {
                 }
             })
         })
+    }
+}
+
+/// 「[Opus 5.6] What etcd answered, or None where the answer was past what gRPC decodes and `fewer`」
+/// 「[Opus 5.6] can be asked for: asked the same again it is as large, so it is no failure to retry.」
+fn fitting<T>(
+    answered: std::result::Result<T, etcd_client::Error>,
+    fewer: bool,
+) -> std::result::Result<Option<T>, etcd_client::Error> {
+    match answered {
+        Err(etcd_client::Error::GRpcStatus(status))
+            if fewer && status.code() as i32 == GRPC_OUT_OF_RANGE =>
+        {
+            Ok(None)
+        }
+        answered => answered.map(Some),
     }
 }
 
