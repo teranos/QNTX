@@ -28,10 +28,13 @@ func TestTheUsageIsSeriousOnlyWhereSomethingIsToBeDone(t *testing.T) {
 	assert.Equal(t, string(errors.Panic), usageSeverity(true, nil, 0, 0, now), "Sentry refuses")
 }
 
-// 「[Opus 5.6] Three rows at most, a full project's before the ones sending, and one that says so where none sends.」
+// 「[Opus 5.6] As many rows as the largest widget has at most, a full project's before the ones sending, and one that says so where none sends.」
 func TestTheUsageHasARowASlot(t *testing.T) {
 	assert.Equal(t, []string{"Sentry took no error in 6 hours"}, usageRows(nil, nil))
-	sending := []projectSending{{Project: "a", PerHour: 3}, {Project: "b", PerHour: 2}, {Project: "c", PerHour: 1}}
+	sending := []projectSending{{Project: "a", PerHour: 3}, {Project: "b", PerHour: 2}}
+	for range sentryUsageRows {
+		sending = append(sending, projectSending{Project: "c", PerHour: 1})
+	}
 	rows := usageRows([]dayFull{{Project: "page", Took: 123, PerDay: 100}}, sending)
 	require.Len(t, rows, sentryUsageRows)
 	assert.Equal(t, "page took 123 of 100 today", rows[0])

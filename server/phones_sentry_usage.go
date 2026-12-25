@@ -21,8 +21,9 @@ import (
 // 「[Opus 5.6] sentryUsagePath is Sentry's usage, as the widget reads it.」
 const sentryUsagePath = "/api/sentry/usage"
 
-// 「[Opus 5.6] sentryUsageRows is how many rows it says: the widget's slots 2, 3 and 4.」
-const sentryUsageRows = 3
+// 「[Opus 5.6] sentryUsageRows is the most rows it says: what the largest widget has under slot 1. A smaller one draws」
+// 「[Opus 5.6] the first of them.」
+const sentryUsageRows = 14
 
 // 「[Opus 5.6] sentryUsage is what the widget draws, key for key. Severity is empty where there is nothing to do.」
 type sentryUsage struct {
