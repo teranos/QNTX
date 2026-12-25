@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
+	"sync"
 
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
@@ -113,17 +114,25 @@ func (s machineSaid) forItsOwn() machineSaid {
 // 「[Opus 5.5] itself holds no job: a node whose machine has no mycelia works as it did. What was not」
 // 「[Opus 5.5] read is said once, and holds nothing either.」
 func machineHoldsJobs(name string, says func(machine string) (machineSaid, error), logger *zap.SugaredLogger) func() string {
+	// 「[Opus 5.6] Each worker of Pulse asks, and more than one at a time.」
+	var mu sync.Mutex
 	unread := ""
+	changedTo := func(now string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		changed := now != unread
+		unread = now
+		return changed
+	}
 	return func() string {
 		said, err := says(name)
 		if err != nil {
-			if err.Error() != unread {
-				unread = err.Error()
+			if changedTo(err.Error()) {
 				logger.Errorw("What the machine says was not read, so Pulse takes jobs without it", "machine", name, "error", err)
 			}
 			return ""
 		}
-		unread = ""
+		changedTo("")
 		if said.Says == "" {
 			return ""
 		}

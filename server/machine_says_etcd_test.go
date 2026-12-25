@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,6 +47,13 @@ func saysItself(t *testing.T, at func(endpoint string) string) (endpoint, machin
 	}
 }
 
+// 「[Opus 5.6] watchesMachines is what the node asks of machines, until the test ends.」
+func watchesMachines(t *testing.T, logger *zap.SugaredLogger) func(machine string) (machineSaid, error) {
+	says, closes := machineSaysOfNode(logger)
+	t.Cleanup(closes)
+	return says
+}
+
 func straight(endpoint string) string { return endpoint }
 
 // 「[Opus 5.6] Pulse looks at its machine at each job and each tick, and etcd is asked what the machine」
@@ -53,7 +61,7 @@ func straight(endpoint string) string { return endpoint }
 func TestTheMachineIsAskedOfOnceHoweverOftenPulseLooks(t *testing.T) {
 	endpoint, machine, puts := saysItself(t, straight)
 	puts(`{"says":"I am ready for work"}`, 60)
-	holds := machineHoldsJobs(machine, machineSaysOfNode(zap.NewNop().Sugar()), zap.NewNop().Sugar())
+	holds := machineHoldsJobs(machine, watchesMachines(t, zap.NewNop().Sugar()), zap.NewNop().Sugar())
 
 	before := etcdtest.Requests(t, endpoint)
 	for range 40 {
@@ -71,7 +79,7 @@ func TestTheMachineIsAskedOfOnceHoweverOftenPulseLooks(t *testing.T) {
 func TestTheMachineChangesWhatItSaysAndPulseHasIt(t *testing.T) {
 	_, machine, puts := saysItself(t, straight)
 	core, logged := observer.New(zapcore.ErrorLevel)
-	says := machineSaysOfNode(zap.New(core).Sugar())
+	says := watchesMachines(t, zap.New(core).Sugar())
 	holds := machineHoldsJobs(machine, says, zap.New(core).Sugar())
 	comesTo := func(want string) {
 		t.Helper()
@@ -98,6 +106,7 @@ type wayTo struct {
 	mu       sync.Mutex
 	open     []net.Conn
 	shut     bool
+	carried  atomic.Int32
 }
 
 func newWayTo(t *testing.T, endpoint string) *wayTo {
@@ -131,7 +140,11 @@ func newWayTo(t *testing.T, endpoint string) *wayTo {
 				out.Close()
 				continue
 			}
-			go io.Copy(out, in)
+			w.carried.Add(1)
+			go func() {
+				defer w.carried.Add(-1)
+				io.Copy(out, in)
+			}()
 			go io.Copy(in, out)
 		}
 	}()
@@ -174,7 +187,7 @@ func TestTheMachineHoldsPulseThroughABrokenWatch(t *testing.T) {
 	})
 	core, logged := observer.New(zapcore.ErrorLevel)
 	logger := zap.New(core).Sugar()
-	holds := machineHoldsJobs(machine, machineSaysOfNode(logger), logger)
+	holds := machineHoldsJobs(machine, watchesMachines(t, logger), logger)
 
 	puts(overloadedNow, 60)
 	require.Equal(t, machine+" says i am overloaded: work stands still for memory", holds())
@@ -207,7 +220,7 @@ func TestTheMachineIsUnreadOnlyWhileEtcdDoesNotAnswer(t *testing.T) {
 	})
 	core, logged := observer.New(zapcore.ErrorLevel)
 	logger := zap.New(core).Sugar()
-	holds := machineHoldsJobs(machine, machineSaysOfNode(logger), logger)
+	holds := machineHoldsJobs(machine, watchesMachines(t, logger), logger)
 
 	puts(overloadedNow, 60)
 	require.NotEmpty(t, holds())
@@ -220,4 +233,24 @@ func TestTheMachineIsUnreadOnlyWhileEtcdDoesNotAnswer(t *testing.T) {
 	puts(overloadedToo, 60)
 	way.shuts(false)
 	require.Equal(t, machine+" says i am overloaded: and it still does", holds())
+}
+
+// 「[Opus 5.6] A node that stops lets go of what it watches, and does not begin again at a late look.」
+func TestTheMachineIsNotWatchedOnceTheNodeStops(t *testing.T) {
+	var way *wayTo
+	_, machine, puts := saysItself(t, func(endpoint string) string {
+		way = newWayTo(t, endpoint)
+		return "http://" + way.listener.Addr().String()
+	})
+	says, closes := machineSaysOfNode(zap.NewNop().Sugar())
+	puts(overloadedNow, 60)
+	_, err := says(machine)
+	require.NoError(t, err)
+	require.NotZero(t, way.carried.Load())
+
+	closes()
+	require.Eventually(t, func() bool { return way.carried.Load() == 0 }, 10*time.Second, 20*time.Millisecond, "the node stopped, and its connections to etcd stand")
+	_, err = says(machine)
+	require.ErrorContains(t, err, "the node stops")
+	require.Zero(t, way.carried.Load())
 }

@@ -84,6 +84,21 @@ func (w *Watch) Again() error {
 	return nil
 }
 
+// 「[Opus 5.6] Missed is why tries failed before the key was watched, handed over once; nil where none did.」
+func (w *Watch) Missed() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return nil
+	}
+	result := C.etcd_watch_missed((*C.EtcdWatch)(w.ptr))
+	defer C.etcd_storage_result_free(result)
+	if !result.success {
+		return failed(result.error_msg, "%s was not watched at the first try", w.key)
+	}
+	return nil
+}
+
 // 「[Opus 5.6] Close ends the watch and its connection. Safe to call more than once.」
 func (w *Watch) Close() {
 	w.mu.Lock()

@@ -20,12 +20,31 @@ import (
 // 「[Opus 5.6] leader asks every member about.」
 // 「[Opus 5.6] A watch that broke is said in the log, and the same look reads and watches once more: the」
 // 「[Opus 5.6] watch ends when the members lose their leader, which is when a machine may be saying no.」
-func machineSaysOfNode(logger *zap.SugaredLogger) func(machine string) (machineSaid, error) {
+// 「[Opus 5.6] It is watched until closes, and not read after.」
+func machineSaysOfNode(logger *zap.SugaredLogger) (says func(machine string) (machineSaid, error), closes func()) {
 	var mu sync.Mutex
+	closed := false
 	watched := map[string]*etcdcgo.Watch{}
-	return func(machine string) (machineSaid, error) {
+	missed := func(machine string, watch *etcdcgo.Watch) {
+		if err := watch.Missed(); err != nil {
+			logger.Warnw("What the machine says was read, and not at the first try", "machine", machine, "error", err)
+		}
+	}
+	closes = func() {
 		mu.Lock()
 		defer mu.Unlock()
+		closed = true
+		for machine, watch := range watched {
+			watch.Close()
+			delete(watched, machine)
+		}
+	}
+	says = func(machine string) (machineSaid, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if closed {
+			return machineSaid{}, errors.New("the node stops, and what machines say is not watched any more")
+		}
 		watch := watched[machine]
 		if watch == nil {
 			cfg, err := appcfg.Load()
@@ -40,11 +59,13 @@ func machineSaysOfNode(logger *zap.SugaredLogger) func(machine string) (machineS
 				return machineSaid{}, errors.Wrapf(err, "what machines say in etcd at %s was not opened", cfg.Etcd.Endpoint)
 			}
 			watch, watched[machine] = opened, opened
+			missed(machine, watch)
 		}
 		said, err := watch.Now()
 		if err != nil {
 			logger.Errorw("The watch of what the machine says broke, and it is read and watched again", "machine", machine, "error", err)
 			if err = watch.Again(); err == nil {
+				missed(machine, watch)
 				said, err = watch.Now()
 			}
 		}
@@ -55,4 +76,5 @@ func machineSaysOfNode(logger *zap.SugaredLogger) func(machine string) (machineS
 		}
 		return machineSaidOf(said.Value)
 	}
+	return says, closes
 }
