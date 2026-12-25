@@ -157,4 +157,9 @@ fn what_failed_before_it_got_through_is_said() {
         "{said}"
     );
     assert!(said.contains("invalid auth token"), "{said}");
+    // 「[Opus 5.6] /names/ was asked twice with the token etcd forgot, and the title a person reads says two.」
+    assert!(
+        said.contains(r#""title":"/names/ was tried, and 2 of the tries failed""#),
+        "{said}"
+    );
 }
