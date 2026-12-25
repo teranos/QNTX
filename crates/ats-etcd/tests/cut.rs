@@ -55,10 +55,11 @@ fn carry(mut from: TcpStream, mut to: TcpStream, hushed: &AtomicBool, carried: &
 }
 
 /// 「[Opus 5.5] A proxy to etcd on a port of its own; cut shuts every connection it carries.」
-/// 「[Opus 5.6] hush leaves them open and carries nothing more, as a way that broke and said nothing.」
+/// 「[Opus 5.6] hush leaves them open and carries nothing more over them, as a way that broke and said」
+/// 「[Opus 5.6] nothing; a connection made after it is carried.」
 struct Proxy {
     port: u16,
-    hushed: Arc<AtomicBool>,
+    hushed: Arc<Mutex<Vec<Arc<AtomicBool>>>>,
     carried: Arc<Carried>,
     live: Arc<Mutex<Vec<TcpStream>>>,
 }
@@ -70,8 +71,8 @@ impl Proxy {
         let port = listener.local_addr().unwrap().port();
         let live: Arc<Mutex<Vec<TcpStream>>> = Arc::default();
         let held = live.clone();
-        let hushed: Arc<AtomicBool> = Arc::default();
-        let hush = hushed.clone();
+        let hushed: Arc<Mutex<Vec<Arc<AtomicBool>>>> = Arc::default();
+        let each = hushed.clone();
         let carried: Arc<Carried> = Arc::default();
         let count = carried.clone();
         thread::spawn(move || {
@@ -83,7 +84,9 @@ impl Proxy {
                 held.lock().unwrap().push(client.try_clone().unwrap());
                 held.lock().unwrap().push(server.try_clone().unwrap());
                 let (c1, s1) = (client.try_clone().unwrap(), server.try_clone().unwrap());
-                let (up, down) = (hush.clone(), hush.clone());
+                let up: Arc<AtomicBool> = Arc::default();
+                let down = up.clone();
+                each.lock().unwrap().push(up.clone());
                 let (upward, downward) = (count.clone(), count.clone());
                 thread::spawn(move || carry(c1, s1, &up, &upward));
                 thread::spawn(move || carry(server, client, &down, &downward));
@@ -102,7 +105,9 @@ impl Proxy {
     }
 
     fn hush(&self) {
-        self.hushed.store(true, Ordering::SeqCst);
+        for one in self.hushed.lock().unwrap().iter() {
+            one.store(true, Ordering::SeqCst);
+        }
     }
 
     fn cut(&self) {
@@ -193,6 +198,19 @@ fn a_watch_is_over_when_its_way_to_etcd_is() {
     proxy.hush();
     let (took, why) = over(&watch, Duration::from_secs(20));
     println!("hushed: over after {took:?}: {why}");
+
+    // 「[Opus 5.6] etcd is well and a new connection reaches it, while the old ones say nothing: the look」
+    // 「[Opus 5.6] that found the watch over still has what the key holds.」
+    let two: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"2".to_vec())].into();
+    keys.set(&two).unwrap();
+    let looked = Instant::now();
+    let again = watch.again();
+    println!(
+        "hushed: watched again after {:?}: {again:?}",
+        looked.elapsed()
+    );
+    again.unwrap();
+    assert_eq!(watch.now().unwrap().unwrap().0, b"2");
     keys.set(&BTreeMap::new()).unwrap();
 }
 

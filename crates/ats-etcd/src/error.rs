@@ -47,6 +47,11 @@ pub enum EtcdError {
         key: String,
         why: String,
     },
+    /// 「[Opus 5.6] A key was asked for more than once: why each try that failed did, in their order.」
+    Tried {
+        key: String,
+        each: Vec<EtcdError>,
+    },
     /// 「[Opus 5.5] The store trait's own error, crossing the FFI.」
     Store(ats::storage::StoreError),
 }
@@ -71,7 +76,6 @@ impl EtcdError {
         const REFUSED: &str = "invalid auth token";
         match self {
             EtcdError::Etcd(e) => e.to_string().contains(REFUSED),
-            EtcdError::WatchOver { why, .. } => why.contains(REFUSED),
             _ => false,
         }
     }
@@ -95,6 +99,7 @@ impl EtcdError {
             EtcdError::NullPointer { .. } => "null-pointer",
             EtcdError::TooLong { .. } => "too-long",
             EtcdError::WatchOver { .. } => "watch-over",
+            EtcdError::Tried { .. } => "tried",
             EtcdError::Store(e) => match e {
                 ats::storage::StoreError::AlreadyExists(_) => "already-exists",
                 ats::storage::StoreError::NotFound(_) => "not-found",
@@ -133,6 +138,9 @@ impl EtcdError {
                 format!("{call} was handed {argument} of {length} bytes, past the {most} it takes")
             }
             EtcdError::WatchOver { key, .. } => format!("the watch of {key} is over"),
+            EtcdError::Tried { key, each } => {
+                format!("{key} was tried, and {} of the tries failed", each.len())
+            }
             EtcdError::BadArgument { call, argument, .. } => {
                 format!("{call} was handed {argument} that is not a string")
             }
@@ -148,6 +156,13 @@ impl EtcdError {
             EtcdError::Runtime(e) => e.to_string(),
             EtcdError::BadArgument { source, .. } => source.to_string(),
             EtcdError::WatchOver { why, .. } => why.clone(),
+            EtcdError::Tried { each, .. } => {
+                let said = |one: &EtcdError| match one.why() {
+                    why if why.is_empty() => one.title(),
+                    why => format!("{}: {why}", one.title()),
+                };
+                each.iter().map(said).collect::<Vec<_>>().join("; then ")
+            }
             EtcdError::BadNamespace { .. }
             | EtcdError::BadPrefix { .. }
             | EtcdError::NullPointer { .. }
@@ -167,7 +182,8 @@ impl EtcdError {
             | EtcdError::BadPrefix { .. }
             | EtcdError::NullPointer { .. }
             | EtcdError::TooLong { .. }
-            | EtcdError::WatchOver { .. } => None,
+            | EtcdError::WatchOver { .. }
+            | EtcdError::Tried { .. } => None,
         }
     }
 
