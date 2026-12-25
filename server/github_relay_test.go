@@ -283,10 +283,10 @@ func TestANodeWithoutTheAppAsksForItsRunnerThroughTheRelay(t *testing.T) {
 // 「[Opus 5.5] A far node that is not there is told from one that answered no: what asked it waits for the」
 // 「[Opus 5.5] first, and fails on the second.」
 func TestAFarNodeThatIsNotThereIsAway(t *testing.T) {
-	status := http.StatusServiceUnavailable
+	status, says := http.StatusServiceUnavailable, "QNTX did not answer, and laye is still here"
 	q := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte("QNTX did not answer, and laye is still here"))
+		_, _ = w.Write([]byte(says))
 	}))
 	s := githubKnowingServer(t)
 	require.NoError(t, s.nodeRecords().SetRelay(rootAccount, GitHubRelay{URL: q.URL}))
@@ -303,6 +303,15 @@ func TestAFarNodeThatIsNotThereIsAway(t *testing.T) {
 	for _, err := range asks() {
 		require.ErrorIs(t, err, async.ErrAway)
 		assert.Contains(t, err.Error(), "QNTX did not answer", "what was said is still said")
+	}
+	status, says = http.StatusBadGateway, ""
+	for _, err := range asks() {
+		require.ErrorIs(t, err, async.ErrAway, "the proxy reached nobody")
+	}
+	says = `{"error":"GitHub did not answer"}`
+	for _, err := range asks() {
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, async.ErrAway, "the far node was there, and said why")
 	}
 	status = http.StatusForbidden
 	for _, err := range asks() {
