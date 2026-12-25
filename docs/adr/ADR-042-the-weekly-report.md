@@ -76,16 +76,17 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
 - 「[Fable 5.2] Sentry: CPU, memory, swap, host.net.in and host.net.out, three hours a point;」
   「[Fable 5.2] how long each boot took (`boot.subsystem.took`, a boot a trace); the slowest query」
   「[Fable 5.2] of each half hour; and downtime.」
-- 「[Fable 5.2] A query is not a mark each: q timed 10,545 in the week to 24 December 2026, Sentry」
-  「[Fable 5.2] answers a hundred rows a question, and the first mail made this way took q five and」
-  「[Fable 5.2] a half minutes.」
+- 「[Fable 5.2] A query is not a mark each: a node can time thousands in a week and Sentry answers a」
+  「[Fable 5.2] hundred rows a question. In the week to 24 December 2026 Sentry held 14,404 of k's and」
+  「[Fable 5.2] 20 of q's. The first mail made this way asked for both, and took q five and a half」
+  「[Fable 5.2] minutes.」
 - 「[Fable 5.2] Downtime is each half hour in which the node sent Sentry no CPU reading: the」
   node's own view of being down, sampled once a minute.
 - 「[Fable 5.2] The week ends where the last whole three hours ended, so the header and the charts」
   「[Fable 5.2] name the same week. One that ended at the minute the mail was made was drawn up to」
   「[Fable 5.2] three hours short.」
-- 「[Fable 5.2] Making it took q 100 seconds on 24 December 2026, 92 of them reading when each」
-  「[Fable 5.2] attestation of the week was made: a store hands back whole attestations only.」
+- 「[Opus 5.6] When each attestation was made is counted in the index on it, and none is read. Reading」
+  「[Opus 5.6] them whole was 96 of the 104 seconds the mail of 25 December 2026 took q.」
 - The report goes to the ROOT User's primary address through MailService
   (ADR-041), and is attested like any other mail.
 
@@ -95,4 +96,3 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
 - 「[Fable 5.2] CPU, memory and swap from Mycelia, which owns the machine. They are read from Sentry, which only Q sends them to.」
 - 「[Fable 5.2] Which query each mark is. No query's text is recorded.」
 - Downtime as seen from outside the box.
-- 「[Fable 5.2] A store that answers how many attestations were made in each three hours.」
