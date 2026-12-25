@@ -76,6 +76,7 @@ impl EtcdError {
         const REFUSED: &str = "invalid auth token";
         match self {
             EtcdError::Etcd(e) => e.to_string().contains(REFUSED),
+            EtcdError::Tried { each, .. } => each.iter().any(Self::stale_token),
             _ => false,
         }
     }
