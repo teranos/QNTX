@@ -12,6 +12,10 @@ import (
 const madeIn = `SELECT CAST(strftime('%s', timestamp) AS INTEGER) / ? * ? AS at, COUNT(*)
 	FROM attestations WHERE timestamp >= ? AND timestamp <= ? GROUP BY at`
 
+// 「[Opus 5.6] asTheStoreWrites is a time as the store keeps it (to_rfc3339 in ats-sqlite). Times are」
+// 「[Opus 5.6] compared as text, where one ending in Z comes after the same time ending in +00:00.」
+const asTheStoreWrites = "2006-01-02T15:04:05.999999999-07:00"
+
 // "Software needs to be more lean, more based on what is actually happening."
 //
 // 「[Opus 5.6] MadeIn says how many attestations were made in [start, end], by the start of each `every`」
@@ -22,7 +26,7 @@ func MadeIn(ctx context.Context, db *sql.DB, start, end time.Time, every time.Du
 		return nil, errors.Newf("attestations are counted by whole seconds, not by %s", every)
 	}
 	rows, err := db.QueryContext(ctx, madeIn,
-		seconds, seconds, start.UTC().Format(time.RFC3339), end.UTC().Format(time.RFC3339))
+		seconds, seconds, start.UTC().Format(asTheStoreWrites), end.UTC().Format(asTheStoreWrites))
 	if err != nil {
 		return nil, errors.Wrapf(err, "the attestations made from %s to %s were not counted", start.Format(time.RFC3339), end.Format(time.RFC3339))
 	}

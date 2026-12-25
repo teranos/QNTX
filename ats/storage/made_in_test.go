@@ -18,8 +18,8 @@ func TestAttestationsAreCountedByWhenTheyWereMade(t *testing.T) {
 	start := time.Date(2026, 12, 18, 0, 0, 0, 0, time.UTC)
 	end := start.Add(7 * 24 * time.Hour)
 	for i, at := range []time.Time{
-		start.Add(-time.Second), start, start.Add(3*time.Hour - time.Second),
-		start.Add(3 * time.Hour), end.Add(-time.Second), end.Add(time.Second),
+		start.Add(-time.Second), start, start.Add(500 * time.Millisecond), start.Add(3*time.Hour - time.Second),
+		start.Add(3 * time.Hour), end.Add(-time.Second), end, end.Add(500 * time.Millisecond),
 	} {
 		require.NoError(t, store.CreateAttestation(&types.As{
 			ID: fmt.Sprintf("AS-%d", i), Subjects: []string{"tim"}, Predicates: []string{"said"}, Contexts: []string{"garden"},
@@ -30,9 +30,10 @@ func TestAttestationsAreCountedByWhenTheyWereMade(t *testing.T) {
 	made, err := MadeIn(context.Background(), db, start, end, 3*time.Hour)
 	require.NoError(t, err)
 	assert.Equal(t, map[int64]int{
-		start.Unix():                    2,
+		start.Unix():                    3,
 		start.Add(3 * time.Hour).Unix(): 1,
 		end.Add(-3 * time.Hour).Unix():  1,
+		end.Unix():                      1,
 	}, made)
 
 	_, err = MadeIn(context.Background(), db, start, end, time.Millisecond)
