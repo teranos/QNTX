@@ -685,6 +685,33 @@ pub extern "C" fn etcd_watch_again(watch: *mut EtcdWatch) -> StorageResultC {
     })
 }
 
+/// 「[Opus 5.6] Why tries failed before the key was watched, as the error; success where none did, or」
+/// 「[Opus 5.6] once it was handed over. Freed with `etcd_storage_result_free`.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn etcd_watch_missed(watch: *mut EtcdWatch) -> StorageResultC {
+    qntx_ffi_common::guarded_result("etcd_watch_missed", || {
+        const CALL: &str = "etcd_watch_missed";
+        if watch.is_null() {
+            return StorageResultC::error(
+                EtcdError::NullPointer {
+                    call: CALL,
+                    argument: "watch",
+                }
+                .crosses(CALL),
+            );
+        }
+        let watch = unsafe { &mut *watch };
+        match watch.missed() {
+            None => StorageResultC {
+                success: true,
+                error_msg: ptr::null_mut(),
+            },
+            Some(e) => StorageResultC::error(e.crosses(CALL)),
+        }
+    })
+}
+
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn etcd_watch_free(watch: *mut EtcdWatch) {

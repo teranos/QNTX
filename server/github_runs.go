@@ -68,6 +68,7 @@ type runsStatus func(ctx context.Context, owner, repo string, id int64) (string,
 type oneJobRuns struct {
 	host   gitHubHost
 	says   func(machine string) (machineSaid, error)
+	closes func()
 	ask    runsAsk
 	start  runsStart
 	status runsStatus
@@ -81,9 +82,11 @@ type oneJobRuns struct {
 }
 
 func newOneJobRuns(host gitHubHost) *oneJobRuns {
+	says, closes := machineSaysOfNode(host.log())
 	return &oneJobRuns{
 		host:   host,
-		says:   machineSaysOfNode(host.log()),
+		says:   says,
+		closes: closes,
 		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
 		status: askJobStatus(host.askGitHub),
@@ -110,6 +113,7 @@ func (r *oneJobRuns) Last() (string, string) {
 
 // 「[Opus 5.5] run looks for a job each runsEvery and each kick, until ctx ends.」
 func (r *oneJobRuns) run(ctx context.Context) {
+	defer r.closes()
 	tick := time.NewTicker(runsEvery)
 	defer tick.Stop()
 	for {

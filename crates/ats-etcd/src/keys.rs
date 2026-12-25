@@ -67,32 +67,36 @@ pub(crate) fn connect(
     options: &ConnectOptions,
     user: Option<(&str, &str)>,
 ) -> Result<Client> {
-    runtime
-        .block_on(async {
-            let asked = match user {
-                Some((name, password)) => {
-                    match Client::connect(
-                        [endpoint],
-                        Some(options.clone().with_user(name, password)),
-                    )
+    runtime.block_on(connected(endpoint, options, user))
+}
+
+pub(crate) async fn connected(
+    endpoint: &str,
+    options: &ConnectOptions,
+    user: Option<(&str, &str)>,
+) -> Result<Client> {
+    let answered = async {
+        let asked = match user {
+            Some((name, password)) => {
+                match Client::connect([endpoint], Some(options.clone().with_user(name, password)))
                     .await
-                    {
-                        Err(e) if e.to_string().contains("authentication is not enabled") => {
-                            Client::connect([endpoint], Some(options.clone())).await
-                        }
-                        connected => connected,
+                {
+                    Err(e) if e.to_string().contains("authentication is not enabled") => {
+                        Client::connect([endpoint], Some(options.clone())).await
                     }
+                    connected => connected,
                 }
-                None => Client::connect([endpoint], Some(options.clone())).await,
-            };
-            let mut client = asked?;
-            client.status().await?;
-            Ok::<Client, etcd_client::Error>(client)
-        })
-        .map_err(|source| EtcdError::Connect {
-            endpoint: endpoint.to_string(),
-            source,
-        })
+            }
+            None => Client::connect([endpoint], Some(options.clone())).await,
+        };
+        let mut client = asked?;
+        client.status().await?;
+        Ok::<Client, etcd_client::Error>(client)
+    };
+    answered.await.map_err(|source| EtcdError::Connect {
+        endpoint: endpoint.to_string(),
+        source,
+    })
 }
 
 impl EtcdKeys {

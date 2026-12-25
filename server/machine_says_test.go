@@ -3,10 +3,14 @@ package server
 import (
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // "so it should, based on Mycelia readings,"
@@ -61,5 +65,48 @@ func TestTheNodeNamesItsMachineAsItsMyceliaDoes(t *testing.T) {
 	short, _, _ := strings.Cut(host, ".")
 	if named := machineName(); named != short {
 		t.Fatalf("with no %s the machine is %q, and its host name to the first dot is %q", machineNamedBy, named, short)
+	}
+}
+
+// 「[Opus 5.6] atOnce is one failure two workers meet at the same moment: neither goes on from its words」
+// 「[Opus 5.6] until the other has asked for them as often.」
+type atOnce struct {
+	mu    sync.Mutex
+	asked int
+}
+
+func (a *atOnce) Error() string {
+	a.mu.Lock()
+	a.asked++
+	until := a.asked + a.asked%2
+	a.mu.Unlock()
+	for waited := 0; waited < 200; waited++ {
+		a.mu.Lock()
+		both := a.asked >= until
+		a.mu.Unlock()
+		if both {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return "etcd did not answer"
+}
+
+// 「[Opus 5.6] Each worker of Pulse asks before it takes a job. What none of them could read is said once.」
+func TestWhatTwoWorkersDidNotReadIsSaidOnce(t *testing.T) {
+	core, logged := observer.New(zapcore.ErrorLevel)
+	unread := &atOnce{}
+	holds := machineHoldsJobs("K", func(string) (machineSaid, error) { return machineSaid{}, unread }, zap.New(core).Sugar())
+	var workers sync.WaitGroup
+	for range 2 {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			holds()
+		}()
+	}
+	workers.Wait()
+	if said := logged.Len(); said != 1 {
+		t.Errorf("two workers met one failure, and it was said %d times, want 1", said)
 	}
 }

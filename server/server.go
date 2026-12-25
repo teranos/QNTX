@@ -293,6 +293,7 @@ type QNTXServer struct {
 	ciGitHubLocate func(ctx context.Context, token, url string) (string, error)
 	// How a comet's build asks GitHub on a peer: through its primary (sub_auth.go, comet.go).
 	primaryGitHub      primaryGitHub
+	closesMachines     func()             // 「[Opus 5.6] Ends the watch of what the machine says.」
 	watcherDB          *sql.DB            // Separate DB connection for watcher engine (avoids RustStore contention)
 	pulseReadDB        *sql.DB            // Dedicated read connection for pulse API (no _txlock=immediate, no write lock contention)
 	walCheckpointer    WALCheckpointer    // Rust-side WAL checkpoint (closes read conns, checkpoints, reopens)
