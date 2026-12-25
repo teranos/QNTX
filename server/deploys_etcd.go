@@ -3,6 +3,8 @@
 package server
 
 import (
+	"time"
+
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	errors "github.com/teranos/sacred-error"
@@ -30,8 +32,8 @@ type etcdDeployKeys struct {
 	keys     *etcdcgo.Keys
 }
 
-func (e etcdDeployKeys) Put(key, value string) error {
-	if _, err := e.keys.Swap(map[string]int64{}, map[string][]byte{key: []byte(value)}, nil); err != nil {
+func (e etcdDeployKeys) Put(key, value string, goesAfter time.Duration) error {
+	if _, err := e.keys.Swap(map[string]int64{}, map[string][]byte{key: []byte(value)}, nil, etcdcgo.For(goesAfter)); err != nil {
 		return errors.Wrapf(err, "the deploy was not asked in etcd at %s", e.endpoint)
 	}
 	return nil

@@ -45,7 +45,7 @@ func (k clusterKeys) Held() (map[string][]byte, error) {
 }
 
 func (k clusterKeys) Swap(unchanged map[string]int64, put map[string][]byte) (bool, error) {
-	return k.Keys.Swap(unchanged, put, nil)
+	return k.Keys.Swap(unchanged, put, nil, UntilTakenOut)
 }
 
 // 「[Opus 5.6] Four nodes stand in the cluster, as q, k, l and t do, and it owns five keys. Every node」
@@ -57,7 +57,7 @@ func TestAPassOfANodeThatStandsInTheCluster(t *testing.T) {
 	}
 	t.Cleanup(keys.Close)
 	t.Cleanup(func() {
-		if err := keys.Set(nil); err != nil {
+		if err := keys.Set(nil, UntilTakenOut); err != nil {
 			t.Errorf("/cluster/ was not emptied: %v", err)
 		}
 	})
@@ -112,7 +112,7 @@ func TestWhoIsThereIsOneRequest(t *testing.T) {
 		t.Fatalf("OpenKeys: %v", err)
 	}
 	t.Cleanup(keys.Close)
-	if err := keys.Set(map[string][]byte{"K": []byte("{}"), "Q": []byte("{}"), "T": []byte("{}"), "l": []byte("{}")}); err != nil {
+	if err := keys.Set(map[string][]byte{"K": []byte("{}"), "Q": []byte("{}"), "T": []byte("{}"), "l": []byte("{}")}, UntilTakenOut); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 	before := requests(t)

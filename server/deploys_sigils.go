@@ -33,9 +33,15 @@ var deployWaits = 20 * time.Second
 // 「[Opus 5.5] How often it reads /deployed/ while it waits.」
 var deployReadsEvery = time.Second
 
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+//
+// 「[Opus 5.6] deployAskStays is how long an ask waits in etcd for its machine: a day. One that was」
+// 「[Opus 5.6] off for longer is not handed a deploy nobody thinks of any more.」
+const deployAskStays = 24 * time.Hour
+
 // 「[Opus 5.5] deployKeeper writes one key into the cluster's etcd and reads one.」
 type deployKeeper interface {
-	Put(key, value string) error
+	Put(key, value string, goesAfter time.Duration) error
 	// 「[Opus 5.5] What key holds, and whether etcd holds it.」
 	Read(key string) (string, bool, error)
 	Close()
@@ -127,7 +133,7 @@ func (s *QNTXServer) deploysAsk(ctx context.Context, sent sigil.Sent) (any, *pro
 	defer keys.Close()
 	key := "/deploy/" + node + "/" + owner + "/" + name
 	done := "/deployed/" + node + "/" + owner + "/" + name
-	if err := keys.Put(key, pull+" "+id); err != nil {
+	if err := keys.Put(key, pull+" "+id, deployAskStays); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	s.logger.Infow("A deploy was asked of a node in etcd", "key", key, "asked", pull, "id", id)
@@ -157,12 +163,12 @@ func (s *QNTXServer) deploysAsk(ctx context.Context, sent sigil.Sent) (any, *pro
 		}
 		select {
 		case <-ctx.Done():
-			answer["said"] = "the asker went before " + node + " took it; the ask stays in etcd until it does"
+			answer["said"] = "the asker went before " + node + " took it; the ask stays in etcd until it does, for a day at the most"
 			return answer, nil
 		case <-time.After(deployReadsEvery):
 		}
 	}
-	said := node + " did not take it within " + deployWaits.String() + "; the ask stays in etcd, and the mycelia of the machine that runs " + node + " does it when it reads it"
+	said := node + " did not take it within " + deployWaits.String() + "; the ask stays in etcd for a day, and the mycelia of the machine that runs " + node + " does it when it reads it"
 	if lastErr != nil {
 		said += " (what came of it was not read: " + lastErr.Error() + ")"
 	}

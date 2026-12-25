@@ -41,7 +41,7 @@ func saysItself(t *testing.T, at func(endpoint string) string) (endpoint, machin
 	machine = fmt.Sprintf("test_%d_%d", os.Getpid(), time.Now().UnixNano())
 	return endpoint, machine, func(said string, ttlSeconds int64) {
 		t.Helper()
-		put, err := keys.SwapFor(nil, map[string][]byte{machinePrefix + machine: []byte(said)}, nil, ttlSeconds)
+		put, err := keys.Swap(nil, map[string][]byte{machinePrefix + machine: []byte(said)}, nil, etcdcgo.For(time.Duration(ttlSeconds)*time.Second))
 		require.NoError(t, err)
 		require.True(t, put)
 	}
