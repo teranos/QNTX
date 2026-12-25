@@ -1,4 +1,4 @@
-// Package etcdtest counts what a test's etcd was asked, by etcd's own count.
+// 「[Opus 5.6] Package etcdtest counts what a test's etcd was asked, by etcd's own count.」
 package etcdtest
 
 import (
