@@ -18,7 +18,7 @@ use crate::error::{EtcdError, Result};
 use crate::{after, once_more};
 
 /// 「[Opus 5.5] How long open waits for etcd to answer, as the window does.」
-pub(crate) const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// 「[Opus 5.5] How many names one page of names holds: names alone, far under 4 MiB.」
 const NAMES_PAGE: i64 = 1000;
@@ -70,7 +70,7 @@ pub struct EtcdKeys {
 }
 
 /// 「[Opus 5.6] How etcd is asked: each request is given up on after `OPEN_TIMEOUT`.」
-pub(crate) fn asking() -> ConnectOptions {
+fn asking() -> ConnectOptions {
     ConnectOptions::new()
         .with_connect_timeout(OPEN_TIMEOUT)
         .with_timeout(OPEN_TIMEOUT)
@@ -78,7 +78,7 @@ pub(crate) fn asking() -> ConnectOptions {
 
 /// A client of the etcd at `endpoint`, signed in as `user` where etcd
 /// authenticates anyone, and as nobody where it does not yet.
-pub(crate) fn connect(
+fn connect(
     runtime: &Runtime,
     endpoint: &str,
     options: &ConnectOptions,
@@ -87,7 +87,7 @@ pub(crate) fn connect(
     runtime.block_on(connected(endpoint, options, user))
 }
 
-pub(crate) async fn connected(
+async fn connected(
     endpoint: &str,
     options: &ConnectOptions,
     user: Option<(&str, &str)>,
@@ -525,7 +525,7 @@ fn fitting<T>(
 }
 
 /// 「[Opus 5.5] A whole key starts at `/`.」
-pub(crate) fn whole(key: &str) -> Result<()> {
+fn whole(key: &str) -> Result<()> {
     if key.len() > 1 && key.starts_with('/') {
         Ok(())
     } else {
