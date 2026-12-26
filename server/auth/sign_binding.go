@@ -617,6 +617,18 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
+	if !ok && r.URL.Query().Get("ceremony") == "" {
+		// 「[Opus 5.6] Pasted from Z's page:」
+		//   no binding for this ceremony
+		//   qntx · 2× · first 3m ago · last 3m ago
+		//   login
+		// 「[Opus 5.6] When you sign in, the page asks whether a login result is already waiting. If there isn't」
+		// 「[Opus 5.6] one yet, the node answers 'not found', and QNTX shows that as an error.」
+		// 「[Opus 5.6] shall I open a PR in QNTX so that a normal sign-in no longer reports it?」
+		// "i mean, like yes right?"
+		h.writeJSON(w, http.StatusOK, map[string]any{"binding": nil})
+		return
+	}
 	if !ok {
 		h.writeError(w, r, http.StatusNotFound, governance.Say("no-binding-for-this-ceremony"), nil)
 		return
