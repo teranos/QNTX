@@ -158,6 +158,10 @@ type QNTXServer struct {
 	googleAccountCalled string
 	// googleBudgetsSet is the budgets as they are set at Google, as last read.
 	googleBudgetsSet []googleBudgetSet
+	// 「[Opus 5.6] googleAccountProjects is every project billed to the account, and googleAccountWhy why they, or what a」
+	// 「[Opus 5.6] dollar is billed at, were not read.」
+	googleAccountProjects []string
+	googleAccountWhy      string
 	// The node's GitHub (ADR-043), made on first use.
 	githubOnce sync.Once
 	github     *gitHub
