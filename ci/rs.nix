@@ -68,6 +68,7 @@ in
         "scripts/with-etcd.test.sh"
         "ats/storage/etcdcgo/**"
         "server/machine_says*.go"
+        "server/usage_machines*.go"
         "flake.lock"
         ".github/workflows/rs.yml"
       ];
