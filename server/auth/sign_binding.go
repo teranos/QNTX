@@ -618,7 +618,7 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
 	if !ok && r.URL.Query().Get("ceremony") == "" {
-		// Pasted from Z's page:
+		// 「[Opus 5.6] Pasted from Z's page:」
 		//   no binding for this ceremony
 		//   qntx · 2× · first 3m ago · last 3m ago
 		//   login
