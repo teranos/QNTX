@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "CAN WE PLEASE STOP EXPECTING AN AGENT TO REQUEST IT OWN PERMISSIONS AND ALSO BE PERFECT?"
@@ -167,4 +168,62 @@ func TestWhatLayeDidNotSignAdmitsNoKey(t *testing.T) {
 	_, ramenDID := aSessionsKey(t)
 	w := layeAsks(t, primary, other, otherDID, layeAdmit{Person: mastodonAccount, Peer: peerName, DID: ramenDID, Label: "ramen"})
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
+}
+
+// "missing field id ?"
+// 「[Opus 5.6] On 2026-12-26 a person pressed approve three times and was told that a field was missing: laye」
+// 「[Opus 5.6] reads an Error and was given a sentence. What this node refuses laye reads as the Error it is.」
+func readAsLayeDoes(t *testing.T, w *httptest.ResponseRecorder) errors.Error {
+	t.Helper()
+	var read errors.Error
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &read), w.Body.String())
+	assert.NotEmpty(t, read.ID(), w.Body.String())
+	return read
+}
+
+func TestLayeIsToldTheErrorOfARefusal(t *testing.T) {
+	primary, _, _ := authorizingHandler(t)
+	_, laye, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	layeDID := EncodeDIDKey(laye.Public().(ed25519.PublicKey))
+	require.NoError(t, primary.SetLaye(layeDID))
+	_, ramenDID := aSessionsKey(t)
+
+	w := layeAsks(t, primary, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: "nowhere", DID: ramenDID, Label: "ramen"})
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	assert.Contains(t, readAsLayeDoes(t, w).Title(), "nowhere")
+
+	// 「[Opus 5.6] Asked of the node itself, it says so, and shows no key: that says nothing to a person.」
+	own, err := primary.ownDID()
+	require.NoError(t, err)
+	w = layeAsks(t, primary, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: own, DID: ramenDID, Label: "ramen"})
+	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
+	assert.NotContains(t, readAsLayeDoes(t, w).Title(), own)
+	_, held := primary.tokenOf(ramenDID)
+	assert.False(t, held, "a key approved on the node itself is let in all the same")
+}
+
+// "it means threaded through"
+// 「[Opus 5.6] What the peer refuses its primary is read by laye as the peer's own, with one line of the primary's.」
+func TestAPeersRefusalOfAKeyReachesLaye(t *testing.T) {
+	primary, _, _ := authorizingHandler(t)
+	primaryURL := servedNode(t, primary)
+	primary.configuredOrigin = primaryURL
+	_, laye, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	layeDID := EncodeDIDKey(laye.Public().(ed25519.PublicKey))
+	require.NoError(t, primary.SetLaye(layeDID))
+	nodeKey, nodeDID := otherNode(t)
+	node := handlerWithDoors(t)
+	node.tokens = newMemTokenStore()
+	node.nodeKey = nodeKey
+	require.NoError(t, node.SetPrimary(primaryURL))
+	nodeURL := servedNode(t, node)
+	require.NoError(t, primary.DeclarePeer(peerName, nodeDID, []string{"ground"}, nodeURL, nodeURL))
+
+	w := layeAsks(t, primary, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: nodeDID, DID: "did:key:zNone", Label: "ramen"})
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	read := readAsLayeDoes(t, w)
+	assert.NotContains(t, read.Title(), "did not answer with an Error")
+	assert.Contains(t, w.Body.String(), "carried to "+peerName)
 }

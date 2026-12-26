@@ -29,6 +29,11 @@ control {
 }
 
 control {
+  name: "this-node-is-no-peer-of-its-own"
+  msg: "nothing was changed: this is asked of the node itself, and an approve from laye reaches only the nodes it has as peers"
+}
+
+control {
   name: "did-not-answer-2"
   msg: "${label} did not answer"
 }
