@@ -62,13 +62,9 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.writeErrorWhole(w, r, http.StatusForbidden, governance.Say("is-not-root-here-and-admitting-a-2", "person", asked.Person), nil)
 		return
 	}
-	if own, err := h.ownDID(); err == nil && own == asked.Peer {
-		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("this-node-is-no-peer-of-its-own"), nil)
-		return
-	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-2", "peer", asked.Peer), nil)
+		h.writeErrorWhole(w, r, http.StatusNotFound, h.noPeer(asked.Peer), nil)
 		return
 	}
 	// 「[Opus 5.5] The person is carried at their own level, ROOT; the peer holds the key as them.」
@@ -107,6 +103,15 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(said); err != nil {
 		h.logger.Errorw("laye was not told what the peer answered", "peer", peer.Label, "error", err)
 	}
+}
+
+// 「[Opus 5.6] noPeer is what laye is told of a peer this node has none of by that name. Asked of the node」
+// 「[Opus 5.6] itself, it says that, and not the key laye called it by.」
+func (h *Handler) noPeer(called string) string {
+	if own, err := h.ownDID(); err == nil && own == called {
+		return governance.Say("this-node-is-no-peer-of-its-own")
+	}
+	return governance.Say("no-peer-is-called-2", "peer", called)
 }
 
 // admitOnPeer posts the key to the peer's /auth/admit, carried as the person.

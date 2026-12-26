@@ -68,13 +68,9 @@ func (h *Handler) handleLayeReach(w http.ResponseWriter, r *http.Request) {
 		h.writeErrorWhole(w, r, http.StatusForbidden, governance.Say("is-not-root-here-and-a-reach", "person", asked.Person), nil)
 		return
 	}
-	if own, err := h.ownDID(); err == nil && own == asked.Peer {
-		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("this-node-is-no-peer-of-its-own"), nil)
-		return
-	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-2", "peer", asked.Peer), nil)
+		h.writeErrorWhole(w, r, http.StatusNotFound, h.noPeer(asked.Peer), nil)
 		return
 	}
 	// SUPER, minted by ROOT: what a peer lets write a reach line (roles.go, MayGrantRoles).
