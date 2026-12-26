@@ -87,3 +87,28 @@ control {
   name: "the-press-on-net-out-was-not"
   msg: "the press on Net Out of ${project} was not kept"
 }
+
+control {
+  name: "a-max-is-an-amount-a-day-a-week"
+  msg: "A max is an amount in dollars, a day, a week or a month"
+}
+
+control {
+  name: "the-node-keeps-no-max-at"
+  msg: "The node keeps no max at ${cloud} yet"
+}
+
+control {
+  name: "the-max-of-was-not-kept"
+  msg: "The max of ${project} was not kept"
+}
+
+control {
+  name: "what-google-bills-is-not-read-yet"
+  msg: "What Google bills is not read yet, and is asked every five minutes"
+}
+
+control {
+  name: "nothing-counts-what-costs-yet"
+  msg: "Nothing counts what ${project} costs yet: ROOT presses Connect costs in the Google Cloud element"
+}
