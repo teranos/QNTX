@@ -286,6 +286,8 @@ var nodeReaders = map[string]string{
 	"usage/net.go:keepNetPress":               "ROOT's +10 MB and own amount a day of one project's egress",
 	"usage/net.go:netNow":                     "what ROOT said a project may send a day",
 	"usage/net.go:tellOfNet":                  "what ROOT was mailed of a project's egress, so it is mailed once",
+	"usage/rate_said.go:rateSaid":             "the most ROOT said a cloud may cost a day, a week and a month",
+	"usage/rate_said.go:sayRate":              "a max of what a cloud may cost, as ROOT pressed it",
 	"usage/usage.go:usagePaused":              "which repositories ROOT paused this week",
 	"usage/github.go:ceilings":                "the ceiling a week of every repository GitHub bills, and of one its own",
 	"usage/github.go:forgetHits":              "the repositories no longer stopped, taken off the node's list",
