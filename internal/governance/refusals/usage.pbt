@@ -67,3 +67,23 @@ control {
   name: "this-node-does-not-sign-as-the-2"
   msg: "This node does not sign as the GitHub App, so it holds no budget"
 }
+
+control {
+  name: "a-press-on-net-out-says-one"
+  msg: "A press on Net Out says one of more and per_day"
+}
+
+control {
+  name: "what-is-ok-a-day-is-from"
+  msg: "What is OK a day is from 1 byte to 1 TB"
+}
+
+control {
+  name: "the-net-of-is-not-read-here"
+  msg: "The net of ${project} is not read here"
+}
+
+control {
+  name: "the-press-on-net-out-was-not"
+  msg: "the press on Net Out of ${project} was not kept"
+}

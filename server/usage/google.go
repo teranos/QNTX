@@ -148,4 +148,7 @@ type CloudProject struct {
 	Cost   float64 `json:"cost"`
 	Limit  float64 `json:"limit"`
 	PerDay float64 `json:"per_day"`
+	// 「[Opus 5.6] CostUnknown is a project whose cost Google reports nowhere: its 0 is no cost of nothing.」
+	CostUnknown bool `json:"cost_unknown,omitempty"`
+	Net         *Net `json:"net,omitempty"`
 }

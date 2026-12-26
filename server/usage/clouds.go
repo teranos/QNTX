@@ -85,7 +85,7 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 }
 
 // 「[Opus 5.6] cloudsNow is every cloud as it was last read, by its name.」
-func (s *Usage) cloudsNow(now time.Time) map[string]Cloud {
+func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 	clouds := map[string]Cloud{}
 	s.cloudsMu.Lock()
 	for name, said := range s.clouds {
@@ -98,6 +98,10 @@ func (s *Usage) cloudsNow(now time.Time) map[string]Cloud {
 		google = &Cloud{Projects: []CloudProject{}, Why: err.Error()}
 	}
 	if google != nil {
+		if err := s.netInto(ctx, google, now); err != nil {
+			s.logger.Named("usage").Errorw("What goes over the net was not read for the Usage element", "error", err)
+			google.Why = err.Error()
+		}
 		clouds["Google"] = *google
 	}
 	return clouds

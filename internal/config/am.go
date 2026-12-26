@@ -373,8 +373,15 @@ type MailConfig struct {
 
 // 「[Opus 5.6] UsageConfig is whose cost the Usage element says beside Google's, which ROOT connects by a press.」
 type UsageConfig struct {
-	AWS   UsageAWSConfig   `mapstructure:"aws"`
-	Azure UsageAzureConfig `mapstructure:"azure"`
+	AWS    UsageAWSConfig    `mapstructure:"aws"`
+	Azure  UsageAzureConfig  `mapstructure:"azure"`
+	Google UsageGoogleConfig `mapstructure:"google"`
+}
+
+// 「[Opus 5.6] UsageGoogleConfig is each project at Google whose traffic Usage shows. The node's service account may」
+// 「[Opus 5.6] roles/monitoring.viewer there. What Google costs is connected by ROOT's press, and needs nothing here.」
+type UsageGoogleConfig struct {
+	Net []string `mapstructure:"net"`
 }
 
 // 「[Opus 5.6] UsageAWSConfig is the budget at AWS holding the month's cost and its limit, read with the host's own」
