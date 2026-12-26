@@ -22,6 +22,7 @@ import (
 	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/auth"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -92,7 +93,7 @@ func (s *QNTXServer) googleSpendItems() ([]googleSpendItem, error) {
 	for _, line := range lines {
 		text := func(name string) string { held, _ := line.Attributes[name].(string); return held }
 		name := text("item")
-		if seen[name] {
+		if seen[name] || text("kind") == googleItemProject {
 			continue
 		}
 		seen[name] = true
@@ -371,7 +372,15 @@ func (s *QNTXServer) googleItemHalted(name string) (bool, string) {
 	if !wired {
 		return false, ""
 	}
-	items, err := s.googleSpendItems()
+	items, err := s.googleEveryItem()
+	if err != nil {
+		return true, err.Error()
+	}
+	account, err := s.googleAccount()
+	if err != nil {
+		return true, err.Error()
+	}
+	whole, err := s.googleMosts(account)
 	if err != nil {
 		return true, err.Error()
 	}
@@ -396,7 +405,8 @@ func (s *QNTXServer) googleItemHalted(name string) (bool, string) {
 	set := s.googleBudgetsSet
 	s.googleHaltMu.Unlock()
 	for _, report := range reports {
-		if meters[report.id] {
+		// 「[Opus 5.6] ROOT's own max on the account is what a month of it is weighed against, once there is one.」
+		if meters[report.id] || (whole[usage.Month].amount > 0 && whole[usage.Month].meter == report.id) {
 			continue
 		}
 		if !budgetCovers(set, report.id, item.project) {
@@ -406,39 +416,36 @@ func (s *QNTXServer) googleItemHalted(name string) (bool, string) {
 			return true, fmt.Sprintf("%s has reached %.2f %s of %.2f, and what %s spends halts at %d%% of it", report.name, report.cost, report.currency, report.budget, item.called(), int(googleHaltsAt*100))
 		}
 	}
-	limit, err := s.googleItemLimit(googleLimitLineSubject, name)
+	for _, per := range []string{usage.Month, usage.Week, usage.Day} {
+		if whole[per].amount <= 0 {
+			continue
+		}
+		reached, err := s.googleReachedOf(whole[per].meter, map[string]googleMost{per: whole[per]})
+		if err != nil {
+			return true, err.Error()
+		}
+		if reached != nil {
+			in, until := reached.when()
+			return true, fmt.Sprintf("the billing account has reached %.2f %s%s of its max of %.2f, and what %s spends halts at %d%% of it%s", reached.spent, reached.currency, in, reached.of, item.called(), int(googleHaltsAt*100), until)
+		}
+	}
+	mosts, err := s.googleMosts(name)
 	if err != nil {
 		return true, err.Error()
 	}
-	day, err := s.googleItemLimit(googleDayLimitLineSubject, name)
-	if err != nil {
-		return true, err.Error()
-	}
-	if limit <= 0 && day <= 0 {
+	if mosts[usage.Day].amount <= 0 && mosts[usage.Week].amount <= 0 && mosts[usage.Month].amount <= 0 {
 		return false, ""
 	}
 	if item.budget == "" {
 		return true, googleUnmeteredWhy(item)
 	}
-	if limit > 0 {
-		cost, currency := 0.0, ""
-		for _, report := range reports {
-			if report.id == item.meter() {
-				cost, currency = report.cost, report.currency
-			}
-		}
-		if cost >= limit*googleHaltsAt {
-			return true, fmt.Sprintf("%s has spent %.2f %s of its limit of %.2f, and halts at %d%% of it", item.called(), cost, currency, limit, int(googleHaltsAt*100))
-		}
+	reached, err := s.googleReachedOf(item.meter(), mosts)
+	if err != nil {
+		return true, err.Error()
 	}
-	if day > 0 {
-		spent, on, err := s.googleSpentTodayOn(item.meter())
-		if err != nil {
-			return true, err.Error()
-		}
-		if spent >= day*googleHaltsAt {
-			return true, fmt.Sprintf("%s has spent %.2f %s today of %.2f, and halts at %d%% of it until tomorrow", item.called(), spent, on.currency, day, int(googleHaltsAt*100))
-		}
+	if reached != nil {
+		in, until := reached.when()
+		return true, fmt.Sprintf("%s has spent %.2f %s%s of its limit of %.2f, and halts at %d%% of it%s", item.called(), reached.spent, reached.currency, in, reached.of, int(googleHaltsAt*100), until)
 	}
 	return false, ""
 }
