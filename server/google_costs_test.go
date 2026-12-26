@@ -78,6 +78,8 @@ func (b *standInBilling) answer(w http.ResponseWriter, r *http.Request) {
 			listed = append(listed, map[string]any{"name": name, "displayName": "the " + name, "open": !slices.Contains(b.closed, name)})
 		}
 		write(map[string]any{"billingAccounts": listed})
+	case path == "/v1/"+b.account && r.Method == http.MethodGet:
+		write(map[string]any{"name": b.account, "displayName": "the account"})
 	case path == "/v1/projects/the-project/billingInfo" && r.Method == http.MethodPut:
 		b.account = sent["billingAccountName"].(string)
 		write(map[string]any{"billingAccountName": b.account})

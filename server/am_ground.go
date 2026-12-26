@@ -17,6 +17,7 @@ import (
 	"github.com/teranos/QNTX/server/comet"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/statusline"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -51,8 +52,8 @@ func groundWatches() ([]map[string]any, error) {
 // What ug's status line posts for its session, and who it posts as (ground
 // ug/usage.d attestationInto).
 const (
-	ugReadingPredicate = "rate_limit"
-	ugActor            = "ug"
+	ugReadingPredicate = usage.ReadingPredicate
+	ugActor            = usage.ReadingActor
 )
 
 // How far back a session's readings are looked for, and how many are read.

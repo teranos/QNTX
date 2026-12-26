@@ -57,7 +57,7 @@ func (s *QNTXServer) startBackgroundServices() {
 	s.wg.Go("passkeys.kept", s.keepLayesPasskeys)
 	// On its own: a phone Apple is slow to reach holds up nothing that is delivered.
 	s.wg.Go("waits.shown", s.keepShowingWhatWaits)
-	s.wg.Go("usage.github", s.keepUsage)
+	s.wg.Go("usage.github", s.theUsage().Keep)
 	// Pulse runs because the node runs. It is not separate enough from the node
 	// to be worth turning on and off, so there is no state to consult here and
 	// nothing that can leave a node up with its scheduled work silently dead.
@@ -219,6 +219,8 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	// Listening already, so what GitHub sends again waits at the socket rather
 	// than being refused before Serve takes it.
 	s.wg.Go("github.deliveriesCatchUp", s.CatchUpDeliveries)
+	// 「[Opus 5.6] Azure asks the node who it is before it answers, so the clouds are asked once the node can be.」
+	s.wg.Go("usage.clouds", func() { s.theUsage().WatchClouds(s.deps.cfg.Usage) })
 	s.registerForwards()
 	s.wg.Go("github.forwardsSweep", s.SweepForwards)
 	return s.httpServer.Serve(listener)

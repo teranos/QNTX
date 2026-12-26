@@ -350,6 +350,15 @@ func (s *QNTXServer) readGoogleBudgets(ctx context.Context, token string) error 
 	s.googleHaltMu.Lock()
 	s.googleBudgetsSet = set
 	s.googleHaltMu.Unlock()
+	var billed struct {
+		Called string `json:"displayName"`
+	}
+	if err := googleCall(ctx, token, http.MethodGet, googleBilling+"/v1/"+account, nil, &billed); err != nil {
+		return errors.Wrapf(err, "what %s is called was not read", account)
+	}
+	s.googleHaltMu.Lock()
+	s.googleAccountCalled = billed.Called
+	s.googleHaltMu.Unlock()
 	return nil
 }
 
