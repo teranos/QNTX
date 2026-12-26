@@ -55,30 +55,34 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	carried := h.carriedByPrimary(admitting)
+	refuse := h.writeError
+	if carried {
+		refuse = h.writeErrorWhole
+	}
 	did := strings.TrimSpace(r.PostForm.Get("did"))
 	if _, err := DecodeUserDID(did); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, governance.Say("did-is-no-did-key"), shown{err})
+		refuse(w, r, http.StatusBadRequest, governance.Say("did-is-no-did-key"), shown{err})
 		return
 	}
 	if did == held.DID {
-		h.writeError(w, r, http.StatusBadRequest, governance.Say("a-key-does-not-admit-itself"), nil)
+		refuse(w, r, http.StatusBadRequest, governance.Say("a-key-does-not-admit-itself"), nil)
 		return
 	}
 	if was, already := h.tokenOf(did); already {
 		// 「[Opus 5.5] The person, approving a key again, is its newest word: what it was held」
 		// 「[Opus 5.5] as goes, and it is held as they approve it now.」
 		if !carried {
-			h.writeError(w, r, http.StatusConflict, governance.Say("is-already-held", "did", did), nil)
+			refuse(w, r, http.StatusConflict, governance.Say("is-already-held", "did", did), nil)
 			return
 		}
 		if err := h.tokens.Revoke(was.ID); err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, governance.Say("what-was-held-as-was-not-let", "did", did), shown{err})
+			refuse(w, r, http.StatusInternalServerError, governance.Say("what-was-held-as-was-not-let", "did", did), shown{err})
 			return
 		}
 	}
 	label := strings.TrimSpace(r.PostForm.Get("label"))
 	if label == "" {
-		h.writeError(w, r, http.StatusBadRequest, governance.Say("label-is-what-the-session-is-called"), nil)
+		refuse(w, r, http.StatusBadRequest, governance.Say("label-is-what-the-session-is-called"), nil)
 		return
 	}
 	// The session's grant ends with the admitting key's.
@@ -86,7 +90,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 	if held.ExpiresAt != nil && *held.ExpiresAt != "" {
 		ends, err := time.Parse(time.RFC3339Nano, *held.ExpiresAt)
 		if err != nil {
-			h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-admitting-keys-expiry-does-not-read"), shown{err})
+			refuse(w, r, http.StatusInternalServerError, governance.Say("the-admitting-keys-expiry-does-not-read"), shown{err})
 			return
 		}
 		until = &ends
@@ -113,7 +117,7 @@ func (h *Handler) handleAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, held.MintedBy, map[string]any{
 			"asked": "token store", "doing": "issue", "label": label, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-sessions-key-was-not-written"), shown{err})
+		refuse(w, r, http.StatusInternalServerError, governance.Say("the-sessions-key-was-not-written"), shown{err})
 		return
 	}
 	h.attest(PredicateMinted, held.MintedBy, map[string]any{

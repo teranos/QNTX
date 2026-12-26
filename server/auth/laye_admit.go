@@ -44,33 +44,37 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	}
 	var asked layeAdmit
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<14)).Decode(&asked); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, governance.Say("laye-asks-person-peer-did-label"), shown{err})
+		h.writeErrorWhole(w, r, http.StatusBadRequest, governance.Say("laye-asks-person-peer-did-label"), shown{err})
 		return
 	}
 	if asked.Person == "" || asked.Peer == "" || strings.TrimSpace(asked.DID) == "" || strings.TrimSpace(asked.Label) == "" {
-		h.writeError(w, r, http.StatusBadRequest, governance.Say("person-peer-did-and-label-are-each"), nil)
+		h.writeErrorWhole(w, r, http.StatusBadRequest, governance.Say("person-peer-did-and-label-are-each"), nil)
 		return
 	}
 	// 「[Opus 5.5] laye may name who approved it by the id it keeps for them (routeSaid).」
 	if route, err := h.routeSaid(asked.Person); err != nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("who-approved-it-was-not-read"), shown{err})
+		h.writeErrorWhole(w, r, http.StatusServiceUnavailable, governance.Say("who-approved-it-was-not-read"), shown{err})
 		return
 	} else {
 		asked.Person = route
 	}
 	if h.levelOf(asked.Person) != LevelRoot {
-		h.writeError(w, r, http.StatusForbidden, governance.Say("is-not-root-here-and-admitting-a-2", "person", asked.Person), nil)
+		h.writeErrorWhole(w, r, http.StatusForbidden, governance.Say("is-not-root-here-and-admitting-a-2", "person", asked.Person), nil)
+		return
+	}
+	if own, err := h.ownDID(); err == nil && own == asked.Peer {
+		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("this-node-is-no-peer-of-its-own"), nil)
 		return
 	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
-		h.writeError(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-2", "peer", asked.Peer), nil)
+		h.writeErrorWhole(w, r, http.StatusNotFound, governance.Say("no-peer-is-called-2", "peer", asked.Peer), nil)
 		return
 	}
 	// 「[Opus 5.5] The person is carried at their own level, ROOT; the peer holds the key as them.」
 	signed, err := h.carriedSignature(asked.Person, "", LevelRoot, peer, peer.Namespaces, now)
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, err.Error(), nil)
+		h.writeErrorWhole(w, r, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}
 	status, said, err := admitOnPeer(r, peer, signed, asked)
@@ -78,11 +82,26 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, peer.Label, map[string]any{
 			"asked": peer.Origin.String(), "doing": "admit a key laye's person approved", "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusBadGateway, governance.Say("did-not-answer-2", "label", peer.Label), shown{err})
+		h.writeErrorWhole(w, r, http.StatusBadGateway, governance.Say("did-not-answer-2", "label", peer.Label), shown{err})
 		return
 	}
-	h.logger.Infow("A key approved at laye was admitted on a peer",
-		"by", asked.Person, "peer", peer.Label, "did", asked.DID, "label", asked.Label, "status", status)
+	// 「[Opus 5.6] A peer that holds the key already answers 409, and laye reads that as done. Any other no of」
+	// 「[Opus 5.6] the peer is received as it made it and passed on with this node's one line, as a reach line's is.」
+	if status >= http.StatusBadRequest && status != http.StatusConflict {
+		passed := errors.Pass(
+			here.Receive(peer.Label+" POST "+admitPath, string(said)),
+			"carried to "+peer.Label+" the key "+asked.Person+" approved")
+		said, err = json.Marshal(passed)
+		if err != nil {
+			h.logger.Errorw("A peer's refusal was not passed on to laye",
+				"peer", peer.Label, "passed", passed.Error(), "error", err)
+			h.writeErrorWhole(w, r, http.StatusInternalServerError, governance.Say("what-refused-was-not-passed-on", "label", peer.Label, "id", passed.ID()), shown{err})
+			return
+		}
+	} else {
+		h.logger.Infow("A key approved at laye was admitted on a peer",
+			"by", asked.Person, "peer", peer.Label, "did", asked.DID, "label", asked.Label, "status", status)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if _, err := w.Write(said); err != nil {

@@ -629,6 +629,26 @@ func (h *Handler) writeJSON(w http.ResponseWriter, status int, data any) {
 // 「[Sonnet 5.5] cause is the error the refusal came of, when the code holds one: its own words are」
 // 「[Sonnet 5.5] the Error's why, as they came. Nil is no cause held, and the why stays empty.」
 func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, status int, message string, cause error) {
+	_, told := h.refusalOf(r, status, message, cause)
+	h.writeJSON(w, status, map[string]string{"error": told})
+}
+
+// 「[Opus 5.6] writeErrorWhole answers with the Error itself, the sentence of writeError beside it. It is for」
+// 「[Opus 5.6] laye and for this node's primary, once their signature stands: what they are told goes on to the」
+// 「[Opus 5.6] person who pressed. Given the sentence alone, laye told that person that a field was missing.」
+func (h *Handler) writeErrorWhole(w http.ResponseWriter, r *http.Request, status int, message string, cause error) {
+	made, told := h.refusalOf(r, status, message, cause)
+	body, err := answered.Body(made, told)
+	if err != nil {
+		h.logger.Errorw("A refusal is answered with its sentence alone", "error_id", made.ID(), "error", err)
+		h.writeJSON(w, status, map[string]string{"error": told})
+		return
+	}
+	h.writeJSON(w, status, json.RawMessage(body))
+}
+
+// 「[Opus 5.6] refusalOf is the Error of a refusal, said on this node, and the sentence its caller is told.」
+func (h *Handler) refusalOf(r *http.Request, status int, message string, cause error) (errors.Error, string) {
 	said := errors.New(message)
 	told := message
 	if cause != nil {
@@ -638,7 +658,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, status int,
 			told = message + ": " + cause.Error()
 		}
 	}
-	made := answered.With("login", said, status, "writeError", "refuse", "refusePasskey")
+	made := answered.With("login", said, status, "refusalOf", "writeError", "writeErrorWhole", "refuse", "refusePasskey")
 	// 「[Opus 5.5] What is said of an answer never stands in the way of it. The access log the」
 	// 「[Opus 5.5] request came through says it, with the request (answered.Held); a request that」
 	// 「[Opus 5.5] came through none is said here, with what this line knows of it.」
@@ -647,12 +667,7 @@ func (h *Handler) writeError(w http.ResponseWriter, r *http.Request, status int,
 			"method", r.Method, "path", r.URL.Path, "status", status,
 			"why", made.Why(), "error_id", made.ID())
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(map[string]string{"error": told}); err != nil {
-		h.logger.Errorw("Auth error response failed to send after its status was written",
-			"status", status, "intended_error", told, "error", err)
-	}
+	return made, told
 }
 
 // 「[Sonnet 5.5] shown is a cause the caller is told as well as the Error: the refusal says the title,」
