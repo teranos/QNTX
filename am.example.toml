@@ -219,6 +219,12 @@ name = "the-node"
 # client = "00000000-0000-0000-0000-000000000000"
 # subscription = "00000000-0000-0000-0000-000000000000"
 
+[usage.google]
+# Each project whose traffic Usage shows, as Google counts it. The node's
+# service account at Google must hold roles/monitoring.viewer on it.
+# Left out, no traffic is in Usage.
+# net = ["garden-123456"]
+
 # ════════════════════════════════════════════════════════════════
 # Server Configuration (Web UI)
 # ════════════════════════════════════════════════════════════════

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
@@ -28,6 +29,7 @@ func (s *QNTXServer) theUsage() *usage.Usage {
 				}
 				return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
 			},
+			GoogleToken: s.usageGoogleToken, Tell: s.usageTells,
 			DID:    func() string { return s.nodeDID.DID },
 			Method: requireMethod,
 			Failed: func(w http.ResponseWriter, err error, context string, status int) {
@@ -97,6 +99,35 @@ func (s *QNTXServer) usageGoogle() (*usage.Google, error) {
 		read.Projects = append(read.Projects, usage.GoogleProject{Name: item.project.ProjectID, Budget: item.meter(), Limit: limit})
 	}
 	return read, nil
+}
+
+// 「[Opus 5.6] usageGoogleToken is the node let in at Google as its own service account.」
+func (s *QNTXServer) usageGoogleToken(ctx context.Context) (string, error) {
+	kept, held, err := s.googleLine()
+	if err != nil {
+		return "", err
+	}
+	if !held {
+		return "", errors.New("the node is not connected to Google Cloud")
+	}
+	i, err := s.theIssuer()
+	if err != nil {
+		return "", err
+	}
+	return s.googleAccessToken(ctx, i, kept)
+}
+
+// 「[Opus 5.6] usageTells mails ROOT, from the node.」
+func (s *QNTXServer) usageTells(ctx context.Context, subject, said string) error {
+	root, found, err := s.authHandler.RootUser()
+	if err != nil {
+		return errors.Wrap(err, "the ROOT User was not read")
+	}
+	if !found {
+		return errors.New("there is no ROOT User to mail")
+	}
+	_, _, err = s.nodeMailer.SendAsNode(ctx, root.ID, services.DrawnNodeMail("usage", subject, said))
+	return errors.Wrapf(err, "ROOT was not mailed %q", subject)
 }
 
 // 「[Opus 5.6] usageSentry is what the node reads of Sentry, as usage asks it.」

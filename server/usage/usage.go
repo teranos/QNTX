@@ -505,7 +505,7 @@ func (s *Usage) Handle(w http.ResponseWriter, r *http.Request) {
 		s.logger.Named("usage").Errorw("The logins to Claude were not read for the Usage element", "error", err)
 		claude.Logins, claude.LoginsWhy = []any{}, err.Error()
 	}
-	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude, "clouds": s.cloudsNow(now)})
+	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude, "clouds": s.cloudsNow(r.Context(), now)})
 }
 
 // 「[Fable 5.2] usageProject is one Sentry project: its day as Sentry Day read it, and its last hours.」

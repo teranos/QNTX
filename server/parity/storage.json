@@ -587,6 +587,36 @@
     ]
   },
   {
+    "name": "usage_net_raised",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage/net.go"
+    ]
+  },
+  {
+    "name": "usage_net_said",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage/net.go"
+    ]
+  },
+  {
+    "name": "usage_net_told",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage/net.go"
+    ]
+  },
+  {
     "name": "users",
     "sqlite": true,
     "duckdb": true,
