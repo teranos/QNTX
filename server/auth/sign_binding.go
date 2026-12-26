@@ -617,6 +617,14 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
+	if !ok && r.URL.Query().Get("ceremony") == "" {
+		// "the node reports errors about itself, which is nice right ?"
+		//
+		// 「[Opus 5.6] A page asks by its cookie until the provider is done: nothing yet is an answer.」
+		// 「[Opus 5.6] A ticket is named once the provider is, and nothing for that one is an error.」
+		h.writeJSON(w, http.StatusOK, map[string]any{"binding": nil})
+		return
+	}
 	if !ok {
 		h.writeError(w, r, http.StatusNotFound, governance.Say("no-binding-for-this-ceremony"), nil)
 		return
