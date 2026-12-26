@@ -91,6 +91,8 @@ type Usage struct {
 
 	cloudsMu sync.Mutex
 	clouds   map[string]Cloud
+	// 「[Opus 5.6] azureDays is what each day at Azure was billed, in dollars.」
+	azureDays map[time.Time]float64
 
 	netMu sync.Mutex
 	net   map[string]netRead

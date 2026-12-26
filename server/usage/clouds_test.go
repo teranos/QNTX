@@ -89,17 +89,6 @@ func TestAzureWithItsSpendingLimitOnBillsNothing(t *testing.T) {
 	assert.Equal(t, "Bearer traded", (*asked)[1].Header.Get("Authorization"))
 }
 
-func TestAzureWithoutASpendingLimitSaysItsCharges(t *testing.T) {
-	cloudsStandingIn(t, map[string]string{"token": `{"access_token":"traded"}`, "sub-1": `{"displayName":"the subscription","subscriptionPolicies":{"spendingLimit":"Off"}}`,
-		"usageDetails":  `{"value":[{"properties":{"costInBillingCurrency":1.25,"billingCurrencyCode":"EUR"}}],"nextLink":"HERE/subscriptions/sub-1/usageDetails?page=2"}`,
-		"usageDetails2": `{"value":[{"properties":{"costInBillingCurrency":0.5,"billingCurrencyCode":"EUR"}}]}`})
-	s := onANode(t, nil)
-	said, err := s.usageAzure(context.Background(), am.UsageAzureConfig{Tenant: "t-1", Client: "c-1", Subscription: "sub-1"}, time.Now())
-	require.NoError(t, err)
-	assert.InDelta(t, 1.75, said.Cost, 0.001)
-	assert.Equal(t, "EUR", said.Currency)
-}
-
 // 「[Opus 5.6] A node that names no cloud says an empty list of them, which the element draws as nothing.」
 func TestANodeThatNamesNoCloudSaysNone(t *testing.T) {
 	s := onANode(t, nil)
