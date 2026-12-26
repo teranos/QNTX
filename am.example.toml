@@ -204,12 +204,18 @@ name = "the-node"
 
 [usage.aws]
 # 「[Opus 5.6] The budget at AWS that holds the month's cost and its limit. The node's」
-# 「[Opus 5.6] AWS credentials must be allowed budgets:ViewBudget on it.」
+# 「[Opus 5.6] AWS credentials must be allowed budgets:ViewBudget on it,」
+# 「[Opus 5.6] and budgets:ModifyBudget for its limit to be set from Usage.」
 # 「[Opus 5.6] Left out, AWS is not in Usage.」
 # 「[Opus 5.6] account = "123456789012"」
 # 「[Opus 5.6] budget = "monthly"」
 # 「[Opus 5.6] What Usage calls who is billed. Default: "" (the account)」
 # 「[Opus 5.6] name = "garden"」
+# 「[Fable 5.2] The bucket teranos/aws-cost-monitoring-service writes each day's cost to, and its region:」
+# 「[Fable 5.2] a day and a week at AWS are summed from it. The node's AWS credentials must be allowed」
+# 「[Fable 5.2] s3:GetObject and s3:ListBucket on it. Left out, a day and a week are not counted.」
+# 「[Fable 5.2] bucket = "my-aws-costs"」
+# 「[Fable 5.2] region = "eu-central-1"」
 
 [usage.azure]
 # 「[Opus 5.6] The subscription, and the identity in its tenant that trusts this node's」
