@@ -77,6 +77,9 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 	if of.AWS.Budget != "" {
 		said, at, err := usageAWS(ctx, of.AWS, now)
 		if err == nil {
+			err = s.awsMoved(said.Cost, at)
+		}
+		if err == nil {
 			err = s.awsKeep(ctx, of.AWS.Account, at, said.Cost)
 		}
 		if err == nil {
@@ -172,7 +175,8 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 	var said struct {
 		Budget struct {
 			TimeUnit string `json:"TimeUnit"`
-			// 「[Opus 5.6] Counted is when AWS last counted, in seconds since 1970.」
+			// 「[Opus 5.6] Counted is when AWS last counted, in seconds since 1970. AWS's docs call it the last time the」
+			// 「[Opus 5.6] budget was updated, and it moves with no one touching the budget; awsMoved says when it does not.」
 			Counted float64 `json:"LastUpdatedTime"`
 			Limit   spend   `json:"BudgetLimit"`
 			Spent   struct {

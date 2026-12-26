@@ -61,6 +61,21 @@ func TestAMaxPressedAtAWSStandsOnWhatItWasPressedOn(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, pressRate(s, `{"cloud":"AWS","project":"shed","per":"day","amount":1}`).Code)
 }
 
+func TestACostThatMovedWhileItsTimeDidNotIsSaid(t *testing.T) {
+	answers := map[string]string{"": awsCounted("2026-12-02T09:00:00Z", "3")}
+	cloudsStandingIn(t, answers)
+	s := onANode(t, nil)
+	now := at("2026-12-02T12:00:00Z")
+	s.readUsageClouds(t.Context(), beds, now)
+	s.readUsageClouds(t.Context(), beds, now)
+	assert.NotContains(t, s.cloudsNow(t.Context(), now)["AWS"].Why, "is not known", "the same cost at the same time is one count, asked twice")
+	answers[""] = awsCounted("2026-12-02T09:00:00Z", "4")
+	s.readUsageClouds(t.Context(), beds, now)
+	said := s.cloudsNow(t.Context(), now)["AWS"]
+	assert.Contains(t, said.Why, "is not known")
+	assert.InDelta(t, 3, said.Cost, 0.001, "what was read before stands")
+}
+
 func TestABudgetThatDoesNotSayWhenItWasCountedIsNotRead(t *testing.T) {
 	cloudsStandingIn(t, map[string]string{"": `{"Budget":{"TimeUnit":"MONTHLY"}}`})
 	s := onANode(t, nil)

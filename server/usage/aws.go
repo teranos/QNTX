@@ -24,6 +24,16 @@ func (s *Usage) awsKeep(ctx context.Context, account string, at time.Time, cost 
 	return errors.Wrapf(err, "what %s cost at AWS was not kept", account)
 }
 
+// 「[Opus 5.6] awsMoved refuses a cost that moved while the time AWS says it counted at did not: its day is not known.」
+func (s *Usage) awsMoved(cost float64, at time.Time) error {
+	s.cloudsMu.Lock()
+	defer s.cloudsMu.Unlock()
+	if before := s.clouds["AWS"]; s.awsAt.Equal(at) && before.Cost != cost {
+		return errors.Newf("AWS said $%.3f and then $%.3f, both as counted at %s, so the day it was spent on is not known", before.Cost, cost, at.Format(time.RFC3339))
+	}
+	return nil
+}
+
 // 「[Opus 5.6] awsDays is every day read of account since the month before now's, the oldest first.」
 func (s *Usage) awsDays(ctx context.Context, account string, now time.Time) ([]awsDay, error) {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT day, first, last FROM usage_aws_read WHERE account = ? AND day >= ? ORDER BY day`,
