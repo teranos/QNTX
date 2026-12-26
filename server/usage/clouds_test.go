@@ -1,4 +1,4 @@
-package server
+package usage
 
 import (
 	"context"
@@ -52,12 +52,12 @@ const awsSaid = `{"Budget":{"BudgetName":"monthly","TimeUnit":"MONTHLY","BudgetL
 // "to me it seems like we can have the exact same thing for Azure and AWS"
 func TestAMonthAtAWSIsItsBudget(t *testing.T) {
 	asked := cloudsStandingIn(t, map[string]string{"": awsSaid})
-	s, _ := connectedToGoogle(t)
+	s := onANode(t, nil)
 	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	of := am.UsageConfig{AWS: am.UsageAWSConfig{Account: "123456789012", Budget: "monthly", Name: "garden"}}
 	s.readUsageClouds(context.Background(), of, now)
-	assert.Equal(t, map[string]usageCloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD",
-		Projects: []usageCloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1}}}}, s.cloudsNow(now))
+	assert.Equal(t, map[string]Cloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD",
+		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1}}}}, s.cloudsNow(now))
 	require.Len(t, *asked, 1)
 	assert.Contains(t, (*asked)[0].Header.Get("Authorization"), "/us-east-1/budgets/aws4_request")
 }
@@ -66,7 +66,7 @@ func TestAMonthAtAWSIsItsBudget(t *testing.T) {
 func TestAMonthNotReadSaysWhyAndKeepsWhatItSaid(t *testing.T) {
 	answers := map[string]string{"": awsSaid}
 	cloudsStandingIn(t, answers)
-	s, _ := connectedToGoogle(t)
+	s := onANode(t, nil)
 	of := am.UsageConfig{AWS: am.UsageAWSConfig{Account: "123456789012", Budget: "monthly"}}
 	s.readUsageClouds(context.Background(), of, time.Now())
 	delete(answers, "")
@@ -79,10 +79,10 @@ func TestAMonthNotReadSaysWhyAndKeepsWhatItSaid(t *testing.T) {
 // "i know i wont be paying a dime to Azure"
 func TestAzureWithItsSpendingLimitOnBillsNothing(t *testing.T) {
 	asked := cloudsStandingIn(t, map[string]string{"token": `{"access_token":"traded"}`, "sub-1": `{"displayName":"the subscription","subscriptionPolicies":{"spendingLimit":"On"}}`})
-	s, _ := connectedToGoogle(t)
+	s := onANode(t, nil)
 	of := am.UsageConfig{Azure: am.UsageAzureConfig{Tenant: "t-1", Client: "c-1", Subscription: "sub-1"}}
 	s.readUsageClouds(context.Background(), of, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
-	assert.Equal(t, usageCloud{Name: "the subscription", Until: "2027-01-01T00:00:00Z", Currency: "USD", Projects: []usageCloudProject{}}, s.usageClouds["Azure"])
+	assert.Equal(t, Cloud{Name: "the subscription", Until: "2027-01-01T00:00:00Z", Currency: "USD", Projects: []CloudProject{}}, s.clouds["Azure"])
 	require.Len(t, *asked, 2)
 	assert.Equal(t, "c-1", (*asked)[0].Form.Get("client_id"))
 	assert.NotEmpty(t, (*asked)[0].Form.Get("client_assertion"))
@@ -93,7 +93,7 @@ func TestAzureWithoutASpendingLimitSaysItsCharges(t *testing.T) {
 	cloudsStandingIn(t, map[string]string{"token": `{"access_token":"traded"}`, "sub-1": `{"displayName":"the subscription","subscriptionPolicies":{"spendingLimit":"Off"}}`,
 		"usageDetails":  `{"value":[{"properties":{"costInBillingCurrency":1.25,"billingCurrencyCode":"EUR"}}],"nextLink":"HERE/subscriptions/sub-1/usageDetails?page=2"}`,
 		"usageDetails2": `{"value":[{"properties":{"costInBillingCurrency":0.5,"billingCurrencyCode":"EUR"}}]}`})
-	s, _ := connectedToGoogle(t)
+	s := onANode(t, nil)
 	said, err := s.usageAzure(context.Background(), am.UsageAzureConfig{Tenant: "t-1", Client: "c-1", Subscription: "sub-1"}, time.Now())
 	require.NoError(t, err)
 	assert.InDelta(t, 1.75, said.Cost, 0.001)
@@ -102,7 +102,7 @@ func TestAzureWithoutASpendingLimitSaysItsCharges(t *testing.T) {
 
 // 「[Opus 5.6] A node that names no cloud says an empty list of them, which the element draws as nothing.」
 func TestANodeThatNamesNoCloudSaysNone(t *testing.T) {
-	s, _ := connectedToGoogle(t)
+	s := onANode(t, nil)
 	s.readUsageClouds(context.Background(), am.UsageConfig{}, time.Now())
 	said, err := json.Marshal(s.cloudsNow(time.Now()))
 	require.NoError(t, err)

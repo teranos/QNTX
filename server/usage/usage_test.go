@@ -1,4 +1,4 @@
-package server
+package usage
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 
 // 「[Fable 5.2] billed is a GitHub that bills abcd-nl/garden and abcd-nl/shed, and switches their workflows.」
 type billed struct {
-	usageAsker
+	Asker
 	day     string
 	garden  float64
 	shed    float64
@@ -154,14 +154,13 @@ func (b *billed) took() []string {
 // 「[Fable 5.2] aThursday is when a test is that asks for no other time.」
 var aThursday = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 
-func usageServer(t *testing.T, gh *billed) *QNTXServer {
-	s := keptServer(t, time.Now)
-	s.usageAsks = gh
-	s.usage.clock = func() time.Time { return aThursday }
+func usageServer(t *testing.T, gh *billed) *Usage {
+	s := onANode(t, func(node *Node) { node.GitHub = func() (Asker, bool) { return gh, true } })
+	s.bills.clock = func() time.Time { return aThursday }
 	return s
 }
 
-func repoNow(t *testing.T, s *QNTXServer, name string, now time.Time) usageRepo {
+func repoNow(t *testing.T, s *Usage, name string, now time.Time) usageRepo {
 	said, err := s.usageGitHubNow(context.Background(), now)
 	require.NoError(t, err)
 	require.Len(t, said.Owners, 1)
@@ -202,13 +201,13 @@ func TestARepositoryIsHeldAtItsCeilingUntilItIsGivenMore(t *testing.T) {
 	assert.Equal(t, 3.0, garden.Ceiling)
 	assert.False(t, repoNow(t, s, "shed", now).Hit)
 
-	code, said := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
+	code, said := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, "garden", said.Owners[0].Repos[0].Name, "the one running out first on top")
 	assert.True(t, said.Owners[0].Repos[0].Paused)
 	assert.Empty(t, gh.took(), "a pause switches nothing: it was held already")
 
-	code, said = pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+	code, said = pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","give":true}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, []string{"on garden 1"}, gh.took(), "only what the node switched off is switched on")
 	garden = said.Owners[0].Repos[0]
@@ -281,19 +280,19 @@ func TestTheCeilingOfEveryRepositoryIsSaid(t *testing.T) {
 	s := usageServer(t, gh)
 	require.NoError(t, s.readUsage(context.Background(), gh, now))
 
-	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"each":1.5}`)
+	code, said := pressUsage(t, s.HandleLimit, LimitPath, `{"each":1.5}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, 1.5, said.Each)
 	assert.True(t, said.Owners[0].Repos[0].Hit)
 	assert.Equal(t, []string{"off garden 1"}, gh.took())
 
 	for _, body := range []string{`{}`, `{"each":0}`, `{"each":-3}`, `{"each":100000}`, `nonsense`} {
-		code, _ := pressUsage(t, s.HandleUsageLimit, usageLimitPath, body)
+		code, _ := pressUsage(t, s.HandleLimit, LimitPath, body)
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
 	for _, body := range []string{`{"repo":"abcd-nl/garden"}`, `{"repo":"abcd-nl/nowhere","give":true}`,
 		`{"repo":"abcd-nl/shed","each":0}`, `{"repo":"abcd-nl/shed","each":1001}`, `{"repo":"abcd-nl/garden","give":true,"paused":true}`} {
-		code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, body)
+		code, _ := pressUsage(t, s.HandleRepo, RepoPath, body)
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
 	assert.Empty(t, gh.took())
@@ -321,9 +320,9 @@ func TestWhatDrivesTheBillIsKeptAsEachJobEnds(t *testing.T) {
 		job(3, 4, "self-hosted", "completed", true), job(4, 0, "ubuntu-latest", "completed", true),
 		job(5, 4, "ubuntu-latest", "in_progress", true), job(6, 4, "ubuntu-latest", "completed", false),
 	} {
-		require.NoError(t, s.jobRan(ctx, "workflow_job", body))
+		require.NoError(t, s.JobRan(ctx, "workflow_job", body))
 	}
-	require.NoError(t, s.jobRan(ctx, "check_run", []byte(`{}`)))
+	require.NoError(t, s.JobRan(ctx, "check_run", []byte(`{}`)))
 
 	garden := repoNow(t, s, "garden", now)
 	require.Len(t, garden.Jobs, 1)
@@ -344,7 +343,7 @@ func TestARepositoryIsPausedWheneverROOTSays(t *testing.T) {
 		gh.garden = 0.40
 		s := usageServer(t, gh)
 		require.NoError(t, s.readUsage(ctx, gh, aThursday))
-		code, said := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
+		code, said := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, []string{"off garden 1"}, gh.took())
 		assert.True(t, said.Owners[0].Repos[0].Paused)
@@ -355,7 +354,7 @@ func TestARepositoryIsPausedWheneverROOTSays(t *testing.T) {
 		if on == "monday" {
 			require.NoError(t, s.readUsage(ctx, gh, time.Date(2026, 12, 21, 0, 1, 0, 0, time.UTC)))
 		} else {
-			code, said = pressUsage(t, s.HandleUsageRepo, usageRepoPath, on)
+			code, said = pressUsage(t, s.HandleRepo, RepoPath, on)
 			require.Equal(t, http.StatusOK, code)
 			assert.False(t, said.Owners[0].Repos[0].Paused)
 		}
@@ -371,7 +370,7 @@ func TestResumedAtItsCeilingARepositoryIsHeldStill(t *testing.T) {
 	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
 	gh.took()
 	for _, paused := range []bool{true, false} {
-		code, said := pressUsage(t, s.HandleUsageRepo, usageRepoPath, fmt.Sprintf(`{"repo":"abcd-nl/garden","paused":%t}`, paused))
+		code, said := pressUsage(t, s.HandleRepo, RepoPath, fmt.Sprintf(`{"repo":"abcd-nl/garden","paused":%t}`, paused))
 		require.Equal(t, http.StatusOK, code)
 		assert.True(t, said.Owners[0].Repos[0].Hit)
 		assert.Equal(t, paused, said.Owners[0].Repos[0].Paused)
@@ -389,12 +388,12 @@ func TestARepositoryHasACeilingOfItsOwn(t *testing.T) {
 	require.NoError(t, s.readUsage(ctx, gh, aThursday))
 	assert.Equal(t, []string{"off garden 1"}, gh.took())
 
-	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","each":5}`)
+	code, _ := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","each":5}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, []string{"on garden 1"}, gh.took())
-	code, _ = pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+	code, _ = pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","give":true}`)
 	require.Equal(t, http.StatusOK, code)
-	code, _ = pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"each":2}`)
+	code, _ = pressUsage(t, s.HandleLimit, LimitPath, `{"each":2}`)
 	require.Equal(t, http.StatusOK, code)
 	garden, shed := repoNow(t, s, "garden", aThursday), repoNow(t, s, "shed", aThursday)
 	assert.Equal(t, []float64{5, 5.5}, []float64{garden.Each, garden.Ceiling})
@@ -434,7 +433,7 @@ func TestOnlyWhatTheNodeSwitchedOffIsSwitchedOn(t *testing.T) {
 		require.ErrorContains(t, s.readUsage(ctx, gh, aThursday), noOff)
 		assert.Contains(t, repoNow(t, s, "garden", aThursday).NotDone, noOff)
 		gh.took()
-		code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+		code, _ := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","give":true}`)
 		require.Equal(t, http.StatusOK, code)
 		assert.Equal(t, on, gh.took(), noOff)
 	}
@@ -454,8 +453,8 @@ func TestAWorkflowNotSwitchedOnIsSeenAndTriedAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, said.Owners[0].Repos, "last week's bill puts nothing at this week's ceiling")
 	assert.Contains(t, said.Owners[0].Why, "of this week is not read yet")
-	s.usage.clock = func() time.Time { return monday }
-	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
+	s.bills.clock = func() time.Time { return monday }
+	code, _ := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","paused":true}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 
 	gh.noOn = "no installation of the App was found for abcd-nl/garden: GitHub GET /repos/abcd-nl/garden/installation answered 404: Not Found"
@@ -484,7 +483,7 @@ func TestAPressNotKeptGivesNothing(t *testing.T) {
 	require.NoError(t, s.readUsage(ctx, gh, aThursday))
 	_, err := s.nodeDB.Exec(`CREATE TRIGGER no_press BEFORE UPDATE ON usage_hits BEGIN SELECT RAISE(ABORT, 'not now'); END`)
 	require.NoError(t, err)
-	code, _ := pressUsage(t, s.HandleUsageRepo, usageRepoPath, `{"repo":"abcd-nl/garden","give":true}`)
+	code, _ := pressUsage(t, s.HandleRepo, RepoPath, `{"repo":"abcd-nl/garden","give":true}`)
 	assert.Equal(t, http.StatusInternalServerError, code)
 	assert.Equal(t, 3.0, repoNow(t, s, "garden", aThursday).Ceiling)
 }
@@ -536,11 +535,11 @@ func TestAWeekIsSaidAgainstTheWeeksBefore(t *testing.T) {
 
 // 「[Fable 5.2] A node that does not sign as the App reads no bill and says so; it holds nothing.」
 func TestANodeThatIsNotTheAppHoldsNothing(t *testing.T) {
-	s := keptServer(t, time.Now)
+	s := onANode(t, nil)
 	said, err := s.usageGitHubNow(context.Background(), time.Now())
 	require.NoError(t, err)
 	assert.Contains(t, said.Why, "does not sign as the GitHub App")
-	code, _ := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"each":1}`)
+	code, _ := pressUsage(t, s.HandleLimit, LimitPath, `{"each":1}`)
 	assert.Equal(t, http.StatusBadRequest, code)
 }
 
@@ -552,7 +551,7 @@ func TestAnOrganizationsMonthIsChangedWhereItStands(t *testing.T) {
 	require.NoError(t, s.readUsage(ctx, gh, aThursday))
 	gh.took()
 
-	code, said := pressUsage(t, s.HandleUsageLimit, usageLimitPath, `{"owner": "abcd-nl", "max": 25}`)
+	code, said := pressUsage(t, s.HandleLimit, LimitPath, `{"owner": "abcd-nl", "max": 25}`)
 	require.Equal(t, http.StatusOK, code)
 	assert.Equal(t, []string{"change a 25 as system"}, gh.took())
 	assert.Equal(t, 25.0, *said.Owners[0].Max)
@@ -568,7 +567,7 @@ func TestAMonthGitHubRefusesIsNotMadeAnew(t *testing.T) {
 	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 400: Bad request"
 
 	w := httptest.NewRecorder()
-	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
+	s.HandleLimit(w, httptest.NewRequest(http.MethodPost, LimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 25}`)))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
 	assert.Equal(t, []string{"change a 25 as system"}, gh.took())
 }
@@ -580,7 +579,7 @@ func TestAMonthIsWholeDollars(t *testing.T) {
 	require.NoError(t, s.readUsage(context.Background(), gh, aThursday))
 	gh.took()
 	for _, body := range []string{`{"owner": "abcd-nl", "max": 25.5}`, `{"owner": "abcd-nl", "max": 0}`, `{"owner": "abcd-nl", "max": 25, "each": 3}`} {
-		code, _ := pressUsage(t, s.HandleUsageLimit, usageLimitPath, body)
+		code, _ := pressUsage(t, s.HandleLimit, LimitPath, body)
 		assert.Equal(t, http.StatusBadRequest, code, body)
 	}
 	assert.Empty(t, gh.took())
@@ -596,7 +595,7 @@ func TestAMonthGitHubRefusesIsNotMadeAnewNorTakenAway(t *testing.T) {
 	gh.noChange = "GitHub PATCH /organizations/abcd-nl/settings/billing/budgets/a answered 404: Not found."
 
 	w := httptest.NewRecorder()
-	s.HandleUsageLimit(w, httptest.NewRequest(http.MethodPost, usageLimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 21}`)))
+	s.HandleLimit(w, httptest.NewRequest(http.MethodPost, LimitPath, bytes.NewBufferString(`{"owner": "abcd-nl", "max": 21}`)))
 	assert.Equal(t, http.StatusBadGateway, w.Code)
 	assert.Contains(t, w.Body.String(), "the one of $20 stands")
 	assert.Equal(t, []string{"change a 21 as system"}, gh.took())

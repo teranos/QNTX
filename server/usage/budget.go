@@ -1,4 +1,4 @@
-package server
+package usage
 
 import (
 	"context"
@@ -18,7 +18,7 @@ func isActionsBudget(budget *protocol.GitHubBillingBudgetsBudget) bool {
 }
 
 // 「[Opus 5.5] actionsBudget is the organization's Actions budget as GitHub has it, or nil where it has none.」
-func actionsBudget(as context.Context, gh usageAsker, org string) (*protocol.GitHubBillingBudgetsBudget, error) {
+func actionsBudget(as context.Context, gh Asker, org string) (*protocol.GitHubBillingBudgetsBudget, error) {
 	for page := int64(1); ; page++ {
 		budgets, err := gh.GetAllBudgetsForAnOrganization(as, &protocol.GitHubGetAllBudgetsForAnOrganizationRequest{Org: org, PerPage: usagePage, Page: page})
 		if err := saidNo(err, budgets); err != nil {
@@ -40,7 +40,7 @@ func actionsBudget(as context.Context, gh usageAsker, org string) (*protocol.Git
 // 「[Opus 5.5] PATCH and POST of a budget with 404 Not found, and its DELETE with 200, so it is never taken away; the」
 // 「[Opus 5.5] owner's own login changed it where it stands. It is changed with the GitHub login of the system namespace.」
 // "Should Usage change the $20 with your GitHub login instead of the App?" "go ahead"
-func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org string, dollars int64) (string, error) {
+func setMonthMax(ctx context.Context, gh Asker, installation int64, org string, dollars int64) (string, error) {
 	as := services.AsInstallationOf(ctx, installation)
 	old, err := actionsBudget(as, gh, org)
 	if err != nil {
@@ -60,31 +60,31 @@ func setMonthMax(ctx context.Context, gh usageAsker, installation int64, org str
 }
 
 // 「[Opus 5.5] sayMonthMax is ROOT saying what an organization's Actions may be billed a month: GitHub's own budget.」
-func (s *QNTXServer) sayMonthMax(ctx context.Context, gh usageAsker, org string, dollars int64) error {
-	s.usage.mu.Lock()
+func (s *Usage) sayMonthMax(ctx context.Context, gh Asker, org string, dollars int64) error {
+	s.bills.mu.Lock()
 	var installation int64
-	for _, owner := range s.usage.owners {
+	for _, owner := range s.bills.owners {
 		if owner.name == org && !owner.person {
 			installation = owner.installation
 		}
 	}
-	s.usage.mu.Unlock()
+	s.bills.mu.Unlock()
 	if installation == 0 {
 		return errors.Newf("%s is no organization whose bill this node reads", org)
 	}
-	s.usage.budgeting.Lock()
-	defer s.usage.budgeting.Unlock()
+	s.bills.budgeting.Lock()
+	defer s.bills.budgeting.Unlock()
 	how, err := setMonthMax(ctx, gh, installation, org, dollars)
 	if err != nil {
 		return err
 	}
-	s.usage.mu.Lock()
-	for i := range s.usage.owners {
-		if s.usage.owners[i].name == org {
-			s.usage.owners[i].max, s.usage.owners[i].hasMax = float64(dollars), true
+	s.bills.mu.Lock()
+	for i := range s.bills.owners {
+		if s.bills.owners[i].name == org {
+			s.bills.owners[i].max, s.bills.owners[i].hasMax = float64(dollars), true
 		}
 	}
-	s.usage.mu.Unlock()
+	s.bills.mu.Unlock()
 	s.logger.Named("usage").Infow("The Actions budget of an organization was said", "org", org, "dollars", dollars, "how", how)
 	return nil
 }
