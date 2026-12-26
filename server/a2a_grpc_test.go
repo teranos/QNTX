@@ -64,7 +64,8 @@ func TestTheNodeAgentIsSpokenToOverGRPC(t *testing.T) {
 	require.NoError(t, err)
 	task := answered.GetTask()
 	require.NotNil(t, task, "a turn is a Task")
-	assert.Equal(t, a2apb.TaskState_TASK_STATE_SUBMITTED, task.GetStatus().GetState())
+	// 「[Opus 5.6] Answered as it stands, as over HTTP+JSON: its turn may have started by then.」
+	assert.Contains(t, []a2apb.TaskState{a2apb.TaskState_TASK_STATE_SUBMITTED, a2apb.TaskState_TASK_STATE_WORKING}, task.GetStatus().GetState())
 
 	// The Task it made is the one HTTP+JSON and JSON-RPC answer by that id.
 	again, err := client.GetTask(root, &a2apb.GetTaskRequest{Id: task.GetId()})
