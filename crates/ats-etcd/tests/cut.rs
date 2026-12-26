@@ -152,10 +152,10 @@ fn keys_are_set_after_the_connection_was_cut() {
     let at = format!("/cut-keys/{}/", std::process::id());
     let mut keys = EtcdKeys::open(&proxy.endpoint(), &at).unwrap();
     let one: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"1".to_vec())].into();
-    keys.set(&one).unwrap();
+    keys.set(&one, ats_etcd::Stays::UntilTakenOut).unwrap();
     proxy.cut();
     let two: BTreeMap<String, Vec<u8>> = [("b".to_string(), b"2".to_vec())].into();
-    keys.set(&two).unwrap();
+    keys.set(&two, ats_etcd::Stays::UntilTakenOut).unwrap();
     proxy.cut();
     assert_eq!(keys.held().unwrap(), two);
 }
@@ -182,7 +182,7 @@ fn a_watch_is_over_when_its_way_to_etcd_is() {
     let at = format!("/cut-watch/{}/", std::process::id());
     let mut keys = EtcdKeys::open(&endpoint(), &at).unwrap();
     let one: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"1".to_vec())].into();
-    keys.set(&one).unwrap();
+    keys.set(&one, ats_etcd::Stays::UntilTakenOut).unwrap();
     let key = format!("{at}a");
 
     let proxy = Proxy::to(&endpoint());
@@ -202,7 +202,7 @@ fn a_watch_is_over_when_its_way_to_etcd_is() {
     // 「[Opus 5.6] etcd is well and a new connection reaches it, while the old ones say nothing: the look」
     // 「[Opus 5.6] that found the watch over still has what the key holds.」
     let two: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"2".to_vec())].into();
-    keys.set(&two).unwrap();
+    keys.set(&two, ats_etcd::Stays::UntilTakenOut).unwrap();
     let looked = Instant::now();
     let again = watch.again();
     println!(
@@ -211,7 +211,8 @@ fn a_watch_is_over_when_its_way_to_etcd_is() {
     );
     again.unwrap();
     assert_eq!(watch.now().unwrap().unwrap().0, b"2");
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
 }
 
 // "It's like our net in and out for QNTX is quite high, and i dont know what it's for when not a lot is being done."
@@ -225,7 +226,7 @@ fn a_watch_carries_less_over_the_wire_than_the_reads_it_stands_for() {
     let mut keys = EtcdKeys::open(&endpoint(), &at).unwrap();
     let mut says = |n: u8| {
         let whole: BTreeMap<String, Vec<u8>> = [("a".to_string(), vec![b'0' + n; 600])].into();
-        keys.set(&whole).unwrap();
+        keys.set(&whole, ats_etcd::Stays::UntilTakenOut).unwrap();
     };
     says(0);
     let key = format!("{at}a");

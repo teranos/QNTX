@@ -42,7 +42,7 @@ type keepsNeeds interface {
 type pulsePlugins struct {
 	s       *QNTXServer
 	machine string
-	says    func(machine string) (machineSaid, error)
+	says    func() (machineSaid, error)
 	needs   keepsNeeds
 	logger  *zap.SugaredLogger
 
@@ -58,12 +58,9 @@ func (s *QNTXServer) pulseStarts(name string) bool {
 	return name != "" && s.deps.cfg.Files.ReadWith == name && plugingrpc.Yields(name)
 }
 
-// 「[Opus 5.5] pulseRunsPlugins has Pulse start and stop what its jobs need. A node whose config names」
-// 「[Opus 5.5] no etcd reads no machine: its plugin still runs only for its jobs.」
-func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, error)) {
-	if s.deps.cfg.Etcd.Endpoint == "" {
-		says = func(string) (machineSaid, error) { return machineSaid{}, nil }
-	}
+// 「[Opus 5.6] pulseRunsPlugins has Pulse start and stop what its jobs need. On a machine that says」
+// 「[Opus 5.6] nothing of itself, its plugin still runs only for its jobs.」
+func (s *QNTXServer) pulseRunsPlugins(says func() (machineSaid, error)) {
 	plugins := &pulsePlugins{s: s, machine: machineName(), says: says, needs: s.nodeRecords(), logger: s.logger,
 		known: map[string]int64{}, available: map[string]int64{}}
 	s.daemon.RunPlugins(plugins, plugins.overloaded)
@@ -76,7 +73,7 @@ func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, er
 // 「[Opus 5.6] Which is said here, once, as machineHoldsJobs does: what this look could not read, the」
 // 「[Opus 5.6] next one of machineHoldsJobs may read, and then nobody said it.」
 func (p *pulsePlugins) saysNow() machineSaid {
-	said, err := p.says(p.machine)
+	said, err := p.says()
 	unread := ""
 	if err != nil {
 		said, unread = machineSaid{}, err.Error()

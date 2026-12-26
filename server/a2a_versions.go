@@ -13,9 +13,9 @@ import (
 	"google.golang.org/grpc"
 )
 
-// "「[Fable 5.2] WHAT IS THE STRUCTURALLY ELEGANT AND FUTURE PROOF WAY TO GO ABOUT THIS」"
+// "WHAT IS THE STRUCTURALLY ELEGANT AND FUTURE PROOF WAY TO GO ABOUT THIS"
 //
-// "「[Fable 5.2] I WANRED THE ELEGANT ONE FROM THE  START」"
+// "I WANRED THE ELEGANT ONE FROM THE  START"
 //
 // 「[Fable 5.2] Every A2A version the node speaks is a row: a2a-go's bindings for it, and」
 // 「[Fable 5.2] where each is mounted. Where a request arrives is the version it is in, as」

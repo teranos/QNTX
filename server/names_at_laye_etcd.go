@@ -168,7 +168,8 @@ func (e *etcdPrefix) read(keys ...string) (map[string]etcdcgo.Kept, error) {
 func (e *etcdPrefix) swap(unchanged map[string]int64, put map[string][]byte, del []string) (bool, error) {
 	var swapped bool
 	err := e.with(func(k *etcdcgo.Keys) (err error) {
-		swapped, err = k.Swap(unchanged, put, del)
+		// 「[Opus 5.6] A name is its holder's until it is given up, or given to another.」
+		swapped, err = k.Swap(unchanged, put, del, etcdcgo.UntilTakenOut)
 		return err
 	})
 	return swapped, err

@@ -135,4 +135,31 @@ fn a_node_keeps_reading_after_etcd_forgets_its_token() {
 
     // 「[Opus 5.6] What its user may not read, it may not watch, and that is said at the opening.」
     assert!(EtcdWatch::open_as(&etcd.at, "/keys/alder", user).is_err());
+    // 「[Opus 5.6] A key is asked for twice, and refused twice: both refusals are in the error.」
+    let others = EtcdKeys::open_as(&etcd.at, "/keys/", user).unwrap();
+    let why = format!("{:?}", others.value("alder").unwrap_err());
+    assert_eq!(why.matches("permission denied").count(), 2, "{why}");
+}
+
+/// 「[Opus 5.6] What was refused before a later asking got through is said where the node's log reads it,」
+/// 「[Opus 5.6] and is not dropped because the answer came. The test above is run once more for its stderr.」
+#[test]
+fn what_failed_before_it_got_through_is_said() {
+    let again = Command::new(std::env::current_exe().unwrap())
+        .args(["a_node_keeps_reading_after_etcd_forgets_its_token"])
+        .args(["--exact", "--nocapture"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&again.stderr);
+    assert!(again.status.success(), "{said}");
+    assert!(
+        said.contains("ats-etcd: /names/ was given, and not at the first asking"),
+        "{said}"
+    );
+    assert!(said.contains("invalid auth token"), "{said}");
+    // 「[Opus 5.6] /names/ was asked twice with the token etcd forgot, and the title a person reads says two.」
+    assert!(
+        said.contains(r#""title":"/names/ was tried, and 2 of the tries failed""#),
+        "{said}"
+    );
 }

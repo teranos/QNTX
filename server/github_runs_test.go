@@ -43,7 +43,7 @@ func runsNode(t *testing.T, askErr error, settings func(*GitHubSettings)) (*oneJ
 	seen := &runsSeen{ends: make(chan error, 1)}
 	r := &oneJobRuns{
 		host: host,
-		says: func(string) (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
+		says: func() (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
 		ask: func(_ context.Context, owner, repo, name string, labels []string) (string, error) {
 			seen.asked = append(seen.asked, owner+"/"+repo+" "+name)
 			seen.labels = append(seen.labels, labels)
@@ -83,7 +83,7 @@ func placeJob(t *testing.T, keys *backlogHeld, id int64, labels ...string) strin
 // "If steal is occurring, Mycelia prefers not to deploy."
 func TestAMachineWhoseTimeIsStolenStartsNoRunner(t *testing.T) {
 	r, keys, seen := runsNode(t, nil, nil)
-	r.says = func(string) (machineSaid, error) {
+	r.says = func() (machineSaid, error) {
 		return machineSaid{Says: "i am overloaded", Why: "steal over the last minute is 56.3%, over max_steal, 5%"}, nil
 	}
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
@@ -133,16 +133,13 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 	} {
 		r, keys, seen := runsNode(t, nil, nil)
 		key := placeJob(t, keys, 7001, "self-hosted", "linux")
-		r.says = func(machine string) (machineSaid, error) {
-			assert.Equal(t, "q", machine)
-			return machineSaidOf([]byte(value))
-		}
+		r.says = func() (machineSaid, error) { return machineSaidOf([]byte(value)) }
 		assert.Equal(t, said, r.pass(context.Background()))
 		assert.Empty(t, seen.asked)
 		assert.NotContains(t, keys.held[key], "trying")
 
 		// 「[Opus 5.5] The job stands as it waited, and is taken once the machine is ready.」
-		r.says = func(string) (machineSaid, error) {
+		r.says = func() (machineSaid, error) {
 			return machineSaidOf([]byte(`{"says":"I am ready for work","at":8,"load":0.2}`))
 		}
 		assert.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
@@ -152,8 +149,8 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 func TestAMachineWhoseWordsWereNotReadStartsNoRunner(t *testing.T) {
 	r, keys, seen := runsNode(t, nil, nil)
 	placeJob(t, keys, 7001, "self-hosted", "linux")
-	r.says = func(string) (machineSaid, error) { return machineSaid{}, errors.New("etcd is away") }
-	assert.Equal(t, "no runner is started: what the machine says was not read: etcd is away", r.pass(context.Background()))
+	r.says = func() (machineSaid, error) { return machineSaid{}, errors.New("mycelia is away") }
+	assert.Equal(t, "no runner is started: what the machine says was not read: mycelia is away", r.pass(context.Background()))
 	assert.Empty(t, seen.asked)
 }
 
