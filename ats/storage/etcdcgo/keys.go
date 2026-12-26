@@ -11,6 +11,7 @@ import "C"
 import (
 	"encoding/json"
 	"sync"
+	"time"
 	"unicode/utf8"
 	"unsafe"
 
@@ -18,6 +19,23 @@ import (
 )
 
 // "our gap is kv"
+
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+// "but since when do we think it's okay to just trust callers with this?"
+// "then we need to fix it on all caller"
+//
+// 「[Opus 5.6] Stays is how long what is put into etcd stays there. etcd has no setting for it and」
+// 「[Opus 5.6] keeps what nobody gave an end, so every put here takes one: For or UntilTakenOut. One」
+// 「[Opus 5.6] made any other way says nothing, and the put is refused (ffi.rs stays_of).」
+type Stays struct{ said any }
+
+// 「[Opus 5.6] For is a stay etcd itself ends, so long after the put.」
+func For(long time.Duration) Stays { return Stays{int64(long / time.Second)} }
+
+// 「[Opus 5.6] UntilTakenOut is a stay something else ends: said on purpose, where it is put.」
+var UntilTakenOut = Stays{"until taken out"}
 
 // 「[Opus 5.5] Keys are what the node holds as a map, kept in etcd key by key under
 // 「[Opus 5.5] one prefix, so a reader watches the prefix and has it as the node does.」」
@@ -80,7 +98,7 @@ func (k *Keys) Close() {
 
 // 「[Opus 5.5] Set makes the prefix hold whole: what changed or is new is put, what is
 // 「[Opus 5.5] not in it is deleted, and what holds the same is left.」」
-func (k *Keys) Set(whole map[string][]byte) error {
+func (k *Keys) Set(whole map[string][]byte, stays Stays) error {
 	asText := make(map[string]string, len(whole))
 	for name, value := range whole {
 		// 「[Opus 5.5] JSON carries UTF-8 alone: anything else would arrive changed and be said as set.」
@@ -98,13 +116,19 @@ func (k *Keys) Set(whole map[string][]byte) error {
 	}
 	cJSON := C.CString(string(body))
 	defer C.free(unsafe.Pointer(cJSON))
+	said, err := json.Marshal(stays.said)
+	if err != nil {
+		return errors.Wrapf(err, "how long what %s holds stays did not marshal", k.prefix)
+	}
+	cStays := C.CString(string(said))
+	defer C.free(unsafe.Pointer(cStays))
 
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.closed {
 		return errors.Newf("the keys under %s are closed", k.prefix)
 	}
-	result := C.etcd_keys_set((*C.EtcdKeys)(k.ptr), cJSON)
+	result := C.etcd_keys_set((*C.EtcdKeys)(k.ptr), cJSON, cStays)
 	defer C.etcd_storage_result_free(result)
 	if !result.success {
 		return failed(result.error_msg, "etcd did not take what %s holds", k.prefix)
@@ -230,16 +254,8 @@ func (k *Keys) Absent(lease int64) error {
 // 「[Opus 5.5] Swap puts put and deletes del only while each key in unchanged is at the
 // 「[Opus 5.5] revision named, 0 for a key etcd does not hold; each a whole key. False when
 // 「[Opus 5.5] one moved, and then nothing was written.」」
-func (k *Keys) Swap(unchanged map[string]int64, put map[string][]byte, del []string) (bool, error) {
-	return k.SwapFor(unchanged, put, del, 0)
-}
-
-// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
-// "and/or also evict if it's key value hasn't been changed since like three hours?"
-//
-// 「[Fable 5.2] SwapFor is a Swap whose puts etcd itself deletes ttlSeconds after it, unless one」
-// 「[Fable 5.2] is put again before then: its time starts over with each put. 0 is kept until deleted.」
-func (k *Keys) SwapFor(unchanged map[string]int64, put map[string][]byte, del []string, ttlSeconds int64) (bool, error) {
+// 「[Fable 5.2] A key put again before its time is over starts over with that put.」
+func (k *Keys) Swap(unchanged map[string]int64, put map[string][]byte, del []string, stays Stays) (bool, error) {
 	asText := make(map[string]string, len(put))
 	for key, value := range put {
 		if !utf8.Valid(value) {
@@ -247,7 +263,7 @@ func (k *Keys) SwapFor(unchanged map[string]int64, put map[string][]byte, del []
 		}
 		asText[key] = string(value)
 	}
-	body, err := json.Marshal(map[string]any{"unchanged": unchanged, "put": asText, "delete": del, "ttl": ttlSeconds})
+	body, err := json.Marshal(map[string]any{"unchanged": unchanged, "put": asText, "delete": del, "stays": stays.said})
 	if err != nil {
 		return false, errors.Wrap(err, "the swap did not marshal")
 	}

@@ -88,7 +88,7 @@ fn two_members(of: &str) -> [Member; 2] {
         std::thread::sleep(Duration::from_millis(100));
     };
     let one: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"overloaded".to_vec())].into();
-    keys.set(&one).unwrap();
+    keys.set(&one, ats_etcd::Stays::UntilTakenOut).unwrap();
     members
 }
 

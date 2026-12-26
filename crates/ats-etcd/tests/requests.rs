@@ -78,7 +78,7 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     let whole: BTreeMap<String, Vec<u8>> = (0..22)
         .map(|i| (format!("{i:03}"), format!("value {i}").into_bytes()))
         .collect();
-    keys.set(&whole).unwrap();
+    keys.set(&whole, ats_etcd::Stays::UntilTakenOut).unwrap();
 
     let (held, asked) = costs(|| keys.held().unwrap());
     assert_eq!(held, whole);
@@ -106,7 +106,7 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     let many: BTreeMap<String, Vec<u8>> = (0..300)
         .map(|i| (format!("{i:03}"), b"{}".to_vec()))
         .collect();
-    keys.set(&many).unwrap();
+    keys.set(&many, ats_etcd::Stays::UntilTakenOut).unwrap();
     let named: Vec<String> = many.keys().map(|name| format!("{at}{name}")).collect();
     let (read, asked) = costs(|| keys.read(&named).unwrap());
     assert_eq!(read.len(), 300);
@@ -117,7 +117,7 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     let big: BTreeMap<String, Vec<u8>> = (0..6)
         .map(|i| (format!("{i:03}"), vec![b'x'; 900_000]))
         .collect();
-    keys.set(&big).unwrap();
+    keys.set(&big, ats_etcd::Stays::UntilTakenOut).unwrap();
     assert_eq!(keys.held().unwrap(), big);
     let named: Vec<String> = big.keys().map(|name| format!("{at}{name}")).collect();
     let read = keys.read(&named).unwrap();
@@ -125,7 +125,8 @@ fn a_reading_is_one_request_however_many_keys_it_is_of() {
     assert!(read.values().all(|(value, _)| value.len() == 900_000));
 
     a_write_is_written(&mut keys);
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(keys.held().unwrap().is_empty());
 }
 
@@ -163,8 +164,11 @@ fn nothing_read_is_written(keys: &EtcdKeys, named: &[String]) {
 fn a_write_is_written(keys: &mut EtcdKeys) {
     let before = proposals();
     for i in 0..10 {
-        keys.set(&BTreeMap::from([("000".to_string(), vec![b'a' + i])]))
-            .unwrap();
+        keys.set(
+            &BTreeMap::from([("000".to_string(), vec![b'a' + i])]),
+            ats_etcd::Stays::UntilTakenOut,
+        )
+        .unwrap();
     }
     let moved = proposals() - before;
     assert!(moved >= 9, "ten writes moved it by {moved}");

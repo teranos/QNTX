@@ -26,7 +26,7 @@ func openKeys(t *testing.T) *Keys {
 func TestKeysHoldWhatIsSet(t *testing.T) {
 	keys := openKeys(t)
 	first := map[string][]byte{"did:key:a": []byte(`{"to":"A"}`), "did:key:b": []byte(`{"to":"B"}`)}
-	if err := keys.Set(first); err != nil {
+	if err := keys.Set(first, UntilTakenOut); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 	held, err := keys.Held()
@@ -38,7 +38,7 @@ func TestKeysHoldWhatIsSet(t *testing.T) {
 	}
 
 	then := map[string][]byte{"did:key:a": []byte(`{"to":"A2"}`)}
-	if err := keys.Set(then); err != nil {
+	if err := keys.Set(then, UntilTakenOut); err != nil {
 		t.Fatalf("Set: %v", err)
 	}
 	if held, _ = keys.Held(); !reflect.DeepEqual(held, then) {
@@ -50,10 +50,10 @@ func TestKeysHoldWhatIsSet(t *testing.T) {
 // 「[Opus 5.5] would arrive changed and be said as set, so it is refused (CodeRabbit on #1768).」」
 func TestKeysRefuseWhatIsNotUTF8(t *testing.T) {
 	keys := openKeys(t)
-	if err := keys.Set(map[string][]byte{"a": {0xff}}); err == nil {
+	if err := keys.Set(map[string][]byte{"a": {0xff}}, UntilTakenOut); err == nil {
 		t.Fatal("a value that is not UTF-8 was said as set")
 	}
-	if err := keys.Set(map[string][]byte{string([]byte{0xff}): []byte("{}")}); err == nil {
+	if err := keys.Set(map[string][]byte{string([]byte{0xff}): []byte("{}")}, UntilTakenOut); err == nil {
 		t.Fatal("a name that is not UTF-8 was said as set")
 	}
 	if held, err := keys.Held(); err != nil || len(held) != 0 {
@@ -122,11 +122,11 @@ func TestAKeyGoesByItselfATimeAfterItLastChanged(t *testing.T) {
 	}
 
 	placedAt := time.Now()
-	placed, err := keys.SwapFor(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"first"}`)}, nil, 3)
+	placed, err := keys.Swap(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"first"}`)}, nil, For(3*time.Second))
 	if err != nil || !placed {
 		t.Fatalf("a key etcd does not hold was not placed: %v, %v", placed, err)
 	}
-	placed, err = keys.SwapFor(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"second"}`)}, nil, 3)
+	placed, err = keys.Swap(map[string]int64{key: 0}, map[string][]byte{key: []byte(`{"name":"second"}`)}, nil, For(3*time.Second))
 	if err != nil || placed {
 		t.Fatalf("a key that stands was placed again: %v, %v", placed, err)
 	}
@@ -136,11 +136,11 @@ func TestAKeyGoesByItselfATimeAfterItLastChanged(t *testing.T) {
 	}
 
 	tried := value + "\ntrying a-machine 1800000000"
-	changed, err := keys.SwapFor(map[string]int64{key: revision}, map[string][]byte{key: []byte(tried)}, nil, 60)
+	changed, err := keys.Swap(map[string]int64{key: revision}, map[string][]byte{key: []byte(tried)}, nil, For(60*time.Second))
 	if err != nil || !changed {
 		t.Fatalf("the key was not changed at the revision it was read at: %v, %v", changed, err)
 	}
-	stale, err := keys.SwapFor(map[string]int64{key: revision}, map[string][]byte{key: []byte("another's")}, nil, 60)
+	stale, err := keys.Swap(map[string]int64{key: revision}, map[string][]byte{key: []byte("another's")}, nil, For(60*time.Second))
 	if err != nil || stale {
 		t.Fatalf("the key was changed at a revision it is no longer at: %v, %v", stale, err)
 	}
@@ -152,7 +152,7 @@ func TestAKeyGoesByItselfATimeAfterItLastChanged(t *testing.T) {
 		t.Fatalf("7 s after it was placed for 3 s and changed for 60 s, the key holds %q, want %q", value, tried)
 	}
 
-	concluded, err := keys.SwapFor(map[string]int64{key: revision}, map[string][]byte{key: []byte(tried + "\ndone success")}, nil, 3)
+	concluded, err := keys.Swap(map[string]int64{key: revision}, map[string][]byte{key: []byte(tried + "\ndone success")}, nil, For(3*time.Second))
 	if err != nil || !concluded {
 		t.Fatalf("the key was not concluded: %v, %v", concluded, err)
 	}

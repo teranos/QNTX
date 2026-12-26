@@ -12,7 +12,7 @@ use ats::storage::{AttestationStore, StoreError};
 use qntx_ffi_common::{cstr_to_str, free_boxed, free_cstring, FfiResult};
 
 use crate::error::EtcdError;
-use crate::{EtcdKeys, EtcdStore, EtcdWatch};
+use crate::{EtcdKeys, EtcdStore, EtcdWatch, Stays};
 
 const MAX_JSON_LENGTH: usize = 1_000_000;
 
@@ -295,9 +295,14 @@ pub extern "C" fn etcd_keys_free(keys: *mut EtcdKeys) {
 /// 「[Opus 5.5] The prefix holds `whole_json` from here on: a JSON object of each
 /// 「[Opus 5.5] name to its value. No length is refused here: each value is put on its」
 /// 「[Opus 5.5] own, and etcd says when one is more than it takes.」」
+/// 「[Opus 5.6] `stays_json` is how long what is put stays (`stays_of`).」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_keys_set(keys: *mut EtcdKeys, whole_json: *const c_char) -> StorageResultC {
+pub extern "C" fn etcd_keys_set(
+    keys: *mut EtcdKeys,
+    whole_json: *const c_char,
+    stays_json: *const c_char,
+) -> StorageResultC {
     qntx_ffi_common::guarded_result("etcd_keys_set", || {
         const CALL: &str = "etcd_keys_set";
         if keys.is_null() {
@@ -317,12 +322,19 @@ pub extern "C" fn etcd_keys_set(keys: *mut EtcdKeys, whole_json: *const c_char) 
             Ok(w) => w,
             Err(e) => return StorageResultC::error(e.crosses(CALL)),
         };
+        let stays = unsafe { argument(CALL, "stays_json", stays_json) }
+            .and_then(|said| Ok(serde_json::from_str(said)?))
+            .and_then(|said: serde_json::Value| stays_of(Some(&said)));
+        let stays = match stays {
+            Ok(s) => s,
+            Err(e) => return StorageResultC::error(e.crosses(CALL)),
+        };
         let whole = whole
             .into_iter()
             .map(|(name, value)| (name, value.into_bytes()))
             .collect();
         let keys = unsafe { &mut *keys };
-        match keys.set(&whole) {
+        match keys.set(&whole, stays) {
             Ok(()) => StorageResultC {
                 success: true,
                 error_msg: ptr::null_mut(),
@@ -421,20 +433,43 @@ pub extern "C" fn etcd_keys_read(keys: *mut EtcdKeys, keys_json: *const c_char) 
 
 /// 「[Opus 5.5] What a swap is asked as: whole keys and the revisions they must still be
 /// 「[Opus 5.5] at, and what is put and deleted when they are.」」
-#[derive(Default)]
 struct Swap {
     unchanged: BTreeMap<String, i64>,
     put: BTreeMap<String, String>,
     delete: Vec<String>,
-    ttl: i64,
+    stays: Stays,
+}
+
+const UNTIL_TAKEN_OUT: &str = "until taken out";
+
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+/// 「[Opus 5.6] How long what is put stays: a number of seconds, or "until taken out". Left out it is」
+/// 「[Opus 5.6] refused, and so is a 0, which was for ever before.」
+fn stays_of(said: Option<&serde_json::Value>) -> Result<Stays, EtcdError> {
+    match said {
+        Some(serde_json::Value::String(until)) if until == UNTIL_TAKEN_OUT => {
+            Ok(Stays::UntilTakenOut)
+        }
+        Some(seconds) if seconds.as_i64().is_some_and(|s| s > 0) => {
+            Ok(Stays::For(seconds.as_i64().unwrap_or_default()))
+        }
+        got => Err(EtcdError::NoStay {
+            got: got.map_or_else(|| "nothing".to_string(), ToString::to_string),
+        }),
+    }
 }
 
 /// 「[Opus 5.5] {"unchanged": {key: revision}, "put": {key: value}, "delete": [key]}, each
 /// 「[Opus 5.5] part left out when empty.」」
-/// 「[Fable 5.2] "ttl": seconds after which etcd deletes what was put, left out for never.」
-fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
+/// 「[Opus 5.6] "stays" is never left out (`stays_of`).」
+fn swap_of(json: &str) -> Result<Swap, EtcdError> {
     let mut asked: BTreeMap<String, serde_json::Value> = serde_json::from_str(json)?;
-    let mut swap = Swap::default();
+    let mut swap = Swap {
+        unchanged: BTreeMap::new(),
+        put: BTreeMap::new(),
+        delete: Vec::new(),
+        stays: stays_of(asked.get("stays"))?,
+    };
     if let Some(v) = asked.remove("unchanged").filter(|v| !v.is_null()) {
         swap.unchanged = serde_json::from_value(v)?;
     }
@@ -443,9 +478,6 @@ fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
     }
     if let Some(v) = asked.remove("delete").filter(|v| !v.is_null()) {
         swap.delete = serde_json::from_value(v)?;
-    }
-    if let Some(v) = asked.remove("ttl").filter(|v| !v.is_null()) {
-        swap.ttl = serde_json::from_value(v)?;
     }
     Ok(swap)
 }
@@ -480,7 +512,7 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
             .map(|(key, value)| (key, value.into_bytes()))
             .collect();
         let keys = unsafe { &*keys };
-        match keys.swap_for(&swap.unchanged, &put, &swap.delete, swap.ttl) {
+        match keys.swap(&swap.unchanged, &put, &swap.delete, swap.stays) {
             Ok(swapped) => HeldResultC {
                 success: true,
                 error_msg: ptr::null_mut(),
@@ -808,10 +840,33 @@ mod tests {
         etcd_storage_result_free(result);
     }
 
+    // "but since when do we think it's okay to just trust callers with this?"
+    /// 「[Opus 5.6] A put that does not say how long it stays is refused, and so is one that says 0.」
+    #[test]
+    fn a_put_that_does_not_say_how_long_it_stays_is_refused() {
+        for unsaid in [
+            r#"{"put":{"/a/b":"c"}}"#,
+            r#"{"put":{"/a/b":"c"},"stays":0}"#,
+            r#"{"put":{"/a/b":"c"},"stays":null}"#,
+            r#"{"put":{"/a/b":"c"},"stays":"for ever"}"#,
+        ] {
+            assert!(
+                matches!(swap_of(unsaid), Err(EtcdError::NoStay { .. })),
+                "{unsaid}"
+            );
+        }
+        let said = |json: &str| swap_of(json).ok().map(|swap| swap.stays);
+        assert_eq!(said(r#"{"stays":60}"#), Some(Stays::For(60)));
+        assert_eq!(
+            said(r#"{"stays":"until taken out"}"#),
+            Some(Stays::UntilTakenOut)
+        );
+    }
+
     /// 「[Opus 5.5] Null keys are a sacred error naming their call, as a null store is.」
     #[test]
     fn null_keys_are_said_as_a_sacred_error() {
-        let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr());
+        let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr(), c"60".as_ptr());
         assert!(!set.success);
         assert_eq!(sacred_of(set.error_msg).ffi_call(), Some("etcd_keys_set"));
         etcd_storage_result_free(set);

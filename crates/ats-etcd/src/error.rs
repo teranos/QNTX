@@ -42,6 +42,10 @@ pub enum EtcdError {
         length: usize,
         most: usize,
     },
+    /// 「[Opus 5.6] How long what is put stays was not said over the FFI, or not in a way it takes.」
+    NoStay {
+        got: String,
+    },
     /// 「[Opus 5.6] A watched key is not watched any more, or was not to begin with.」
     WatchOver {
         key: String,
@@ -107,6 +111,7 @@ impl EtcdError {
             EtcdError::BadArgument { .. } => "bad-argument",
             EtcdError::NullPointer { .. } => "null-pointer",
             EtcdError::TooLong { .. } => "too-long",
+            EtcdError::NoStay { .. } => "no-stay",
             EtcdError::WatchOver { .. } => "watch-over",
             EtcdError::Tried { .. } => "tried",
             EtcdError::Store(e) => match e {
@@ -146,6 +151,9 @@ impl EtcdError {
             } => {
                 format!("{call} was handed {argument} of {length} bytes, past the {most} it takes")
             }
+            EtcdError::NoStay { got } => {
+                format!("how long what is put stays was not said: {got}")
+            }
             EtcdError::WatchOver { key, .. } => format!("the watch of {key} is over"),
             EtcdError::Tried { key, .. } => {
                 format!("{key} was tried, and {} of the tries failed", self.tries())
@@ -176,6 +184,7 @@ impl EtcdError {
             | EtcdError::BadPrefix { .. }
             | EtcdError::NullPointer { .. }
             | EtcdError::TooLong { .. }
+            | EtcdError::NoStay { .. }
             | EtcdError::Store(_) => String::new(),
         }
     }
@@ -191,6 +200,7 @@ impl EtcdError {
             | EtcdError::BadPrefix { .. }
             | EtcdError::NullPointer { .. }
             | EtcdError::TooLong { .. }
+            | EtcdError::NoStay { .. }
             | EtcdError::WatchOver { .. }
             | EtcdError::Tried { .. } => None,
         }
