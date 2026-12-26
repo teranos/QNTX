@@ -57,7 +57,7 @@ func TestAMonthAtAWSIsItsBudget(t *testing.T) {
 	of := am.UsageConfig{AWS: am.UsageAWSConfig{Account: "123456789012", Budget: "monthly", Name: "garden"}}
 	s.readUsageClouds(context.Background(), of, now)
 	assert.Equal(t, map[string]Cloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD",
-		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1}}}}, s.cloudsNow(now))
+		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1}}}}, s.cloudsNow(t.Context(), now))
 	require.Len(t, *asked, 1)
 	assert.Contains(t, (*asked)[0].Header.Get("Authorization"), "/us-east-1/budgets/aws4_request")
 }
@@ -71,7 +71,7 @@ func TestAMonthNotReadSaysWhyAndKeepsWhatItSaid(t *testing.T) {
 	s.readUsageClouds(context.Background(), of, time.Now())
 	delete(answers, "")
 	s.readUsageClouds(context.Background(), of, time.Now())
-	said := s.cloudsNow(time.Now())["AWS"]
+	said := s.cloudsNow(t.Context(), time.Now())["AWS"]
 	assert.InDelta(t, 39, said.Cost, 0.001)
 	assert.Contains(t, said.Why, "answered 403")
 }
@@ -104,7 +104,7 @@ func TestAzureWithoutASpendingLimitSaysItsCharges(t *testing.T) {
 func TestANodeThatNamesNoCloudSaysNone(t *testing.T) {
 	s := onANode(t, nil)
 	s.readUsageClouds(context.Background(), am.UsageConfig{}, time.Now())
-	said, err := json.Marshal(s.cloudsNow(time.Now()))
+	said, err := json.Marshal(s.cloudsNow(t.Context(), time.Now()))
 	require.NoError(t, err)
 	assert.JSONEq(t, `{}`, string(said))
 }

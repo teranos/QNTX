@@ -38,6 +38,9 @@ type Node struct {
 	Sentry Sentry
 	// 「[Opus 5.6] Google is what the node read of its costs there; nil is a node whose costs are not connected.」
 	Google func() (*Google, error)
+	// 「[Opus 5.6] GoogleToken is the node let in at Google, and Tell is a mail from the node to ROOT.」
+	GoogleToken func(ctx context.Context) (string, error)
+	Tell        func(ctx context.Context, subject, said string) error
 	// 「[Opus 5.6] Logins is each namespace's one-year login to Claude, as the element reads it.」
 	Logins func(now time.Time) (any, error)
 	// 「[Opus 5.6] IdentityToken is the node saying who it is to audience, and DID who that is.」
@@ -86,6 +89,9 @@ type Usage struct {
 
 	cloudsMu sync.Mutex
 	clouds   map[string]Cloud
+
+	netMu sync.Mutex
+	net   map[string]netRead
 }
 
 // 「[Opus 5.6] New is the usage of node.」
