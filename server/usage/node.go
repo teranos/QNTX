@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/teranos/QNTX/ats"
+	am "github.com/teranos/QNTX/internal/config"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -93,6 +94,14 @@ type Usage struct {
 	clouds   map[string]Cloud
 	// 「[Opus 5.6] azureDays is what each day at Azure was billed, in dollars.」
 	azureDays map[time.Time]float64
+	// 「[Opus 5.6] awsAt is when AWS last counted what the budget says.」
+	awsAt time.Time
+	// 「[Opus 5.6] awsOf is the budget a month's max at AWS is set on.」
+	awsOf am.UsageAWSConfig
+	// 「[Fable 5.2] awsDays is what each day of this week cost at AWS, in dollars, as the bucket says.」
+	awsDays map[time.Time]float64
+	// 「[Fable 5.2] awsSet is that a max was set at AWS, and AWS did not say a cost since that is no lower than the one that stood.」
+	awsSet bool
 
 	netMu sync.Mutex
 	net   map[string]netRead

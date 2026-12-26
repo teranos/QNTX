@@ -46,7 +46,7 @@ func cloudsStandingIn(t *testing.T, answers map[string]string) *[]*http.Request 
 	return asked
 }
 
-const awsSaid = `{"Budget":{"BudgetName":"monthly","TimeUnit":"MONTHLY","BudgetLimit":{"Amount":"50.0","Unit":"USD"},
+const awsSaid = `{"Budget":{"BudgetName":"monthly","TimeUnit":"MONTHLY","LastUpdatedTime":1798243200.5,"BudgetLimit":{"Amount":"50.0","Unit":"USD"},
 	"CalculatedSpend":{"ActualSpend":{"Amount":"39.0","Unit":"USD"},"ForecastedSpend":{"Amount":"45.0","Unit":"USD"}}}}`
 
 // "to me it seems like we can have the exact same thing for Azure and AWS"
@@ -56,8 +56,10 @@ func TestAMonthAtAWSIsItsBudget(t *testing.T) {
 	now := time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)
 	of := am.UsageConfig{AWS: am.UsageAWSConfig{Account: "123456789012", Budget: "monthly", Name: "garden"}}
 	s.readUsageClouds(context.Background(), of, now)
-	assert.Equal(t, map[string]Cloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD",
-		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1}}}}, s.cloudsNow(t.Context(), now))
+	rate := &Rate{Of: Each{Month: 50}, Took: Each{Month: 39}, Last: Month}
+	assert.Equal(t, map[string]Cloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD", Rate: rate,
+		Why:      "am.toml's [usage.aws] names no bucket and region, so a day and a week at AWS are not counted",
+		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1, Rate: rate}}}}, s.cloudsNow(t.Context(), now))
 	require.Len(t, *asked, 1)
 	assert.Contains(t, (*asked)[0].Header.Get("Authorization"), "/us-east-1/budgets/aws4_request")
 }
@@ -68,10 +70,11 @@ func TestAMonthNotReadSaysWhyAndKeepsWhatItSaid(t *testing.T) {
 	cloudsStandingIn(t, answers)
 	s := onANode(t, nil)
 	of := am.UsageConfig{AWS: am.UsageAWSConfig{Account: "123456789012", Budget: "monthly"}}
-	s.readUsageClouds(context.Background(), of, time.Now())
+	now := at("2026-12-26T12:00:00Z")
+	s.readUsageClouds(context.Background(), of, now)
 	delete(answers, "")
-	s.readUsageClouds(context.Background(), of, time.Now())
-	said := s.cloudsNow(t.Context(), time.Now())["AWS"]
+	s.readUsageClouds(context.Background(), of, now)
+	said := s.cloudsNow(t.Context(), now)["AWS"]
 	assert.InDelta(t, 39, said.Cost, 0.001)
 	assert.Contains(t, said.Why, "answered 403")
 }

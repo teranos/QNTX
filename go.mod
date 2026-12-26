@@ -51,6 +51,7 @@ require (
 	github.com/nats-io/nats-server/v2 v2.14.6
 	github.com/nats-io/nats.go v1.56.0
 	github.com/nats-io/nkeys v0.4.16
+	github.com/teranos/aws-cost-monitoring-service/awscost v0.0.0-20261226203444-6f72ab985121
 	github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9
 )
 

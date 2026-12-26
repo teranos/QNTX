@@ -390,6 +390,10 @@ type UsageAWSConfig struct {
 	Account string `mapstructure:"account"` // The 12 digits of the account the budget is in.
 	Budget  string `mapstructure:"budget"`  // The budget's name (e.g. "monthly").
 	Name    string `mapstructure:"name"`    // What Usage calls who is billed. Omit = the account.
+	// 「[Fable 5.2] Bucket is where teranos/aws-cost-monitoring-service writes each day's cost, and Region where that bucket is;」
+	// 「[Fable 5.2] the host's credentials may s3:GetObject and s3:ListBucket on it. Left out, a day and a week are not counted.」
+	Bucket string `mapstructure:"bucket"`
+	Region string `mapstructure:"region"`
 }
 
 // 「[Opus 5.6] UsageAzureConfig is the subscription at Azure and the identity there that trusts this node's issuer, with」
