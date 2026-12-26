@@ -89,6 +89,7 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(usage.RepoPath, s.theUsage().HandleRepo)
 	s.answer(usage.LimitPath, s.theUsage().HandleLimit)
 	s.answer(usage.NetPath, s.theUsage().HandleNet)
+	s.answer(usage.RatePath, s.theUsage().HandleRate)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.

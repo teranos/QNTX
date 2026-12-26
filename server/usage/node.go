@@ -38,6 +38,8 @@ type Node struct {
 	Sentry Sentry
 	// 「[Opus 5.6] Google is what the node read of its costs there; nil is a node whose costs are not connected.」
 	Google func() (*Google, error)
+	// 「[Opus 5.6] GoogleRate keeps a max at Google.」
+	GoogleRate SetsRate
 	// 「[Opus 5.6] GoogleToken is the node let in at Google, and Tell is a mail from the node to ROOT.」
 	GoogleToken func(ctx context.Context) (string, error)
 	Tell        func(ctx context.Context, subject, said string) error
