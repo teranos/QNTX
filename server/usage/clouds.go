@@ -79,7 +79,12 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 		keep("AWS", said, err)
 	}
 	if of.Azure.Subscription != "" {
-		said, err := s.usageAzure(ctx, of.Azure, now)
+		said, days, err := s.usageAzure(ctx, of.Azure, now)
+		if err == nil {
+			s.cloudsMu.Lock()
+			s.azureDays = days
+			s.cloudsMu.Unlock()
+		}
 		keep("Azure", said, err)
 	}
 }
@@ -91,7 +96,15 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 	for name, said := range s.clouds {
 		clouds[name] = said
 	}
+	days := s.azureDays
 	s.cloudsMu.Unlock()
+	if azure, named := clouds["Azure"]; named {
+		if err := s.azureInto(ctx, &azure, days, now); err != nil {
+			s.logger.Named("usage").Errorw("The max at Azure was not read for the Usage element", "error", err)
+			azure.Why = err.Error()
+		}
+		clouds["Azure"] = azure
+	}
 	google, err := s.usageGoogleNow(now)
 	if err != nil {
 		s.logger.Named("usage").Errorw("What Google costs was not read for the Usage element", "error", err)
@@ -186,11 +199,11 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 
 // "i know i wont be paying a dime to Azure"
 // 「[Opus 5.6] usageAzure is what Azure bills the subscription. While its spending limit is on Azure takes only the」
-// 「[Opus 5.6] free credit and bills nothing; once it is off, it is what the month's charges come to.」
-func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time.Time) (Cloud, error) {
+// 「[Opus 5.6] free credit and bills nothing; once it is off, it is what each day's charges come to, in dollars.」
+func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time.Time) (Cloud, map[time.Time]float64, error) {
 	token, err := s.azureToken(ctx, of)
 	if err != nil {
-		return Cloud{}, err
+		return Cloud{}, nil, err
 	}
 	at := azureManagement + "/subscriptions/" + url.PathEscape(of.Subscription)
 	ask := func(at string, out any) error {
@@ -208,43 +221,38 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 		} `json:"subscriptionPolicies"`
 	}
 	if err := ask(at+"?api-version=2022-12-01", &subscription); err != nil {
-		return Cloud{}, errors.Wrapf(err, "the subscription %s was not read", of.Subscription)
+		return Cloud{}, nil, errors.Wrapf(err, "the subscription %s was not read", of.Subscription)
 	}
 	said := Cloud{Name: subscription.Name, Until: usageNextMonth(now).Format(time.RFC3339), Currency: "USD"}
+	days := map[time.Time]float64{}
 	if subscription.Policies.SpendingLimit == "On" {
-		return said, nil
+		return said, days, nil
 	}
-	next := at + "/providers/Microsoft.Consumption/usageDetails?api-version=2023-05-01"
+	next := at + "/providers/Microsoft.Consumption/usageDetails?api-version=2023-05-01&startDate=" +
+		azureSince(now).Format(time.DateOnly) + "&endDate=" + now.UTC().Format(time.DateOnly)
 	for next != "" {
 		var page struct {
 			Value []struct {
-				Properties struct {
-					// 「[Opus 5.6] An older kind of account says cost and billingCurrency, a newer one these.」
-					Cost     float64 `json:"cost"`
-					Currency string  `json:"billingCurrency"`
-					InBilled float64 `json:"costInBillingCurrency"`
-					Code     string  `json:"billingCurrencyCode"`
-				} `json:"properties"`
+				Properties azureCharge `json:"properties"`
 			} `json:"value"`
 			Next string `json:"nextLink"`
 		}
 		if err := ask(next, &page); err != nil {
-			return Cloud{}, errors.Wrapf(err, "the charges of %s were not read", of.Subscription)
+			return Cloud{}, nil, errors.Wrapf(err, "the charges of %s were not read", of.Subscription)
 		}
 		for _, one := range page.Value {
-			said.Cost += one.Properties.Cost + one.Properties.InBilled
-			for _, currency := range []string{one.Properties.Currency, one.Properties.Code} {
-				if currency != "" {
-					said.Currency = currency
-				}
+			dollars, err := one.Properties.dollars()
+			if err != nil {
+				return Cloud{}, nil, err
 			}
+			days[one.Properties.Date.UTC().Truncate(24*time.Hour)] += dollars
 		}
 		next = page.Next
 		if next != "" && !strings.HasPrefix(next, azureManagement+"/") {
-			return Cloud{}, errors.Newf("Azure's next page of charges is at %s, which is not Azure's", next)
+			return Cloud{}, nil, errors.Newf("Azure's next page of charges is at %s, which is not Azure's", next)
 		}
 	}
-	return said, nil
+	return said, days, nil
 }
 
 // 「[Opus 5.6] azureToken is the node at Azure: its identity token traded at the tenant that trusts its issuer.」
