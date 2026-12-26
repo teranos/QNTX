@@ -25,7 +25,7 @@ func TestTheMachineReadsItsLimitWhereItSaysWhatItSent(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(keys.Close)
 	machine := fmt.Sprintf("test_%d_%d", os.Getpid(), time.Now().UnixNano())
-	put, err := keys.Swap(nil, map[string][]byte{machineSentPrefix + machine: []byte("said")}, nil)
+	put, err := keys.Swap(nil, map[string][]byte{machineSentPrefix + machine: []byte("said")}, nil, etcdcgo.For(time.Minute))
 	require.NoError(t, err)
 	require.True(t, put)
 

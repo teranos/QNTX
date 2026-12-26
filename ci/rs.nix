@@ -288,9 +288,9 @@ in
         }
 
         {
-          name = "Test what the node knows of its machine";
+          name = "Test what a machine may send, and says it sent";
           run = ''
-            scripts/with-etcd.sh result-etcd/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustsqlite,rustetcd -v -timeout 10m -run "^TestTheMachine" ./server/'
+            scripts/with-etcd.sh result-etcd/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustsqlite,rustetcd -v -timeout 10m -run "^TestTheMachineReadsItsLimit" ./server/'
           '';
         }
       ];
