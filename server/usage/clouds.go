@@ -75,17 +75,24 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 		s.clouds[cloud] = said
 	}
 	if of.AWS.Budget != "" {
+		s.cloudsMu.Lock()
+		s.awsOf = of.AWS
+		s.cloudsMu.Unlock()
 		said, at, err := usageAWS(ctx, of.AWS, now)
 		if err == nil {
-			err = s.awsMoved(said.Cost, at)
-		}
-		if err == nil {
-			err = s.awsKeep(ctx, of.AWS.Account, at, said.Cost)
-		}
-		if err == nil {
+			said, at = s.awsStands(said, at, now)
+			// 「[Fable 5.2] A bucket that did not say its days leaves the month as the budget says it, and the days as they were, with why.」
+			days, notRead := awsWeek(ctx, of.AWS, now)
 			s.cloudsMu.Lock()
 			s.awsAt = at
+			if notRead == nil {
+				s.awsDays = days
+			}
 			s.cloudsMu.Unlock()
+			if notRead != nil {
+				s.logger.Named("usage").Errorw("What a day and a week cost at AWS was not read for the Usage element", "error", notRead)
+				said.Why = notRead.Error()
+			}
 		}
 		keep("AWS", said, err)
 	}
@@ -107,7 +114,7 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 	for name, said := range s.clouds {
 		clouds[name] = said
 	}
-	days, awsAt := s.azureDays, s.awsAt
+	days, awsDays, awsAt := s.azureDays, s.awsDays, s.awsAt
 	s.cloudsMu.Unlock()
 	if azure, named := clouds["Azure"]; named {
 		if err := s.azureInto(ctx, &azure, days, now); err != nil {
@@ -117,7 +124,7 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 		clouds["Azure"] = azure
 	}
 	if said, named := clouds["AWS"]; named {
-		if err := s.awsInto(ctx, &said, awsAt, now); err != nil {
+		if err := s.awsInto(ctx, &said, awsDays, awsAt, now); err != nil {
 			s.logger.Named("usage").Errorw("The max at AWS was not read for the Usage element", "error", err)
 			said.Why = err.Error()
 		}
@@ -143,31 +150,36 @@ func usageNextMonth(now time.Time) time.Time {
 	return time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
-// 「[Opus 5.6] usageAWS is the budget as AWS says it: spent, its limit, and per day what AWS forecasts of the days left.」
-func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, time.Time, error) {
-	asked, err := json.Marshal(map[string]string{"AccountId": of.Account, "BudgetName": of.Budget})
+// 「[Opus 5.6] awsBudgetAsk asks AWS Budgets one operation, signed with the host's own credentials.」
+func awsBudgetAsk(ctx context.Context, operation string, of, out any) error {
+	asked, err := json.Marshal(of)
 	if err != nil {
-		return Cloud{}, time.Time{}, errors.Wrap(err, "what the node asks AWS did not encode")
+		return errors.Wrap(err, "what the node asks AWS did not encode")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, awsBudgets+"/", bytes.NewReader(asked))
 	if err != nil {
-		return Cloud{}, time.Time{}, errors.Wrapf(err, "the node could not ask %s", awsBudgets)
+		return errors.Wrapf(err, "the node could not ask %s", awsBudgets)
 	}
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
-	req.Header.Set("X-Amz-Target", "AWSBudgetServiceGateway.DescribeBudget")
+	req.Header.Set("X-Amz-Target", "AWSBudgetServiceGateway."+operation)
 	signs, err := awsSigns(ctx)
 	if err != nil {
-		return Cloud{}, time.Time{}, errors.Wrap(err, "failed to load AWS credentials to read the budget")
+		return errors.Wrap(err, "failed to load AWS credentials for the budget")
 	}
 	as, err := signs.Retrieve(ctx)
 	if err != nil {
-		return Cloud{}, time.Time{}, errors.Wrap(err, "the host has no AWS credentials to read the budget with")
+		return errors.Wrap(err, "the host has no AWS credentials for the budget")
 	}
 	sum := sha256.Sum256(asked)
 	// 「[Opus 5.6] AWS Budgets is one service for every region, signed for as us-east-1.」
 	if err := v4.NewSigner().SignHTTP(ctx, as, req, hex.EncodeToString(sum[:]), "budgets", "us-east-1", time.Now()); err != nil {
-		return Cloud{}, time.Time{}, errors.Wrap(err, "what the node asks AWS was not signed")
+		return errors.Wrap(err, "what the node asks AWS was not signed")
 	}
+	return usageAsk(req, out)
+}
+
+// 「[Opus 5.6] usageAWS is the budget as AWS says it: spent, its limit, and per day what AWS forecasts of the days left.」
+func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, time.Time, error) {
 	type spend struct {
 		Amount string `json:"Amount"`
 		Unit   string `json:"Unit"`
@@ -176,7 +188,7 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 		Budget struct {
 			TimeUnit string `json:"TimeUnit"`
 			// 「[Opus 5.6] Counted is when AWS last counted, in seconds since 1970. AWS's docs call it the last time the」
-			// 「[Opus 5.6] budget was updated, and it moves with no one touching the budget; awsMoved says when it does not.」
+			// 「[Opus 5.6] budget was updated, and it moves with no one touching the budget.」
 			Counted float64 `json:"LastUpdatedTime"`
 			Limit   spend   `json:"BudgetLimit"`
 			Spent   struct {
@@ -185,7 +197,7 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 			} `json:"CalculatedSpend"`
 		} `json:"Budget"`
 	}
-	if err := usageAsk(req, &said); err != nil {
+	if err := awsBudgetAsk(ctx, "DescribeBudget", map[string]any{"AccountId": of.Account, "BudgetName": of.Budget}, &said); err != nil {
 		return Cloud{}, time.Time{}, errors.Wrapf(err, "the budget %s of %s was not read", of.Budget, of.Account)
 	}
 	budget := said.Budget

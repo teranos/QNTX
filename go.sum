@@ -521,6 +521,8 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8=
 github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
+github.com/teranos/aws-cost-monitoring-service/awscost v0.0.0-20261226203444-6f72ab985121 h1:L7jQualF7uqI5oyldaitMh1JQZXmpYlzd7RA/ON5C/o=
+github.com/teranos/aws-cost-monitoring-service/awscost v0.0.0-20261226203444-6f72ab985121/go.mod h1:93EcoJWCOLNp6A6neubXo4Kpc0Hdjz7eKMbYLPmd6Hg=
 github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9 h1:jjWr/zUSqL7jP/RtstFHNDDr3vf2vpDlJI6Di+IyCww=
 github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9/go.mod h1:29W+EhzdBbn7+9+UhnJUXwBYzWYEaNLxJL625/eAKMk=
 github.com/teranos/sacred-error v0.0.0-20261212150404-87189f2d9ffc h1:xMOuXd3c3hAgKcXJV2N6IEGmaHaBKwLSadQ7OdNaXqw=

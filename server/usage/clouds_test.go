@@ -58,7 +58,7 @@ func TestAMonthAtAWSIsItsBudget(t *testing.T) {
 	s.readUsageClouds(context.Background(), of, now)
 	rate := &Rate{Of: Each{Month: 50}, Took: Each{Month: 39}, Last: Month}
 	assert.Equal(t, map[string]Cloud{"AWS": {Name: "garden", Cost: 39, Limit: 50, PerDay: 1, Until: "2027-01-01T00:00:00Z", Currency: "USD", Rate: rate,
-		Why:      "this week at AWS is counted from the node's first reading, on 2026-12-26",
+		Why:      "am.toml's [usage.aws] names no bucket and region, so a day and a week at AWS are not counted",
 		Projects: []CloudProject{{Name: "123456789012", Cost: 39, Limit: 50, PerDay: 1, Rate: rate}}}}, s.cloudsNow(t.Context(), now))
 	require.Len(t, *asked, 1)
 	assert.Contains(t, (*asked)[0].Header.Get("Authorization"), "/us-east-1/budgets/aws4_request")
