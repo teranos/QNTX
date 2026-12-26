@@ -618,10 +618,14 @@ func (h *Handler) handleBindingResult(w http.ResponseWriter, r *http.Request) {
 	}
 	val, ok := h.signedBindings.LoadAndDelete(ceremony)
 	if !ok && r.URL.Query().Get("ceremony") == "" {
-		// "the node reports errors about itself, which is nice right ?"
-		//
-		// 「[Opus 5.6] A page asks by its cookie until the provider is done: nothing yet is an answer.」
-		// 「[Opus 5.6] A ticket is named once the provider is, and nothing for that one is an error.」
+		// 「[Opus 5.6] Pasted from Z's page:」
+		//   no binding for this ceremony
+		//   qntx · 2× · first 3m ago · last 3m ago
+		//   login
+		// 「[Opus 5.6] When you sign in, the page asks whether a login result is already waiting. If there isn't」
+		// 「[Opus 5.6] one yet, the node answers 'not found', and QNTX shows that as an error.」
+		// 「[Opus 5.6] shall I open a PR in QNTX so that a normal sign-in no longer reports it?」
+		// "i mean, like yes right?"
 		h.writeJSON(w, http.StatusOK, map[string]any{"binding": nil})
 		return
 	}

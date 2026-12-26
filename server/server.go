@@ -29,6 +29,7 @@ import (
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/reach"
 	"github.com/teranos/QNTX/server/statusline"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -142,14 +143,9 @@ type QNTXServer struct {
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
-	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
-	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
-	usage     githubUsage
-	usageAsks usageAsker
-	// 「[Opus 5.6] What Claude Code used in the weeks before (usage.go).」
-	usageBefore usageBefore
-	// 「[Opus 5.6] What machines at a provider sent, and may send (usage_machines.go).」
-	machines machineUsage
+	// 「[Opus 5.6] What is billed and used (server/usage), made on first use (usage.go).」
+	usageOnce sync.Once
+	usage     *usage.Usage
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
@@ -158,6 +154,8 @@ type QNTXServer struct {
 	// 「[Opus 5.5] googleHalted is, for each spend item, whether ROOT was last told it is halted.」
 	googleHalted map[string]bool
 	googleHaltMu sync.Mutex
+	// 「[Opus 5.6] googleAccountCalled is what the billing account is called at Google, as last read.」
+	googleAccountCalled string
 	// googleBudgetsSet is the budgets as they are set at Google, as last read.
 	googleBudgetsSet []googleBudgetSet
 	// The node's GitHub (ADR-043), made on first use.

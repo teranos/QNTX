@@ -93,7 +93,6 @@ func TestABindingIsCollectedOnce(t *testing.T) {
 	assert.JSONEq(t, `{"binding": null}`, second.Body.String())
 }
 
-// 「[Opus 5.6] A page asks before the provider is done, and by its ticket once it is.」
 func TestNothingYetIsNoErrorAndNothingForATicketIs(t *testing.T) {
 	h := ticketHandler()
 

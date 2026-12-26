@@ -69,36 +69,36 @@ control {
 }
 
 control {
-  name: "a-press-on-a-machine-says-one"
-  msg: "A press on a machine says one of give, paused, each and free"
+  name: "a-press-on-net-out-says-one"
+  msg: "A press on Net Out says one of more and per_day"
 }
 
 control {
-  name: "this-node-says-no-machines-limit"
-  msg: "This node says no machine its limit"
+  name: "what-is-ok-a-day-is-from"
+  msg: "What is OK a day is from 1 byte to 1 TB"
 }
 
 control {
-  name: "no-machine-says-itself-so"
-  msg: "No machine says itself so"
+  name: "the-net-of-is-not-read-here"
+  msg: "The net of ${project} is not read here"
 }
 
 control {
-  name: "the-press-on-was-not-kept"
-  msg: "the press on ${machine} was not kept"
+  name: "the-press-on-net-out-was-not"
+  msg: "the press on Net Out of ${project} was not kept"
 }
 
 control {
-  name: "a-machines-limit-is-more-than-nothing"
-  msg: "A machine's limit is more than nothing: pause it to let it send nothing"
+  name: "a-max-is-an-amount-a-day-a-week"
+  msg: "A max is an amount in dollars, a day, a week or a month"
 }
 
 control {
-  name: "that-is-more-than-is-free"
-  msg: "That is more than the ${free} a month its provider gives"
+  name: "the-node-keeps-no-max-at"
+  msg: "The node keeps no max at ${cloud} yet"
 }
 
 control {
-  name: "a-day-is-said-as-year-month-day"
-  msg: "A day is said as 2027-12-25"
+  name: "the-max-of-was-not-kept"
+  msg: "The max of ${project} was not kept"
 }

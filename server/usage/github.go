@@ -1,4 +1,4 @@
-package server
+package usage
 
 // "i glance over my locked phone"
 // "and i see that we are going to hit gh-actions limit soon"
@@ -45,8 +45,8 @@ const (
 	usagePage = 100
 )
 
-// 「[Fable 5.2] usageAsker is the part of GitHubService the ceilings spend.」
-type usageAsker interface {
+// 「[Fable 5.2] Asker is the part of GitHubService the ceilings spend.」
+type Asker interface {
 	ListInstallationsForTheAuthenticatedApp(context.Context, *protocol.GitHubListInstallationsForTheAuthenticatedAppRequest) (*protocol.GitHubListInstallationsForTheAuthenticatedAppResponse, error)
 	GetBillingUsageReportForAnOrganization(context.Context, *protocol.GitHubGetBillingUsageReportForAnOrganizationRequest) (*protocol.GitHubGetBillingUsageReportForAnOrganizationResponse, error)
 	GetBillingUsageReportForAUser(context.Context, *protocol.GitHubGetBillingUsageReportForAUserRequest) (*protocol.GitHubGetBillingUsageReportForAUserResponse, error)
@@ -79,9 +79,9 @@ type githubUsage struct {
 }
 
 // 「[Fable 5.2] usageTime is the time a press and what it is answered are at.」
-func (s *QNTXServer) usageTime() time.Time {
-	if s.usage.clock != nil {
-		return s.usage.clock()
+func (s *Usage) usageTime() time.Time {
+	if s.bills.clock != nil {
+		return s.bills.clock()
 	}
 	return time.Now()
 }
@@ -206,7 +206,7 @@ func usageMonths(now time.Time) []time.Time {
 }
 
 // 「[Fable 5.2] readBill is what GitHub says one installation's account is billed.」
-func readBill(ctx context.Context, gh usageAsker, installation int64, name string, person bool, now time.Time) (ownerBill, error) {
+func readBill(ctx context.Context, gh Asker, installation int64, name string, person bool, now time.Time) (ownerBill, error) {
 	if person {
 		// 「[Fable 5.2] A person's bill is theirs alone to read: it is asked as ROOT's own GitHub, never as the App.」
 		items := []*protocol.GitHubGetBillingUsageReportForAUserResponse_UsageItem{}
@@ -288,21 +288,15 @@ func answeredTo(said interface{ GetError() string }, method string) int {
 }
 
 // 「[Fable 5.2] usageGitHub is whom the ceilings ask, and whether this node is the one that asks.」
-func (s *QNTXServer) usageGitHub() (usageAsker, bool) {
-	if s.usageAsks != nil {
-		return s.usageAsks, true
-	}
-	if s.nodeDB == nil || s.authHandler == nil {
+func (s *Usage) usageGitHub() (Asker, bool) {
+	if s.nodeDB == nil || s.node.GitHub == nil {
 		return nil, false
 	}
-	if _, err := s.authHandler.GitHubAppToken(); err != nil {
-		return nil, false
-	}
-	return s.gitHubService(), true
+	return s.node.GitHub()
 }
 
-// 「[Fable 5.2] keepUsage reads GitHub's bill as the node starts and every usageReadEvery after, until it stops.」
-func (s *QNTXServer) keepUsage() {
+// 「[Fable 5.2] Keep reads GitHub's bill as the node starts and every usageReadEvery after, until it stops.」
+func (s *Usage) Keep() {
 	tick := time.NewTicker(usageReadEvery)
 	defer tick.Stop()
 	// 「[Fable 5.2] One failure is logged once, not every usageReadEvery: the element says it for as long as it stands.」
@@ -326,7 +320,7 @@ func (s *QNTXServer) keepUsage() {
 }
 
 // 「[Fable 5.2] readUsage reads the bill of every account the App is installed at, and holds each repository to it.」
-func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time) error {
+func (s *Usage) readUsage(ctx context.Context, gh Asker, now time.Time) error {
 	installed := []*protocol.GitHubAppsAppsInstallation{}
 	for page := int64(1); ; page++ {
 		listed, err := gh.ListInstallationsForTheAuthenticatedApp(ctx, &protocol.GitHubListInstallationsForTheAuthenticatedAppRequest{PerPage: usagePage, Page: page})
@@ -338,12 +332,12 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 			break
 		}
 	}
-	s.usage.mu.Lock()
+	s.bills.mu.Lock()
 	before := map[string]ownerBill{}
-	for _, owner := range s.usage.owners {
+	for _, owner := range s.bills.owners {
 		before[owner.name] = owner
 	}
-	s.usage.mu.Unlock()
+	s.bills.mu.Unlock()
 	failed := []string{}
 	owners := []ownerBill{}
 	for _, one := range installed {
@@ -367,9 +361,9 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 		bill.name, bill.person, bill.installation = name, person, one.GetId()
 		owners = append(owners, bill)
 	}
-	s.usage.mu.Lock()
-	s.usage.owners = owners
-	s.usage.mu.Unlock()
+	s.bills.mu.Lock()
+	s.bills.owners = owners
+	s.bills.mu.Unlock()
 	for _, owner := range owners {
 		if err := s.readJobs(ctx, gh, owner, now); err != nil {
 			failed = append(failed, err.Error())
@@ -389,7 +383,7 @@ func (s *QNTXServer) readUsage(ctx context.Context, gh usageAsker, now time.Time
 
 // 「[Fable 5.2] readJobs asks GitHub for this week's jobs of each billed repository, once since the node started:」
 // 「[Fable 5.2] after that each job is brought by the webhook as it ends.」
-func (s *QNTXServer) readJobs(ctx context.Context, gh usageAsker, owner ownerBill, now time.Time) error {
+func (s *Usage) readJobs(ctx context.Context, gh Asker, owner ownerBill, now time.Time) error {
 	monday, _ := usageWeek(now)
 	since := monday
 	if day := now.Add(-usageHoursDrawn * time.Hour); day.Before(since) {
@@ -397,9 +391,9 @@ func (s *QNTXServer) readJobs(ctx context.Context, gh usageAsker, owner ownerBil
 	}
 	for name, bill := range owner.repos {
 		repo := owner.name + "/" + name
-		s.usage.mu.Lock()
-		read := s.usage.jobsRead[repo]
-		s.usage.mu.Unlock()
+		s.bills.mu.Lock()
+		read := s.bills.jobsRead[repo]
+		s.bills.mu.Unlock()
 		if read || bill.week <= 0 {
 			continue
 		}
@@ -431,12 +425,12 @@ func (s *QNTXServer) readJobs(ctx context.Context, gh usageAsker, owner ownerBil
 				break
 			}
 		}
-		s.usage.mu.Lock()
-		if s.usage.jobsRead == nil {
-			s.usage.jobsRead = map[string]bool{}
+		s.bills.mu.Lock()
+		if s.bills.jobsRead == nil {
+			s.bills.jobsRead = map[string]bool{}
 		}
-		s.usage.jobsRead[repo] = true
-		s.usage.mu.Unlock()
+		s.bills.jobsRead[repo] = true
+		s.bills.mu.Unlock()
 	}
 	return nil
 }
@@ -458,8 +452,8 @@ type gitHubWorkflowJob struct {
 	} `json:"repository"`
 }
 
-// 「[Fable 5.2] jobRan keeps a job the webhook says is over.」
-func (s *QNTXServer) jobRan(ctx context.Context, event string, body []byte) error {
+// 「[Fable 5.2] JobRan keeps a job the webhook says is over.」
+func (s *Usage) JobRan(ctx context.Context, event string, body []byte) error {
 	if event != "workflow_job" {
 		return nil
 	}
@@ -480,7 +474,7 @@ func (s *QNTXServer) jobRan(ctx context.Context, event string, body []byte) erro
 
 // 「[Fable 5.2] keepJob writes a job down once, in whole minutes as GitHub bills them. One that ran on no machine, on」
 // 「[Fable 5.2] one's own, or is not over is none.」
-func (s *QNTXServer) keepJob(ctx context.Context, repo string, id, runner int64, name string, labels []string, started, ended string) error {
+func (s *Usage) keepJob(ctx context.Context, repo string, id, runner int64, name string, labels []string, started, ended string) error {
 	system := systemOf(labels...)
 	if runner == 0 || system == "" || ended == "" {
 		return nil
@@ -521,7 +515,7 @@ func (c usageCeilings) base(repo string) int {
 func (c usageCeilings) of(repo string) int { return c.base(repo) + c.given[repo] }
 
 // 「[Fable 5.2] ceilings reads them as they stand in week. A repository's own has its owner/name for a name.」
-func (s *QNTXServer) ceilings(ctx context.Context, week string) (usageCeilings, error) {
+func (s *Usage) ceilings(ctx context.Context, week string) (usageCeilings, error) {
 	stands := usageCeilings{each: usageEachCents, own: map[string]int{}}
 	given, err := s.usageGivenTo(ctx, week)
 	if err != nil {
@@ -549,7 +543,7 @@ func (s *QNTXServer) ceilings(ctx context.Context, week string) (usageCeilings, 
 }
 
 // 「[Fable 5.2] usageGivenTo is what each repository was given on top this week, in cents.」
-func (s *QNTXServer) usageGivenTo(ctx context.Context, week string) (map[string]int, error) {
+func (s *Usage) usageGivenTo(ctx context.Context, week string) (map[string]int, error) {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT repo, cents FROM usage_given WHERE week = ?`, week)
 	if err != nil {
 		return nil, errors.Wrap(err, "what was given this week was not read")
@@ -574,7 +568,7 @@ func atCeiling(billed float64, cents int) bool {
 }
 
 // 「[Fable 5.2] usageHeldNow is each workflow the node switched off, by repository.」
-func (s *QNTXServer) usageHeldNow(ctx context.Context) (map[string]map[int64]string, error) {
+func (s *Usage) usageHeldNow(ctx context.Context) (map[string]map[int64]string, error) {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT repo, workflow, name FROM usage_held`)
 	if err != nil {
 		return nil, errors.Wrap(err, "what the node holds was not read")
@@ -597,9 +591,9 @@ func (s *QNTXServer) usageHeldNow(ctx context.Context) (map[string]map[int64]str
 
 // 「[Fable 5.2] settleUsage holds each repository at its ceiling or paused, and lets go each that is neither. One of an」
 // 「[Fable 5.2] account whose bill of this week was not read is let go by none: what it was billed is not known.」
-func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Time) error {
-	s.usage.settling.Lock()
-	defer s.usage.settling.Unlock()
+func (s *Usage) settleUsage(ctx context.Context, gh Asker, now time.Time) error {
+	s.bills.settling.Lock()
+	defer s.bills.settling.Unlock()
 	monday, _ := usageWeek(now)
 	week := monday.Format(time.DateOnly)
 	ceilings, err := s.ceilings(ctx, week)
@@ -614,9 +608,9 @@ func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Ti
 	if err != nil {
 		return err
 	}
-	s.usage.mu.Lock()
-	owners := slices.Clone(s.usage.owners)
-	s.usage.mu.Unlock()
+	s.bills.mu.Lock()
+	owners := slices.Clone(s.bills.owners)
+	s.bills.mu.Unlock()
 	notDone := map[string]string{}
 	for _, owner := range owners {
 		ofThisWeek := !owner.readAt.Before(monday)
@@ -653,9 +647,9 @@ func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Ti
 			return err
 		}
 	}
-	s.usage.mu.Lock()
-	s.usage.notDone = notDone
-	s.usage.mu.Unlock()
+	s.bills.mu.Lock()
+	s.bills.notDone = notDone
+	s.bills.mu.Unlock()
 	if len(notDone) > 0 {
 		said := []string{}
 		for _, why := range notDone {
@@ -669,7 +663,7 @@ func (s *QNTXServer) settleUsage(ctx context.Context, gh usageAsker, now time.Ti
 
 // 「[Fable 5.2] forgetHits takes away that a repository of owner was stopped this week where it no longer is: given」
 // 「[Fable 5.2] more or resumed, the story starts over.」
-func (s *QNTXServer) forgetHits(ctx context.Context, owner, week string, stopped map[string]bool) error {
+func (s *Usage) forgetHits(ctx context.Context, owner, week string, stopped map[string]bool) error {
 	rows, err := s.nodeDB.QueryContext(ctx, `SELECT repo FROM usage_hits WHERE week = ?`, week)
 	if err != nil {
 		return errors.Wrap(err, "which repositories stood at their ceiling was not read")
@@ -698,7 +692,7 @@ func (s *QNTXServer) forgetHits(ctx context.Context, owner, week string, stopped
 
 // 「[Fable 5.2] holdRepo writes down that a repository is at its ceiling, and switches off each of its workflows that」
 // 「[Fable 5.2] is on. Each is written down before it is switched off, so none is off that the node forgot.」
-func (s *QNTXServer) holdRepo(ctx context.Context, gh usageAsker, owner, name, week string, now time.Time) error {
+func (s *Usage) holdRepo(ctx context.Context, gh Asker, owner, name, week string, now time.Time) error {
 	repo, at := owner+"/"+name, now.UTC().Format(time.RFC3339)
 	fresh, err := s.nodeDB.ExecContext(ctx, `INSERT OR IGNORE INTO usage_hits (repo, week, at) VALUES (?, ?, ?)`, repo, week, at)
 	if err != nil {
@@ -742,7 +736,7 @@ func (s *QNTXServer) holdRepo(ctx context.Context, gh usageAsker, owner, name, w
 
 // 「[Fable 5.2] letRepoGo switches on again each workflow the node switched off, and no other. One GitHub no longer」
 // 「[Fable 5.2] has is forgotten. One that is not switched on stays written down, and is tried at the next reading.」
-func (s *QNTXServer) letRepoGo(ctx context.Context, gh usageAsker, owner, name string, workflows map[int64]string) error {
+func (s *Usage) letRepoGo(ctx context.Context, gh Asker, owner, name string, workflows map[int64]string) error {
 	repo := owner + "/" + name
 	as := services.AsInstallation(ctx)
 	failed := []string{}

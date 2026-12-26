@@ -539,8 +539,8 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage.go",
-      "server/usage_github.go"
+      "server/usage/github.go",
+      "server/usage/usage.go"
     ]
   },
   {
@@ -550,7 +550,7 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage_github.go"
+      "server/usage/github.go"
     ]
   },
   {
@@ -560,8 +560,8 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage.go",
-      "server/usage_github.go"
+      "server/usage/github.go",
+      "server/usage/usage.go"
     ]
   },
   {
@@ -571,8 +571,8 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage.go",
-      "server/usage_github.go"
+      "server/usage/github.go",
+      "server/usage/usage.go"
     ]
   },
   {
@@ -582,48 +582,38 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage.go",
-      "server/usage_github.go"
+      "server/usage/github.go",
+      "server/usage/usage.go"
     ]
   },
   {
-    "name": "usage_machine_given",
+    "name": "usage_net_raised",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage_machines.go"
+      "server/usage/net.go"
     ]
   },
   {
-    "name": "usage_machine_said",
+    "name": "usage_net_said",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage_machines.go"
+      "server/usage/net.go"
     ]
   },
   {
-    "name": "usage_machine_told",
+    "name": "usage_net_told",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/usage_machines.go"
-    ]
-  },
-  {
-    "name": "usage_machines",
-    "sqlite": true,
-    "duckdb": false,
-    "postgres": false,
-    "rebuilt": false,
-    "sites": [
-      "server/usage_machines.go"
+      "server/usage/net.go"
     ]
   },
   {

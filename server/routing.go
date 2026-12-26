@@ -14,6 +14,7 @@ import (
 	"github.com/teranos/QNTX/ats/so/actions/prompt"
 	"github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/server/reach"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -82,12 +83,13 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer(sentryRaisePath, s.HandleSentryRaise)
 	s.answer(sentryDayPath, s.HandleSentryDay)
 	s.answer(sentryProjectPath, s.HandleSentryProject)
-	// 「[Fable 5.2] The Usage element: what is billed and used, +$0.50, Pause, and the ceiling a week (usage.go).」
-	s.answer(usagePath, s.HandleUsage)
-	s.answer(usageSentryPath, s.HandleUsageSentry)
-	s.answer(usageRepoPath, s.HandleUsageRepo)
-	s.answer(usageLimitPath, s.HandleUsageLimit)
-	s.answer(usageMachinePath, s.HandleUsageMachine)
+	// 「[Fable 5.2] The Usage element: what is billed and used, +$0.50, Pause, and the ceiling a week (server/usage).」
+	s.answer(usage.Path, s.theUsage().Handle)
+	s.answer(usage.SentryPath, s.theUsage().HandleSentry)
+	s.answer(usage.RepoPath, s.theUsage().HandleRepo)
+	s.answer(usage.LimitPath, s.theUsage().HandleLimit)
+	s.answer(usage.NetPath, s.theUsage().HandleNet)
+	s.answer(usage.RatePath, s.theUsage().HandleRate)
 
 	// A staand answers the public pixel on /s/{namespace}/{slug} (ADR-035). The
 	// handler reads the market and the slug off the path.
