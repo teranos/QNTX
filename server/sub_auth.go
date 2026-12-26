@@ -442,6 +442,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	authHandler.SetGoogleKey(s.connectGoogleKey)
 	authHandler.SetGoogleNext(s.googleNext)
 	sacred.Go("google.costs", s.watchGoogleCosts)
+	sacred.Go("usage.clouds", func() { s.watchUsageClouds(s.deps.cfg.Usage) })
 	if through, locate, hasPrimary := authHandler.GitHubThroughThePrimary(); hasPrimary {
 		s.ciGitHubGet = githubThroughThePrimary(through)
 		s.ciGitHubToken = noGitHubToken

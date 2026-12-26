@@ -199,6 +199,27 @@ name = "the-node"
 # interval_seconds = 604800
 
 # ════════════════════════════════════════════════════════════════
+# Usage: what a cloud costs a month, against its limit
+# ════════════════════════════════════════════════════════════════
+
+[usage.aws]
+# The budget at AWS that holds the month's cost and its limit. The node's
+# AWS credentials must be allowed budgets:ViewBudget on it.
+# Left out, AWS is not in Usage.
+# account = "123456789012"
+# budget = "monthly"
+# What Usage calls who is billed. Default: "" (the account)
+# name = "garden"
+
+[usage.azure]
+# The subscription, and the identity in its tenant that trusts this node's
+# issuer, with Reader and Cost Management Reader on the subscription.
+# Left out, Azure is not in Usage.
+# tenant = "00000000-0000-0000-0000-000000000000"
+# client = "00000000-0000-0000-0000-000000000000"
+# subscription = "00000000-0000-0000-0000-000000000000"
+
+# ════════════════════════════════════════════════════════════════
 # Server Configuration (Web UI)
 # ════════════════════════════════════════════════════════════════
 

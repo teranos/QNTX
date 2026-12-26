@@ -156,6 +156,11 @@ type QNTXServer struct {
 	// 「[Opus 5.5] googleHalted is, for each spend item, whether ROOT was last told it is halted.」
 	googleHalted map[string]bool
 	googleHaltMu sync.Mutex
+	// 「[Opus 5.6] usageClouds is what AWS and Azure last said they cost, by name.」
+	usageClouds   map[string]usageCloud
+	usageCloudsMu sync.Mutex
+	// 「[Opus 5.6] googleAccountCalled is what the billing account is called at Google, as last read.」
+	googleAccountCalled string
 	// googleBudgetsSet is the budgets as they are set at Google, as last read.
 	googleBudgetsSet []googleBudgetSet
 	// The node's GitHub (ADR-043), made on first use.
