@@ -587,6 +587,46 @@
     ]
   },
   {
+    "name": "usage_machine_given",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_machines.go"
+    ]
+  },
+  {
+    "name": "usage_machine_said",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_machines.go"
+    ]
+  },
+  {
+    "name": "usage_machine_told",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_machines.go"
+    ]
+  },
+  {
+    "name": "usage_machines",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/usage_machines.go"
+    ]
+  },
+  {
     "name": "users",
     "sqlite": true,
     "duckdb": true,
