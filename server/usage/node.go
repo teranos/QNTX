@@ -1,4 +1,4 @@
-// Package usage is what the Usage element in QNTX-Web reads, and its presses.
+// 「[Opus 5.6] Package usage is what the Usage element in QNTX-Web reads, and its presses.」
 //
 // "to me it seems like usage things should be in their own go subpackage, not all in server all the time"
 package usage
