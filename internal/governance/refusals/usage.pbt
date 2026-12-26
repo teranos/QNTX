@@ -102,3 +102,13 @@ control {
   name: "the-max-of-was-not-kept"
   msg: "The max of ${project} was not kept"
 }
+
+control {
+  name: "what-google-bills-is-not-read-yet"
+  msg: "What Google bills is not read yet, and is asked every five minutes"
+}
+
+control {
+  name: "nothing-counts-what-costs-yet"
+  msg: "Nothing counts what ${project} costs yet: ROOT presses Connect costs in the Google Cloud element"
+}

@@ -11,7 +11,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,6 +26,7 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -230,6 +230,11 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 	if metered {
 		budgets++
 	}
+	rest, err := s.meterTheRest(ctx, token, billing.Account, topic, by)
+	if err != nil {
+		return "", err
+	}
+	budgets += rest
 	counted := fmt.Sprintf("%d budgets", budgets)
 	if budgets == 1 {
 		counted = "1 budget"
@@ -365,55 +370,6 @@ func (s *QNTXServer) readGoogleBudgets(ctx context.Context, token string) error 
 // googleNow is the time a day is counted by.
 var googleNow = time.Now
 
-// 「[Opus 5.5] googleSpentTodayOn is what the budget of id has spent today, and its newest report:」
-// what it last reported less what it reported before today in the same period. Before Google's first
-// report of a period that began earlier there is nothing to count from, so today is
-// counted from today's first report, and a report comes hours after the spending.
-func (s *QNTXServer) googleSpentTodayOn(id string) (spent float64, on googleBudgetReport, err error) {
-	reports, err := s.googleEveryBudgetReport()
-	if err != nil {
-		return 0, on, err
-	}
-	slices.SortStableFunc(reports, func(a, b googleBudgetReport) int { return a.published.Compare(b.published) })
-	var each []googleBudgetReport
-	for _, report := range reports {
-		if report.id == id {
-			each = append(each, report)
-		}
-	}
-	today := googleNow().UTC().Truncate(24 * time.Hour)
-	if len(each) > 0 {
-		newest := each[len(each)-1]
-		on = newest
-		if newest.published.Before(today) {
-			return 0, on, nil
-		}
-		base, counted := 0.0, false
-		for _, report := range each {
-			if report.since != newest.since {
-				continue
-			}
-			if report.published.Before(today) {
-				base, counted = report.cost, true
-			}
-		}
-		if !counted {
-			began, err := time.Parse(time.RFC3339Nano, newest.since)
-			if err != nil || began.Before(today) {
-				for _, report := range each {
-					if report.since == newest.since {
-						base = report.cost
-						break
-					}
-				}
-			}
-		}
-		// In cents: 5.80 less 5 is otherwise just under 0.80.
-		spent = math.Round((newest.cost-base)*100) / 100
-	}
-	return spent, on, nil
-}
-
 // googleBudgetReports is what each budget last reported, by when Google published it,
 // so a report arriving late does not stand over a newer one.
 func (s *QNTXServer) googleBudgetReports() ([]googleBudgetReport, error) {
@@ -461,28 +417,23 @@ func (s *QNTXServer) googleEveryBudgetReport() ([]googleBudgetReport, error) {
 }
 
 // 「[Opus 5.5] googleItemLimit is ROOT's newest limit of subject on item: a period's, or a day's.」
-// 「[Opus 5.5] A line naming no item was set before items were, on the node. Zero is none.」
+// 「[Opus 5.6] It is in the currency Google bills in, whatever it was set in. Zero is none.」
 func (s *QNTXServer) googleItemLimit(subject, item string) (float64, error) {
-	lines, err := s.googleCostLines(subject)
+	most, err := s.googleItemMost(subject, item)
 	if err != nil {
 		return 0, err
 	}
-	for _, line := range lines {
-		on, _ := line.Attributes["item"].(string)
-		if on == "" {
-			on = googleNodeItem
-		}
-		if on == item {
-			amount, _ := line.Attributes["amount"].(float64)
-			return amount, nil
-		}
+	perDollar, _, err := s.googleDollar()
+	if err != nil {
+		return 0, err
 	}
-	return 0, nil
+	return most.billed(perDollar)
 }
 
 // googleHaltChanged mails ROOT when an item's halt turned on or off, once each way, and
 // 「[Opus 5.5] names the item: the others run on.」
 func (s *QNTXServer) googleHaltChanged() {
+	defer s.googleProjectsReached()
 	items, err := s.googleSpendItems()
 	if err != nil {
 		s.logger.Errorw("What spends at Google was not read to say what halted", "error", err)
@@ -601,6 +552,9 @@ func (s *QNTXServer) watchGoogleCosts() {
 		if err := s.googleCostsTick(ctx); err != nil {
 			s.logger.Errorw("What the node's budgets at Google reported was not read", "error", err)
 		}
+		if err := s.readGoogleAccount(ctx); err != nil {
+			s.logger.Errorw("The projects on the billing account at Google, or what a dollar is billed at, were not read", "error", err)
+		}
 		cancel()
 	}
 }
@@ -681,7 +635,7 @@ func (s *QNTXServer) googleCostsAm(am *protocol.NodeGoogle, connect string) *pro
 					spending.Cost = report.cost
 				}
 			}
-			if spending.SpentToday, _, err = s.googleSpentTodayOn(item.meter()); err != nil {
+			if spending.SpentToday, _, err = s.googleSpentOn(item.meter(), usage.Day); err != nil {
 				return &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 			}
 		}
