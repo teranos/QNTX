@@ -14,6 +14,7 @@ type Config struct {
 	Watcher    WatcherConfig    `mapstructure:"watcher"`
 	Fetch      FetchConfig      `mapstructure:"fetch"`
 	Mail       MailConfig       `mapstructure:"mail"`
+	Usage      UsageConfig      `mapstructure:"usage"`
 	Sentry     SentryConfig     `mapstructure:"sentry"`
 	Apns       ApnsConfig       `mapstructure:"apns"`
 	Node       NodeConfig       `mapstructure:"node"`
@@ -30,7 +31,7 @@ type Config struct {
 	said map[string]bool
 }
 
-// "「[Opus 5.5] isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?」"
+// "isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?"
 
 // 「[Opus 5.5] EtcdConfig names the etcd the node puts each attestation it
 // 「[Opus 5.5] creates into, for the window ats-etcd keeps. Empty endpoint: no window.」」
@@ -368,6 +369,28 @@ type MailConfig struct {
 	From   string           `mapstructure:"from"` // The address every mail is sent from (e.g. "Garden <mail@garden.test>"). Omitted = system@ auth.rp_id. Empty = no mail is sent, and a send says why.
 	SES    MailSESConfig    `mapstructure:"ses"`
 	Report MailReportConfig `mapstructure:"report"`
+}
+
+// 「[Opus 5.6] UsageConfig is whose cost the Usage element says beside Google's, which ROOT connects by a press.」
+type UsageConfig struct {
+	AWS   UsageAWSConfig   `mapstructure:"aws"`
+	Azure UsageAzureConfig `mapstructure:"azure"`
+}
+
+// 「[Opus 5.6] UsageAWSConfig is the budget at AWS holding the month's cost and its limit, read with the host's own」
+// 「[Opus 5.6] credentials, which may budgets:ViewBudget. No budget named, AWS is not in Usage.」
+type UsageAWSConfig struct {
+	Account string `mapstructure:"account"` // The 12 digits of the account the budget is in.
+	Budget  string `mapstructure:"budget"`  // The budget's name (e.g. "monthly").
+	Name    string `mapstructure:"name"`    // What Usage calls who is billed. Omit = the account.
+}
+
+// 「[Opus 5.6] UsageAzureConfig is the subscription at Azure and the identity there that trusts this node's issuer, with」
+// 「[Opus 5.6] Reader and Cost Management Reader on it. No subscription named, Azure is not in Usage.」
+type UsageAzureConfig struct {
+	Tenant       string `mapstructure:"tenant"`
+	Client       string `mapstructure:"client"`
+	Subscription string `mapstructure:"subscription"`
 }
 
 // MailReportConfig is the node's own report to the ROOT User (ADR-042).

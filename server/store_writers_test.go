@@ -278,20 +278,21 @@ var nodeReaders = map[string]string{
 	"sub_plugins.go:Init":                     "the plugin service registry, and plugins are the node's",
 	"sub_plugins.go:keepsErrorsAt":            "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":           "a second connection to the same file, so a read does not wait on a write",
-	"usage.go:HandleUsageLimit":               "the ceiling a week of every repository GitHub bills, as ROOT said it",
-	"usage.go:giveRepo":                       "ROOT's +$0.50 of one repository this week, and that it is no longer paused",
-	"usage.go:keepRepoPress":                  "ROOT's Pause and own ceiling of one repository, kept on the node that holds it",
-	"usage.go:usageJobsInto":                  "the jobs GitHub billed, which the App's one webhook brought this node",
-	"usage.go:usagePaused":                    "which repositories ROOT paused this week",
-	"usage_github.go:ceilings":                "the ceiling a week of every repository GitHub bills, and of one its own",
-	"usage_github.go:forgetHits":              "the repositories no longer stopped, taken off the node's list",
-	"usage_github.go:holdRepo":                "a repository stopped, and each workflow the node switches off for it",
-	"usage_github.go:keepJob":                 "a job GitHub billed, kept as the App's webhook brings it to the node",
-	"usage_github.go:letRepoGo":               "each workflow the node switched off, forgotten as it is switched on again",
-	"usage_github.go:readUsage":               "the jobs GitHub billed that are past their keep, taken away",
-	"usage_github.go:usageGitHub":             "whether the node has a database of its own to keep a ceiling in",
-	"usage_github.go:usageGivenTo":            "what ROOT gave each repository on top this week",
-	"usage_github.go:usageHeldNow":            "each workflow the node switched off, and no other, to be switched on again",
+	"usage.go:theUsage":                       "the node's database, handed to server/usage, whose own readers are below",
+	"usage/usage.go:HandleLimit":              "the ceiling a week of every repository GitHub bills, as ROOT said it",
+	"usage/usage.go:giveRepo":                 "ROOT's +$0.50 of one repository this week, and that it is no longer paused",
+	"usage/usage.go:keepRepoPress":            "ROOT's Pause and own ceiling of one repository, kept on the node that holds it",
+	"usage/usage.go:usageJobsInto":            "the jobs GitHub billed, which the App's one webhook brought this node",
+	"usage/usage.go:usagePaused":              "which repositories ROOT paused this week",
+	"usage/github.go:ceilings":                "the ceiling a week of every repository GitHub bills, and of one its own",
+	"usage/github.go:forgetHits":              "the repositories no longer stopped, taken off the node's list",
+	"usage/github.go:holdRepo":                "a repository stopped, and each workflow the node switches off for it",
+	"usage/github.go:keepJob":                 "a job GitHub billed, kept as the App's webhook brings it to the node",
+	"usage/github.go:letRepoGo":               "each workflow the node switched off, forgotten as it is switched on again",
+	"usage/github.go:readUsage":               "the jobs GitHub billed that are past their keep, taken away",
+	"usage/github.go:usageGitHub":             "whether the node has a database of its own to keep a ceiling in",
+	"usage/github.go:usageGivenTo":            "what ROOT gave each repository on top this week",
+	"usage/github.go:usageHeldNow":            "each workflow the node switched off, and no other, to be switched on again",
 	"wake_github.go:dueWakes":                 "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":            "the sweep that tells each agent whose room has gone quiet, from the node's own file",
 	"wake_github.go:notRunByAnAgent":          "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
@@ -304,6 +305,12 @@ var nodeReaders = map[string]string{
 func TestEveryNodeReaderSaysWhy(t *testing.T) {
 	found, err := nodeReadersInPackage(".")
 	require.NoError(t, err)
+	// "to me it seems like usage things should be in their own go subpackage, not all in server all the time"
+	inUsage, err := nodeReadersInPackage("usage")
+	require.NoError(t, err)
+	for _, one := range inUsage {
+		found = append(found, "usage/"+one)
+	}
 
 	var named []string
 	for name := range nodeReaders {

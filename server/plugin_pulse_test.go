@@ -33,7 +33,7 @@ func TestAPluginThatGaveWayWaitsForMoreMemory(t *testing.T) {
 // "i am overloaded"
 func TestOnlyAnOverloadedMachineStopsAPlugin(t *testing.T) {
 	var said machineSaid
-	p := &pulsePlugins{machine: "K", says: func(string) (machineSaid, error) { return said, nil }}
+	p := &pulsePlugins{machine: "K", says: func() (machineSaid, error) { return said, nil }}
 	for says, stops := range map[string]bool{"": false, machineReady: false, "i am working": false, machineOverloaded: true} {
 		said = machineSaid{Says: says}
 		if got := p.overloaded() != ""; got != stops {

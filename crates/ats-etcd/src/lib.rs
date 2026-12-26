@@ -2,13 +2,12 @@
 //! 「[Opus 5.5] `/attestations/<namespace>/`, and each attestation is one key under it,」
 //! 「[Opus 5.5] held by a lease of SPAN.」」
 
-// "「[Opus 5.5] which would be around 3 days」"
+// "which would be around 3 days"
 
-// "「[Opus 5.5] isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?」"
+// "isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?"
 
 pub mod error;
 pub mod keys;
-pub mod watch;
 
 #[cfg(feature = "ffi")]
 pub mod ffi;
@@ -23,8 +22,7 @@ use etcd_client::{
 use tokio::runtime::Runtime;
 
 pub use crate::error::{EtcdError, Result};
-pub use crate::keys::EtcdKeys;
-pub use crate::watch::EtcdWatch;
+pub use crate::keys::{EtcdKeys, Stays};
 
 type StoreResult<T> = std::result::Result<T, StoreError>;
 
@@ -46,16 +44,36 @@ pub fn attestation_of_node_json(json: &str) -> Result<Attestation> {
 /// client, as a laptop's sleep cuts one, fails the first call after it, and the
 /// client connects again for the next (l, 2026-11-19 08:03:02). Says whether it
 /// was asked twice. Every call it runs is one that may be asked again.」
-pub(crate) async fn once_more<T, F, Fut>(
-    mut call: F,
-) -> std::result::Result<(T, bool), etcd_client::Error>
+/// 「[Opus 5.6] `what` names it in what is said of a first asking that failed.」
+pub(crate) async fn once_more<T, F, Fut>(what: &str, mut call: F) -> Result<(T, bool)>
 where
     F: FnMut() -> Fut,
     Fut: std::future::Future<Output = std::result::Result<T, etcd_client::Error>>,
 {
-    match call().await {
-        Ok(v) => Ok((v, false)),
-        Err(_) => call().await.map(|v| (v, true)),
+    let first = match call().await {
+        Ok(v) => return Ok((v, false)),
+        Err(first) => first.into(),
+    };
+    after(what, first, call().await.map_err(EtcdError::from)).map(|v| (v, true))
+}
+
+/// 「[Opus 5.6] What a second asking came to, and `first`, why the one before it failed: both are the」
+/// 「[Opus 5.6] error where both failed, and where the second got through the first is said on stderr,」
+/// 「[Opus 5.6] which is the node's log.」
+pub(crate) fn after<T>(what: &str, first: EtcdError, second: Result<T>) -> Result<T> {
+    let tried = |each| EtcdError::Tried {
+        key: what.to_string(),
+        each,
+    };
+    match second {
+        Ok(v) => {
+            eprintln!(
+                "ats-etcd: {what} was given, and not at the first asking: {}",
+                tried(vec![first]).sacred_json(None)
+            );
+            Ok(v)
+        }
+        Err(second) => Err(tried(vec![first, second])),
     }
 }
 
@@ -187,7 +205,7 @@ impl AttestationStore for EtcdStore {
                     Ok(false)
                 }
             };
-            let (landed, retried) = once_more(attempt).await.map_err(refused)?;
+            let (landed, retried) = once_more(&key, attempt).await.map_err(backend)?;
             if landed {
                 return Ok(());
             }
@@ -216,7 +234,7 @@ impl AttestationStore for EtcdStore {
                 let key = key.clone();
                 async move { client.get(key, None).await }
             };
-            let (got, _) = once_more(attempt).await.map_err(refused)?;
+            let (got, _) = once_more(&key, attempt).await.map_err(backend)?;
             match got.kvs().first() {
                 Some(kv) => serde_json::from_slice(kv.value()).map(Some).map_err(serde),
                 None => Ok(None),

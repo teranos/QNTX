@@ -67,7 +67,7 @@ type runsStatus func(ctx context.Context, owner, repo string, id int64) (string,
 // 「[Opus 5.5] oneJobRuns is the node's runners of one job each. The node starts one at a time.」
 type oneJobRuns struct {
 	host   gitHubHost
-	says   func(machine string) (machineSaid, error)
+	says   func() (machineSaid, error)
 	ask    runsAsk
 	start  runsStart
 	status runsStatus
@@ -83,7 +83,7 @@ type oneJobRuns struct {
 func newOneJobRuns(host gitHubHost) *oneJobRuns {
 	return &oneJobRuns{
 		host:   host,
-		says:   machineSaysOfNode(host.log()),
+		says:   machineSaysOfNode(),
 		ask:    askOneJobRunner(host.askGitHub),
 		start:  startOneJobRunner,
 		status: askJobStatus(host.askGitHub),
@@ -156,7 +156,7 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	}
 	// "QNTX is supposed to direct the runner"
 	// "Mycelia owns readings"
-	said, err := r.says(r.name)
+	said, err := r.says()
 	if err != nil {
 		return "no runner is started: what the machine says was not read: " + err.Error()
 	}

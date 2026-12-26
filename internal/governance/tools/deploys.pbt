@@ -40,7 +40,7 @@ control {
 
 control {
   name: "deploys-ask-taken"
-  msg: "Whether the machine's mycelia took the ask within the wait. Not taken, the ask stays in etcd until it does."
+  msg: "Whether the machine's mycelia took the ask within the wait. Not taken, the ask stays in etcd until it does, for a day at the most."
 }
 
 control {

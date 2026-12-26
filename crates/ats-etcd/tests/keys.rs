@@ -32,10 +32,13 @@ fn whole(entries: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
 #[test]
 fn what_is_set_is_what_the_prefix_holds() {
     let mut keys = EtcdKeys::open(&endpoint(), &prefix()).unwrap();
-    keys.set(&whole(&[
-        ("did:key:a", "{\"to\":\"A\"}"),
-        ("did:key:b", "{\"to\":\"B\"}"),
-    ]))
+    keys.set(
+        &whole(&[
+            ("did:key:a", "{\"to\":\"A\"}"),
+            ("did:key:b", "{\"to\":\"B\"}"),
+        ]),
+        ats_etcd::Stays::UntilTakenOut,
+    )
     .unwrap();
     assert_eq!(
         keys.held().unwrap(),
@@ -46,14 +49,18 @@ fn what_is_set_is_what_the_prefix_holds() {
     );
 
     // 「[Opus 5.5] b is gone from the whole, so it is gone from etcd; a is changed.」
-    keys.set(&whole(&[("did:key:a", "{\"to\":\"A2\"}")]))
-        .unwrap();
+    keys.set(
+        &whole(&[("did:key:a", "{\"to\":\"A2\"}")]),
+        ats_etcd::Stays::UntilTakenOut,
+    )
+    .unwrap();
     assert_eq!(
         keys.held().unwrap(),
         whole(&[("did:key:a", "{\"to\":\"A2\"}")])
     );
 
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(keys.held().unwrap().is_empty());
 }
 
@@ -63,9 +70,14 @@ fn what_is_set_is_what_the_prefix_holds() {
 fn what_did_not_change_is_not_put_again() {
     let at = prefix();
     let mut keys = EtcdKeys::open(&endpoint(), &at).unwrap();
-    keys.set(&whole(&[("a", "1")])).unwrap();
+    keys.set(&whole(&[("a", "1")]), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     let first = keys.revision_of("a").unwrap();
-    keys.set(&whole(&[("a", "1"), ("b", "2")])).unwrap();
+    keys.set(
+        &whole(&[("a", "1"), ("b", "2")]),
+        ats_etcd::Stays::UntilTakenOut,
+    )
+    .unwrap();
     assert_eq!(keys.revision_of("a").unwrap(), first);
 }
 
@@ -83,9 +95,10 @@ fn what_is_held_is_read_past_one_answers_limit() {
         .iter()
         .map(|(k, v)| (k.clone(), v.as_bytes().to_vec()))
         .collect();
-    keys.set(&whole).unwrap();
+    keys.set(&whole, ats_etcd::Stays::UntilTakenOut).unwrap();
     assert_eq!(keys.held().unwrap().len(), 6);
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(keys.held().unwrap().is_empty());
 }
 
@@ -96,9 +109,10 @@ fn every_page_of_names_is_read() {
     let many: BTreeMap<String, Vec<u8>> = (0..2500)
         .map(|i| (format!("did:key:{i:05}"), b"{}".to_vec()))
         .collect();
-    keys.set(&many).unwrap();
+    keys.set(&many, ats_etcd::Stays::UntilTakenOut).unwrap();
     assert_eq!(keys.names().unwrap().len(), 2500);
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(keys.names().unwrap().is_empty());
 }
 
@@ -112,9 +126,10 @@ fn long_names_are_read_past_one_answers_limit() {
     let many: BTreeMap<String, Vec<u8>> = (0..1100)
         .map(|i| (format!("{i:05}{long}"), b"{}".to_vec()))
         .collect();
-    keys.set(&many).unwrap();
+    keys.set(&many, ats_etcd::Stays::UntilTakenOut).unwrap();
     assert_eq!(keys.names().unwrap().len(), 1100);
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(keys.names().unwrap().is_empty());
 }
 
@@ -122,7 +137,8 @@ fn long_names_are_read_past_one_answers_limit() {
 fn prefixes_do_not_see_each_other() {
     let mut a = EtcdKeys::open(&endpoint(), &prefix()).unwrap();
     let b = EtcdKeys::open(&endpoint(), &prefix()).unwrap();
-    a.set(&whole(&[("x", "1")])).unwrap();
+    a.set(&whole(&[("x", "1")]), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
     assert!(b.held().unwrap().is_empty());
 }
 
@@ -151,7 +167,9 @@ fn a_swap_is_taken_only_while_nothing_moved() {
         (name.as_str(), "{\"did\":\"did:key:a\"}"),
         (named.as_str(), "alder"),
     ]);
-    assert!(keys.swap(&free, &put, &[]).unwrap());
+    assert!(keys
+        .swap(&free, &put, &[], ats_etcd::Stays::UntilTakenOut)
+        .unwrap());
 
     let read = keys
         .read(&[name.clone(), named.clone(), format!("{base}names/none")])
@@ -163,7 +181,9 @@ fn a_swap_is_taken_only_while_nothing_moved() {
 
     // 「[Opus 5.5] Compared as free again, after it was taken: not taken, nothing written.」
     let other = whole(&[(name.as_str(), "{\"did\":\"did:key:b\"}")]);
-    assert!(!keys.swap(&free, &other, &[]).unwrap());
+    assert!(!keys
+        .swap(&free, &other, &[], ats_etcd::Stays::UntilTakenOut)
+        .unwrap());
     assert_eq!(
         keys.read(std::slice::from_ref(&name))
             .unwrap()
@@ -176,7 +196,12 @@ fn a_swap_is_taken_only_while_nothing_moved() {
     // 「[Opus 5.5] At the revision it was read at, the swap deletes as it puts.」
     let at: BTreeMap<String, i64> = [(name.clone(), *revision)].into();
     assert!(keys
-        .swap(&at, &BTreeMap::new(), &[name.clone(), named.clone()])
+        .swap(
+            &at,
+            &BTreeMap::new(),
+            &[name.clone(), named.clone()],
+            ats_etcd::Stays::UntilTakenOut
+        )
         .unwrap());
     assert!(keys.read(&[name, named]).unwrap().is_empty());
 }

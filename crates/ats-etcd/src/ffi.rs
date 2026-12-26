@@ -12,7 +12,7 @@ use ats::storage::{AttestationStore, StoreError};
 use qntx_ffi_common::{cstr_to_str, free_boxed, free_cstring, FfiResult};
 
 use crate::error::EtcdError;
-use crate::{EtcdKeys, EtcdStore, EtcdWatch};
+use crate::{EtcdKeys, EtcdStore, Stays};
 
 const MAX_JSON_LENGTH: usize = 1_000_000;
 
@@ -295,9 +295,14 @@ pub extern "C" fn etcd_keys_free(keys: *mut EtcdKeys) {
 /// 「[Opus 5.5] The prefix holds `whole_json` from here on: a JSON object of each
 /// 「[Opus 5.5] name to its value. No length is refused here: each value is put on its」
 /// 「[Opus 5.5] own, and etcd says when one is more than it takes.」」
+/// 「[Opus 5.6] `stays_json` is how long what is put stays (`stays_of`).」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_keys_set(keys: *mut EtcdKeys, whole_json: *const c_char) -> StorageResultC {
+pub extern "C" fn etcd_keys_set(
+    keys: *mut EtcdKeys,
+    whole_json: *const c_char,
+    stays_json: *const c_char,
+) -> StorageResultC {
     qntx_ffi_common::guarded_result("etcd_keys_set", || {
         const CALL: &str = "etcd_keys_set";
         if keys.is_null() {
@@ -317,12 +322,19 @@ pub extern "C" fn etcd_keys_set(keys: *mut EtcdKeys, whole_json: *const c_char) 
             Ok(w) => w,
             Err(e) => return StorageResultC::error(e.crosses(CALL)),
         };
+        let stays = unsafe { argument(CALL, "stays_json", stays_json) }
+            .and_then(|said| Ok(serde_json::from_str(said)?))
+            .and_then(|said: serde_json::Value| stays_of(Some(&said)));
+        let stays = match stays {
+            Ok(s) => s,
+            Err(e) => return StorageResultC::error(e.crosses(CALL)),
+        };
         let whole = whole
             .into_iter()
             .map(|(name, value)| (name, value.into_bytes()))
             .collect();
         let keys = unsafe { &mut *keys };
-        match keys.set(&whole) {
+        match keys.set(&whole, stays) {
             Ok(()) => StorageResultC {
                 success: true,
                 error_msg: ptr::null_mut(),
@@ -421,20 +433,43 @@ pub extern "C" fn etcd_keys_read(keys: *mut EtcdKeys, keys_json: *const c_char) 
 
 /// 「[Opus 5.5] What a swap is asked as: whole keys and the revisions they must still be
 /// 「[Opus 5.5] at, and what is put and deleted when they are.」」
-#[derive(Default)]
 struct Swap {
     unchanged: BTreeMap<String, i64>,
     put: BTreeMap<String, String>,
     delete: Vec<String>,
-    ttl: i64,
+    stays: Stays,
+}
+
+const UNTIL_TAKEN_OUT: &str = "until taken out";
+
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+/// 「[Opus 5.6] How long what is put stays: a number of seconds, or "until taken out". Left out it is」
+/// 「[Opus 5.6] refused, and so is a 0, which was for ever before.」
+fn stays_of(said: Option<&serde_json::Value>) -> Result<Stays, EtcdError> {
+    match said {
+        Some(serde_json::Value::String(until)) if until == UNTIL_TAKEN_OUT => {
+            Ok(Stays::UntilTakenOut)
+        }
+        Some(seconds) if seconds.as_i64().is_some_and(|s| s > 0) => {
+            Ok(Stays::For(seconds.as_i64().unwrap_or_default()))
+        }
+        got => Err(EtcdError::NoStay {
+            got: got.map_or_else(|| "nothing".to_string(), ToString::to_string),
+        }),
+    }
 }
 
 /// 「[Opus 5.5] {"unchanged": {key: revision}, "put": {key: value}, "delete": [key]}, each
 /// 「[Opus 5.5] part left out when empty.」」
-/// 「[Fable 5.2] "ttl": seconds after which etcd deletes what was put, left out for never.」
-fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
+/// 「[Opus 5.6] "stays" is never left out (`stays_of`).」
+fn swap_of(json: &str) -> Result<Swap, EtcdError> {
     let mut asked: BTreeMap<String, serde_json::Value> = serde_json::from_str(json)?;
-    let mut swap = Swap::default();
+    let mut swap = Swap {
+        unchanged: BTreeMap::new(),
+        put: BTreeMap::new(),
+        delete: Vec::new(),
+        stays: stays_of(asked.get("stays"))?,
+    };
     if let Some(v) = asked.remove("unchanged").filter(|v| !v.is_null()) {
         swap.unchanged = serde_json::from_value(v)?;
     }
@@ -443,9 +478,6 @@ fn swap_of(json: &str) -> Result<Swap, serde_json::Error> {
     }
     if let Some(v) = asked.remove("delete").filter(|v| !v.is_null()) {
         swap.delete = serde_json::from_value(v)?;
-    }
-    if let Some(v) = asked.remove("ttl").filter(|v| !v.is_null()) {
-        swap.ttl = serde_json::from_value(v)?;
     }
     Ok(swap)
 }
@@ -480,7 +512,7 @@ pub extern "C" fn etcd_keys_swap(keys: *mut EtcdKeys, swap_json: *const c_char) 
             .map(|(key, value)| (key, value.into_bytes()))
             .collect();
         let keys = unsafe { &*keys };
-        match keys.swap_for(&swap.unchanged, &put, &swap.delete, swap.ttl) {
+        match keys.swap(&swap.unchanged, &put, &swap.delete, swap.stays) {
             Ok(swapped) => HeldResultC {
                 success: true,
                 error_msg: ptr::null_mut(),
@@ -565,141 +597,6 @@ pub extern "C" fn etcd_keys_absent(keys: *mut EtcdKeys, lease: i64) -> StorageRe
     })
 }
 
-/// 「[Opus 5.6] A key that is watched, or why it is not.」
-#[repr(C)]
-pub struct WatchOpenResultC {
-    pub success: bool,
-    pub error_msg: *mut c_char,
-    pub watch: *mut EtcdWatch,
-}
-
-impl FfiResult for WatchOpenResultC {
-    const ERROR_FALLBACK: &'static str = "error message contains null";
-    fn error_fields(error_msg: *mut c_char) -> Self {
-        Self {
-            success: false,
-            error_msg,
-            watch: ptr::null_mut(),
-        }
-    }
-}
-
-/// 「[Opus 5.6] Watches one whole key in the etcd at `endpoint` as `user` with `password`; an empty」
-/// 「[Opus 5.6] `user` asks as nobody. The result is freed with `etcd_watch_open_result_free`, which」
-/// 「[Opus 5.6] leaves the watch.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_new_as(
-    endpoint: *const c_char,
-    key: *const c_char,
-    user: *const c_char,
-    password: *const c_char,
-) -> WatchOpenResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_new_as", || {
-        const CALL: &str = "etcd_watch_new_as";
-        let args = || -> Result<(&str, &str, &str, &str), EtcdError> {
-            Ok((
-                unsafe { argument(CALL, "endpoint", endpoint) }?,
-                unsafe { argument(CALL, "key", key) }?,
-                unsafe { argument(CALL, "user", user) }?,
-                unsafe { argument(CALL, "password", password) }?,
-            ))
-        };
-        let (endpoint, key, user, password) = match args() {
-            Ok(a) => a,
-            Err(e) => return WatchOpenResultC::error(e.crosses(CALL)),
-        };
-        let as_user = (!user.is_empty()).then_some((user, password));
-        match EtcdWatch::open_as(endpoint, key, as_user) {
-            Ok(watch) => WatchOpenResultC {
-                success: true,
-                error_msg: ptr::null_mut(),
-                watch: Box::into_raw(Box::new(watch)),
-            },
-            Err(e) => WatchOpenResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-/// 「[Opus 5.6] What the watched key holds now, as {"value", "revision"}, and null while etcd does not」
-/// 「[Opus 5.6] hold it; etcd is not asked. Freed with `etcd_held_result_free`.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_now(watch: *const EtcdWatch) -> HeldResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_now", || {
-        const CALL: &str = "etcd_watch_now";
-        if watch.is_null() {
-            return HeldResultC::error(
-                EtcdError::NullPointer {
-                    call: CALL,
-                    argument: "watch",
-                }
-                .crosses(CALL),
-            );
-        }
-        let watch = unsafe { &*watch };
-        match watch.now() {
-            Ok(held) => {
-                let held = held.map(|(value, revision)| {
-                    serde_json::json!({
-                        "value": String::from_utf8_lossy(&value),
-                        "revision": revision,
-                    })
-                });
-                HeldResultC {
-                    success: true,
-                    error_msg: ptr::null_mut(),
-                    json: qntx_ffi_common::cstring_new_or_empty(
-                        &held.unwrap_or(serde_json::Value::Null).to_string(),
-                    ),
-                }
-            }
-            Err(e) => HeldResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-/// 「[Opus 5.6] The key is read and watched once more, after its watch was over.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_again(watch: *mut EtcdWatch) -> StorageResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_again", || {
-        const CALL: &str = "etcd_watch_again";
-        if watch.is_null() {
-            return StorageResultC::error(
-                EtcdError::NullPointer {
-                    call: CALL,
-                    argument: "watch",
-                }
-                .crosses(CALL),
-            );
-        }
-        let watch = unsafe { &mut *watch };
-        match watch.again() {
-            Ok(()) => StorageResultC {
-                success: true,
-                error_msg: ptr::null_mut(),
-            },
-            Err(e) => StorageResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_free(watch: *mut EtcdWatch) {
-    qntx_ffi_common::guarded("etcd_watch_free", || unsafe { free_boxed(watch) }, |_| ())
-}
-
-#[no_mangle]
-pub extern "C" fn etcd_watch_open_result_free(result: WatchOpenResultC) {
-    qntx_ffi_common::guarded(
-        "etcd_watch_open_result_free",
-        || unsafe { free_cstring(result.error_msg) },
-        |_| (),
-    )
-}
-
 #[no_mangle]
 pub extern "C" fn etcd_keys_open_result_free(result: KeysOpenResultC) {
     qntx_ffi_common::guarded(
@@ -781,10 +678,33 @@ mod tests {
         etcd_storage_result_free(result);
     }
 
+    // "but since when do we think it's okay to just trust callers with this?"
+    /// 「[Opus 5.6] A put that does not say how long it stays is refused, and so is one that says 0.」
+    #[test]
+    fn a_put_that_does_not_say_how_long_it_stays_is_refused() {
+        for unsaid in [
+            r#"{"put":{"/a/b":"c"}}"#,
+            r#"{"put":{"/a/b":"c"},"stays":0}"#,
+            r#"{"put":{"/a/b":"c"},"stays":null}"#,
+            r#"{"put":{"/a/b":"c"},"stays":"for ever"}"#,
+        ] {
+            assert!(
+                matches!(swap_of(unsaid), Err(EtcdError::NoStay { .. })),
+                "{unsaid}"
+            );
+        }
+        let said = |json: &str| swap_of(json).ok().map(|swap| swap.stays);
+        assert_eq!(said(r#"{"stays":60}"#), Some(Stays::For(60)));
+        assert_eq!(
+            said(r#"{"stays":"until taken out"}"#),
+            Some(Stays::UntilTakenOut)
+        );
+    }
+
     /// 「[Opus 5.5] Null keys are a sacred error naming their call, as a null store is.」
     #[test]
     fn null_keys_are_said_as_a_sacred_error() {
-        let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr());
+        let set = etcd_keys_set(ptr::null_mut(), c"{}".as_ptr(), c"60".as_ptr());
         assert!(!set.success);
         assert_eq!(sacred_of(set.error_msg).ffi_call(), Some("etcd_keys_set"));
         etcd_storage_result_free(set);
@@ -792,17 +712,6 @@ mod tests {
         assert!(!held.success);
         assert_eq!(sacred_of(held.error_msg).ffi_call(), Some("etcd_keys_held"));
         etcd_held_result_free(held);
-        let now = etcd_watch_now(ptr::null());
-        assert!(!now.success);
-        assert_eq!(sacred_of(now.error_msg).ffi_call(), Some("etcd_watch_now"));
-        etcd_held_result_free(now);
-        let again = etcd_watch_again(ptr::null_mut());
-        assert!(!again.success);
-        assert_eq!(
-            sacred_of(again.error_msg).ffi_call(),
-            Some("etcd_watch_again")
-        );
-        etcd_storage_result_free(again);
     }
 
     /// 「[Opus 5.5] JSON past its length is a sacred error naming its call, not a sentence

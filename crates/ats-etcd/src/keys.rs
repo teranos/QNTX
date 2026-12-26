@@ -1,8 +1,9 @@
 //! 「[Opus 5.5] Keys under one prefix in etcd, set whole: what the node holds as a
 //! 「[Opus 5.5] map is kept there key by key, so a reader watches the prefix and has it」
-//! 「[Opus 5.5] as the node does. No lease: a key stands until the node says it is gone.」」
+//! 「[Opus 5.5] as the node does.」
+//! 「[Opus 5.6] Whoever puts a key says how long it stays (Stays).」
 
-// "「[Opus 5.5] our gap is kv」"
+// "our gap is kv"
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -14,10 +15,10 @@ use etcd_client::{
 use tokio::runtime::Runtime;
 
 use crate::error::{EtcdError, Result};
-use crate::once_more;
+use crate::{after, once_more};
 
 /// 「[Opus 5.5] How long open waits for etcd to answer, as the window does.」
-pub(crate) const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// 「[Opus 5.5] How many names one page of names holds: names alone, far under 4 MiB.」
 const NAMES_PAGE: i64 = 1000;
@@ -41,6 +42,22 @@ fn fits(prefix: &str) -> bool {
     prefix.len() > 2 && prefix.starts_with('/') && prefix.ends_with('/')
 }
 
+// "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
+// "and/or also evict if it's key value hasn't been changed since like three hours?"
+// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+// "but since when do we think it's okay to just trust callers with this?"
+// "then we need to fix it on all caller"
+//
+/// 「[Opus 5.6] How long what is put stays. etcd has no setting for it and keeps what nobody gave an」
+/// 「[Opus 5.6] end, so a put here takes one of these, and there is none to leave out.」
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stays {
+    /// 「[Opus 5.6] Seconds after the put that etcd itself deletes it, unless it is put again before.」
+    For(i64),
+    /// 「[Opus 5.6] Until something deletes it: said on purpose, where it is put.」
+    UntilTakenOut,
+}
+
 pub struct EtcdKeys {
     runtime: Runtime,
     /// The client, and the token it signed in with, held until etcd forgets the
@@ -53,7 +70,7 @@ pub struct EtcdKeys {
 }
 
 /// 「[Opus 5.6] How etcd is asked: each request is given up on after `OPEN_TIMEOUT`.」
-pub(crate) fn asking() -> ConnectOptions {
+fn asking() -> ConnectOptions {
     ConnectOptions::new()
         .with_connect_timeout(OPEN_TIMEOUT)
         .with_timeout(OPEN_TIMEOUT)
@@ -61,38 +78,53 @@ pub(crate) fn asking() -> ConnectOptions {
 
 /// A client of the etcd at `endpoint`, signed in as `user` where etcd
 /// authenticates anyone, and as nobody where it does not yet.
-pub(crate) fn connect(
+fn connect(
     runtime: &Runtime,
     endpoint: &str,
     options: &ConnectOptions,
     user: Option<(&str, &str)>,
 ) -> Result<Client> {
-    runtime
-        .block_on(async {
-            let asked = match user {
-                Some((name, password)) => {
-                    match Client::connect(
-                        [endpoint],
-                        Some(options.clone().with_user(name, password)),
-                    )
+    runtime.block_on(connected(endpoint, options, user))
+}
+
+async fn connected(
+    endpoint: &str,
+    options: &ConnectOptions,
+    user: Option<(&str, &str)>,
+) -> Result<Client> {
+    let answered = async {
+        let asked = match user {
+            Some((name, password)) => {
+                match Client::connect([endpoint], Some(options.clone().with_user(name, password)))
                     .await
-                    {
-                        Err(e) if e.to_string().contains("authentication is not enabled") => {
-                            Client::connect([endpoint], Some(options.clone())).await
-                        }
-                        connected => connected,
+                {
+                    Err(e) if e.to_string().contains("authentication is not enabled") => {
+                        Client::connect([endpoint], Some(options.clone())).await
                     }
+                    connected => connected,
                 }
-                None => Client::connect([endpoint], Some(options.clone())).await,
-            };
-            let mut client = asked?;
-            client.status().await?;
-            Ok::<Client, etcd_client::Error>(client)
-        })
-        .map_err(|source| EtcdError::Connect {
-            endpoint: endpoint.to_string(),
-            source,
-        })
+            }
+            None => Client::connect([endpoint], Some(options.clone())).await,
+        };
+        let mut client = asked?;
+        client.status().await?;
+        Ok::<Client, etcd_client::Error>(client)
+    };
+    answered.await.map_err(|source| EtcdError::Connect {
+        endpoint: endpoint.to_string(),
+        source,
+    })
+}
+
+/// 「[Opus 5.6] The lease what stays so long is put under, or none.」
+async fn leased(
+    client: &mut Client,
+    stays: Stays,
+) -> std::result::Result<Option<i64>, etcd_client::Error> {
+    match stays {
+        Stays::For(seconds) => Ok(Some(client.lease_grant(seconds, None).await?.id())),
+        Stays::UntilTakenOut => Ok(None),
+    }
 }
 
 impl EtcdKeys {
@@ -139,17 +171,20 @@ impl EtcdKeys {
     /// refused before anything in it is done, so asking it again does it once.
     fn asked<T>(&self, once: impl Fn() -> Result<T>) -> Result<T> {
         match once() {
-            Err(e) if e.stale_token() => {
+            Err(stale) if stale.stale_token() => {
                 let user = self
                     .user
                     .as_ref()
                     .map(|(name, password)| (name.as_str(), password.as_str()));
-                let fresh = connect(&self.runtime, &self.endpoint, &asking(), user)?;
-                *self
-                    .client
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
-                once()
+                let signed_in = connect(&self.runtime, &self.endpoint, &asking(), user);
+                let answered = signed_in.and_then(|fresh| {
+                    *self
+                        .client
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+                    once()
+                });
+                after(&self.prefix, stale, answered)
             }
             answered => answered,
         }
@@ -185,7 +220,7 @@ impl EtcdKeys {
         self.runtime.block_on(async {
             let mut under = Vec::new();
             loop {
-                let (got, _) = once_more(|| {
+                let (got, _) = once_more(&self.prefix, || {
                     let mut client = client.clone();
                     let from = from.clone();
                     let options = of(GetOptions::new().with_range(end.clone()).with_limit(page));
@@ -217,7 +252,7 @@ impl EtcdKeys {
         self.asked(|| {
             let client = self.client();
             self.runtime.block_on(async {
-                let (got, _) = once_more(|| {
+                let (got, _) = once_more(&key, || {
                     let mut client = client.clone();
                     let key = key.clone();
                     async move { client.get(key, None).await }
@@ -259,7 +294,7 @@ impl EtcdKeys {
     /// 「[Opus 5.5] the same is left, so a watcher is told only what changed. Each is its own」
     /// 「[Opus 5.5] request: etcd refuses a request over its --max-request-bytes, and a key's」
     /// 「[Opus 5.5] value alone is held under that by its writer.」」
-    pub fn set(&mut self, whole: &BTreeMap<String, Vec<u8>>) -> Result<()> {
+    pub fn set(&mut self, whole: &BTreeMap<String, Vec<u8>>, stays: Stays) -> Result<()> {
         let names = self.names()?;
         let prefix = self.prefix.clone();
         // 「[Opus 5.5] A put and a delete of a key are each asked once more when they fail:
@@ -272,13 +307,17 @@ impl EtcdKeys {
             self.asked(|| {
                 let client = self.client();
                 self.runtime
-                    .block_on(once_more(|| {
+                    .block_on(once_more(&key, || {
                         let mut client = client.clone();
                         let (key, value) = (key.clone(), value.clone());
-                        async move { client.put(key, value, None).await }
+                        async move {
+                            let under = leased(&mut client, stays).await?;
+                            client
+                                .put(key, value, under.map(|id| PutOptions::new().with_lease(id)))
+                                .await
+                        }
                     }))
                     .map(|_| ())
-                    .map_err(EtcdError::from)
             })?;
         }
         for name in &names {
@@ -287,13 +326,12 @@ impl EtcdKeys {
                 self.asked(|| {
                     let client = self.client();
                     self.runtime
-                        .block_on(once_more(|| {
+                        .block_on(once_more(&key, || {
                             let mut client = client.clone();
                             let key = key.clone();
                             async move { client.delete(key, None).await }
                         }))
                         .map(|_| ())
-                        .map_err(EtcdError::from)
                 })?;
             }
         }
@@ -319,7 +357,7 @@ impl EtcdKeys {
                 let (mut left, mut at_once) = (keys, READ_AT_ONCE);
                 while !left.is_empty() {
                     let (these, after) = left.split_at(at_once.min(left.len()));
-                    let (got, _) = once_more(|| {
+                    let (got, _) = once_more(&these.join(", "), || {
                         let mut client = client.clone();
                         let gets: Vec<TxnOp> = these
                             .iter()
@@ -352,29 +390,14 @@ impl EtcdKeys {
     /// 「[Opus 5.5] the revision named, 0 for a key etcd does not hold. False when one moved:」
     /// 「[Opus 5.5] another wrote between the reading and this, and nothing was written. Asked」
     /// 「[Opus 5.5] once: a second asking of one that was taken would be said as not taken.」」
+    /// 「[Fable 5.2] A key put again leaves the lease it was under, so its time starts over with the」
+    /// 「[Fable 5.2] put. A swap that was not taken ends its lease.」
     pub fn swap(
         &self,
         unchanged: &BTreeMap<String, i64>,
         put: &BTreeMap<String, Vec<u8>>,
         delete: &[String],
-    ) -> Result<bool> {
-        self.swap_for(unchanged, put, delete, 0)
-    }
-
-    // "can't and etcd key's be made to evict in like an hour after it's key is set to certain value"
-    // "and/or also evict if it's key value hasn't been changed since like three hours?"
-    //
-    /// 「[Fable 5.2] A swap whose puts etcd itself deletes `ttl` seconds after it, unless one」
-    /// 「[Fable 5.2] is put again before then: a lease of `ttl` seconds is granted for this swap」
-    /// 「[Fable 5.2] and each put is under it. A key put again leaves the lease it was under, so」
-    /// 「[Fable 5.2] its time starts over with the put. A `ttl` of 0 is a swap as before, kept」
-    /// 「[Fable 5.2] until deleted. A swap that was not taken ends its lease.」
-    pub fn swap_for(
-        &self,
-        unchanged: &BTreeMap<String, i64>,
-        put: &BTreeMap<String, Vec<u8>>,
-        delete: &[String],
-        ttl: i64,
+        stays: Stays,
     ) -> Result<bool> {
         for key in unchanged.keys().chain(put.keys()).chain(delete) {
             whole(key)?;
@@ -390,10 +413,10 @@ impl EtcdKeys {
                 .collect();
             let mut client = self.client();
             self.runtime.block_on(async {
-                let lease = if ttl > 0 && !put.is_empty() {
-                    Some(client.lease_grant(ttl, None).await?.id())
-                } else {
+                let lease = if put.is_empty() {
                     None
+                } else {
+                    leased(&mut client, stays).await?
                 };
                 let ops: Vec<TxnOp> = put
                     .iter()
@@ -502,7 +525,7 @@ fn fitting<T>(
 }
 
 /// 「[Opus 5.5] A whole key starts at `/`.」
-pub(crate) fn whole(key: &str) -> Result<()> {
+fn whole(key: &str) -> Result<()> {
     if key.len() > 1 && key.starts_with('/') {
         Ok(())
     } else {
