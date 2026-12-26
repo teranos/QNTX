@@ -12,7 +12,7 @@ use ats::storage::{AttestationStore, StoreError};
 use qntx_ffi_common::{cstr_to_str, free_boxed, free_cstring, FfiResult};
 
 use crate::error::EtcdError;
-use crate::{EtcdKeys, EtcdStore, EtcdWatch, Stays};
+use crate::{EtcdKeys, EtcdStore, Stays};
 
 const MAX_JSON_LENGTH: usize = 1_000_000;
 
@@ -597,168 +597,6 @@ pub extern "C" fn etcd_keys_absent(keys: *mut EtcdKeys, lease: i64) -> StorageRe
     })
 }
 
-/// 「[Opus 5.6] A key that is watched, or why it is not.」
-#[repr(C)]
-pub struct WatchOpenResultC {
-    pub success: bool,
-    pub error_msg: *mut c_char,
-    pub watch: *mut EtcdWatch,
-}
-
-impl FfiResult for WatchOpenResultC {
-    const ERROR_FALLBACK: &'static str = "error message contains null";
-    fn error_fields(error_msg: *mut c_char) -> Self {
-        Self {
-            success: false,
-            error_msg,
-            watch: ptr::null_mut(),
-        }
-    }
-}
-
-/// 「[Opus 5.6] Watches one whole key in the etcd at `endpoint` as `user` with `password`; an empty」
-/// 「[Opus 5.6] `user` asks as nobody. The result is freed with `etcd_watch_open_result_free`, which」
-/// 「[Opus 5.6] leaves the watch.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_new_as(
-    endpoint: *const c_char,
-    key: *const c_char,
-    user: *const c_char,
-    password: *const c_char,
-) -> WatchOpenResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_new_as", || {
-        const CALL: &str = "etcd_watch_new_as";
-        let args = || -> Result<(&str, &str, &str, &str), EtcdError> {
-            Ok((
-                unsafe { argument(CALL, "endpoint", endpoint) }?,
-                unsafe { argument(CALL, "key", key) }?,
-                unsafe { argument(CALL, "user", user) }?,
-                unsafe { argument(CALL, "password", password) }?,
-            ))
-        };
-        let (endpoint, key, user, password) = match args() {
-            Ok(a) => a,
-            Err(e) => return WatchOpenResultC::error(e.crosses(CALL)),
-        };
-        let as_user = (!user.is_empty()).then_some((user, password));
-        match EtcdWatch::open_as(endpoint, key, as_user) {
-            Ok(watch) => WatchOpenResultC {
-                success: true,
-                error_msg: ptr::null_mut(),
-                watch: Box::into_raw(Box::new(watch)),
-            },
-            Err(e) => WatchOpenResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-/// 「[Opus 5.6] What the watched key holds now, as {"value", "revision"}, and null while etcd does not」
-/// 「[Opus 5.6] hold it; etcd is not asked. Freed with `etcd_held_result_free`.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_now(watch: *const EtcdWatch) -> HeldResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_now", || {
-        const CALL: &str = "etcd_watch_now";
-        if watch.is_null() {
-            return HeldResultC::error(
-                EtcdError::NullPointer {
-                    call: CALL,
-                    argument: "watch",
-                }
-                .crosses(CALL),
-            );
-        }
-        let watch = unsafe { &*watch };
-        match watch.now() {
-            Ok(held) => {
-                let held = held.map(|(value, revision)| {
-                    serde_json::json!({
-                        "value": String::from_utf8_lossy(&value),
-                        "revision": revision,
-                    })
-                });
-                HeldResultC {
-                    success: true,
-                    error_msg: ptr::null_mut(),
-                    json: qntx_ffi_common::cstring_new_or_empty(
-                        &held.unwrap_or(serde_json::Value::Null).to_string(),
-                    ),
-                }
-            }
-            Err(e) => HeldResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-/// 「[Opus 5.6] The key is read and watched once more, after its watch was over.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_again(watch: *mut EtcdWatch) -> StorageResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_again", || {
-        const CALL: &str = "etcd_watch_again";
-        if watch.is_null() {
-            return StorageResultC::error(
-                EtcdError::NullPointer {
-                    call: CALL,
-                    argument: "watch",
-                }
-                .crosses(CALL),
-            );
-        }
-        let watch = unsafe { &mut *watch };
-        match watch.again() {
-            Ok(()) => StorageResultC {
-                success: true,
-                error_msg: ptr::null_mut(),
-            },
-            Err(e) => StorageResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-/// 「[Opus 5.6] Why tries failed before the key was watched, as the error; success where none did, or」
-/// 「[Opus 5.6] once it was handed over. Freed with `etcd_storage_result_free`.」
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_missed(watch: *mut EtcdWatch) -> StorageResultC {
-    qntx_ffi_common::guarded_result("etcd_watch_missed", || {
-        const CALL: &str = "etcd_watch_missed";
-        if watch.is_null() {
-            return StorageResultC::error(
-                EtcdError::NullPointer {
-                    call: CALL,
-                    argument: "watch",
-                }
-                .crosses(CALL),
-            );
-        }
-        let watch = unsafe { &mut *watch };
-        match watch.missed() {
-            None => StorageResultC {
-                success: true,
-                error_msg: ptr::null_mut(),
-            },
-            Some(e) => StorageResultC::error(e.crosses(CALL)),
-        }
-    })
-}
-
-#[no_mangle]
-#[allow(clippy::not_unsafe_ptr_arg_deref)]
-pub extern "C" fn etcd_watch_free(watch: *mut EtcdWatch) {
-    qntx_ffi_common::guarded("etcd_watch_free", || unsafe { free_boxed(watch) }, |_| ())
-}
-
-#[no_mangle]
-pub extern "C" fn etcd_watch_open_result_free(result: WatchOpenResultC) {
-    qntx_ffi_common::guarded(
-        "etcd_watch_open_result_free",
-        || unsafe { free_cstring(result.error_msg) },
-        |_| (),
-    )
-}
-
 #[no_mangle]
 pub extern "C" fn etcd_keys_open_result_free(result: KeysOpenResultC) {
     qntx_ffi_common::guarded(
@@ -874,17 +712,6 @@ mod tests {
         assert!(!held.success);
         assert_eq!(sacred_of(held.error_msg).ffi_call(), Some("etcd_keys_held"));
         etcd_held_result_free(held);
-        let now = etcd_watch_now(ptr::null());
-        assert!(!now.success);
-        assert_eq!(sacred_of(now.error_msg).ffi_call(), Some("etcd_watch_now"));
-        etcd_held_result_free(now);
-        let again = etcd_watch_again(ptr::null_mut());
-        assert!(!again.success);
-        assert_eq!(
-            sacred_of(again.error_msg).ffi_call(),
-            Some("etcd_watch_again")
-        );
-        etcd_storage_result_free(again);
     }
 
     /// 「[Opus 5.5] JSON past its length is a sacred error naming its call, not a sentence

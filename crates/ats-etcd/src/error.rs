@@ -46,11 +46,6 @@ pub enum EtcdError {
     NoStay {
         got: String,
     },
-    /// 「[Opus 5.6] A watched key is not watched any more, or was not to begin with.」
-    WatchOver {
-        key: String,
-        why: String,
-    },
     /// 「[Opus 5.6] A key was asked for more than once: why each try that failed did, in their order.」
     Tried {
         key: String,
@@ -112,7 +107,6 @@ impl EtcdError {
             EtcdError::NullPointer { .. } => "null-pointer",
             EtcdError::TooLong { .. } => "too-long",
             EtcdError::NoStay { .. } => "no-stay",
-            EtcdError::WatchOver { .. } => "watch-over",
             EtcdError::Tried { .. } => "tried",
             EtcdError::Store(e) => match e {
                 ats::storage::StoreError::AlreadyExists(_) => "already-exists",
@@ -154,7 +148,6 @@ impl EtcdError {
             EtcdError::NoStay { got } => {
                 format!("how long what is put stays was not said: {got}")
             }
-            EtcdError::WatchOver { key, .. } => format!("the watch of {key} is over"),
             EtcdError::Tried { key, .. } => {
                 format!("{key} was tried, and {} of the tries failed", self.tries())
             }
@@ -172,7 +165,6 @@ impl EtcdError {
             EtcdError::Serde(e) => e.to_string(),
             EtcdError::Runtime(e) => e.to_string(),
             EtcdError::BadArgument { source, .. } => source.to_string(),
-            EtcdError::WatchOver { why, .. } => why.clone(),
             EtcdError::Tried { each, .. } => {
                 let said = |one: &EtcdError| match one.why() {
                     why if why.is_empty() => one.title(),
@@ -201,7 +193,6 @@ impl EtcdError {
             | EtcdError::NullPointer { .. }
             | EtcdError::TooLong { .. }
             | EtcdError::NoStay { .. }
-            | EtcdError::WatchOver { .. }
             | EtcdError::Tried { .. } => None,
         }
     }
