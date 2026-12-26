@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/server/auth"
 )
 
 // "More PERF please. biggest PERF opportunities"
@@ -38,7 +39,10 @@ func TestWhoseAKeyIsReadsTheKeysItNamesAndNotTheirPrefix(t *testing.T) {
 	run := fmt.Sprintf("%d_%d", os.Getpid(), time.Now().UnixNano())
 	keysAt, admittedAt := "/keys_"+run+"/", "/admitted_"+run+"/"
 	keys := map[string][]byte{"did:key:z6Mkperson": []byte(`{"person":"github:1"}`)}
-	admitted := map[string][]byte{"did:key:z6Mksession": []byte(`{"by":"did:key:z6Mkperson"}`)}
+	admitted := map[string][]byte{
+		"did:key:z6Mksession":   []byte(`{"by":"did:key:z6Mkperson"}`),
+		"did:key:z6Mkelsewhere": []byte(`{"by":"did:key:z6Mknobodyknows"}`),
+	}
 	for i := range 2000 {
 		keys[fmt.Sprintf("did:key:z6Mkother%d", i)] = []byte(`{"person":"github:2"}`)
 		admitted[fmt.Sprintf("did:key:z6Mkothersession%d", i)] = []byte(fmt.Sprintf(`{"by":"did:key:z6Mkother%d"}`, i))
@@ -53,6 +57,11 @@ func TestWhoseAKeyIsReadsTheKeysItNamesAndNotTheirPrefix(t *testing.T) {
 	_, found, err := says("did:key:z6Mknobody")
 	require.NoError(t, err)
 	assert.False(t, found, "a key laye holds nothing of was somebody's")
+
+	// 「[Opus 5.6] A session's key let in by a key nobody is known of is no stranger, and is told apart from one.」
+	_, found, err = says("did:key:z6Mkelsewhere")
+	require.ErrorIs(t, err, auth.ErrLetInByNobody)
+	assert.False(t, found)
 
 	asked := time.Now()
 	person, found, err := says("did:key:z6Mksession")

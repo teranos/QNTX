@@ -47,7 +47,11 @@ func layeSaysFrom(keys, admitted *etcdPrefix) auth.LayeSays {
 		if err := json.Unmarshal(raw, &admission); err != nil || admission.By == "" {
 			return "", false, errors.Newf("laye's admission of %s names no key that admitted it", did)
 		}
-		return personOf(keys, admission.By)
+		person, found, err := personOf(keys, admission.By)
+		if err == nil && !found {
+			err = auth.ErrLetInByNobody
+		}
+		return person, found, err
 	}
 }
 
