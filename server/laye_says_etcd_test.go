@@ -22,7 +22,7 @@ func seedPrefix(t *testing.T, endpoint, prefix string, whole map[string][]byte) 
 	keys, err := etcdcgo.OpenKeys(endpoint, prefix)
 	require.NoError(t, err)
 	defer keys.Close()
-	require.NoError(t, keys.Set(whole))
+	require.NoError(t, keys.Set(whole, etcdcgo.UntilTakenOut))
 }
 
 // Whose a session's key is costs the keys it names: what else /keys/ and

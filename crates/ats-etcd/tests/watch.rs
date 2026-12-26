@@ -42,7 +42,7 @@ fn a_watched_key_is_known_as_it_changes() {
         if let Some(value) = value {
             whole.insert("a".to_string(), value.to_vec());
         }
-        keys.set(&whole).unwrap();
+        keys.set(&whole, ats_etcd::Stays::UntilTakenOut).unwrap();
     };
 
     holds(None);
@@ -64,7 +64,8 @@ fn a_watched_key_is_known_as_it_changes() {
     let begun = EtcdWatch::open_as(&endpoint(), &format!("{at}a"), None).unwrap();
     assert_eq!(begun.now().unwrap().unwrap().0, b"3");
 
-    keys.set(&BTreeMap::new()).unwrap();
+    keys.set(&BTreeMap::new(), ats_etcd::Stays::UntilTakenOut)
+        .unwrap();
 }
 
 #[test]

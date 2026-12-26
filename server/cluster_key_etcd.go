@@ -71,7 +71,9 @@ func (e *etcdCluster) Held() (map[string][]byte, error) {
 
 func (e *etcdCluster) Swap(unchanged map[string]int64, put map[string][]byte) (swapped bool, err error) {
 	err = e.asked(func(k *etcdcgo.Keys) (err error) {
-		swapped, err = k.Swap(unchanged, put, nil)
+		// 「[Opus 5.6] The cluster's key, its names and what a node asked to be let in with: a node」
+		// 「[Opus 5.6] that is away for a year is still of the cluster.」
+		swapped, err = k.Swap(unchanged, put, nil, etcdcgo.UntilTakenOut)
 		return err
 	})
 	return swapped, err
