@@ -77,13 +77,16 @@ func askCollected(t *testing.T, srv *QNTXServer, ctx context.Context, name strin
 	return got.(*protocol.CollectedAll), nil
 }
 
+// 「[Opus 5.6] sayTo says it and waits until it is collected: who says nothing of waiting is」
+// 「[Opus 5.6] answered at once, and what a test reads next may be read before it is there.」
 func sayTo(t *testing.T, srv *QNTXServer, ctx context.Context, tenant, says string) {
 	t.Helper()
 	signum, err := srv.a2aClientSignum()
 	require.NoError(t, err)
 	_, refusal := signum.Answers["SendMessage"](ctx, sigil.Sent{
-		"tenant":  tenant,
-		"message": `{"messageId": "m-` + says + `", "role": "ROLE_USER", "parts": [{"text": ` + quoted(says) + `}]}`,
+		"tenant":        tenant,
+		"message":       `{"messageId": "m-` + says + `", "role": "ROLE_USER", "parts": [{"text": ` + quoted(says) + `}]}`,
+		"configuration": `{"returnImmediately": false}`,
 	})
 	require.Nil(t, refusal, refusal.GetSays())
 }
