@@ -559,6 +559,8 @@ func (t *Ticker) enqueueAsyncJob(scheduled *Job) (string, error) {
 			t.pulseLog.Warnw("A scheduled run is still queued from an earlier tick; nothing ran",
 				"scheduled_job_id", scheduled.Id,
 				"handler", handlerName,
+				// "so we know what line, like what namespace"
+				"namespace", scheduled.Namespace,
 				"existing_job_id", existingJob.ID,
 				"queued_for", waited.Round(time.Second).String(),
 				"interval_seconds", scheduled.IntervalSeconds)
