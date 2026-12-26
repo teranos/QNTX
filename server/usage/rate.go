@@ -75,7 +75,7 @@ func (s *Usage) HandleRate(w http.ResponseWriter, r *http.Request) {
 		s.usageRefused(w, governance.Say("a-max-is-an-amount-a-day-a-week"), cmp.Or(err, errors.New("it said another")))
 		return
 	}
-	sets := map[string]SetsRate{"Google": s.node.GoogleRate, "Azure": s.azureRate}[asked.Cloud]
+	sets := map[string]SetsRate{"Google": s.node.GoogleRate, "Azure": s.azureRate, "AWS": s.awsRate}[asked.Cloud]
 	if sets == nil {
 		s.usageRefused(w, governance.Say("the-node-keeps-no-max-at", "cloud", asked.Cloud), "nothing here sets one there")
 		return

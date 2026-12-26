@@ -93,6 +93,8 @@ type Usage struct {
 	clouds   map[string]Cloud
 	// 「[Opus 5.6] azureDays is what each day at Azure was billed, in dollars.」
 	azureDays map[time.Time]float64
+	// 「[Opus 5.6] awsAt is when AWS last counted what the budget says.」
+	awsAt time.Time
 
 	netMu sync.Mutex
 	net   map[string]netRead

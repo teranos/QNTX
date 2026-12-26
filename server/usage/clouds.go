@@ -75,7 +75,15 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 		s.clouds[cloud] = said
 	}
 	if of.AWS.Budget != "" {
-		said, err := usageAWS(ctx, of.AWS, now)
+		said, at, err := usageAWS(ctx, of.AWS, now)
+		if err == nil {
+			err = s.awsKeep(ctx, of.AWS.Account, at, said.Cost)
+		}
+		if err == nil {
+			s.cloudsMu.Lock()
+			s.awsAt = at
+			s.cloudsMu.Unlock()
+		}
 		keep("AWS", said, err)
 	}
 	if of.Azure.Subscription != "" {
@@ -96,7 +104,7 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 	for name, said := range s.clouds {
 		clouds[name] = said
 	}
-	days := s.azureDays
+	days, awsAt := s.azureDays, s.awsAt
 	s.cloudsMu.Unlock()
 	if azure, named := clouds["Azure"]; named {
 		if err := s.azureInto(ctx, &azure, days, now); err != nil {
@@ -104,6 +112,13 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 			azure.Why = err.Error()
 		}
 		clouds["Azure"] = azure
+	}
+	if said, named := clouds["AWS"]; named {
+		if err := s.awsInto(ctx, &said, awsAt, now); err != nil {
+			s.logger.Named("usage").Errorw("The max at AWS was not read for the Usage element", "error", err)
+			said.Why = err.Error()
+		}
+		clouds["AWS"] = said
 	}
 	google, err := s.usageGoogleNow(now)
 	if err != nil {
@@ -126,29 +141,29 @@ func usageNextMonth(now time.Time) time.Time {
 }
 
 // 「[Opus 5.6] usageAWS is the budget as AWS says it: spent, its limit, and per day what AWS forecasts of the days left.」
-func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, error) {
+func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, time.Time, error) {
 	asked, err := json.Marshal(map[string]string{"AccountId": of.Account, "BudgetName": of.Budget})
 	if err != nil {
-		return Cloud{}, errors.Wrap(err, "what the node asks AWS did not encode")
+		return Cloud{}, time.Time{}, errors.Wrap(err, "what the node asks AWS did not encode")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, awsBudgets+"/", bytes.NewReader(asked))
 	if err != nil {
-		return Cloud{}, errors.Wrapf(err, "the node could not ask %s", awsBudgets)
+		return Cloud{}, time.Time{}, errors.Wrapf(err, "the node could not ask %s", awsBudgets)
 	}
 	req.Header.Set("Content-Type", "application/x-amz-json-1.1")
 	req.Header.Set("X-Amz-Target", "AWSBudgetServiceGateway.DescribeBudget")
 	signs, err := awsSigns(ctx)
 	if err != nil {
-		return Cloud{}, errors.Wrap(err, "failed to load AWS credentials to read the budget")
+		return Cloud{}, time.Time{}, errors.Wrap(err, "failed to load AWS credentials to read the budget")
 	}
 	as, err := signs.Retrieve(ctx)
 	if err != nil {
-		return Cloud{}, errors.Wrap(err, "the host has no AWS credentials to read the budget with")
+		return Cloud{}, time.Time{}, errors.Wrap(err, "the host has no AWS credentials to read the budget with")
 	}
 	sum := sha256.Sum256(asked)
 	// 「[Opus 5.6] AWS Budgets is one service for every region, signed for as us-east-1.」
 	if err := v4.NewSigner().SignHTTP(ctx, as, req, hex.EncodeToString(sum[:]), "budgets", "us-east-1", time.Now()); err != nil {
-		return Cloud{}, errors.Wrap(err, "what the node asks AWS was not signed")
+		return Cloud{}, time.Time{}, errors.Wrap(err, "what the node asks AWS was not signed")
 	}
 	type spend struct {
 		Amount string `json:"Amount"`
@@ -157,27 +172,32 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 	var said struct {
 		Budget struct {
 			TimeUnit string `json:"TimeUnit"`
-			Limit    spend  `json:"BudgetLimit"`
-			Spent    struct {
+			// 「[Opus 5.6] Counted is when AWS last counted, in seconds since 1970.」
+			Counted float64 `json:"LastUpdatedTime"`
+			Limit   spend   `json:"BudgetLimit"`
+			Spent   struct {
 				Actual   spend `json:"ActualSpend"`
 				Forecast spend `json:"ForecastedSpend"`
 			} `json:"CalculatedSpend"`
 		} `json:"Budget"`
 	}
 	if err := usageAsk(req, &said); err != nil {
-		return Cloud{}, errors.Wrapf(err, "the budget %s of %s was not read", of.Budget, of.Account)
+		return Cloud{}, time.Time{}, errors.Wrapf(err, "the budget %s of %s was not read", of.Budget, of.Account)
 	}
 	budget := said.Budget
 	if budget.TimeUnit != "MONTHLY" {
-		return Cloud{}, errors.Newf("the budget %s of %s is %q, not of a month", of.Budget, of.Account, budget.TimeUnit)
+		return Cloud{}, time.Time{}, errors.Newf("the budget %s of %s is %q, not of a month", of.Budget, of.Account, budget.TimeUnit)
+	}
+	if budget.Counted <= 0 {
+		return Cloud{}, time.Time{}, errors.Newf("the budget %s of %s does not say when AWS last counted it", of.Budget, of.Account)
 	}
 	cost, err := strconv.ParseFloat(budget.Spent.Actual.Amount, 64)
 	if err != nil {
-		return Cloud{}, errors.Wrapf(err, "AWS said %q was spent", budget.Spent.Actual.Amount)
+		return Cloud{}, time.Time{}, errors.Wrapf(err, "AWS said %q was spent", budget.Spent.Actual.Amount)
 	}
 	limit, err := strconv.ParseFloat(budget.Limit.Amount, 64)
 	if err != nil {
-		return Cloud{}, errors.Wrapf(err, "AWS said %q is the limit", budget.Limit.Amount)
+		return Cloud{}, time.Time{}, errors.Wrapf(err, "AWS said %q is the limit", budget.Limit.Amount)
 	}
 	until := usageNextMonth(now)
 	perDay := 0.0
@@ -185,7 +205,7 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 	if budget.Spent.Forecast.Amount != "" {
 		forecast, err := strconv.ParseFloat(budget.Spent.Forecast.Amount, 64)
 		if err != nil {
-			return Cloud{}, errors.Wrapf(err, "AWS forecast %q", budget.Spent.Forecast.Amount)
+			return Cloud{}, time.Time{}, errors.Wrapf(err, "AWS forecast %q", budget.Spent.Forecast.Amount)
 		}
 		perDay = max(0, forecast-cost) / (until.Sub(now).Hours() / 24)
 	}
@@ -194,7 +214,7 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 		name = of.Account
 	}
 	return Cloud{Name: name, Cost: cost, Limit: limit, PerDay: perDay, Until: until.Format(time.RFC3339), Currency: budget.Spent.Actual.Unit,
-		Projects: []CloudProject{{Name: of.Account, Cost: cost, Limit: limit, PerDay: perDay}}}, nil
+		Projects: []CloudProject{{Name: of.Account, Cost: cost, Limit: limit, PerDay: perDay}}}, time.Unix(int64(budget.Counted), 0).UTC(), nil
 }
 
 // "i know i wont be paying a dime to Azure"
