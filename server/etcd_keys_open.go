@@ -23,15 +23,6 @@ func openEtcdKeys(endpoint, prefix string) (*etcdcgo.Keys, error) {
 	return etcdcgo.OpenKeysAs(endpoint, prefix, user, password)
 }
 
-// 「[Opus 5.6] watchEtcdKey watches one whole key as that same user.」
-func watchEtcdKey(endpoint, key string) (*etcdcgo.Watch, error) {
-	user, password, err := etcdUser()
-	if err != nil {
-		return nil, err
-	}
-	return etcdcgo.WatchAs(endpoint, key, user, password)
-}
-
 // 「[Opus 5.6] etcdUser is the user am.toml's [etcd] names, and its password; empty when it names none.」
 func etcdUser() (user, password string, err error) {
 	cfg, err := appcfg.Load()

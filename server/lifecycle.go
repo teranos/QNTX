@@ -360,9 +360,6 @@ waiting:
 
 	// Closed after the requests and goroutines that read them have stopped, and
 	// before the node's own db, which its opener closes last, after Stop returns.
-	if s.closesMachines != nil {
-		s.closesMachines()
-	}
 	if s.watcherDB != nil {
 		sqlclose.Log(s.watcherDB.Close(), s.logger, "the watcher db")
 	}

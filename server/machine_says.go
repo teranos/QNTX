@@ -5,22 +5,25 @@ package server
 // "i am working"
 // "i am not ready for work"
 //
-// 「[Opus 5.5] What a machine says of itself stands in etcd at /machine/<machine>, put there by」
-// 「[Opus 5.5] its mycelia (Ground-Institute/mycelia ready.d, running.d). The node reads the」
-// 「[Opus 5.5] sentence, and works nothing out from the numbers itself.」
+// "nodes ask their own mycelia, and mycelia stops writing its readings and their history to etcd"
+//
+// 「[Opus 5.6] What the machine says of itself is asked of the mycelia on it, each time the node wants to」
+// 「[Opus 5.6] know (internal/mycelia Says). The node reads the sentence, and works nothing out from the」
+// 「[Opus 5.6] numbers itself.」
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"strings"
 	"sync"
 
+	"github.com/teranos/QNTX/internal/mycelia"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
 
 const (
-	machinePrefix = "/machine/"
 	// 「[Fable 5.2] machineNamedBy is what names the machine to its mycelia, and to the node beside it.」
 	machineNamedBy = "MYCELIA_NODE"
 	// "I am ready for work"
@@ -53,8 +56,29 @@ type machineSaid struct {
 	MemAvailable int64 `json:"mem_available"`
 }
 
-// 「[Opus 5.5] machineSaidOf is what stands at a machine's key. Its mycelia puts the key under a」
-// 「[Opus 5.5] lease it keeps, so a machine that is gone says nothing: no value.」
+// 「[Opus 5.6] machineSaysOf asks at doors, in order, what the machine says: how a node knows its machine.」
+func machineSaysOf(doors []string) func() (machineSaid, error) {
+	return func() (machineSaid, error) {
+		reading, err := mycelia.Says(context.Background(), doors)
+		if err != nil {
+			return machineSaid{}, err
+		}
+		return machineSaidOf(reading)
+	}
+}
+
+// 「[Opus 5.6] machineSaysOfNode is what the machine this node runs on says, asked of its mycelia.」
+func machineSaysOfNode() func() (machineSaid, error) {
+	return func() (machineSaid, error) {
+		doors, err := mycelia.DoorsOfNode()
+		if err != nil {
+			return machineSaid{}, err
+		}
+		return machineSaysOf(doors)()
+	}
+}
+
+// 「[Opus 5.6] machineSaidOf is what mycelia answered. A machine with no mycelia says nothing: no value.」
 func machineSaidOf(value []byte) (machineSaid, error) {
 	if len(value) == 0 {
 		return machineSaid{}, nil
@@ -84,8 +108,7 @@ func (s machineSaid) holds() string {
 // 「[Opus 5.5] machineName is the machine this node runs on, as its mycelia names it: the host name」
 // 「[Opus 5.5] to its first dot.」
 // 「[Fable 5.2] And MYCELIA_NODE where the machine is named by it, which its mycelia takes before the」
-// 「[Fable 5.2] host name (Ground-Institute/mycelia running.d). T's mycelia says itself at /machine/T,」
-// 「[Fable 5.2] and its host is t: by the host name alone T's node read nothing of its machine.」
+// 「[Fable 5.2] host name (Ground-Institute/mycelia running.d). T's mycelia names itself T, and its host is t.」
 func machineName() string {
 	if named := strings.TrimSpace(os.Getenv(machineNamedBy)); named != "" {
 		return named
@@ -113,7 +136,7 @@ func (s machineSaid) forItsOwn() machineSaid {
 // 「[Opus 5.5] machineHoldsJobs is what Pulse asks before it takes a job. A machine that says nothing of」
 // 「[Opus 5.5] itself holds no job: a node whose machine has no mycelia works as it did. What was not」
 // 「[Opus 5.5] read is said once, and holds nothing either.」
-func machineHoldsJobs(name string, says func(machine string) (machineSaid, error), logger *zap.SugaredLogger) func() string {
+func machineHoldsJobs(name string, says func() (machineSaid, error), logger *zap.SugaredLogger) func() string {
 	// 「[Opus 5.6] Each worker of Pulse asks, and more than one at a time.」
 	var mu sync.Mutex
 	unread := ""
@@ -125,7 +148,7 @@ func machineHoldsJobs(name string, says func(machine string) (machineSaid, error
 		return changed
 	}
 	return func() string {
-		said, err := says(name)
+		said, err := says()
 		if err != nil {
 			if changedTo(err.Error()) {
 				logger.Errorw("What the machine says was not read, so Pulse takes jobs without it", "machine", name, "error", err)
