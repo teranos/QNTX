@@ -140,6 +140,7 @@ type Cloud struct {
 	Currency string  `json:"currency"`
 	// 「[Opus 5.6] Projects is each project or account there whose cost is known.」
 	Projects []CloudProject `json:"projects"`
+	Rate     *Rate          `json:"rate,omitempty"`
 	Why      string         `json:"why,omitempty"`
 }
 
@@ -149,6 +150,7 @@ type CloudProject struct {
 	Limit  float64 `json:"limit"`
 	PerDay float64 `json:"per_day"`
 	// 「[Opus 5.6] CostUnknown is a project whose cost Google reports nowhere: its 0 is no cost of nothing.」
-	CostUnknown bool `json:"cost_unknown,omitempty"`
-	Net         *Net `json:"net,omitempty"`
+	CostUnknown bool  `json:"cost_unknown,omitempty"`
+	Net         *Net  `json:"net,omitempty"`
+	Rate        *Rate `json:"rate,omitempty"`
 }

@@ -87,3 +87,18 @@ control {
   name: "the-press-on-net-out-was-not"
   msg: "the press on Net Out of ${project} was not kept"
 }
+
+control {
+  name: "a-max-is-an-amount-a-day-a-week"
+  msg: "A max is an amount in dollars, a day, a week or a month"
+}
+
+control {
+  name: "the-node-keeps-no-max-at"
+  msg: "The node keeps no max at ${cloud} yet"
+}
+
+control {
+  name: "the-max-of-was-not-kept"
+  msg: "The max of ${project} was not kept"
+}
