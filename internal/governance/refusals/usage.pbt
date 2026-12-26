@@ -67,3 +67,38 @@ control {
   name: "this-node-does-not-sign-as-the-2"
   msg: "This node does not sign as the GitHub App, so it holds no budget"
 }
+
+control {
+  name: "a-press-on-a-machine-says-one"
+  msg: "A press on a machine says one of give, paused, each and free"
+}
+
+control {
+  name: "this-node-says-no-machines-limit"
+  msg: "This node says no machine its limit"
+}
+
+control {
+  name: "no-machine-says-itself-so"
+  msg: "No machine says itself so"
+}
+
+control {
+  name: "the-press-on-was-not-kept"
+  msg: "the press on ${machine} was not kept"
+}
+
+control {
+  name: "a-machines-limit-is-more-than-nothing"
+  msg: "A machine's limit is more than nothing: pause it to let it send nothing"
+}
+
+control {
+  name: "that-is-more-than-is-free"
+  msg: "That is more than the ${free} a month its provider gives"
+}
+
+control {
+  name: "a-day-is-said-as-year-month-day"
+  msg: "A day is said as 2027-12-25"
+}

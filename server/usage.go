@@ -505,7 +505,14 @@ func (s *QNTXServer) HandleUsage(w http.ResponseWriter, r *http.Request) {
 		s.logger.Named("usage").Errorw("The logins to Claude were not read for the Usage element", "error", err)
 		claude.Logins, claude.LoginsWhy = []yearLogin{}, err.Error()
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude})
+	machines := usageMachinesSaid{Machines: []usageMachine{}}
+	if _, holds := s.usageMachines(); holds {
+		if machines, err = s.machinesNow(r.Context(), now); err != nil {
+			s.logger.Named("usage").Errorw("What machines sent was not read for the Usage element", "error", err)
+			machines.Why = err.Error()
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude, "machines": machines})
 }
 
 // 「[Fable 5.2] usageProject is one Sentry project: its day as Sentry Day read it, and its last hours.」

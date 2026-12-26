@@ -148,6 +148,8 @@ type QNTXServer struct {
 	usageAsks usageAsker
 	// 「[Opus 5.6] What Claude Code used in the weeks before (usage.go).」
 	usageBefore usageBefore
+	// 「[Opus 5.6] What machines at a provider sent, and may send (usage_machines.go).」
+	machines machineUsage
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
