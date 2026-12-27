@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
@@ -22,15 +21,9 @@ func (s *QNTXServer) theUsage() *usage.Usage {
 		s.usage = usage.New(usage.Node{
 			Context: s.ctx, Logger: s.logger, DB: s.nodeDB,
 			StoreFor: s.storeFor, GitHub: s.usageGitHub, Sentry: usageSentry{s}, Google: s.usageGoogle,
-			Logins: func(now time.Time) (any, error) { return s.yearLogins(now) },
-			IdentityToken: func(audience string) (string, error) {
-				i, err := s.theIssuer()
-				if err != nil {
-					return "", err
-				}
-				return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
-			},
-			GoogleToken: s.usageGoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
+			Logins:        func(now time.Time) (any, error) { return s.yearLogins(now) },
+			IdentityToken: s.nodeIdentityToken,
+			GoogleToken:   s.usageGoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
 			DID:    func() string { return s.nodeDID.DID },
 			Method: requireMethod,
 			Failed: func(w http.ResponseWriter, err error, context string, status int) {

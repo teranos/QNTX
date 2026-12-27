@@ -96,6 +96,8 @@ type providerState struct {
 	// Who a signing-key secret belongs to and which key it is. Apple only.
 	TeamID string
 	KeyID  string
+	// 「[Opus 5.6] The tenant the account is in. Azure only.」
+	TenantID string
 	// Nonce is what the identity token has to echo to be about this ceremony
 	// rather than one obtained anywhere. Empty for a provider that is asked
 	// who the person is rather than handed a token saying so.
@@ -153,12 +155,21 @@ func (h *Handler) offeredAt(namespace string) []provider {
 	if github := h.clientAt(namespace, "github"); github.whole() {
 		offered = append(slices.Clone(offered), githubProvider(github))
 	}
+	if azure := h.clientAt(namespace, "azure"); azure.inTenant() && h.provesItself() {
+		offered = append(slices.Clone(offered), azureProvider(azure, h.identityToken))
+	}
 	return offered
+}
+
+// 「[Opus 5.6] provesItself is whether a provider can hold this node to its own word: it」
+// 「[Opus 5.6] issues identity tokens, at an origin the provider reads its keys from.」
+func (h *Handler) provesItself() bool {
+	return h.identityToken != nil && strings.HasPrefix(h.publicOrigin(), "https://")
 }
 
 // clientAt is the OAuth client a provider is spent with at one door.
 func (h *Handler) clientAt(namespace, providerID string) OperatorClient {
-	if own, named := h.doors.clientsAt(namespace)[providerID]; named && own.whole() {
+	if own, named := h.doors.clientsAt(namespace)[providerID]; named && (own.whole() || own.inTenant()) {
 		return own
 	}
 	switch {
@@ -168,6 +179,8 @@ func (h *Handler) clientAt(namespace, providerID string) OperatorClient {
 		return *h.apple
 	case providerID == "github" && h.github != nil:
 		return *h.github
+	case providerID == "azure" && h.azure != nil:
+		return *h.azure
 	}
 	return OperatorClient{}
 }
