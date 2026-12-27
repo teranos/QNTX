@@ -84,6 +84,10 @@ type Handler struct {
 	apple *OperatorClient
 	// auth.provider.github, the same way as Google.
 	github *OperatorClient
+	// 「[Opus 5.6] auth.provider.azure: a client and its tenant, nil on a node configured for none.」
+	azure *OperatorClient
+	// 「[Opus 5.6] identityToken is the node saying who it is to an audience, as an OIDC issuer.」
+	identityToken func(audience string) (string, error)
 	// auth.provider.github's private_key with its client_id, resolved: the App
 	// acting as itself. Nil on a node whose am.toml names no key.
 	githubApp *OperatorClient
@@ -286,6 +290,24 @@ func (h *Handler) SetGitHubClient(id, secret string) {
 		return
 	}
 	h.github = &OperatorClient{ID: id, Secret: secret}
+}
+
+// 「[Opus 5.6] SetAzureClient hands the handler the client this node's operator registered」
+// 「[Opus 5.6] with Azure and the tenant it signs in, or takes Azure away when either is」
+// 「[Opus 5.6] missing. The config watcher calls this, as it does for the others.」
+func (h *Handler) SetAzureClient(id, tenantID string) {
+	client := OperatorClient{ID: id, TenantID: tenantID}
+	if !client.inTenant() {
+		h.azure = nil
+		return
+	}
+	h.azure = &client
+}
+
+// 「[Opus 5.6] SetIdentityToken hands the handler the node's own word on who it is, which is」
+// 「[Opus 5.6] what a client with no secret is spent with.」
+func (h *Handler) SetIdentityToken(says func(audience string) (string, error)) {
+	h.identityToken = says
 }
 
 // SetAppleClient hands the handler what this node's operator registered with

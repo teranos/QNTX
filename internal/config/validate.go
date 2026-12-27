@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/internal/slug"
 	errors "github.com/teranos/sacred-error"
@@ -225,7 +226,29 @@ func validateProviders(at string, p ProviderConfig) error {
 	if err := validateGitHubApp(at+".github", p.GitHub); err != nil {
 		return err
 	}
+	if err := validateAzureClient(at+".azure", p.Azure); err != nil {
+		return err
+	}
 	return validateAppleClient(at+".apple", p.Apple)
+}
+
+// 「[Opus 5.6] validateAzureClient holds Azure to both or neither, and the tenant to the GUID」
+// 「[Opus 5.6] as Microsoft writes it in a token: the two are compared as they stand.」
+func validateAzureClient(at string, a AzureClientConfig) error {
+	if (a.ClientID == "") != (a.TenantID == "") {
+		return errors.Newf("%s needs both client_id and tenant_id, or neither", at)
+	}
+	if a.TenantID == "" {
+		return nil
+	}
+	tenant, err := uuid.Parse(a.TenantID)
+	if err != nil {
+		return errors.Wrapf(err, "%s.tenant_id is the tenant's GUID, got %q", at, a.TenantID)
+	}
+	if tenant.String() != a.TenantID {
+		return errors.Newf("%s.tenant_id must be written %s, got %q", at, tenant, a.TenantID)
+	}
+	return nil
 }
 
 // validateApns holds the node's way to a phone to all four or nothing: a key

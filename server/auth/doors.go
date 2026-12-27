@@ -30,6 +30,9 @@ type OperatorClient struct {
 	// every provider that hands out a secret.
 	TeamID string
 	KeyID  string
+	// 「[Opus 5.6] The one tenant at Azure whose accounts this client signs in. Azure hands out」
+	// 「[Opus 5.6] no secret to a client that trusts the node, so Secret is empty beside it.」
+	TenantID string
 }
 
 func (c OperatorClient) whole() bool { return c.ID != "" && c.Secret != "" }
@@ -37,6 +40,9 @@ func (c OperatorClient) whole() bool { return c.ID != "" && c.Secret != "" }
 // signs is whole for a client whose secret is a signing key: what is signed
 // names the team and the key, so without both there is nothing to sign with.
 func (c OperatorClient) signs() bool { return c.whole() && c.TeamID != "" && c.KeyID != "" }
+
+// 「[Opus 5.6] inTenant is whole for a client at Azure.」
+func (c OperatorClient) inTenant() bool { return c.ID != "" && c.TenantID != "" }
 
 // Door is one door as am.toml gives it. Namespace is the key under
 // [auth.door.*], and the rest is what a browser is told.
