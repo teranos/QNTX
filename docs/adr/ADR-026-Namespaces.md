@@ -79,6 +79,16 @@ The `system` namespace is the node: `node_identity`, the row keyed `'self'`.
 "not all namespaces need to have access to all plugins"
 "not all plugins need to have access to all namespaces"
 
+### A namespace remembers by meaning
+
+"Yo, but dont you think we should see it as a QNTX namespace  ?"
+"a namespace remembers by meaning, in Qdrant."
+
+- 「[Fable 5.2] An attestation is embedded in the namespace it was made in, and nowhere else.」
+- 「[Fable 5.2] The embeddings of a namespace are rows in its own file, and vectors in an index of the vector search provider ([[ADR-016-vector-search-as-plugin-provided-service|ADR-016]]) that is named for the namespace and the model.」
+- 「[Fable 5.2] A search by meaning answers from the namespace it is asked in.」
+- 「[Fable 5.2] Qdrant is the provider: one collection for each index, so one for each namespace and model.」
+
 ### Namespaces are flat
 
 DIDs don't nest.
@@ -98,7 +108,7 @@ Schedules are one table for the node. A schedule created during a sigil call
 keeps its creator's namespace, and each run carries it to the plugin. Every
 other schedule has none.
 
-- Embeddings are one store for the node.
+- 「[Fable 5.2] Clusters and projections are still made from the default's embeddings alone.」
 
 - Attestations and observers are per namespace.
 
