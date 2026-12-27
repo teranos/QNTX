@@ -108,7 +108,8 @@ Schedules are one table for the node. A schedule created during a sigil call
 keeps its creator's namespace, and each run carries it to the plugin. Every
 other schedule has none.
 
-- 「[Fable 5.2] Clusters and projections are still made from the default's embeddings alone.」
+- 「[Fable 5.2] The default's embeddings are still rows in the operational db; every other namespace's are in its own file.」
+- 「[Fable 5.2] Clusters, projections and the counts of what is embedded are still the default's alone.」
 
 - Attestations and observers are per namespace.
 
