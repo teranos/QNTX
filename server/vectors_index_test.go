@@ -134,3 +134,24 @@ func TestAnIndexSaysWhichIdsItHoldsAndAtWhatRevision(t *testing.T) {
 	_, err = router.Holds(ctx, &protocol.HoldsRequest{AuthToken: "wrong", Index: "said", Ids: []string{"prompt"}})
 	assert.Error(t, err, "a call with another token is refused")
 }
+
+// "a namespace remembers by meaning, in Qdrant."
+//
+// The vectors of a namespace are kept in an index named for it, so what one
+// namespace keeps is not among what another finds.
+func TestANamespaceKeepsItsVectorsInAnIndexNamedForIt(t *testing.T) {
+	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
+	provider := &freshProvider{made: map[string]bool{}}
+	router.SetService(provider)
+	reached := func() (*services.VectorSearchServer, string, *protocol.Refusal) { return router, "token", nil }
+	pond := &routedIndex{namespace: "Pond", router: reached}
+	reef := &routedIndex{namespace: "reef", router: reached}
+
+	require.NoError(t, pond.Keep("m", 2, "a", []float32{1, 0}))
+	require.NoError(t, reef.Keep("m", 2, "b", []float32{0, 1}))
+
+	assert.Contains(t, provider.held["embeddings.pond.m"], "a")
+	assert.Contains(t, provider.held["embeddings.reef.m"], "b")
+	assert.NotContains(t, provider.held["embeddings.pond.m"], "b")
+	assert.NotContains(t, provider.held, "embeddings.m", "a vector was kept in an index no namespace is named in")
+}
