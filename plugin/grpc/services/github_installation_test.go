@@ -108,8 +108,8 @@ func TestACallAsTheInstallationThatNamesNoRepositoryIsRefused(t *testing.T) {
 	assert.Empty(t, *seen)
 }
 
-// installedNowhereNear is a GitHub where the App has one installation, 7, and
-// no installation of it sees the repository asked for.
+// 「[Opus 5.5] installedNowhereNear is a GitHub where the App has one installation, 7, and」
+// 「[Opus 5.5] no installation of it sees the repository asked for.」
 func installedNowhereNear(expires time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -146,9 +146,9 @@ func TestACallAsTheInstallationWhereTheAppIsNotInstalledIsRefused(t *testing.T) 
 
 // 「That is a renamed repo. Our software can't seemingly handle it when normal
 // stuff like that happens」: teranos/ground is Ground-Institute/Ground-Code, the
-// App is installed there, and git still asked for teranos/ground every two
-// minutes and was refused. GitHub follows the old name to the repository, and
-// the credential is minted for it under the name it has now.
+// 「[Opus 5.5] App is installed there, and git still asked for teranos/ground every two」
+// 「[Opus 5.5] minutes and was refused. GitHub follows the old name to the repository, and」
+// 「[Opus 5.5] the credential is minted for it under the name it has now.」
 func TestARenamedRepositoryIsMintedForUnderTheNameItHasNow(t *testing.T) {
 	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, renamedGround(time.Now().Add(time.Hour)))
 
@@ -161,8 +161,8 @@ func TestARenamedRepositoryIsMintedForUnderTheNameItHasNow(t *testing.T) {
 	assert.Equal(t, "POST /app/installations/7/access_tokens", narrowed.Method+" "+narrowed.Path)
 	assert.JSONEq(t, `{"repositories": ["Ground-Code"]}`, narrowed.Body, "the token is narrowed to the repository under the name it has now")
 
-	// Asked again by the old name, what was minted is given again: GitHub is
-	// not asked where it went every two minutes.
+	// 「[Opus 5.5] Asked again by the old name, what was minted is given again: GitHub is」
+	// 「[Opus 5.5] not asked where it went every two minutes.」
 	asked := len(*seen)
 	again, err := s.InstallationToken(context.Background(), "teranos", "ground")
 	require.NoError(t, err)
@@ -170,8 +170,8 @@ func TestARenamedRepositoryIsMintedForUnderTheNameItHasNow(t *testing.T) {
 	assert.Len(t, *seen, asked)
 }
 
-// A reading token asked by the old name only reads under the new one, and is
-// not what a push is given by either name.
+// 「[Opus 5.5] A reading token asked by the old name only reads under the new one, and is」
+// 「[Opus 5.5] not what a push is given by either name.」
 func TestARenamedRepositorysReadingTokenOnlyReads(t *testing.T) {
 	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, renamedGround(time.Now().Add(time.Hour)))
 
@@ -196,9 +196,9 @@ func TestARenamedRepositorysReadingTokenOnlyReads(t *testing.T) {
 	assert.JSONEq(t, `{"repositories": ["Ground-Code"]}`, pushes[0])
 }
 
-// renamedGround is a GitHub where teranos/ground is now
-// Ground-Institute/Ground-Code, which installation 7 of the App holds and
-// installation 3 does not see.
+// 「[Opus 5.5] renamedGround is a GitHub where teranos/ground is now」
+// 「[Opus 5.5] Ground-Institute/Ground-Code, which installation 7 of the App holds and」
+// 「[Opus 5.5] installation 3 does not see.」
 func renamedGround(expires time.Time) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -213,7 +213,7 @@ func renamedGround(expires time.Time) http.HandlerFunc {
 			})
 			answerJSON(201, string(body))(w, r)
 		case "GET /repos/teranos/ground":
-			// Installation 3 does not see it; 7 is where it went.
+			// 「[Opus 5.5] Installation 3 does not see it; 7 is where it went.」
 			if r.Header.Get("Authorization") != "Bearer ghs_7" {
 				answerJSON(404, `{"message": "Not Found"}`)(w, r)
 				return
@@ -229,8 +229,8 @@ func renamedGround(expires time.Time) http.HandlerFunc {
 	}
 }
 
-// What GitHub answers under the same name is not a rename: a repository the
-// App can read and is not installed on is refused as it was.
+// 「[Opus 5.5] What GitHub answers under the same name is not a rename: a repository the」
+// 「[Opus 5.5] App can read and is not installed on is refused as it was.」
 func TestARepositoryFoundUnderItsOwnNameIsNotARename(t *testing.T) {
 	s, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method+" "+r.URL.Path == "GET /repos/someone/public" {
@@ -244,8 +244,8 @@ func TestARepositoryFoundUnderItsOwnNameIsNotARename(t *testing.T) {
 	assert.ErrorAs(t, err, &NoInstallation{})
 }
 
-// Where the App's installations could not be listed, whether the repository
-// was renamed is not known, and is not said to be no installation.
+// 「[Opus 5.5] Where the App's installations could not be listed, whether the repository」
+// 「[Opus 5.5] was renamed is not known, and is not said to be no installation.」
 func TestARenameNotLearnedIsNotNoInstallation(t *testing.T) {
 	s, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/app/installations" {
