@@ -64,6 +64,15 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	}
 	peer, known := h.peerNamed(asked.Peer)
 	if !known {
+		own, err := h.ownDID()
+		if err != nil {
+			h.writeErrorWhole(w, r, http.StatusInternalServerError, err.Error(), nil)
+			return
+		}
+		if own == asked.Peer {
+			h.admitHere(w, r, asked)
+			return
+		}
 		h.writeErrorWhole(w, r, http.StatusNotFound, h.noPeer(asked.Peer), nil)
 		return
 	}
@@ -103,6 +112,66 @@ func (h *Handler) handleLayeAdmit(w http.ResponseWriter, r *http.Request) {
 	if _, err := w.Write(said); err != nil {
 		h.logger.Errorw("laye was not told what the peer answered", "peer", peer.Label, "error", err)
 	}
+}
+
+// "i tried to approve"
+//
+// 「[Opus 5.6] admitHere holds the key on this node as the person who approved it, until it is revoked. It is its」
+// 「[Opus 5.6] own client, as a key said yes to at the passkey is (device.go), so it does again what it did before.」
+func (h *Handler) admitHere(w http.ResponseWriter, r *http.Request, asked layeAdmit) {
+	did, label := strings.TrimSpace(asked.DID), strings.TrimSpace(asked.Label)
+	if _, err := DecodeUserDID(did); err != nil {
+		h.writeErrorWhole(w, r, http.StatusBadRequest, governance.Say("did-is-no-did-key"), shown{err})
+		return
+	}
+	if did == asked.Peer {
+		h.writeErrorWhole(w, r, http.StatusBadRequest, governance.Say("a-key-does-not-admit-itself"), nil)
+		return
+	}
+	if h.tokens == nil {
+		h.writeErrorWhole(w, r, http.StatusServiceUnavailable, governance.Say("token-store-not-configured"), nil)
+		return
+	}
+	person, _, err := h.users.ByRoute(asked.Person)
+	if err != nil {
+		h.writeErrorWhole(w, r, http.StatusServiceUnavailable, governance.Say("who-approved-it-was-not-read"), shown{err})
+		return
+	}
+	if was, already := h.tokenOf(did); already {
+		if err := h.tokens.Revoke(was.ID); err != nil {
+			h.writeErrorWhole(w, r, http.StatusInternalServerError, governance.Say("what-was-held-as-was-not-let", "did", did), shown{err})
+			return
+		}
+	}
+	until := NeverEnds()
+	id, err := h.tokens.Issue(IssuedToken{
+		Hash:                signedOnly(did),
+		DID:                 did,
+		Label:               label,
+		MintedBy:            asked.Person,
+		MintedByUser:        person.ID,
+		MintedByDisplayName: person.Name(),
+		Level:               LevelRoot,
+		ExpiresAt:           until,
+		ClientDID:           did,
+	})
+	if err != nil {
+		h.attest(PredicateUnanswered, asked.Person, map[string]any{
+			"asked": "token store", "doing": "issue", "label": label, "error": err.Error(),
+		})
+		h.writeErrorWhole(w, r, http.StatusInternalServerError, governance.Say("the-yes-was-not-written"), shown{err})
+		return
+	}
+	h.attest(PredicateMinted, asked.Person, map[string]any{
+		"token": id, "label": label, "level": string(LevelRoot), "did": did, "approved_at": "laye",
+	})
+	h.logger.Infow("A key approved at laye was admitted on this node",
+		"by", asked.Person, "did", did, "label", label, "grant", id)
+	h.writeJSON(w, http.StatusOK, map[string]any{
+		"did":        did,
+		"token_type": strings.TrimSpace(signedScheme),
+		"expires_in": int(time.Until(*until) / time.Second),
+	})
 }
 
 // 「[Opus 5.6] noPeer is what laye is told of a peer this node has none of by that name. Asked of the node」
