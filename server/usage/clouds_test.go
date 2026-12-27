@@ -32,8 +32,8 @@ func cloudsStandingIn(t *testing.T, answers map[string]string) *[]*http.Request 
 		}
 		_, _ = w.Write([]byte(strings.ReplaceAll(answer, "HERE", "http://"+r.Host)))
 	}))
-	budgets, login, management, signs := awsBudgets, azureLogin, azureManagement, awsSigns
-	awsBudgets, azureLogin, azureManagement = served.URL, served.URL, served.URL
+	budgets, login, management, signs, prices := awsBudgets, azureLogin, azureManagement, awsSigns, azurePrices
+	awsBudgets, azureLogin, azureManagement, azurePrices = served.URL, served.URL, served.URL, served.URL
 	awsSigns = func(context.Context) (aws.CredentialsProvider, error) {
 		return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: "the-host", SecretAccessKey: "x"}, nil
@@ -41,7 +41,7 @@ func cloudsStandingIn(t *testing.T, answers map[string]string) *[]*http.Request 
 	}
 	t.Cleanup(func() {
 		served.Close()
-		awsBudgets, azureLogin, azureManagement, awsSigns = budgets, login, management, signs
+		awsBudgets, azureLogin, azureManagement, awsSigns, azurePrices = budgets, login, management, signs, prices
 	})
 	return asked
 }
