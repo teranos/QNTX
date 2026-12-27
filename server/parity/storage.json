@@ -587,7 +587,7 @@
     ]
   },
   {
-    "name": "usage_net_raised",
+    "name": "usage_network_raised",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
@@ -597,7 +597,7 @@
     ]
   },
   {
-    "name": "usage_net_said",
+    "name": "usage_network_said",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,
@@ -607,7 +607,7 @@
     ]
   },
   {
-    "name": "usage_net_told",
+    "name": "usage_network_told",
     "sqlite": true,
     "duckdb": false,
     "postgres": false,

@@ -104,7 +104,9 @@ type Usage struct {
 	awsSet bool
 
 	netMu sync.Mutex
-	net   map[string]netRead
+	// 「[Opus 5.6] The network of each machine Google ever named to this node, by project/id. Under netMu.」
+	netMachines map[string]string
+	net         map[string]netRead
 }
 
 // 「[Opus 5.6] New is the usage of node.」
