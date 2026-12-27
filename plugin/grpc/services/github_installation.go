@@ -92,7 +92,7 @@ func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs 
 	if !under.GetSuccess() && answeredWith == http.StatusNotFound {
 		// 「That is a renamed repo. Our software can't seemingly handle it when
 		// normal stuff like that happens」: GitHub follows an old name for a
-		// repository, and not for where the App is installed on it.
+		// 「[Opus 5.5] repository, and not for where the App is installed on it.」
 		now, renamed, err := s.renamedTo(ctx, owner, repo)
 		if err != nil {
 			return InstallationToken{}, errors.Wrapf(err, "GitHub found no installation for %s (%s), and whether it was renamed was not learned", key, under.GetError())
@@ -100,7 +100,7 @@ func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs 
 		if !renamed {
 			return InstallationToken{}, NoInstallation{Owner: owner, Repo: repo, Said: under.GetError()}
 		}
-		// What it is kept as says what it may do (#reading), under either name.
+		// 「[Opus 5.5] What it is kept as says what it may do (#reading), under either name.」
 		nowKey := now.owner + "/" + now.repo
 		token, err := s.repositoryToken(ctx, now.owner, now.repo, nowKey+strings.TrimPrefix(keptAs, key), permissions)
 		if err != nil {
@@ -138,10 +138,10 @@ func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs 
 
 type repositoryName struct{ owner, repo string }
 
-// renamedTo is what owner/repo is called now, asked as each installation of
-// the App, which GitHub answers under the name the repository has now. False
-// is no installation seeing a repository by another name: none by that name,
-// or one by that very name.
+// 「[Opus 5.5] renamedTo is what owner/repo is called now, asked as each installation of」
+// 「[Opus 5.5] the App, which GitHub answers under the name the repository has now. False」
+// 「[Opus 5.5] is no installation seeing a repository by another name: none by that name,」
+// 「[Opus 5.5] or one by that very name.」
 func (s *GitHubServer) renamedTo(ctx context.Context, owner, repo string) (repositoryName, bool, error) {
 	installed, err := s.ListInstallationsForTheAuthenticatedApp(ctx, &protocol.GitHubListInstallationsForTheAuthenticatedAppRequest{PerPage: 100})
 	if err != nil {
