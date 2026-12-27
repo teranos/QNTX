@@ -527,3 +527,47 @@ func TestAnExpiredTokenIsForgottenAndALiveOneIsKept(t *testing.T) {
 	_, found, _ = reopened.byHash("gone")
 	assert.False(t, found)
 }
+
+// "this kind of lasting never ending administration is causing lots of chaos and distress"
+func TestAKeySaidYesToLastsUntilItIsRevoked(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	record := &countingTokens{}
+	table, _, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+
+	soon, over := time.Now().Add(72*time.Hour), time.Now().Add(-time.Hour)
+	issue := func(hash, did string, until time.Time) string {
+		one := aToken(hash, did)
+		one.DID, one.ClientDID, one.ExpiresAt = did, did, &until
+		id, err := table.Issue(one)
+		require.NoError(t, err)
+		return id
+	}
+	issue(signedOnly("did:key:zK"), "did:key:zK", soon)
+	issue(signedOnly("did:key:zOver"), "did:key:zOver", over)
+	issue("a-bearer", "did:key:zBearer", soon)
+	taken := issue(signedOnly("did:key:zTaken"), "did:key:zTaken", soon)
+	require.NoError(t, table.Revoke(taken))
+
+	lasting, err := table.KeysLast(time.Now().UTC().UnixMilli())
+	require.NoError(t, err)
+	assert.Equal(t, 1, lasting)
+
+	reopened, _, err := OpenTokenTable(db, record)
+	require.NoError(t, err)
+	next := time.Now().Add(365 * 24 * time.Hour).UTC().UnixMilli()
+	usable := func(hash string) bool {
+		held, found, err := reopened.byHash(hash)
+		require.NoError(t, err)
+		require.True(t, found)
+		return held.Usable(next)
+	}
+	assert.True(t, usable(signedOnly("did:key:zK")), "a yes ran out by itself")
+	assert.False(t, usable(signedOnly("did:key:zOver")))
+	assert.False(t, usable("a-bearer"))
+	assert.False(t, usable(signedOnly("did:key:zTaken")), "a revoked key is let in again")
+
+	lasting, err = reopened.KeysLast(time.Now().UTC().UnixMilli())
+	require.NoError(t, err)
+	assert.Zero(t, lasting, "what lasts already is written again")
+}
