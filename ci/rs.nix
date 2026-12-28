@@ -253,8 +253,8 @@ in
       ];
     };
 
-    # Azure SQL backend, against a SQL Server in a container of its own that
-    # scripts/with-sqlserver.sh starts.
+    # 「[Opus 5.6] Azure SQL backend, against a SQL Server in a container of its own that」
+    # 「[Opus 5.6] scripts/with-sqlserver.sh starts.」
     ats-azuresql = {
       name = "Azure SQL Backend";
       runs-on = "ubuntu-latest";
