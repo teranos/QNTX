@@ -128,8 +128,8 @@ func TestNoGitCredentialWhereTheAppIsNotInstalled(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status)
 	assert.Contains(t, said["error"], "elsewhere/thing")
 	assert.Contains(t, said["error"], "Not Found")
-	// Whether it was renamed is asked of each installation, as that
-	// installation; none of them knows it, so nothing is handed to git.
+	// 「[Opus 5.5] Whether it was renamed is asked of each installation, as that」
+	// 「[Opus 5.5] installation; none of them knows it, so nothing is handed to git.」
 	routes := []string{}
 	for _, a := range *asked {
 		routes = append(routes, a.Route)
