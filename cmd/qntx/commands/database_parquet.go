@@ -409,7 +409,7 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		return fail(errors.Wrapf(err, "the landing file of %s could not read its send mark", name))
 	}
 	takenIn := storage.FileMark{Path: path + ".taken-in"}
-	waits, err := waitsForItsRecord(landing, record, takenIn)
+	waits, err := waitsForItsRecord(landing, record)
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not say whether it holds its record", name))
 	}

@@ -3,7 +3,6 @@
 package commands
 
 import (
-	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/internal/entra"
 	errors "github.com/teranos/sacred-error"
 )
@@ -34,16 +33,12 @@ type pausingRecord interface{ pauses() }
 
 // waitsForItsRecord says whether a namespace opens without reaching its record:
 // the record pauses, and the landing file is known to hold all of it.
-func waitsForItsRecord(landing *landed, record record, takenIn storage.Mark) (bool, error) {
+func waitsForItsRecord(landing *landed, record record) (bool, error) {
 	if _, pausing := record.(pausingRecord); !pausing {
 		return false, nil
 	}
 	held, err := landing.files.Read()
-	if err != nil || len(held) == 0 {
-		return false, err
-	}
-	_, marked, err := takenIn.Read()
-	return marked, err
+	return len(held) > 0, err
 }
 
 // tellsTheSender counts what the landing file holds past its send mark, and

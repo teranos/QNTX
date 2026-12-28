@@ -83,15 +83,19 @@ func TakeIn(first, record RawAttestationStore, mark Mark) (TakenIn, error) {
 		return done, errors.Wrap(err, "the operational db did not say whether it holds any attestation")
 	}
 	filter := ats.AttestationFilter{Limit: ats.EveryRow, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded()}
+	// "make sure QNTX can boot under a minute"
+	//
+	// 「[Opus 5.6] A start of q read the one file its own compaction had just written, 635 MB, for 34 s,」
+	// 「[Opus 5.6] and took in none of the 159 attestations it answered.」
+	//
+	// 「[Opus 5.6] The files held say so without the mark: they are written once a take-in is whole. A record」
+	// 「[Opus 5.6] that was empty then leaves no mark, and azns1 woke its database for one on its second open.」
+	if inFiles && holds && len(files) > 0 && done.News == 0 {
+		done.Since = since
+		return done, nil
+	}
 	if marked && holds {
 		done.Since = since
-		// "make sure QNTX can boot under a minute"
-		//
-		// 「[Opus 5.6] A start of q read the one file its own compaction had just written, 635 MB, for 34 s,」
-		// 「[Opus 5.6] and took in none of the 159 attestations it answered.」
-		if inFiles && done.News == 0 {
-			return done, nil
-		}
 		filter.TimeStart = types.BoundAt(since)
 	} else {
 		done.Whole = true
