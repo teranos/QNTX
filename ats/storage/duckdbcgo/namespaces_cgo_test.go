@@ -12,8 +12,8 @@ import (
 	"github.com/teranos/QNTX/ats/storage"
 )
 
-// A namespace of a kind this build does not know is listed with why its
-// ns.toml did not read, and the one beside it as it is.
+// 「[Opus 5.6] A namespace of a kind this build does not know is listed with why its」
+// 「[Opus 5.6] ns.toml did not read, and the one beside it as it is.」
 func TestANamespaceOfAKindNobodyKnowsIsListedBesideTheOthers(t *testing.T) {
 	at := t.TempDir()
 	store, err := NewNamespaceStore("file://" + at)
