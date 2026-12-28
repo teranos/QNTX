@@ -118,8 +118,8 @@ func (s *QNTXServer) namespacesList(ctx context.Context, _ sigil.Sent) (any, *pr
 }
 
 // namespaceMessage is a namespace as it is answered. One nobody wrote a
-// ns.toml for has no definition, and none is said; one whose ns.toml did not
-// read says why.
+// 「[Opus 5.6] ns.toml for has no definition, and none is said; one whose ns.toml did not」
+// 「[Opus 5.6] read says why.」
 func namespaceMessage(ns storage.Namespace) *protocol.Namespace {
 	answered := &protocol.Namespace{Name: ns.Name, Kinds: ns.Kinds}
 	if ns.Unread != nil {
