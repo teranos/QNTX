@@ -64,7 +64,7 @@ func (p *freshProvider) Search(context.Context, *protocol.VectorSearchRequest, .
 // again before vectors are added to it.
 func TestAReplacementProviderIsAskedToMakeTheIndexAgain(t *testing.T) {
 	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
-	index := &routedIndex{router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
+	index := &routedIndex{namespace: "default", router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
 		return router, "token", nil
 	}}
 
@@ -75,8 +75,8 @@ func TestAReplacementProviderIsAskedToMakeTheIndexAgain(t *testing.T) {
 	second := &freshProvider{made: map[string]bool{}}
 	router.SetService(second)
 	index.providerChanged()
-	require.NoError(t, index.Keep("m", 2, "a", []float32{1, 0}), "the new provider is asked to make embeddings.m")
-	assert.True(t, second.made["embeddings.m"])
+	require.NoError(t, index.Keep("m", 2, "a", []float32{1, 0}), "the new provider is asked to make embeddings.default.m")
+	assert.True(t, second.made["embeddings.default.m"])
 }
 
 // replacedMidCall is a provider replaced while its CreateIndex is answering.
@@ -94,7 +94,7 @@ func (p *replacedMidCall) CreateIndex(ctx context.Context, in *protocol.CreateIn
 // registered, is not taken as made for the new one.
 func TestAnIndexMadeByAProviderReplacedMidCallIsMadeAgain(t *testing.T) {
 	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
-	index := &routedIndex{router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
+	index := &routedIndex{namespace: "default", router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
 		return router, "token", nil
 	}}
 	second := &freshProvider{made: map[string]bool{}}
@@ -105,8 +105,8 @@ func TestAnIndexMadeByAProviderReplacedMidCallIsMadeAgain(t *testing.T) {
 	router.SetService(first)
 
 	_ = index.Keep("m", 2, "a", []float32{1, 0})
-	require.NoError(t, index.Keep("m", 2, "b", []float32{0, 1}), "the new provider is asked to make embeddings.m")
-	assert.True(t, second.made["embeddings.m"])
+	require.NoError(t, index.Keep("m", 2, "b", []float32{0, 1}), "the new provider is asked to make embeddings.default.m")
+	assert.True(t, second.made["embeddings.default.m"])
 }
 
 // What an index holds is answered through the router by the ids asked about,
@@ -133,4 +133,25 @@ func TestAnIndexSaysWhichIdsItHoldsAndAtWhatRevision(t *testing.T) {
 
 	_, err = router.Holds(ctx, &protocol.HoldsRequest{AuthToken: "wrong", Index: "said", Ids: []string{"prompt"}})
 	assert.Error(t, err, "a call with another token is refused")
+}
+
+// "a namespace remembers by meaning, in Qdrant."
+//
+// 「[Fable 5.2] The vectors of a namespace are kept in an index named for it, so what one」
+// 「[Fable 5.2] namespace keeps is not among what another finds.」
+func TestANamespaceKeepsItsVectorsInAnIndexNamedForIt(t *testing.T) {
+	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
+	provider := &freshProvider{made: map[string]bool{}}
+	router.SetService(provider)
+	reached := func() (*services.VectorSearchServer, string, *protocol.Refusal) { return router, "token", nil }
+	pond := &routedIndex{namespace: "Pond", router: reached}
+	reef := &routedIndex{namespace: "reef", router: reached}
+
+	require.NoError(t, pond.Keep("m", 2, "a", []float32{1, 0}))
+	require.NoError(t, reef.Keep("m", 2, "b", []float32{0, 1}))
+
+	assert.Contains(t, provider.held["embeddings.pond.m"], "a")
+	assert.Contains(t, provider.held["embeddings.reef.m"], "b")
+	assert.NotContains(t, provider.held["embeddings.pond.m"], "b")
+	assert.NotContains(t, provider.held, "embeddings.m", "a vector was kept in an index no namespace is named in")
 }

@@ -577,7 +577,16 @@ func (c *Client) searchSemantic(query string) ([]storage.RichSearchMatch, error)
 		return nil, errors.Wrapf(err, "semantic embedding serialization failed for query %q", query)
 	}
 
-	searchResults, err := c.server.embeddingStore.SemanticSearch(queryBlob, semanticSearchLimit, semanticSearchThreshold, nil, "")
+	// 「[Fable 5.2] The embeddings of the namespace this connection is in, as its rich」
+	// 「[Fable 5.2] fields are: "a namespace remembers by meaning, in Qdrant."」
+	u, err := c.universe()
+	if err != nil {
+		return nil, errors.Wrapf(err, "semantic search for %q reaches no namespace", query)
+	}
+	if u.Embeddings() == nil {
+		return nil, errors.Newf("%s has no embeddings of its own to be searched by meaning for %q", u.Name(), query)
+	}
+	searchResults, err := u.Embeddings().SemanticSearch(queryBlob, semanticSearchLimit, semanticSearchThreshold, nil, "")
 	if err != nil {
 		return nil, errors.Wrapf(err, "semantic vector search failed for query %q", query)
 	}
@@ -588,7 +597,7 @@ func (c *Client) searchSemantic(query string) ([]storage.RichSearchMatch, error)
 			continue
 		}
 
-		attestation, err := c.server.getAttestationByID(result.SourceID)
+		attestation, err := c.server.embeddingsHandler.AttestationIn(u.Store(), result.SourceID)
 		if errors.Is(err, storage.ErrNotFound) {
 			// The embedding index is ahead of the attestation store; the hit
 			// has nothing to show. Absent, not broken.

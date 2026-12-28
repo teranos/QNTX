@@ -100,6 +100,13 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	store, attested, err := h.in(r)
+	if err != nil {
+		h.Logger.Errorw("Semantic search reaches no namespace", "query", query, "error", err)
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+
 	startInference := time.Now()
 	queryResult, err := h.Service.GenerateEmbedding(query, "")
 	if err != nil {
@@ -118,7 +125,7 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	startSearch := time.Now()
-	searchResults, err := h.Store.SemanticSearch(queryBlob, limit, threshold, clusterID, "")
+	searchResults, err := store.SemanticSearch(queryBlob, limit, threshold, clusterID, "")
 	if err != nil {
 		h.Logger.Errorw("Failed to perform semantic search",
 			"query", query, "limit", limit, "threshold", threshold, "error", err)
@@ -145,7 +152,7 @@ func (h *Handler) HandleSemanticSearch(w http.ResponseWriter, r *http.Request) {
 	withheld := 0
 	for _, result := range searchResults {
 		if result.SourceType == "attestation" {
-			attestation, err := h.getAttestationByID(result.SourceID)
+			attestation, err := h.AttestationIn(attested, result.SourceID)
 			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}
@@ -207,6 +214,14 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 「[Fable 5.2] What is embedded on demand is embedded into the namespace asked in.」
+	store, attested, err := h.in(r)
+	if err != nil {
+		h.Logger.Errorw("Batch embedding reaches no namespace", "error", err)
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+
 	var req EmbeddingBatchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, governance.Say("invalid-request-body-2"), http.StatusBadRequest)
@@ -236,8 +251,8 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 	richFields := richStore.GetDiscoveredRichFields()
 
 	for _, attestationID := range req.AttestationIDs {
-		existing, err := h.Store.GetBySource("attestation", attestationID, "")
-		if err != nil {
+		existing, err := store.GetBySource("attestation", attestationID, "")
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			errorMessages = append(errorMessages, errors.Wrapf(err, "failed to check existing embedding for %s",
 				attestationID).Error())
 			failed++
@@ -250,7 +265,7 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		attestation, err := h.getAttestationByID(attestationID)
+		attestation, err := h.AttestationIn(attested, attestationID)
 		if errors.Is(err, storage.ErrNotFound) {
 			errorMessages = append(errorMessages, errors.Newf("attestation %s not found",
 				attestationID).Error())
@@ -303,7 +318,7 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(embeddingModels) > 0 {
-		if err := h.Store.BatchSaveAttestationEmbeddings(embeddingModels); err != nil {
+		if err := store.BatchSaveAttestationEmbeddings(embeddingModels); err != nil {
 			h.Logger.Errorw("Failed to batch save embeddings", "count", len(embeddingModels), "error", err)
 			failed += len(embeddingModels)
 			processed -= len(embeddingModels)
