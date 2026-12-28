@@ -265,7 +265,7 @@ type QNTXServer struct {
 	engines   map[string]*watcher.Engine
 	enginesMu sync.Mutex
 	// "a namespace remembers by meaning, in Qdrant."
-	// The memory of each namespace that has started, by name.
+	// 「[Fable 5.2] The memory of each namespace that has started, by name.」
 	memories   map[string]*memory
 	memoriesMu sync.Mutex
 	// 「[Opus 5.5] The standing observer each namespace registered as it started, so the one」
