@@ -111,6 +111,10 @@ func (c *Config) Validate() error {
 		}
 	}
 
+	if err := secretref.Validate(c.Usage.Cloudflare.TokenRef); err != nil {
+		return errors.Wrap(err, "usage.cloudflare.token is invalid")
+	}
+
 	// Plugin access tokens are references, never secrets. am.toml ships as a
 	// world-readable SSM String parameter, so a literal here is already leaked.
 	for i, entry := range c.Plugin.AccessToken {
