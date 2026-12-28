@@ -107,6 +107,8 @@ type Usage struct {
 
 	// 「[Opus 5.6] cloudflare is what Cloudflare last said, behind cloudsMu too.」
 	cloudflare *Cloudflare
+	// 「[Opus 5.6] cloudflareToken is WatchCloudflare's alone.」
+	cloudflareToken string
 
 	netMu sync.Mutex
 	net   map[string]netRead

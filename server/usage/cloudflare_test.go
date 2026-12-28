@@ -202,6 +202,24 @@ func TestCloudflareNotReadSaysWhyAndKeepsWhatItSaidToday(t *testing.T) {
 	assert.Contains(t, s.cloudflareNow().Why, "not authorized for that account")
 }
 
+// "this one costs money ?"
+func TestTheTokenIsReadOnceAndAgainOnceCloudflareRefuses(t *testing.T) {
+	t.Setenv("CLOUDFLARE_USAGE_TOKEN", "first")
+	answer := theClimb()
+	asked := cloudflareStandingIn(t, &answer)
+	s := onANode(t, nil)
+	reads := func(at5 string) string {
+		s.readCloudflare(t.Context(), aGarden, at(at5))
+		return strings.Fields((*asked)[len(*asked)-1])[1]
+	}
+	assert.Equal(t, "first", reads("2026-12-26T12:00:00Z"))
+	t.Setenv("CLOUDFLARE_USAGE_TOKEN", "second")
+	assert.Equal(t, "first", reads("2026-12-26T12:05:00Z"))
+	answer = `{"data":null,"errors":[{"message":"Authentication error"}]}`
+	assert.Equal(t, "first", reads("2026-12-26T12:10:00Z"))
+	assert.Equal(t, "second", reads("2026-12-26T12:15:00Z"))
+}
+
 func TestANodeThatNamesNoAccountSaysNothingOfCloudflare(t *testing.T) {
 	s := onANode(t, nil)
 	s.WatchCloudflare(am.UsageConfig{})

@@ -174,8 +174,9 @@ func (s *Usage) WatchCloudflare(of am.UsageConfig) {
 // 「[Opus 5.6] readCloudflare keeps what Cloudflare said, and tells ROOT of a limit today does not fit in. Not read, what it」
 // 「[Opus 5.6] said before stands with why, until its day is over.」
 func (s *Usage) readCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Time) {
-	said, err := askCloudflare(ctx, of, now)
+	said, err := s.askCloudflare(ctx, of, now)
 	if err != nil {
+		s.cloudflareToken = ""
 		s.logger.Named("usage").Errorw("What Cloudflare counted was not read for the Usage element", "error", err)
 	}
 	s.cloudsMu.Lock()
@@ -205,14 +206,20 @@ func (s *Usage) cloudflareNow() *Cloudflare {
 	return s.cloudflare
 }
 
-func askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Time) (Cloudflare, error) {
-	token, err := secretref.Resolve(ctx, of.TokenRef)
-	if err != nil {
-		return Cloudflare{}, errors.Wrap(err, "the token for Cloudflare was not read")
+func (s *Usage) askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Time) (Cloudflare, error) {
+	// "this one costs money ?"
+	// 「[Opus 5.6] AWS counts each time a secret is unlocked, so it is once, and again after a read that failed.」
+	if s.cloudflareToken == "" {
+		token, err := secretref.Resolve(ctx, of.TokenRef)
+		if err != nil {
+			return Cloudflare{}, errors.Wrap(err, "the token for Cloudflare was not read")
+		}
+		if token == "" {
+			return Cloudflare{}, errors.New("am.toml's [usage.cloudflare] names no token")
+		}
+		s.cloudflareToken = token
 	}
-	if token == "" {
-		return Cloudflare{}, errors.New("am.toml's [usage.cloudflare] names no token")
-	}
+	token := s.cloudflareToken
 	day := Began(Day, now)
 	asked, err := json.Marshal(map[string]any{"query": cloudflareAsks, "variables": map[string]string{
 		"account": of.Account,
