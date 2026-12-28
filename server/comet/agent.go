@@ -34,12 +34,16 @@ func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-n
 // AgentSand is the agent's sand besides ground's own controls: its declaration, and each pbt of its
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
 func AgentSand(home, url string) (map[string]string, error) {
-	sand, _, err := agentSand(home, url)
+	sand, _, err := agentSand(home, url, func() (map[string]string, map[string]string, error) {
+		node, _, err := nodeControls()
+		return node, nil, err
+	})
 	return sand, err
 }
 
-// 「[Opus 5.6] agentSand is AgentSand, and the repository its pbt are of, by what their names begin with.」
-func agentSand(home, url string) (sand, whose map[string]string, err error) {
+// 「[Opus 5.6] agentSand is AgentSand with the node's controls from node, and the repository each pbt is of, by」
+// 「[Opus 5.6] what their names begin with.」
+func agentSand(home, url string, node func() (sand, whose map[string]string, err error)) (sand, whose map[string]string, err error) {
 	sand = map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
 	controls := filepath.Join(AgentGrove(home), "controls")
 	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
@@ -56,15 +60,15 @@ func agentSand(home, url string) (sand, whose map[string]string, err error) {
 	whose = map[string]string{ofGrove: "sbvh-nl/grove"}
 	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
 	if len(sand) > 1 {
-		node, nodes, _, err := nodeControls()
+		nodes, from, err := node()
 		if err != nil {
 			return nil, nil, err
 		}
-		for begins, repo := range nodes {
-			whose[begins] = repo
-		}
-		for name, pbt := range node {
+		for name, pbt := range nodes {
 			sand[name] = pbt
+		}
+		for begins, repo := range from {
+			whose[begins] = repo
 		}
 	}
 	return sand, whose, nil
@@ -129,7 +133,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := b.nodeSand(ctx, builds, on, ground); err != nil {
 		return err
 	}
-	sand, whose, err := agentSand(home, url)
+	sand, whose, err := agentSand(home, url, nodeControlsWhose)
 	if err != nil {
 		return err
 	}

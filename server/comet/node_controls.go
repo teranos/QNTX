@@ -29,8 +29,9 @@ const nodeNamed = "qntx.pbt"
 // 「[Opus 5.6, Fable 5.2] sandsKept is how many commits of ground keep their sand: an agent stands on an older one until its next turn.」
 const sandsKept = 5
 
-// 「[Opus 5.6] takenFrom is the file beside the controls taken that says which repository they came from.」
-const takenFrom = ".taken-from"
+// 「[Opus 5.6] takenFrom is the file that says which repository the controls in dir came from. It is the node's」
+// 「[Opus 5.6] own, so it is beside dir and not in it: what is in dir is what the repository put there.」
+func takenFrom(dir string) string { return dir + ".from" }
 
 // 「[Opus 5.6, Fable 5.2] nodeControlsDir is where the node keeps the pbt it took last.」
 func nodeControlsDir() (string, error) {
@@ -43,29 +44,46 @@ func nodeControlsDir() (string, error) {
 
 // 「[Opus 5.6, Fable 5.2] nodeControls is each pbt the node took last, by the name it lands under in ground's controls/local;」
 // 「[Opus 5.6, Fable 5.2] taken is whether it took any repository's yet.」
-// 「[Opus 5.6] whose is the repository they came from, which is not the one the node names now where that one」
-// 「[Opus 5.6] did not come; none where they were taken before a node kept it.」
-func nodeControls() (sand, whose map[string]string, taken bool, err error) {
+func nodeControls() (sand map[string]string, taken bool, err error) {
+	controlsHeld.RLock()
+	defer controlsHeld.RUnlock()
+	return nodeControlsNow()
+}
+
+// 「[Opus 5.6] nodeControlsNow is nodeControls, for who holds controlsHeld.」
+func nodeControlsNow() (sand map[string]string, taken bool, err error) {
 	dir, err := nodeControlsDir()
 	if err != nil {
-		return nil, nil, false, err
+		return nil, false, err
+	}
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return map[string]string{}, false, nil
+	}
+	sand, err = controlsIn(dir)
+	return sand, true, err
+}
+
+// 「[Opus 5.6] nodeControlsWhose is nodeControls for a build, and the repository they came from, by what their」
+// 「[Opus 5.6] names begin with: not the one the node names now where that one did not come, and none where they」
+// 「[Opus 5.6] were taken before a node kept it. Only a build asks: a sand that stands is held whoever's it is.」
+func nodeControlsWhose() (sand, whose map[string]string, err error) {
+	dir, err := nodeControlsDir()
+	if err != nil {
+		return nil, nil, err
 	}
 	controlsHeld.RLock()
 	defer controlsHeld.RUnlock()
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		return map[string]string{}, nil, false, nil
+	if sand, _, err = nodeControlsNow(); err != nil {
+		return nil, nil, err
 	}
-	if sand, err = controlsIn(dir); err != nil {
-		return nil, nil, true, err
-	}
-	from, err := os.ReadFile(filepath.Join(dir, takenFrom))
+	from, err := os.ReadFile(takenFrom(dir))
 	if os.IsNotExist(err) {
-		return sand, nil, true, nil
+		return sand, nil, nil
 	}
 	if err != nil {
-		return nil, nil, true, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
+		return nil, nil, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
 	}
-	return sand, map[string]string{ofNode: string(from)}, true, nil
+	return sand, map[string]string{ofNode: string(from)}, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
@@ -111,6 +129,9 @@ func (b Builder) TakeControls(ctx context.Context) error {
 		return err
 	}
 	if !b.named() {
+		if err := os.RemoveAll(takenFrom(kept)); err != nil {
+			return errors.Wrapf(err, "whose the controls in %s were was not removed, and the node names no repository of controls", kept)
+		}
 		return errors.Wrapf(os.RemoveAll(kept), "the controls in %s were not removed, and the node names no repository of controls", kept)
 	}
 	builds, err := b.Node.BuildsDir()
@@ -132,18 +153,23 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	if err := os.MkdirAll(taken, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", taken)
 	}
-	if err := os.WriteFile(filepath.Join(taken, takenFrom), []byte(b.controlsRepo()), 0o644); err != nil {
-		return errors.Wrapf(err, "that the controls in %s are of %s was not written beside them", taken, b.Controls)
-	}
 	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", filepath.Dir(kept))
 	}
 	controlsHeld.Lock()
 	defer controlsHeld.Unlock()
+	// 「[Opus 5.6] Whose they are goes first and comes last: a taking that ends between leaves controls that are」
+	// 「[Opus 5.6] said to be nobody's, and never another's.」
+	if err := os.RemoveAll(takenFrom(kept)); err != nil {
+		return errors.Wrapf(err, "whose the controls taken before were was not cleared from beside %s", kept)
+	}
 	if err := os.RemoveAll(kept); err != nil {
 		return errors.Wrapf(err, "the controls taken before were not cleared from %s", kept)
 	}
-	return errors.Wrapf(os.Rename(taken, kept), "the controls of %s were not kept at %s", b.Controls, kept)
+	if err := os.Rename(taken, kept); err != nil {
+		return errors.Wrapf(err, "the controls of %s were not kept at %s", b.Controls, kept)
+	}
+	return errors.Wrapf(os.WriteFile(takenFrom(kept), []byte(b.controlsRepo()), 0o644), "that the controls in %s are of %s was not written beside them", kept, b.Controls)
 }
 
 // 「[Opus 5.6, Fable 5.2] standsOn is the commit of the ground the agent in home runs; an agent whose ground says none has none built.」
@@ -175,7 +201,7 @@ func (b Builder) NodeSandStands(home string) error {
 }
 
 func (b Builder) nodeSandStands(commit string) error {
-	sand, _, taken, err := nodeControls()
+	sand, taken, err := nodeControls()
 	if err != nil {
 		return err
 	}
@@ -213,7 +239,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	if !b.named() {
 		return nil
 	}
-	if _, _, taken, err := nodeControls(); err != nil {
+	if _, taken, err := nodeControls(); err != nil {
 		return err
 	} else if !taken {
 		if err := b.TakeControls(ctx); err != nil {
@@ -223,7 +249,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	if b.nodeSandStands(commit) == nil {
 		return nil
 	}
-	sand, whose, _, err := nodeControls()
+	sand, whose, err := nodeControlsWhose()
 	if err != nil {
 		return err
 	}
@@ -376,7 +402,7 @@ func (b Builder) TurnSand(home string) (string, error) {
 	if keptBy(own) == home {
 		return own, nil
 	}
-	sand, _, taken, err := nodeControls()
+	sand, taken, err := nodeControls()
 	if err != nil {
 		return "", err
 	}
