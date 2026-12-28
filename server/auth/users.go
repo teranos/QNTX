@@ -50,7 +50,7 @@ func (h *Handler) joinUser(route string, matched *SignedBinding, layeDID string)
 		return User{}, errors.Wrapf(err, "failed to read the User %q reaches", route)
 	}
 
-	if !found {
+	if !found || h.rootReachesOnlyADoor(route, u) {
 		u, err = h.reachRoot(route, func(u User) User { return withRoute(u, route, matched) })
 		if err != nil {
 			return User{}, errors.Wrapf(err, "failed to create the User %q reaches", route)
@@ -78,6 +78,15 @@ func (h *Handler) joinUser(route string, matched *SignedBinding, layeDID string)
 			"user", u.ID, "did", layeDID, "error", err)
 	}
 	return u, nil
+}
+
+// "and i could have my azure as another root identity"
+//
+// 「[Opus 5.6] rootReachesOnlyADoor is a route that is ROOT's and reaches a public registration:」
+// 「[Opus 5.6] the account registered at a door before it was listed. There is one ROOT User, and」
+// 「[Opus 5.6] the route joins it. The registration stays at its door.」
+func (h *Handler) rootReachesOnlyADoor(route string, reached User) bool {
+	return reached.Level == LevelPublicRegistration && h.levelOf(route) == LevelRoot
 }
 
 // userFor resolves the User a route reaches, for carrying into a session. A
@@ -136,7 +145,7 @@ func (h *Handler) userFromThePrimary(route string) (User, error) {
 		return User{}, errors.Wrapf(err, "failed to read the User %q reaches", route)
 	}
 	// An unlisted route reaches the User it already had, or none.
-	if found || h.levelOf(route) != LevelRoot {
+	if h.levelOf(route) != LevelRoot || (found && !h.rootReachesOnlyADoor(route, u)) {
 		return u, nil
 	}
 	return h.reachRoot(route, vouchedBy(h.loginAt, route))
