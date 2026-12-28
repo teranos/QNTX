@@ -142,3 +142,22 @@ func TestAProjectGoogleDoesNotCloseIsSaidNotToBeStopped(t *testing.T) {
 	code, said := pressNet(s, `{"project":"garden-123456","per_day":2000000}`)
 	assert.Equal(t, http.StatusBadGateway, code, said)
 }
+
+// 「[Opus 5.6] A node that began again and could not read Google starts nothing, also not at a press.」
+func TestAProjectThatIsNotReadIsLeftAsItIs(t *testing.T) {
+	netStandingIn(t, map[string]map[string]int64{netOut: {"2026-12-26T11:59:00Z": 40_000_000}})
+	s, now, _ := aNet(t)
+	garden := []string{"garden-123456"}
+	s.readNet(t.Context(), garden, now)
+	const stopped = "g TERMINATED here, h TERMINATED here, shed TERMINATED"
+	require.Equal(t, stopped, machinesNow())
+
+	s.net = map[string]netRead{}
+	at := googleMonitoring
+	googleMonitoring = "http://127.0.0.1:1"
+	defer func() { googleMonitoring = at }()
+	s.readNet(t.Context(), garden, now)
+	code, said := pressNet(s, `{"project":"garden-123456","per_day":2000000}`)
+	assert.Equal(t, http.StatusBadGateway, code, said)
+	assert.Equal(t, stopped, machinesNow())
+}

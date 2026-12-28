@@ -165,6 +165,13 @@ func (s *Usage) closeNet(ctx context.Context, project string, closed bool) error
 // 「[Opus 5.6] holdNet closes project when it sent its day and opens it when it did not, and keeps which it is, or why it」
 // 「[Opus 5.6] is not known.」
 func (s *Usage) holdNet(ctx context.Context, project string, now time.Time) error {
+	s.netMu.Lock()
+	was := s.net[project]
+	s.netMu.Unlock()
+	if was.ways == nil {
+		// 「[Opus 5.6] Not read is not nothing sent: a machine stopped for its day would be started.」
+		return errors.Newf("what %s sent is not read yet, and its machines are left as they are: %s", project, was.why)
+	}
 	net, _, err := s.netNow(ctx, project, now)
 	if err != nil {
 		return err
