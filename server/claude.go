@@ -16,10 +16,10 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/claudecode"
+	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/effort"
 	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
-	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -46,9 +46,13 @@ type rootAgent struct {
 	// (agent_door.go). Empty on a node with no gate to open one at.
 	door string
 	home string
-	// instructions is the file of what the node's own repository tells its
-	// Node Agent (am.toml, [agent.root] instructions). Empty when it names none.
+	// instructions is what the node tells its Node Agent (am.toml,
+	// [agent.root] instructions): a file by its absolute path, or a note in
+	// the vault by its place in it. Empty when it names none.
 	instructions string
+	// readNote reads a note of the vault as the node itself. Nil on a node
+	// that was given no way to.
+	readNote func(ctx context.Context, note string) (string, error)
 	// sessions is its session in each harness, by the harness's name.
 	sessions   map[string]*inHarness
 	sessionsMu sync.Mutex
@@ -217,18 +221,35 @@ func (a *rootAgent) isSaidToBe() string {
 // "we dont know what other people want to use QNTX for"
 // "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
 //
-// instructed is what the node's own file tells its Node Agent, read at every
-// turn so that what was written there last is what it is told. A file that
+// instructed is what the node's own file or note tells its Node Agent, read
+// at every turn so that what was written there last is what it is told. What
 // cannot be read is said to the agent, to say to whoever it answers.
+//
+// 「the copy on disk is a month old」: a note is read from the vault itself,
+// never from a copy of it.
 func (a *rootAgent) instructed() string {
 	if a.instructions == "" {
 		return ""
 	}
-	says, err := os.ReadFile(a.instructions)
+	says, err := a.instructionsSay()
 	if err != nil {
 		return " " + governance.Say("node-agent-instructions-unread", "file", a.instructions, "error", err.Error())
 	}
-	return "\n\n" + governance.Together("\n\n", governance.Say("node-agent-instructions", "file", a.instructions), strings.TrimSpace(string(says)))
+	return "\n\n" + governance.Together("\n\n", governance.Say("node-agent-instructions", "file", a.instructions), strings.TrimSpace(says))
+}
+
+// instructionsSay is what the file, or the note, says now.
+func (a *rootAgent) instructionsSay() (string, error) {
+	if filepath.IsAbs(a.instructions) {
+		says, err := os.ReadFile(a.instructions)
+		return string(says), err
+	}
+	if a.readNote == nil {
+		return "", errors.Newf("%s names a note, and this node reads no vault", a.instructions)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), noteAskWithin)
+	defer cancel()
+	return a.readNote(ctx, a.instructions)
 }
 
 // claudeHarness is the Node Agent in Claude Code.

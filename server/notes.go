@@ -10,6 +10,7 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "the thing i want is easy"
@@ -105,13 +106,48 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 	if caller == nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this asking carried no request"}
 	}
-	peer, served := s.groundsPeer()
-	if !served {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
-	}
 	admitted, gated := auth.AdmissionFrom(caller.Context())
 	if !gated {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this came through no gate"}
+	}
+	return s.notesOfPeer(caller.Context(), admitted, name, asked)
+}
+
+// nodesNote is what a note of the vault says, read as the node itself, at
+// ROOT: what the node tells its Node Agent, when am.toml names a note.
+func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error) {
+	admitted := auth.Admitted(auth.LevelRoot)
+	admitted.Identity = s.nodeActor()
+	asked := map[string]string{"path": note}
+	var held any
+	var refusal *protocol.Refusal
+	if answer, here := s.linkedAnswer(vaultSignumName, vaultNote); here {
+		held, refusal = answer(auth.WithAdmission(ctx, admitted), sigil.Sent(asked))
+	} else {
+		held, refusal = s.notesOfPeer(ctx, admitted, vaultNote, asked)
+	}
+	if refusal != nil {
+		return "", errors.Newf("the vault did not give %s: %s", note, refusal.GetSays())
+	}
+	written, err := json.Marshal(held)
+	if err != nil {
+		return "", errors.Wrapf(err, "what the vault gave for %s did not marshal", note)
+	}
+	var read struct {
+		Text *string `json:"text"`
+	}
+	if err := json.Unmarshal(written, &read); err != nil || read.Text == nil {
+		return "", errors.Newf("what the vault gave for %s is no note: %s", note, written)
+	}
+	return *read.Text, nil
+}
+
+// notesOfPeer is what the vault's sigil of that name answers on the node that
+// keeps it, asked as admitted.
+func (s *QNTXServer) notesOfPeer(ctx context.Context, admitted auth.Admission, name string, asked map[string]string) (any, *protocol.Refusal) {
+	peer, served := s.groundsPeer()
+	if !served {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
 	}
 	query := url.Values{}
 	for name, value := range asked {
@@ -119,7 +155,7 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 			query.Set(name, value)
 		}
 	}
-	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	answer := s.authHandler.AskPeerIn(ctx, admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
 	if answer.Err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
 	}

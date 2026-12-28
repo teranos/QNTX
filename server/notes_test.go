@@ -149,3 +149,55 @@ func TestTheNodeThatKeepsTheVaultAnswersNotesToo(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"/note"`)
 }
+
+// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+//
+// 「the copy on disk is a month old」: a note am.toml names is read from the
+// vault at every turn, as the node itself, so what was written in it last is
+// what the Node Agent is told; a note not read is said, not passed over.
+func TestTheNodeAgentIsToldWhatItsNoteSaysNow(t *testing.T) {
+	says := "Answer in Dutch."
+	asked := []*url.URL{}
+	k := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL)
+		assert.Contains(t, r.Header.Get("Authorization"), "Signed ", "K was not asked as the node")
+		if says == "" {
+			refusal := &protocol.Refusal{Why: sigil.NotFound, Param: "path", Says: "the vault syncbvh has no note sbvh-nl/q.sbvh.nl/NODE-AGENT.md"}
+			writeRefusal(w, "note", refusal, sigil.Status(refusal))
+			return
+		}
+		_, _ = w.Write([]byte(`{"path":"sbvh-nl/q.sbvh.nl/NODE-AGENT.md","text":"` + says + `\n","modified":"2026-11-30T15:22:28Z"}`))
+	}))
+	t.Cleanup(k.Close)
+	key := ed25519.NewKeyFromSeed(append(make([]byte, ed25519.SeedSize-1), 43))
+	namedNode(t)
+	srv, _ := pluginServingServer(t, "fake")
+	keyedNode(srv)
+	require.NoError(t, srv.authHandler.DeclarePeer("K", access.EncodeDIDKey(key.Public().(ed25519.PublicKey)), []string{groundNamespace}, k.URL, k.URL))
+
+	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "sbvh-nl/q.sbvh.nl/NODE-AGENT.md", readNote: srv.nodesNote}
+	assert.Contains(t, agent.isSaidToBe(), "Answer in Dutch.")
+	assert.Contains(t, agent.isSaidToBe(), "from sbvh-nl/q.sbvh.nl/NODE-AGENT.md:")
+
+	says = "Answer in Frisian."
+	told := agent.isSaidToBe()
+	assert.Contains(t, told, "Answer in Frisian.")
+	assert.NotContains(t, told, "Answer in Dutch.", "what the note said before is still told")
+
+	says = ""
+	told = agent.isSaidToBe()
+	assert.Contains(t, told, "could not be read")
+	assert.Contains(t, told, "has no note sbvh-nl/q.sbvh.nl/NODE-AGENT.md")
+
+	require.NotEmpty(t, asked)
+	assert.Equal(t, vaultPath+vaultNote, asked[0].Path)
+	assert.Equal(t, url.Values{"path": {"sbvh-nl/q.sbvh.nl/NODE-AGENT.md"}}, asked[0].Query())
+}
+
+// A note named where no vault is read is said, not passed over.
+func TestANoteNamedWithNoVaultIsSaid(t *testing.T) {
+	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "sbvh-nl/q.sbvh.nl/NODE-AGENT.md"}
+	told := agent.isSaidToBe()
+	assert.Contains(t, told, "could not be read")
+	assert.Contains(t, told, "reads no vault")
+}
