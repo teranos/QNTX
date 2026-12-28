@@ -173,10 +173,10 @@ in
           '';
         }
 
-        # The tests beside the crate's code, as the Makefile's test-parquet runs
-        # them, and what holds DuckDB to AttestationStore's contract
-        # (ats::storage::conformance). Without a step of their own nothing in CI
-        # would run either.
+        # 「[Opus 5.6] The tests beside the crate's code, as the Makefile's test-parquet runs」
+        # 「[Opus 5.6] them, and what holds DuckDB to AttestationStore's contract」
+        # 「[Opus 5.6] (ats::storage::conformance). Without a step of their own nothing in CI」
+        # 「[Opus 5.6] would run either.」
         {
           name = "Test ats-duckdb, and against AttestationStore's contract";
           run = "nix develop --command cargo test --package ats-duckdb --lib --test conformance";
