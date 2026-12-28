@@ -41,9 +41,9 @@ func (s *QNTXServer) SetupPluginEmbeddingService(client protocol.EmbeddingServic
 	}
 
 	// "a namespace remembers by meaning, in Qdrant."
-	// What is attested in a namespace is embedded into that namespace: each
-	// one that has started gets its own observer, and one that starts later
-	// gets its own as it does (rememberIn).
+	// 「[Fable 5.2] What is attested in a namespace is embedded into that namespace: each」
+	// 「[Fable 5.2] one that has started gets its own observer, and one that starts later」
+	// 「[Fable 5.2] gets its own as it does (rememberIn).」
 	for _, here := range s.allMemories() {
 		s.embedIn(here)
 	}
