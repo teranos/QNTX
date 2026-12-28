@@ -62,7 +62,7 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 		if err != nil {
 			s.logger.Named("usage").Errorw("What a cloud costs was not read for the Usage element", "cloud", cloud, "error", err)
 			said = s.clouds[cloud]
-			said.Why = err.Error()
+			said.Why, said.unsure = err.Error(), true
 		}
 		if s.clouds == nil {
 			s.clouds = map[string]Cloud{}
@@ -95,10 +95,10 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 		keep("AWS", said, err)
 	}
 	if of.Azure.Subscription != "" {
-		said, days, err := s.usageAzure(ctx, of.Azure, now)
+		said, days, paid, err := s.usageAzure(ctx, of.Azure, now)
 		if err == nil {
 			s.cloudsMu.Lock()
-			s.azureDays = days
+			s.azureDays, s.azurePaid = days, paid
 			s.cloudsMu.Unlock()
 		}
 		keep("Azure", said, err)
@@ -112,19 +112,19 @@ func (s *Usage) cloudsNow(ctx context.Context, now time.Time) map[string]Cloud {
 	for name, said := range s.clouds {
 		clouds[name] = said
 	}
-	days, awsDays, awsAt := s.azureDays, s.awsDays, s.awsAt
+	days, paid, awsDays, awsAt := s.azureDays, s.azurePaid, s.awsDays, s.awsAt
 	s.cloudsMu.Unlock()
 	if azure, named := clouds["Azure"]; named {
-		if err := s.azureInto(ctx, &azure, days, now); err != nil {
+		if err := s.azureInto(ctx, &azure, days, paid, now); err != nil {
 			s.logger.Named("usage").Errorw("The max at Azure was not read for the Usage element", "error", err)
-			azure.Why = err.Error()
+			azure.Why, azure.unsure = err.Error(), true
 		}
 		clouds["Azure"] = azure
 	}
 	if said, named := clouds["AWS"]; named {
 		if err := s.awsInto(ctx, &said, awsDays, awsAt, now); err != nil {
 			s.logger.Named("usage").Errorw("The max at AWS was not read for the Usage element", "error", err)
-			said.Why = err.Error()
+			said.Why, said.unsure = err.Error(), true
 		}
 		clouds["AWS"] = said
 	}
@@ -234,10 +234,11 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 // "i know i wont be paying a dime to Azure"
 // 「[Fable 5.2] usageAzure is what Azure says of the subscription: each day's charges in dollars, whoever pays them, the credit they」
 // 「[Fable 5.2] come out of while one stands, each resource group's part, and what was free. What is not read of the last three is said in Why.」
-func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time.Time) (Cloud, map[time.Time]float64, error) {
+// 「[Opus 5.6] paid is what of each day the credit paid.」
+func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time.Time) (said Cloud, days, paid map[time.Time]float64, err error) {
 	token, err := s.azureToken(ctx, of)
 	if err != nil {
-		return Cloud{}, nil, err
+		return Cloud{}, nil, nil, err
 	}
 	at := azureManagement + "/subscriptions/" + url.PathEscape(of.Subscription)
 	ask := func(at string, out any) error {
@@ -252,9 +253,9 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 		Name string `json:"displayName"`
 	}
 	if err := ask(at+"?api-version=2022-12-01", &subscription); err != nil {
-		return Cloud{}, nil, errors.Wrapf(err, "the subscription %s was not read", of.Subscription)
+		return Cloud{}, nil, nil, errors.Wrapf(err, "the subscription %s was not read", of.Subscription)
 	}
-	said := Cloud{Name: subscription.Name, Until: usageNextMonth(now).Format(time.RFC3339), Currency: "USD"}
+	said = Cloud{Name: subscription.Name, Until: usageNextMonth(now).Format(time.RFC3339), Currency: "USD"}
 	var why []string
 	notRead := func(err error, what string) {
 		s.logger.Named("usage").Errorw(what, "error", err)
@@ -262,14 +263,18 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 	}
 	// 「[Fable 5.2] A group's part is counted since the credit began, and since the month began where no credit stands.」
 	since, parts := azureSince(now), Began(Month, now)
-	credit, began, err := azureCredit(ask, at, now)
+	credit, began, lots, err := azureCredit(ask, at, since, now)
 	if err != nil {
 		notRead(err, "The credit at Azure was not read for the Usage element")
+		said.unsure = true
 	}
 	if credit != nil {
 		said.Credit, parts = credit, began
-		if began.Before(since) {
-			since = began
+	}
+	// 「[Opus 5.6] What a lot paid before says when it was used up.」
+	for _, lot := range lots {
+		if lot.began.Before(since) {
+			since = lot.began.UTC()
 		}
 	}
 	var charges []azureCharge
@@ -283,27 +288,27 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 			Next string `json:"nextLink"`
 		}
 		if err := ask(next, &page); err != nil {
-			return Cloud{}, nil, errors.Wrapf(err, "the charges of %s were not read", of.Subscription)
+			return Cloud{}, nil, nil, errors.Wrapf(err, "the charges of %s were not read", of.Subscription)
 		}
 		for _, one := range page.Value {
 			charges = append(charges, one.Properties)
 		}
 		next = page.Next
 		if next != "" && !strings.HasPrefix(next, azureManagement+"/") {
-			return Cloud{}, nil, errors.Newf("Azure's next page of charges is at %s, which is not Azure's", next)
+			return Cloud{}, nil, nil, errors.Newf("Azure's next page of charges is at %s, which is not Azure's", next)
 		}
 	}
-	days := map[time.Time]float64{}
+	days = map[time.Time]float64{}
 	for _, one := range charges {
 		dollars, err := one.dollars()
 		if err != nil {
-			return Cloud{}, nil, err
+			return Cloud{}, nil, nil, err
 		}
 		days[one.Date.UTC().Truncate(24*time.Hour)] += dollars
 	}
 	projects, free, last, err := azureParts(charges, parts, now)
 	if err != nil {
-		return Cloud{}, nil, err
+		return Cloud{}, nil, nil, err
 	}
 	said.Projects = projects
 	said.Free, err = s.azureFreeWorth(ctx, free, last, now)
@@ -311,7 +316,7 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 		notRead(err, "What was free at Azure was not priced for the Usage element")
 	}
 	said.Why = strings.Join(why, "; ")
-	return said, days, nil
+	return said, days, azurePaid(days, lots), nil
 }
 
 // 「[Opus 5.6] azureToken is the node at Azure: its identity token traded at the tenant that trusts its issuer.」

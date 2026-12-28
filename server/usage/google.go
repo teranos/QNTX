@@ -204,6 +204,8 @@ type Cloud struct {
 	// 「[Fable 5.2] Credit is what the cloud gave to spend, while it stands; Free is what it did not charge for.」
 	Credit *Credit `json:"credit,omitempty"`
 	Free   *Free   `json:"free,omitempty"`
+	// 「[Opus 5.6] unsure is that Why is said of the amounts: they are those of an earlier reading, or not all there.」
+	unsure bool
 }
 
 type CloudProject struct {
