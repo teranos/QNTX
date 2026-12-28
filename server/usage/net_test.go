@@ -20,7 +20,12 @@ import (
 func netStandingIn(t *testing.T, said map[string]map[string]int64) *[]*http.Request {
 	t.Helper()
 	asked := &[]*http.Request{}
+	closing := computeStandingIn(t)
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/compute/") {
+			closing.ServeHTTP(w, r)
+			return
+		}
 		*asked = append(*asked, r)
 		if !strings.Contains(r.URL.Path, "garden-123456") {
 			w.WriteHeader(http.StatusForbidden)
@@ -40,9 +45,9 @@ func netStandingIn(t *testing.T, said map[string]map[string]int64) *[]*http.Requ
 		}
 		_, _ = w.Write([]byte(`{}`))
 	}))
-	at := googleMonitoring
-	googleMonitoring = served.URL
-	t.Cleanup(func() { served.Close(); googleMonitoring = at })
+	at, compute, looks := googleMonitoring, googleCompute, netLooksEvery
+	googleMonitoring, googleCompute, netLooksEvery = served.URL, served.URL, time.Millisecond
+	t.Cleanup(func() { served.Close(); googleMonitoring, googleCompute, netLooksEvery = at, compute, looks })
 	return asked
 }
 

@@ -111,7 +111,9 @@ type Usage struct {
 	cloudflareToken string
 
 	netMu sync.Mutex
-	net   map[string]netRead
+	// 「[Opus 5.6] netClosing is held while a project is closed or opened, so that a press and a reading do not cross.」
+	netClosing sync.Mutex
+	net        map[string]netRead
 }
 
 // 「[Opus 5.6] New is the usage of node.」

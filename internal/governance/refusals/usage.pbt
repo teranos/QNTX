@@ -1,4 +1,9 @@
 control {
+  name: "the-press-was-kept-and-google-does-not"
+  msg: "the press was kept, and ${project} at Google is not as it says"
+}
+
+control {
   name: "the-press-was-kept-and-what-stands"
   msg: "the press was kept, and what stands now was not read"
 }
