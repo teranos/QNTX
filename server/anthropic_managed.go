@@ -19,6 +19,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
@@ -63,18 +64,11 @@ func (s *QNTXServer) anthropicClient(kept anthropicKept) (anthropic.Client, erro
 
 // managedIsSaidToBe is what an element's agent at Anthropic is told it is.
 func managedIsSaidToBe(a *rootAgent) string {
-	if story := storyOf(a.element); story != "" {
-		return "You run at Anthropic, in a container of your own, not on the machine the node runs on. Your DID is " + a.did + ". " +
-			"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token. " + elementsAware(a.element)
+	is := governance.Say("element-agent-at-anthropic", "element", a.element, "did", a.did, "mcp", nodeAgentMCP)
+	if storyOf(a.element) != "" {
+		is = governance.Say("story-agent-at-anthropic", "did", a.did, "mcp", nodeAgentMCP)
 	}
-	return "You are the element " + a.element + " of a QNTX node's page, as ROOT speaks to it: one element, one conversation, continued every time ROOT shakes the phone with you on screen. " +
-		"ROOT says what they see; what you do about it is the prompt. " +
-		"You run at Anthropic, in a container of your own, not on the machine the node runs on. " +
-		"Your DID is " + a.did + ". " +
-		"The node's sigils are the tools of the MCP server named " + nodeAgentMCP + ", which you reach with your own token. " +
-		"What ROOT has said about you is quoted in your source's comments, and in the commit messages of github.com/teranos/QNTX-Web and github.com/teranos/QNTX that touch your files: " +
-		"ROOT's words are the quoted lines, and a commit's session: line names the conversation they were said in. " +
-		elementsAware(a.element)
+	return governance.Together(" ", is, elementsAware(a.element))
 }
 
 // runManaged says said to the element's agent at Anthropic, and reads its answer
@@ -240,16 +234,16 @@ type shaken struct {
 
 // content is what is said to an agent at Anthropic: the words, and the screenshot itself, since a path
 // on the node is nothing it can open. With no screenshot, it is what the harness was told.
-func (s shaken) content(told string) ([]anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion, error) {
+func (s shaken) content(says string) ([]anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion, error) {
 	if s.screenshot == "" {
-		return []anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion{{OfText: &anthropic.BetaManagedAgentsTextBlockParam{Text: told}}}, nil
+		return []anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion{{OfText: &anthropic.BetaManagedAgentsTextBlockParam{Text: says}}}, nil
 	}
 	picture, err := os.ReadFile(s.screenshot)
 	if err != nil {
 		return nil, errors.Wrapf(err, "the screenshot of element %s at %s did not read", s.element, s.screenshot)
 	}
 	return []anthropic.BetaManagedAgentsUserMessageEventParamsContentUnion{
-		{OfText: &anthropic.BetaManagedAgentsTextBlockParam{Text: s.says + "\n\nThe screenshot of element " + s.element + " is with this message."}},
+		{OfText: &anthropic.BetaManagedAgentsTextBlockParam{Text: governance.Together("\n\n", s.says, governance.Say("picture-at-anthropic", "element", s.element))}},
 		{OfImage: &anthropic.BetaManagedAgentsImageBlockParam{Source: anthropic.BetaManagedAgentsImageBlockSourceUnionParam{
 			OfBase64: &anthropic.BetaManagedAgentsBase64ImageSourceParam{Data: base64.StdEncoding.EncodeToString(picture), MediaType: http.DetectContentType(picture)},
 		}}},
@@ -406,7 +400,7 @@ func (s *QNTXServer) managedElement(ctx context.Context, client anthropic.Client
 	if held.Memory == "" {
 		memory, err := client.Beta.MemoryStores.New(ctx, anthropic.BetaMemoryStoreNewParams{
 			Name:        "qntx-element-" + agent.element,
-			Description: anthropic.String("What you, the element " + agent.element + ", learned in your conversations with ROOT, kept for every conversation after."),
+			Description: anthropic.String(governance.Say("element-memory", "element", agent.element)),
 		})
 		if err != nil {
 			return managedOf{}, errors.Wrapf(err, "no Memory was made at Anthropic for the element %s", agent.element)

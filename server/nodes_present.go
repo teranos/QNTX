@@ -41,7 +41,9 @@ type nodePresence struct {
 type presentDIDs struct {
 	mu   sync.Mutex
 	dids map[string]bool
-	at   time.Time
+	// 「[Fable 5.2] names is the node each did was present as, at that read.」
+	names map[string]string
+	at    time.Time
 }
 
 // 「[Opus 5.5] known says whether did was present at a read within presenceTTL; known is」
@@ -57,15 +59,31 @@ func (p *presentDIDs) known(did string, now time.Time) (present, known bool) {
 
 func (p *presentDIDs) read(held map[string][]byte, now time.Time) {
 	dids := make(map[string]bool, len(held))
-	for _, value := range held {
+	names := make(map[string]string, len(held))
+	for name, value := range held {
 		var said nodePresence
 		if json.Unmarshal(value, &said) == nil && said.DID != "" {
 			dids[said.DID] = true
+			names[said.DID] = name
 		}
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.dids, p.at = dids, now
+	p.dids, p.names, p.at = dids, names, now
+}
+
+// "A new machine should not need this by hand."
+//
+// 「[Fable 5.2] nodeOf is the node did was present as at a read within presenceTTL, and whether」
+// 「[Fable 5.2] it was present as one.」
+func (p *presentDIDs) nodeOf(did string, now time.Time) (string, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.names == nil || now.Sub(p.at) > presenceTTL {
+		return "", false
+	}
+	name, present := p.names[did]
+	return name, present && name != ""
 }
 
 // 「[Opus 5.5] keepPresent holds this node present while it runs, and reads who else is,」

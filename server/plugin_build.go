@@ -710,15 +710,18 @@ func buildFailureMail(b pluginBuild, revs []string, failed error) services.NodeM
 
 // mailBuildFailure mails ROOT that b did not build, and says so when it cannot.
 func (s *QNTXServer) mailBuildFailure(ctx context.Context, b pluginBuild, revs []string, failed error, logger *zap.SugaredLogger) {
+	// 「[Opus 5.6] The log says it whatever becomes of the mail. On t (2026-12-24) it held why a mail was」
+	// 「[Opus 5.6] not sent, and not why the plugin the mail was about did not build.」
+	logger.Errorw("A plugin did not build", "plugin", b.name, "revs", revs, "error", failed)
 	// A node with no login keeps no Users, and says so here.
 	root, found, err := s.authHandler.RootUser()
 	if err != nil || !found {
-		logger.Errorw("A plugin did not build and there is no ROOT User to mail", "plugin", b.name, "error", err)
+		logger.Errorw("There is no ROOT User to mail that a plugin did not build", "plugin", b.name, "error", err)
 		return
 	}
 	messageID, attestationID, err := s.nodeMailer.SendAsNode(ctx, root.ID, buildFailureMail(b, revs, failed))
 	if err != nil {
-		logger.Errorw("A plugin did not build and the mail saying so was not sent", "plugin", b.name, "error", err)
+		logger.Errorw("The mail that a plugin did not build was not sent", "plugin", b.name, "error", err)
 		return
 	}
 	logger.Infow("Mailed ROOT that a plugin did not build", "plugin", b.name, "message_id", messageID, "attestation", attestationID)

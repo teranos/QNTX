@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/pulse/schedule"
 )
@@ -45,7 +46,7 @@ func (s *QNTXServer) HandleJobExecutions(w http.ResponseWriter, r *http.Request,
 			schedule.ExecutionStatusFailed:    true,
 		}
 		if !validStatuses[statusFilter] {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid status: %s", statusFilter))
+			writeError(w, http.StatusBadRequest, governance.Say("invalid-status", "status-filter", fmt.Sprintf("%s", statusFilter)))
 			return
 		}
 	}
@@ -57,7 +58,7 @@ func (s *QNTXServer) HandleJobExecutions(w http.ResponseWriter, r *http.Request,
 	queryDur := time.Since(t0)
 
 	if err != nil {
-		writeWrappedError(w, s.logger, err, fmt.Sprintf("failed to list executions for job %s", jobID), http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-executions-for-job", "job-id", fmt.Sprintf("%s", jobID)), http.StatusInternalServerError)
 		return
 	}
 
@@ -89,7 +90,7 @@ func (s *QNTXServer) HandlePulseExecution(w http.ResponseWriter, r *http.Request
 	// Extract execution ID from path
 	parts := extractPathParts(r.URL.Path, "/api/pulse/executions/")
 	if len(parts) == 0 {
-		writeError(w, http.StatusBadRequest, "Invalid path format")
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-path-format"))
 		return
 	}
 	executionID := parts[0]
@@ -108,7 +109,7 @@ func (s *QNTXServer) HandlePulseExecution(w http.ResponseWriter, r *http.Request
 	// Handle logs request
 	if isLogsRequest {
 		if execution.Logs == nil || *execution.Logs == "" {
-			writeError(w, http.StatusNotFound, "No logs available")
+			writeError(w, http.StatusNotFound, governance.Say("no-logs-available"))
 			return
 		}
 

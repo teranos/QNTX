@@ -13,6 +13,7 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -122,7 +123,8 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 		fromDID = spokenBy(call.request)
 	}
 	if byNoPerson || connector && e.s.layeOrigin() != "" {
-		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: e.s.calledBy(fromDID), Says: says, Context: ec.ContextID}
+		from := e.s.whoSpeaks(call.request, fromDID)
+		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: from, Says: says, Context: ec.ContextID}
 		// 「[Opus 5.5] An element's agent that took a name is the node's, as the Node Agent is:」
 		// 「[Opus 5.5] laye keeps what waits for it on ROOT's row and hands it back to the node.」
 		// 「[Opus 5.5] Kept on nobody's row, what was said to Loam (chat:node) was not delivered:」
@@ -132,17 +134,17 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 		}
 		said, err := e.s.collectSaid(ctx,
 			collectedFor{DID: ta.did, Called: ta.called, Tenant: ta.called},
-			collectedSaid{From: e.s.calledBy(fromDID), FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
+			collectedSaid{From: from, FromDID: fromDID, Says: says, At: time.Now(), Task: string(id)},
 			atLaye)
 		if err != nil {
-			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "it was not collected for "+ta.called+", and was not said: "+err.Error())), nil)
+			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, governance.Say("it-was-not-collected-for-and-was", "called", ta.called, "error", err.Error()))), nil)
 			return
 		}
 		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateInputRequired, failedWhy(id, ec.ContextID, said)), nil)
 		return
 	}
 	if e.s.news == nil {
-		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, "this node keeps no status row to leave it on")), nil)
+		yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, governance.Say("this-node-keeps-no-status-row-to"))), nil)
 		return
 	}
 	// "A SESSION THATS SENDING TO ANOTHER SESSION BY NAME IS TOLD ABOUT THE MESSAGE BEING RECEIVED OR NOT"
@@ -154,7 +156,7 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	// was said, and the Task had already ended as not received.
 	received, taken := make(chan struct{}), make(chan struct{})
 	var once, onceTaken sync.Once
-	e.s.leaveForAName(ta, string(id), spokenBy(call.request), says, func(by auth.Admission) {
+	e.s.leaveForAName(ta, string(id), e.s.whoSpeaks(call.request, spokenBy(call.request)), says, func(by auth.Admission) {
 		if did, refusal := itsOwnDID(by); refusal == nil && did == ta.did {
 			once.Do(func() { close(received) })
 			return
@@ -198,9 +200,9 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 				return
 			}
 		case <-hold.C:
-			why := "it was on the status row for " + toldWithin.String() + ", and nothing says " + ta.called + " received it"
+			why := governance.Say("it-was-on-the-status-row-for", "told-within", toldWithin.String(), "called", ta.called)
 			if wasTaken {
-				why = "a ground took it off the status row, and nothing says " + ta.called + " received it within " + receivedWithin.String()
+				why = governance.Say("a-ground-took-it-off-the-status", "called", ta.called, "received-within", receivedWithin.String())
 			}
 			yield(a2asdk.NewStatusUpdateEvent(ec, a2asdk.TaskStateFailed, failedWhy(id, ec.ContextID, why)), nil)
 			return
@@ -208,15 +210,9 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	}
 }
 
-// leaveForAName leaves what by said to the named agent on the status row, as
+// 「[Opus 5.6] leaveForAName leaves what from said to the named agent on the status row, as」
 // news for the person its key speaks for: the row their ug polls.
-func (s *QNTXServer) leaveForAName(ta taskAgent, id, by, says string, whole func(auth.Admission)) {
-	from := by
-	if names, err := s.agentNames(); err == nil {
-		if at := slices.IndexFunc(names, func(kept agentName) bool { return kept.did == by }); at >= 0 {
-			from = names[at].name
-		}
-	}
+func (s *QNTXServer) leaveForAName(ta taskAgent, id, from, says string, whole func(auth.Admission)) {
 	addressee := ta.did
 	if s.authHandler != nil {
 		if who, speaksFor := s.authHandler.MintedBy(ta.did); speaksFor {
@@ -242,19 +238,19 @@ func (s *QNTXServer) leaveForAName(ta taskAgent, id, by, says string, whole func
 func (s *QNTXServer) ownClient(ctx context.Context, tenant string) (*a2aclient.Client, string, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "an agent of this node is spoken to as whoever asks, and this came through no gate"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("an-agent-of-this-node-is-spoken")}
 	}
 	if s.a2aOwn == nil || s.served == nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "this node serves no A2A to speak to " + tenant + " through"}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-serves-no-a2a-to-speak", "tenant", tenant)}
 	}
 	if !s.reachesTheRow(admitted, a2aPrefix) {
-		return nil, "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "tenant", Says: "an agent of this node is reached at " + a2aPrefix + ", which is not yours"}
+		return nil, "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "tenant", Says: governance.Say("an-agent-of-this-node-is-reached", "a2a-prefix", a2aPrefix)}
 	}
 	client, err := a2aclient.NewFromEndpoints(ctx,
 		[]*a2asdk.AgentInterface{{URL: "http://node" + strings.TrimSuffix(a2aPrefix, "/"), ProtocolBinding: a2asdk.TransportProtocolHTTPJSON, ProtocolVersion: a2asdk.Version, Tenant: tenant}},
 		a2aclient.WithRESTTransport(&http.Client{Transport: askedInProcess{serve: s.a2aOwn, as: admitted}}))
 	if err != nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: "no A2A client speaks to " + tenant + " on this node: " + err.Error()}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-a2a-client-speaks-to-on-this", "tenant", tenant, "error", err.Error())}
 	}
 	return client, tenant, nil
 }
@@ -347,13 +343,13 @@ func (b leftWhenClosed) Close() error {
 // refused (ContentTypeNotSupportedError).
 func textSaidIn(message *a2asdk.Message) (string, error) {
 	if message == nil {
-		return "", a2aRefusal(a2asdk.ErrInvalidParams, "a SendMessageRequest carries a message")
+		return "", a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("a-sendmessagerequest-carries-a-message"))
 	}
 	texts := make([]string, 0, len(message.Parts))
 	for i, part := range message.Parts {
 		text, isText := part.Content.(a2asdk.Text)
 		if !isText {
-			return "", a2aRefusal(a2asdk.ErrUnsupportedContentType, "part "+strconv.Itoa(i)+" carries no text, and what is said to a name is "+textPlain)
+			return "", a2aRefusal(a2asdk.ErrUnsupportedContentType, governance.Say("part-carries-no-text-and-what-is", "i", strconv.Itoa(i), "text-plain", textPlain))
 		}
 		texts = append(texts, string(text))
 	}

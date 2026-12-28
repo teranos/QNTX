@@ -9,6 +9,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -25,14 +26,14 @@ type ClusterListEntry struct {
 // HandleEmbeddingClusters returns active clusters with metadata (GET /api/embeddings/clusters)
 func (h *Handler) HandleEmbeddingClusters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	details, err := h.Store.GetClusterDetails()
 	if err != nil {
 		h.Logger.Errorw("Failed to get cluster details", "error", err)
-		http.Error(w, "Failed to retrieve cluster details", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-retrieve-cluster-details"), http.StatusInternalServerError)
 		return
 	}
 
@@ -57,13 +58,13 @@ func (h *Handler) HandleEmbeddingClusters(w http.ResponseWriter, r *http.Request
 // HandleClusterSamples returns sample texts from a cluster (GET /api/embeddings/clusters/samples?cluster_id=N&size=5)
 func (h *Handler) HandleClusterSamples(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	clusterID, err := strconv.Atoi(r.URL.Query().Get("cluster_id"))
 	if err != nil {
-		http.Error(w, "cluster_id parameter required (integer)", http.StatusBadRequest)
+		http.Error(w, governance.Say("cluster-id-parameter-required-integer"), http.StatusBadRequest)
 		return
 	}
 
@@ -77,7 +78,7 @@ func (h *Handler) HandleClusterSamples(w http.ResponseWriter, r *http.Request) {
 	samples, err := h.Store.SampleClusterTexts(clusterID, size)
 	if err != nil {
 		h.Logger.Errorw("Failed to sample cluster texts", "cluster_id", clusterID, "error", err)
-		http.Error(w, fmt.Sprintf("Failed to sample texts for cluster %d", clusterID), http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-sample-texts-for-cluster", "cluster-id", fmt.Sprintf("%d", clusterID)), http.StatusInternalServerError)
 		return
 	}
 
@@ -90,13 +91,13 @@ func (h *Handler) HandleClusterSamples(w http.ResponseWriter, r *http.Request) {
 // HandleClusterMembers returns recent attestations belonging to a cluster (GET /api/embeddings/clusters/members?cluster_id=N&limit=20)
 func (h *Handler) HandleClusterMembers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	clusterID, err := strconv.Atoi(r.URL.Query().Get("cluster_id"))
 	if err != nil {
-		http.Error(w, "cluster_id parameter required (integer)", http.StatusBadRequest)
+		http.Error(w, governance.Say("cluster-id-parameter-required-integer"), http.StatusBadRequest)
 		return
 	}
 
@@ -110,7 +111,7 @@ func (h *Handler) HandleClusterMembers(w http.ResponseWriter, r *http.Request) {
 	sourceIDs, err := h.Store.GetClusterMemberIDs(clusterID, limit)
 	if err != nil {
 		h.Logger.Errorw("Failed to get cluster member IDs", "cluster_id", clusterID, "error", err)
-		http.Error(w, fmt.Sprintf("Failed to get members for cluster %d", clusterID), http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-get-members-for-cluster", "cluster-id", fmt.Sprintf("%d", clusterID)), http.StatusInternalServerError)
 		return
 	}
 
@@ -136,14 +137,14 @@ func (h *Handler) HandleClusterMembers(w http.ResponseWriter, r *http.Request) {
 // HandleClusterTimeline serves cluster evolution data across runs (GET /api/embeddings/cluster-timeline).
 func (h *Handler) HandleClusterTimeline(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	timeline, err := h.Store.GetClusterTimeline()
 	if err != nil {
 		h.Logger.Errorw("Failed to get cluster timeline", "error", err)
-		http.Error(w, "Failed to retrieve cluster timeline", http.StatusInternalServerError)
+		http.Error(w, governance.Say("failed-to-retrieve-cluster-timeline"), http.StatusInternalServerError)
 		return
 	}
 

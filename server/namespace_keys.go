@@ -31,6 +31,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/admission"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -50,31 +51,31 @@ const (
 // keysSignum is a namespace's keys, at the namespace's path.
 func (s *QNTXServer) keysSignum() sigil.Signum {
 	at := "/api/keys/{namespace}"
-	namespace := &protocol.Param{Name: "namespace", Required: true, Says: "The namespace whose keys these are."}
-	name := &protocol.Param{Name: "name", Required: true, Says: "The key's name, e.g. openrouter."}
+	namespace := &protocol.Param{Name: "namespace", Required: true, Says: governance.Say("namespace-keys-namespace")}
+	name := &protocol.Param{Name: "name", Required: true, Says: governance.Say("namespace-keys-name")}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "keys",
-			Description: "A namespace's keys: set by its owner, ROOT or SUPER, handed to the harness the node starts for the namespace, and never answered back.",
+			Description: governance.Say("keys"),
 			Tags:        []string{"namespaces", "keys"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "The names of the namespace's keys, who set each and when. A value is never answered.",
+					Does:   governance.Say("keys-list"),
 					Takes:  []*protocol.Param{namespace},
 					Answer: "protocol.NamespaceKeys",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at},
 				},
 				{
 					Name:   "set",
-					Does:   "Sets a key of the namespace to a value, sealed. Set by the namespace's owner, ROOT or SUPER, never by a token or a connector.",
-					Takes:  []*protocol.Param{namespace, name, {Name: "value", Required: true, Says: "The key's value. It is sealed, and never answered back."}},
+					Does:   governance.Say("keys-set"),
+					Takes:  []*protocol.Param{namespace, name, {Name: "value", Required: true, Says: governance.Say("keys-set-value")}},
 					Answer: "protocol.NamespaceKeys",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at},
 				},
 				{
 					Name:   "drop",
-					Does:   "Drops a key of the namespace. Dropped by the namespace's owner, ROOT or SUPER, never by a token or a connector.",
+					Does:   governance.Say("keys-drop"),
 					Takes:  []*protocol.Param{namespace, name},
 					Answer: "protocol.NamespaceKeys",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at + "/drop"},
@@ -98,10 +99,10 @@ func (s *QNTXServer) keysAsking(ctx context.Context, sent sigil.Sent) (anAsking,
 	return then(asked, refused, func(asked anAsking) (anAsking, *protocol.Refusal) {
 		switch asked.admitted.Asker().(type) {
 		case admission.TokenAsked:
-			return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: "a namespace's keys are a person's to handle, and a token asked"}
+			return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("a-namespaces-keys-are-a-persons-to")}
 		}
 		if client, err := named.TextOf("the connector's client", asked.admitted.ClientDID); err == nil {
-			return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: "a namespace's keys are a person's to handle, and the connector " + client.String() + " asked"}
+			return anAsking{}, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("a-namespaces-keys-are-a-persons-to-2", "client", client.String())}
 		}
 		return asked, s.mayHandle(asked.admitted, asked.namespace, "the keys of "+asked.namespace+" are handled")
 	})
@@ -133,7 +134,7 @@ func (s *QNTXServer) keysSet(ctx context.Context, sent sigil.Sent) (any, *protoc
 		}
 		value, err := named.TextOf("value", sent["value"])
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Missing, Param: "value", Says: err.Error() + ": a key is set to a value, and dropped with keys drop"}
+			return nil, &protocol.Refusal{Why: sigil.Missing, Param: "value", Says: governance.Say("a-key-is-set-to-a-value", "error", err.Error())}
 		}
 		sealed, err := s.sealKey(asked.namespace, value.String())
 		if err != nil {
@@ -248,7 +249,7 @@ func (s *QNTXServer) keyValue(namespace, name string) (string, error) {
 			}
 		}
 	}
-	return s.unsealKey(namespace, sealed)
+	return s.openedKey(as, sealed)
 }
 
 // 「[Fable 5.2] sealerOf is the AEAD what is sealed for the purpose in a namespace is sealed with:」
@@ -291,6 +292,16 @@ func (s *QNTXServer) sealKey(namespace, value string) (string, error) {
 // unsealKey is what sealKey sealed for the namespace.
 func (s *QNTXServer) unsealKey(namespace, sealed string) (string, error) {
 	return s.unsealFor("keys", namespace, sealed)
+}
+
+// 「[Opus 5.6] openedKey is what sealKey sealed on the line as. It opens under the namespace as the line writes it:」
+// 「[Opus 5.6] Clean and clean are one namespace, and what was sealed for the one does not open for the other.」
+func (s *QNTXServer) openedKey(as *types.As, sealed string) (string, error) {
+	namespace, err := named.ItemsOf(keyLineSubject+" line "+as.ID+", the namespace it is of,", as.Contexts)
+	if err != nil {
+		return "", err
+	}
+	return s.unsealKey(namespace.First(), sealed)
 }
 
 // sealFor is value sealed for the purpose in the namespace: the nonce, then

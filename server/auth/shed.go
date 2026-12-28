@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "a stall under load should shed or throttle the heaviest caller, not end
@@ -122,7 +124,7 @@ func (s *Shed) retryAfterSeconds() string {
 // come back.
 func (h *Handler) rejectTurnedAway(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Retry-After", h.shed.retryAfterSeconds())
-	h.writeError(w, r, http.StatusTooManyRequests, "the node is slow and this token sends the most; come back after Retry-After", nil)
+	h.writeError(w, r, http.StatusTooManyRequests, governance.Say("the-node-is-slow-and-this-token"), nil)
 }
 
 // SetShed hands the gate what turns callers away. Nil turns nobody away.

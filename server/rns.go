@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectproto"
 	"github.com/teranos/QNTX/internal/access"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/parity"
@@ -105,7 +106,7 @@ func (s *QNTXServer) rnsSignum() (sigil.Signum, error) {
 	signum := &protocol.Signum{
 		Name: "rns",
 		// 「[Opus 5.5] The contract's words of ActivityService, which its generated Go does not keep.」
-		Description: "ActivityService is what a caller asks. A caller is known by its signature. An activity belongs to the caller that started it; callers never meet.",
+		Description: governance.Say("rns"),
 		Tags:        []string{"agent", "rns"},
 	}
 	answers := map[string]sigil.Answer{}
@@ -160,17 +161,17 @@ func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescripto
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		origin := s.rnsOrigin()
 		if origin == "" {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node names no remote-notification-service: am.toml's [rns] origin is empty"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-names-no-remote-notification-service")}
 		}
 		if err := layeReachable(origin); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "am.toml's [rns] origin " + origin + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("am-tomls-rns-origin", "origin", origin, "error", err.Error())}
 		}
 		agent, refusal := rnsAgentOf(ctx)
 		if refusal != nil {
 			return nil, refusal
 		}
 		if s.nodeDID == nil || len(s.nodeDID.PrivateKey) != ed25519.PrivateKeySize {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no key of its own to derive " + agent + "'s key for the service from"}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-key-of-its-3", "agent", agent)}
 		}
 		key, err := access.DeriveKey(s.nodeDID.PrivateKey, rnsPurpose+agent)
 		if err != nil {
@@ -182,7 +183,7 @@ func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescripto
 		}
 		request := call.request()
 		if err := protojson.Unmarshal(said, request); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Says: "what was sent is no " + string(input.FullName()) + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Says: governance.Say("what-was-sent-is-no", "full-name", string(input.FullName()), "error", err.Error())}
 		}
 		client := rnsv1connect.NewActivityServiceClient(connect.NewClient(
 			connecthttp.NewTransport(&http.Client{Transport: rnsSigned{key: key, origin: origin}}, origin)))
@@ -195,20 +196,32 @@ func (s *QNTXServer) rnsCalled(call rnsCall, input protoreflect.MessageDescripto
 }
 
 // 「[Opus 5.5] rnsAgentOf is the DID of the agent asking in ctx, or why what asks is no agent.」
+//
+// "it’s ridiculous, it should just be the user of connector"
+// 「[Fable 5.2] On q, 2026-12-24, Start asked through claude.ai's connector was refused: "an」
+// 「[Fable 5.2] activity is an agent's, asked by its own DID: i name names an agent by its own」
+// 「[Fable 5.2] DID, and this asks as a person". A person asks as themselves, through a」
+// 「[Fable 5.2] connector or in their own session: the caller is who the node admitted, and」
+// 「[Fable 5.2] the node derives that person's key for the service as it derives an agent's.」
 func rnsAgentOf(ctx context.Context) (string, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
-		return "", &protocol.Refusal{Why: sigil.NotAllowed, Says: "an activity is an agent's, and nobody the node admitted asks"}
+		return "", &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("an-activity-is-an-agents-and-nobody")}
 	}
 	admitted, gated := auth.AdmissionFrom(caller.Context())
 	if !gated {
-		return "", &protocol.Refusal{Why: sigil.NotAllowed, Says: "an activity is an agent's, and nobody the node admitted asks"}
+		return "", &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("an-activity-is-an-agents-and-nobody")}
 	}
 	did, refusal := itsOwnDID(admitted)
-	if refusal != nil {
-		return "", &protocol.Refusal{Why: refusal.GetWhy(), Says: "an activity is an agent's, asked by its own DID: " + refusal.GetSays()}
+	if refusal == nil {
+		return did, nil
 	}
-	return did, nil
+	// 「[Fable 5.2] No agent by a DID of its own, and a person the node admitted: a token」
+	// 「[Fable 5.2] issued through another client than its grant's is neither, and is refused.」
+	if admitted.Grant == nil && admitted.Identity != "" {
+		return admitted.Identity, nil
+	}
+	return "", &protocol.Refusal{Why: refusal.GetWhy(), Says: governance.Say("an-activity-is-an-agents-asked-by", "says", refusal.GetSays())}
 }
 
 // 「[Opus 5.5] rnsTimestampsQuoted is sent with each Timestamp the contract takes quoted,」
@@ -253,7 +266,7 @@ func (t rnsSigned) RoundTrip(r *http.Request) (*http.Response, error) {
 func rnsRefusal(rpc string, key ed25519.PrivateKey, err error) *protocol.Refusal {
 	var refused *connect.Error
 	if !errors.As(err, &refused) {
-		return &protocol.Refusal{Why: sigil.Failed, Says: "the service did not answer " + rpc + ": " + err.Error()}
+		return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-service-did-not-answer", "rpc", rpc, "error", err.Error())}
 	}
 	why := sigil.Failed
 	switch refused.Code() {

@@ -71,3 +71,43 @@ func (m FileSentMark) Write(id string) error {
 	}
 	return nil
 }
+
+// 「[Opus 5.6] FilesMark keeps which of the record's files the landing file holds every row of, beside the」
+// 「[Opus 5.6] landing file, a path to a line. Deleting it makes the next open read the record.」
+type FilesMark struct {
+	Path string
+}
+
+func (m FilesMark) Read() ([]string, error) {
+	body, err := os.ReadFile(m.Path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, errors.Wrapf(err, "failed to read which files are held at %s", m.Path)
+	}
+	var files []string
+	for _, line := range strings.Split(string(body), "\n") {
+		if line != "" {
+			files = append(files, line)
+		}
+	}
+	return files, nil
+}
+
+// 「[Opus 5.6] Write replaces the mark through a rename, so a reader never finds half a list.」
+func (m FilesMark) Write(files []string) error {
+	var body strings.Builder
+	for _, file := range files {
+		body.WriteString(file)
+		body.WriteByte('\n')
+	}
+	next := m.Path + ".next"
+	if err := os.WriteFile(next, []byte(body.String()), 0o640); err != nil {
+		return errors.Wrapf(err, "failed to write which files are held at %s", next)
+	}
+	if err := os.Rename(next, m.Path); err != nil {
+		return errors.Wrapf(err, "failed to move which files are held into place at %s", m.Path)
+	}
+	return nil
+}

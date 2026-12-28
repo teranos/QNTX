@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	errors "github.com/teranos/sacred-error"
@@ -164,7 +165,7 @@ func isSchemeByte(b byte) bool {
 // goes when either cannot.
 func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if err := h.layeAsking(r, time.Now()); err != nil {
@@ -172,21 +173,21 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.inviteMailer == nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "this node sends no mail, so an invitation cannot reach anybody", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("this-node-sends-no-mail-so-an"), nil)
 		return
 	}
 	var asked layeInvitation
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&asked); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body is not an invitation laye holds", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-is-not-an-invitation-laye"), err)
 		return
 	}
 	email := strings.TrimSpace(asked.Email)
 	if email == "" || !strings.Contains(email, "@") || strings.ContainsFunc(email, unicode.IsSpace) {
-		h.writeError(w, r, http.StatusBadRequest, "email is the friend's e-mail address", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("email-is-the-friends-e-mail-address"), nil)
 		return
 	}
 	if asked.Invitation == "" || strings.ContainsFunc(asked.Invitation, unicode.IsSpace) {
-		h.writeError(w, r, http.StatusBadRequest, "invitation is the id laye holds it under", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("invitation-is-the-id-laye-holds-it"), nil)
 		return
 	}
 	friend, err := h.filled(asked.Friend, "laye-invitation")
@@ -201,22 +202,22 @@ func (h *Handler) handleLayeInvited(w http.ResponseWriter, r *http.Request) {
 	}
 	user, found, err := h.users.ByRoute(asked.InvitedBy)
 	if err != nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("the-user-store-did-not-answer"), shown{err})
 		return
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User here is reached by "+asked.InvitedBy+", so the root's copy has nobody to go to", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user-here-is-reached-by-so", "invited-by", asked.InvitedBy), nil)
 		return
 	}
 
 	if _, _, err := h.inviteMailer.SendAsNodeTo(r.Context(), services.AddressRecipient("laye-invitation:"+asked.Invitation, email), friend); err != nil {
 		h.logger.Errorw("laye's invitation was not mailed", "invitation", asked.Invitation, "email", email, "error", err)
-		h.writeError(w, r, http.StatusBadGateway, "the mail to "+email+" was not sent", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("the-mail-to-was-not-sent", "email", email), shown{err})
 		return
 	}
 	if _, _, err := h.inviteMailer.SendAsNode(r.Context(), user.ID, root); err != nil {
 		h.logger.Errorw("laye's invitation went out, the root's copy did not", "invitation", asked.Invitation, "user", user.ID, "error", err)
-		h.writeError(w, r, http.StatusBadGateway, "the invitation went to "+email+" and the root's copy with the cancel was not sent", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("the-invitation-went-to-and-the-roots", "email", email), shown{err})
 		return
 	}
 	h.attest(PredicateInvited, asked.InvitedBy, map[string]any{

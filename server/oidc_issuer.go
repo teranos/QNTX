@@ -18,6 +18,7 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/google/uuid"
 	"github.com/teranos/QNTX/internal/access"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -96,7 +97,7 @@ func (i *issuer) identityTokenOf(subject, namespace string) func(context.Context
 func (s *QNTXServer) HandleOIDCDiscovery(w http.ResponseWriter, r *http.Request) {
 	i, err := s.theIssuer()
 	if err != nil {
-		writeError(w, http.StatusNotFound, "this node issues no identity tokens: "+err.Error())
+		writeError(w, http.StatusNotFound, governance.Say("this-node-issues-no-identity-tokens", "error", err.Error()))
 		return
 	}
 	_ = writeJSON(w, http.StatusOK, map[string]any{
@@ -112,7 +113,7 @@ func (s *QNTXServer) HandleOIDCDiscovery(w http.ResponseWriter, r *http.Request)
 func (s *QNTXServer) HandleOIDCKeys(w http.ResponseWriter, r *http.Request) {
 	i, err := s.theIssuer()
 	if err != nil {
-		writeError(w, http.StatusNotFound, "this node issues no identity tokens: "+err.Error())
+		writeError(w, http.StatusNotFound, governance.Say("this-node-issues-no-identity-tokens", "error", err.Error()))
 		return
 	}
 	_ = writeJSON(w, http.StatusOK, jose.JSONWebKeySet{Keys: []jose.JSONWebKey{i.jwk}})

@@ -12,6 +12,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/cluster"
 	"github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/overnats"
 	"github.com/teranos/QNTX/internal/sacred"
 
 	"github.com/teranos/QNTX/ats/watcher"
@@ -28,6 +29,7 @@ import (
 	"github.com/teranos/QNTX/server/namespaces"
 	"github.com/teranos/QNTX/server/reach"
 	"github.com/teranos/QNTX/server/statusline"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
@@ -46,6 +48,7 @@ type QNTXServer struct {
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
+	spansFile             *SpansFile          // where the spans the node ended stand; nil where they stand in the operational store
 	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again
 	approvalsHeld         approvalsHeld       // the open approvals as last read, until the node writes an approval line again
 	nodeAgentApart        bool                // The Node Agent's turns run apart from this process; set as the agent subsystem boots
@@ -71,8 +74,10 @@ type QNTXServer struct {
 	a2aGRPC               http.HandlerFunc    // The node's A2A binding over gRPC (a2a_grpc.go)
 	a2aOwn                http.HandlerFunc    // The node's own A2A binding, asked in process for an agent this node serves (a2a_named.go)
 	taskCancels           sync.Map            // Each Task canceled in this process, by id, to who canceled it
+	stores                openStores          // 「[Opus 5.6] the DuckDBs of subsystems, open until the node stops (held_stores.go)」
 	herdrCore             *harnessHeld        // herdr-core (hc) at the release Parity pins, held beside the harnesses
 	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
+	loginMoves            sync.Mutex          // 「[Opus 5.6] held while a namespace's sign-in is looked for and moved (loginHome)」
 	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
 	laye                  layeHeld            // what laye last showed for each person, and until when laye is not asked after too many requests
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
@@ -138,10 +143,9 @@ type QNTXServer struct {
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
-	// 「[Fable 5.2] What GitHub last said it bills (usage_github.go), and whom that asks: nil is the node's own」
-	// 「[Fable 5.2] GitHubService, where the node signs as the GitHub App.」
-	usage     githubUsage
-	usageAsks usageAsker
+	// 「[Opus 5.6] What is billed and used (server/usage), made on first use (usage.go).」
+	usageOnce sync.Once
+	usage     *usage.Usage
 	// What sends the node's own mail: the mail service, or, until the plugin
 	// services make it, what refuses each mail saying so.
 	nodeMailer nodeMailer
@@ -150,8 +154,14 @@ type QNTXServer struct {
 	// 「[Opus 5.5] googleHalted is, for each spend item, whether ROOT was last told it is halted.」
 	googleHalted map[string]bool
 	googleHaltMu sync.Mutex
+	// 「[Opus 5.6] googleAccountCalled is what the billing account is called at Google, as last read.」
+	googleAccountCalled string
 	// googleBudgetsSet is the budgets as they are set at Google, as last read.
 	googleBudgetsSet []googleBudgetSet
+	// 「[Opus 5.6] googleAccountProjects is every project billed to the account, and googleAccountWhy why they, or what a」
+	// 「[Opus 5.6] dollar is billed at, were not read.」
+	googleAccountProjects []string
+	googleAccountWhy      string
 	// The node's GitHub (ADR-043), made on first use.
 	githubOnce sync.Once
 	github     *gitHub
@@ -183,6 +193,7 @@ type QNTXServer struct {
 	// built from the lines in its table.
 	answering map[string]reach.Answering
 	served    *reach.Served
+	overNATS  *overnats.Link // 「[Opus 5.6] The node's place on NATS. Nil when am.toml names none.」
 	// 「[Opus 5.5] declaredReach is auth.reach: the REACH lines am.toml says, served」
 	// 「[Opus 5.5] beside the store's (declared_reach.go). Held under opening.」
 	declaredReach []reach.Line
@@ -290,6 +301,7 @@ type QNTXServer struct {
 	pulseReadDB        *sql.DB            // Dedicated read connection for pulse API (no _txlock=immediate, no write lock contention)
 	walCheckpointer    WALCheckpointer    // Rust-side WAL checkpoint (closes read conns, checkpoints, reopens)
 	writeLockInspector WriteLockInspector // Rust-side write lock holder tracking
+	integrityChecker   IntegrityChecker   // The sqlite store the running node checks; nil on a backend that has none
 	shed               *auth.Shed         // the tokens the gate turns away while the operational store is slow
 	recordReporters    []RecordReporter   // What reading the record off-node has cost, per reader
 	saidSpend          map[Spend]int64    // What of that was already said as a metric, so the next say is a delta

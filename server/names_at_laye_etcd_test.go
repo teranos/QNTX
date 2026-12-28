@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/ats/storage/etcdcgo"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
@@ -187,7 +188,7 @@ func TestTheNodeAsksEtcdAsItsOwnUserAndReachesOnlyWhatItKeeps(t *testing.T) {
 	keys, err := openEtcdKeys(endpoint, namesAt)
 	require.NoError(t, err)
 	defer keys.Close()
-	_, err = keys.Swap(map[string]int64{"/attestations/default/x": 0}, map[string][]byte{"/attestations/default/x": []byte("x")}, nil)
+	_, err = keys.Swap(map[string]int64{"/attestations/default/x": 0}, map[string][]byte{"/attestations/default/x": []byte("x")}, nil, etcdcgo.UntilTakenOut)
 	require.Error(t, err, "the node's user wrote outside what it keeps")
 	assert.Contains(t, err.Error(), "permission denied")
 }

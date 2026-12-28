@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // Discovery documents: two JSON files at fixed paths that a client reads
@@ -59,7 +61,7 @@ type protectedResourceMetadata struct {
 // the node does, so a grant left out of it is one nothing will ever ask for.
 func (h *Handler) handleAuthorizationServerMetadata(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	issuer := h.publicOrigin()
@@ -87,7 +89,7 @@ func (h *Handler) handleAuthorizationServerMetadata(w http.ResponseWriter, r *ht
 // "BUT I WANT LAYE TO OWN IT, LAYE IS SUPPOSED TO FALL DOWN LESS EASILY THAN QNTX"
 func (h *Handler) handleProtectedResourceMetadata(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	origin := h.publicOrigin()

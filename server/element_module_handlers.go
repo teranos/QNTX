@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/element"
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // elementPathPrefix is the root every element module is served under.
@@ -73,7 +74,7 @@ func (s *QNTXServer) HandleElementModule(w http.ResponseWriter, r *http.Request)
 
 	rest, under := strings.CutPrefix(r.URL.Path, elementPathPrefix)
 	if !under {
-		writeError(w, http.StatusNotFound, "not an element path: "+r.URL.Path)
+		writeError(w, http.StatusNotFound, governance.Say("not-an-element-path", "path", r.URL.Path))
 		return
 	}
 
@@ -95,12 +96,12 @@ func (s *QNTXServer) elementStore(w http.ResponseWriter, r *http.Request) ats.At
 	store, err := s.storeFor(r)
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			"failed to resolve the namespace this reader's elements come from",
+			governance.Say("failed-to-resolve-the-namespace-this-readers"),
 			http.StatusInternalServerError)
 		return nil
 	}
 	if store == nil {
-		writeError(w, http.StatusServiceUnavailable, "attestation store not available")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("attestation-store-not-available"))
 		return nil
 	}
 	return store
@@ -120,7 +121,7 @@ func (s *QNTXServer) handleElementIndex(w http.ResponseWriter, r *http.Request) 
 	})
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			"failed to list published element modules", http.StatusInternalServerError)
+			governance.Say("failed-to-list-published-element-modules"), http.StatusInternalServerError)
 		return
 	}
 
@@ -157,7 +158,7 @@ func (s *QNTXServer) handleOneElementModule(w http.ResponseWriter, r *http.Reque
 		// Outside the rewritable set for the same reason as above: a path typed
 		// wrong should not come back looking like a page that loaded.
 		writeError(w, http.StatusUnprocessableEntity,
-			"an element module is asked for as /g/{name}.js, got "+rest)
+			governance.Say("an-element-module-is-asked-for-as", "rest", rest))
 		return
 	}
 
@@ -174,7 +175,7 @@ func (s *QNTXServer) handleOneElementModule(w http.ResponseWriter, r *http.Reque
 	})
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			"failed to read the element module published as "+subject, http.StatusInternalServerError)
+			governance.Say("failed-to-read-the-element-module-published", "subject", subject), http.StatusInternalServerError)
 		return
 	}
 
@@ -184,7 +185,7 @@ func (s *QNTXServer) handleOneElementModule(w http.ResponseWriter, r *http.Reque
 		s.logger.Infow("No element module is published; the page will show a failed import",
 			"element", name, "subject", subject, "predicate", ElementModulePredicate)
 		writeError(w, StatusNoModulePublished,
-			"no module published for "+subject+" with predicate "+ElementModulePredicate)
+			governance.Say("no-module-published-for-with-predicate", "subject", subject, "element-module-predicate", ElementModulePredicate))
 		return
 	}
 
@@ -195,7 +196,7 @@ func (s *QNTXServer) handleOneElementModule(w http.ResponseWriter, r *http.Reque
 		s.logger.Errorw("An element module attestation carries no source",
 			"element", name, "subject", subject, "as", held[0].ID, "attribute", ElementSourceAttribute)
 		writeError(w, http.StatusUnprocessableEntity,
-			"the module published as "+subject+" carries no "+ElementSourceAttribute)
+			governance.Say("the-module-published-as-carries-no", "subject", subject, "element-source-attribute", ElementSourceAttribute))
 		return
 	}
 

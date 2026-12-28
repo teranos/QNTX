@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/sigil"
 )
 
@@ -49,23 +50,12 @@ func TestTheNodeAgentHasAGitUserOfItsOwn(t *testing.T) {
 	assert.Equal(t, "true", gitSays(t, config, "credential.https://github.com.useHttpPath"))
 }
 
-// On the box it was not told how its git works, asked for a credential as a
-// tool and carried the token by hand. It is told: its git asks the node, a
-// credential is never its to handle, and GitHub's API is one tool.
-func TestTheNodeAgentIsToldHowItsGitWorks(t *testing.T) {
-	s, _ := runningTheNodeAgent(t, opusLow)
-	told := s.nodeAgent.isSaidToBe()
-	assert.Contains(t, told, "your git asks the node")
-	assert.Contains(t, told, "Never ask for, read, print or store a GitHub credential")
-	assert.Contains(t, told, "github_ask")
-}
-
 // "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
 // What the node's own file says is what the Node Agent is told, as the file
 // reads at that turn; a file that cannot be read is said, not passed over.
 func TestTheNodeAgentIsToldWhatItsNodesFileSays(t *testing.T) {
 	s, _ := runningTheNodeAgent(t, opusLow)
-	assert.NotContains(t, s.nodeAgent.isSaidToBe(), "What this node tells you", "a node that names no file told it something")
+	assert.Equal(t, governance.Say("node-agent", "did", s.nodeAgent.did, "mcp", nodeAgentMCP), s.nodeAgent.isSaidToBe(), "a node that names no file told it something")
 
 	file := filepath.Join(t.TempDir(), "NODE-AGENT.md")
 	require.NoError(t, os.WriteFile(file, []byte("Answer in Dutch.\n"), 0o600))
@@ -73,9 +63,9 @@ func TestTheNodeAgentIsToldWhatItsNodesFileSays(t *testing.T) {
 	assert.Contains(t, s.nodeAgent.isSaidToBe(), "Answer in Dutch.")
 
 	require.NoError(t, os.WriteFile(file, []byte("Answer in Frisian.\n"), 0o600))
-	told := s.nodeAgent.isSaidToBe()
-	assert.Contains(t, told, "Answer in Frisian.")
-	assert.NotContains(t, told, "Answer in Dutch.", "what the file said before is still told")
+	says := s.nodeAgent.isSaidToBe()
+	assert.Contains(t, says, "Answer in Frisian.")
+	assert.NotContains(t, says, "Answer in Dutch.", "what the file said before is still told")
 
 	require.NoError(t, os.Remove(file))
 	assert.Contains(t, s.nodeAgent.isSaidToBe(), "could not be read")

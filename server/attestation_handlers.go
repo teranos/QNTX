@@ -19,6 +19,7 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -61,7 +62,7 @@ func (s *QNTXServer) HandleAttestations(w http.ResponseWriter, r *http.Request) 
 	case http.MethodPost:
 		s.handleCreateAttestation(w, r)
 	default:
-		writeError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed-2"))
 	}
 }
 
@@ -101,7 +102,7 @@ func (s *QNTXServer) handleGetAttestations(w http.ResponseWriter, r *http.Reques
 	// read unnarrowed.
 	admitted, admittedOK := auth.AdmissionFrom(r.Context())
 	if !admittedOK {
-		writeError(w, http.StatusInternalServerError, "this route was served without a gate")
+		writeError(w, http.StatusInternalServerError, governance.Say("this-route-was-served-without-a-gate"))
 		return
 	}
 	var narrowAfter []string
@@ -143,7 +144,7 @@ func (s *QNTXServer) handleGetAttestations(w http.ResponseWriter, r *http.Reques
 
 	attestations, err := store.GetAttestations(filter)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to query attestations", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-query-attestations"), http.StatusInternalServerError)
 		return
 	}
 
@@ -178,7 +179,7 @@ func pageOf(v string) (limit int, errMsg string) {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 {
-		return 0, fmt.Sprintf("invalid limit: %s", v)
+		return 0, governance.Say("invalid-limit", "v", fmt.Sprintf("%s", v))
 	}
 	if n > pageMost {
 		return pageMost, ""
@@ -195,13 +196,13 @@ func pageOf(v string) (limit int, errMsg string) {
 // Returns an error message, or empty string if valid.
 func parseTemporalParams(since, until, on string) (start, end types.TimeBound, errMsg string) {
 	if on != "" && (since != "" || until != "") {
-		return types.TimeBound{}, types.TimeBound{}, fmt.Sprintf("on=%s names a single day and cannot combine with since/until", on)
+		return types.TimeBound{}, types.TimeBound{}, governance.Say("on-names-a-single-day-and-cannot", "on", fmt.Sprintf("%s", on))
 	}
 
 	if on != "" {
 		startOfDay, endOfDay, err := parser.ParseTemporalDay(on)
 		if err != nil {
-			return types.TimeBound{}, types.TimeBound{}, fmt.Sprintf("invalid on expression %q: %v", on, err)
+			return types.TimeBound{}, types.TimeBound{}, governance.Say("invalid-on-expression", "on", fmt.Sprintf("%q", on), "err", fmt.Sprintf("%v", err))
 		}
 		return types.BoundAt(startOfDay), types.BoundAt(endOfDay), ""
 	}
@@ -210,14 +211,14 @@ func parseTemporalParams(since, until, on string) (start, end types.TimeBound, e
 	if since != "" {
 		t, err := parser.ParseTemporalExpression(since)
 		if err != nil {
-			return types.TimeBound{}, types.TimeBound{}, fmt.Sprintf("invalid since expression %q: %v", since, err)
+			return types.TimeBound{}, types.TimeBound{}, governance.Say("invalid-since-expression", "since", fmt.Sprintf("%q", since), "err", fmt.Sprintf("%v", err))
 		}
 		start = types.BoundAt(*t)
 	}
 	if until != "" {
 		t, err := parser.ParseTemporalExpression(until)
 		if err != nil {
-			return types.TimeBound{}, types.TimeBound{}, fmt.Sprintf("invalid until expression %q: %v", until, err)
+			return types.TimeBound{}, types.TimeBound{}, governance.Say("invalid-until-expression", "until", fmt.Sprintf("%q", until), "err", fmt.Sprintf("%v", err))
 		}
 		end = types.BoundAt(*t)
 	}
@@ -296,7 +297,7 @@ func (s *QNTXServer) handleCreateAttestation(w http.ResponseWriter, r *http.Requ
 	r.Body = http.MaxBytesReader(w, r.Body, maxAttestationBody)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-request-body", "err", fmt.Sprintf("%v", err)))
 		return
 	}
 
@@ -310,7 +311,7 @@ func (s *QNTXServer) handleCreateAttestation(w http.ResponseWriter, r *http.Requ
 	// and answered in the order sent, so a sender knows which landed.
 	var batch []json.RawMessage
 	if err := json.Unmarshal(body, &batch); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-request-body", "err", fmt.Sprintf("%v", err)))
 		return
 	}
 	type result struct {
@@ -495,7 +496,7 @@ func (s *QNTXServer) readyAttestation(w http.ResponseWriter, r *http.Request, ra
 
 	var req attestationRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid request body: %v", err))
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-request-body", "err", fmt.Sprintf("%v", err)))
 		return nil, false
 	}
 
@@ -578,8 +579,7 @@ func (s *QNTXServer) attestationWritten(r *http.Request, one *writing) {
 func (s *QNTXServer) signerHoldsKey(w http.ResponseWriter, r *http.Request, req *attestationRequest) bool {
 	admitted, ok := auth.AdmissionFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusForbidden, fmt.Sprintf(
-			"%s is signed by %s, and this request is admitted as no person who could hold it", req.ID, req.SignerDID))
+		writeError(w, http.StatusForbidden, governance.Say("is-signed-by-and-this-request-is", "id", fmt.Sprintf("%s", req.ID), "signer-did", fmt.Sprintf("%s", req.SignerDID)))
 		return false
 	}
 	// A token is an ed25519 seed, so its holder can sign as it: the
@@ -590,18 +590,16 @@ func (s *QNTXServer) signerHoldsKey(w http.ResponseWriter, r *http.Request, req 
 	writer, found, err := s.authHandler.UserByID(admitted.UserID)
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			fmt.Sprintf("the User %q who signed %s was not read", admitted.UserID, req.ID),
+			governance.Say("the-user-who-signed-was-not-read", "user-id", fmt.Sprintf("%q", admitted.UserID), "id", fmt.Sprintf("%s", req.ID)),
 			http.StatusInternalServerError)
 		return false
 	}
 	if !found {
-		writeError(w, http.StatusForbidden, fmt.Sprintf(
-			"%s is signed by %s, and %s is admitted as no User this node keeps", req.ID, req.SignerDID, admitted.Identity))
+		writeError(w, http.StatusForbidden, governance.Say("is-signed-by-and-is-admitted-as", "id", fmt.Sprintf("%s", req.ID), "signer-did", fmt.Sprintf("%s", req.SignerDID), "identity", fmt.Sprintf("%s", admitted.Identity)))
 		return false
 	}
 	if !writer.HoldsKey(req.SignerDID) {
-		writeError(w, http.StatusForbidden, fmt.Sprintf(
-			"%s is signed by %s, a key User %s does not hold", req.ID, req.SignerDID, writer.ID))
+		writeError(w, http.StatusForbidden, governance.Say("is-signed-by-a-key-user-does", "id", fmt.Sprintf("%s", req.ID), "signer-did", fmt.Sprintf("%s", req.SignerDID), "id2", fmt.Sprintf("%s", writer.ID)))
 		return false
 	}
 	return true
@@ -633,8 +631,7 @@ func (s *QNTXServer) authorizeRoleWrite(w http.ResponseWriter, r *http.Request, 
 		// The compiled-in table is static and runtime never supersedes it: a
 		// level opens a plugin's route and nothing else.
 		if outside := line.Unopenable(s.pluginRoute); len(outside) > 0 {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf(
-				"%v: a runtime line opens only a plugin's route the compiled table does not name to a level", outside))
+			writeError(w, http.StatusBadRequest, governance.Say("a-runtime-line-opens-only-a-plugins", "outside", fmt.Sprintf("%v", outside)))
 			return roleWrite{}, false
 		}
 	}
@@ -646,7 +643,7 @@ func (s *QNTXServer) authorizeRoleWrite(w http.ResponseWriter, r *http.Request, 
 		// The revoke marker is not a word: a line carrying only it names none.
 		if words, _ := auth.WordsOn(req.Predicates); len(words) == 0 || len(req.Contexts) == 0 {
 			writeError(w, http.StatusBadRequest,
-				fmt.Sprintf("a %s line names the words as predicates and the roles as contexts", subject))
+				governance.Say("a-line-names-the-words-as-predicates", "subject", fmt.Sprintf("%s", subject)))
 			return roleWrite{}, false
 		}
 	}
@@ -655,23 +652,21 @@ func (s *QNTXServer) authorizeRoleWrite(w http.ResponseWriter, r *http.Request, 
 		switch {
 		case s.authHandler == nil:
 			writeError(w, http.StatusForbidden,
-				fmt.Sprintf("%s is ROOT's to write, and this node has no login", granting))
+				governance.Say("is-roots-to-write-and-this-node", "granting", fmt.Sprintf("%s", granting)))
 			return roleWrite{}, false
 		case !ok:
 			writeError(w, http.StatusForbidden,
-				fmt.Sprintf("%s is ROOT's to write, and this request carries no admission", granting))
+				governance.Say("is-roots-to-write-and-this-request", "granting", fmt.Sprintf("%s", granting)))
 			return roleWrite{}, false
 		case (writesReach || writesWords) && !s.authHandler.MayGrantRoles(admitted):
 			writeError(w, http.StatusForbidden,
-				fmt.Sprintf("%s is ROOT's to write, and this admission is %s",
-					granting, admitted.LevelName()))
+				governance.Say("is-roots-to-write-and-this-admission", "granting", fmt.Sprintf("%s", granting), "level-name", fmt.Sprintf("%s", admitted.LevelName())))
 			return roleWrite{}, false
 		case !writesReach && !writesWords && !s.mayGrantEvery(admitted, req.Predicates, req.Contexts):
 			// `by` is read here: a coordinator grants what a reach line said a
 			// coordinator may, in the namespace they act in, and nothing else.
 			writeError(w, http.StatusForbidden,
-				fmt.Sprintf("%s of %v in %v is not this admission's to write: it is %s holding %v",
-					granting, rolesNamed(req.Predicates), req.Contexts, admitted.LevelName(), admitted.Roles()))
+				governance.Say("of-in-is-not-this-admissions-to", "granting", fmt.Sprintf("%s", granting), "predicates", fmt.Sprintf("%v", rolesNamed(req.Predicates)), "contexts", fmt.Sprintf("%v", req.Contexts), "level-name", fmt.Sprintf("%s", admitted.LevelName()), "roles", fmt.Sprintf("%v", admitted.Roles())))
 			return roleWrite{}, false
 		}
 	}
@@ -690,8 +685,7 @@ func mayWritePredicates(w http.ResponseWriter, r *http.Request, kind roleWrite, 
 		for _, predicate := range predicates {
 			if !admitted.MayWrite(predicate) {
 				writeError(w, http.StatusForbidden,
-					fmt.Sprintf("%s holding %v may not write %q",
-						admitted.LevelName(), admitted.Roles(), predicate))
+					governance.Say("holding-may-not-write", "level-name", fmt.Sprintf("%s", admitted.LevelName()), "roles", fmt.Sprintf("%v", admitted.Roles()), "predicate", fmt.Sprintf("%q", predicate)))
 				return false
 			}
 		}
@@ -729,9 +723,7 @@ func (s *QNTXServer) actorsFor(w http.ResponseWriter, r *http.Request, req *atte
 	// The actors are under the signature, so the node puts none in: the signer
 	// names them as the node would write them.
 	if claim == signing.Signed && !slices.Equal(actors, req.Actors) {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf(
-			"%s is signed by %s naming actors %v, and this node writes it as %v: the signer names them so",
-			req.ID, req.SignerDID, req.Actors, actors))
+		writeError(w, http.StatusBadRequest, governance.Say("is-signed-by-naming-actors-and-this", "id", fmt.Sprintf("%s", req.ID), "signer-did", fmt.Sprintf("%s", req.SignerDID), "actors", fmt.Sprintf("%v", req.Actors), "actors2", fmt.Sprintf("%v", actors)))
 		return nil, false
 	}
 	return actors, true
@@ -762,16 +754,13 @@ func (s *QNTXServer) storeForWrite(w http.ResponseWriter, r *http.Request, write
 // and answers on w when it cannot be given one.
 func (s *QNTXServer) nameAttestation(w http.ResponseWriter, req *attestationRequest, claim signing.Claim, store ats.AttestationStore) bool {
 	if claim == signing.Signed {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf(
-			"an attestation signed by %s names its id: the node generates none under a signature", req.SignerDID))
+		writeError(w, http.StatusBadRequest, governance.Say("an-attestation-signed-by-names-its-id", "signer-did", fmt.Sprintf("%s", req.SignerDID)))
 		return false
 	}
 	// The id is seeded from the first subject and predicate, so there
 	// must be one of each to seed it from.
 	if len(req.Subjects) == 0 || len(req.Predicates) == 0 {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf(
-			"an id is seeded from the first subject and predicate, and the attestation names subjects %v and predicates %v",
-			req.Subjects, req.Predicates))
+		writeError(w, http.StatusBadRequest, governance.Say("an-id-is-seeded-from-the-first", "subjects", fmt.Sprintf("%v", req.Subjects), "predicates", fmt.Sprintf("%v", req.Predicates)))
 		return false
 	}
 	subject := req.Subjects[0]
@@ -786,7 +775,7 @@ func (s *QNTXServer) nameAttestation(w http.ResponseWriter, req *attestationRequ
 	generated, err := identity.GenerateASUIDWithRetry("AS", subject, predicate, context, checkExists)
 	if err != nil {
 		writeWrappedError(w, s.logger, err,
-			fmt.Sprintf("failed to generate ASID for subjects %v", req.Subjects),
+			governance.Say("failed-to-generate-asid-for-subjects", "subjects", fmt.Sprintf("%v", req.Subjects)),
 			http.StatusInternalServerError)
 		return false
 	}
@@ -803,8 +792,7 @@ func (s *QNTXServer) buildAttestation(w http.ResponseWriter, req *attestationReq
 	if said := req.Timestamp; said != nil {
 		ts = time.Unix(*said, 0)
 	} else if claim == signing.Signed {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf(
-			"%s is signed by %s and names no timestamp: the node sets none under a signature", req.ID, req.SignerDID))
+		writeError(w, http.StatusBadRequest, governance.Say("is-signed-by-and-names-no-timestamp", "id", fmt.Sprintf("%s", req.ID), "signer-did", fmt.Sprintf("%s", req.SignerDID)))
 		return nil, false
 	}
 
@@ -828,7 +816,7 @@ func (s *QNTXServer) buildAttestation(w http.ResponseWriter, req *attestationReq
 				status = http.StatusBadRequest
 			}
 			writeWrappedError(w, s.logger, err,
-				"signature not verified", status)
+				governance.Say("signature-not-verified"), status)
 			return nil, false
 		}
 	}
@@ -870,8 +858,7 @@ func (s *QNTXServer) answerPut(w http.ResponseWriter, createErr error, req *atte
 	if err := createErr; err != nil {
 		s.attestationWriteFailed.Store(true)
 		writeWrappedError(w, s.logger, err,
-			fmt.Sprintf("failed to create attestation %s (subjects: %v, predicates: %v, source: %s)",
-				req.ID, req.Subjects, req.Predicates, req.Source),
+			governance.Say("failed-to-create-attestation-subjects-predicates-source", "id", fmt.Sprintf("%s", req.ID), "subjects", fmt.Sprintf("%v", req.Subjects), "predicates", fmt.Sprintf("%v", req.Predicates), "source", fmt.Sprintf("%s", req.Source)),
 			http.StatusInternalServerError)
 		return false
 	}

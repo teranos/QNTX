@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/secretref"
 	"github.com/teranos/QNTX/server/auth"
@@ -306,19 +307,19 @@ func aPhonesToken(said string) bool {
 // human's to say.
 func (s *QNTXServer) HandlePhone(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, phonesPath+" answers POST, and this was "+r.Method)
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("answers-post-and-this-was-3", "phones-path", phonesPath, "method", r.Method))
 		return
 	}
 	admitted, ok := auth.AdmissionFrom(r.Context())
 	switch {
 	case !ok:
-		writeError(w, http.StatusUnauthorized, "a phone is named by the logged-in human, and nobody is logged in")
+		writeError(w, http.StatusUnauthorized, governance.Say("a-phone-is-named-by-the-logged"))
 		return
 	case !theHumanThemselves(r, admitted):
-		writeError(w, http.StatusForbidden, "a phone is named by the logged-in human, not by "+admitted.ActsAs())
+		writeError(w, http.StatusForbidden, governance.Say("a-phone-is-named-by-the-logged-2", "admitted", admitted.ActsAs()))
 		return
 	case !admitted.IsRoot():
-		writeError(w, http.StatusForbidden, "what waits on ROOT stands on ROOT's phone, and this session is "+admitted.LevelName())
+		writeError(w, http.StatusForbidden, governance.Say("what-waits-on-root-stands-on-roots", "level-name", admitted.LevelName()))
 		return
 	}
 	var sent struct {
@@ -331,27 +332,27 @@ func (s *QNTXServer) HandlePhone(w http.ResponseWriter, r *http.Request) {
 		Phone string `json:"phone"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
-		writeError(w, http.StatusBadRequest, "what was sent is not a JSON object naming token and platform: "+err.Error())
+		writeError(w, http.StatusBadRequest, governance.Say("what-was-sent-is-not-a-json-3", "error", err.Error()))
 		return
 	}
 	token := strings.ToLower(strings.TrimSpace(sent.Token))
 	if !aPhonesToken(token) {
-		writeError(w, http.StatusBadRequest, "token is a phone's token for Live Activities, in hex, and this is not one")
+		writeError(w, http.StatusBadRequest, governance.Say("token-is-a-phones-token-for-live"))
 		return
 	}
 	if sent.Platform != "ios" {
-		writeError(w, http.StatusBadRequest, "platform is ios: the node reaches phones through Apple, and this said "+strconv.Quote(sent.Platform))
+		writeError(w, http.StatusBadRequest, governance.Say("platform-is-ios-the-node-reaches-phones", "platform", strconv.Quote(sent.Platform)))
 		return
 	}
 	subject, said := phonesSubject, map[string]any{"platform": sent.Platform, "gone": sent.Gone}
 	if sent.Waits != "" {
 		if len(sent.Waits) > 256 || strings.TrimSpace(sent.Waits) != sent.Waits {
-			writeError(w, http.StatusBadRequest, "waits names what the Live Activity is of, as the node named it when it started")
+			writeError(w, http.StatusBadRequest, governance.Say("waits-names-what-the-live-activity-is"))
 			return
 		}
 		phone := strings.ToLower(strings.TrimSpace(sent.Phone))
 		if phone != "" && !aPhonesToken(phone) {
-			writeError(w, http.StatusBadRequest, "phone is the token the phone starts Live Activities by, in hex, and this is not one")
+			writeError(w, http.StatusBadRequest, governance.Say("phone-is-the-token-the-phone-starts"))
 			return
 		}
 		subject, said = activitiesSubject, map[string]any{"platform": sent.Platform, "gone": sent.Gone, "waits": sent.Waits, "phone": phone}

@@ -16,6 +16,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -59,7 +60,7 @@ func (u *inUse) Store(source string) { u.v.Store(source) }
 func (s *QNTXServer) anthropicOrder(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what ROOT's agents spend is ordered through the gate, and this came through none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-roots-agents-spend-is-ordered-through")}
 	}
 	kept, refused := s.changeAnthropicLine(admitted.Identity, func(kept *anthropicKept) {
 		kept.first, kept.then = sent["first"], sent["then"] == "true"
@@ -114,8 +115,9 @@ func (s *QNTXServer) sessionWindows(ctx context.Context) ([]*protocol.AnthropicW
 
 // spend runs a ROOT agent's turn on what ROOT ordered: the first until it is
 // exhausted, then the other when ROOT ticked it. Any other agent's turn runs as said.
-func (s *QNTXServer) spend(agent *rootAgent, said claudecode.Said, shot shaken, each func(claudecode.Message)) (claudecode.Answer, error) {
+func (s *QNTXServer) spend(agent *rootAgent, said claudecode.Said, shot shaken, governs func(governing) string, each func(claudecode.Message)) (claudecode.Answer, error) {
 	if agent.namespace != auth.NamespaceSystem {
+		said.Governed = governs(inClaudeCode(said))
 		return s.runClaude(s.ctx, said, each)
 	}
 	kept, _, err := s.anthropicLine()
@@ -141,8 +143,10 @@ func (s *QNTXServer) spend(agent *rootAgent, said claudecode.Said, shot shaken, 
 		s.anthropicInUse.Store(source)
 		// An element's agent on the Console runs at Anthropic, not on the node.
 		if source == anthropicConsole && agent.element != "" {
+			governs(atAnthropic(agent, said.Model))
 			answer, err = s.runManaged(agent, said, shot, kept, each)
 		} else {
+			on.Governed = governs(inClaudeCode(on))
 			answer, err = s.runClaude(s.ctx, on, each)
 		}
 		if err != nil {

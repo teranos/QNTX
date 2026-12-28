@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // whatWaitsFor is what is collected for the agent whose DID this is, as the node keeps it.
@@ -73,7 +75,7 @@ func TestAMergeIsCollectedForEachSessionThatWasInvolved(t *testing.T) {
 		require.Len(t, waits.Waiting, 1)
 		assert.True(t, waits.Waiting[0].Quiet, "a merge woke the session that was involved in it")
 		assert.Equal(t, "GitHub", waits.Waiting[0].From)
-		assert.Contains(t, waits.Waiting[0].Says, pull+" was merged")
+		assert.Contains(t, waits.Waiting[0].Says, governance.Say("pull-merged", "pull", pull))
 		assert.True(t, waits.due().IsZero())
 	}
 	assert.Nil(t, whatWaitsFor(t, srv, "did:key:z6Mknameless"), "something was collected for a session that holds no name")

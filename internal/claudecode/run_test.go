@@ -95,6 +95,8 @@ func TestSaidStartsASessionAndAnswers(t *testing.T) {
 		{"--output-format", "stream-json"},
 		{"--permission-mode", "dontAsk"},
 		{"--append-system-prompt", "You are the Node Agent."},
+		// "it reaches them without any agent in between"
+		{"--system-prompt-snapshot", "off"},
 	} {
 		at := slices.Index(args, pair[0])
 		if at < 0 || at+1 >= len(args) || args[at+1] != pair[1] {

@@ -272,7 +272,7 @@ func TestASessionHeldAtAPeerIsReadThere(t *testing.T) {
 	keyedNode(srv)
 	store, db := qntxtest.CreateTestStore(t)
 	srv.held = servingOne(db, store)
-	require.NoError(t, srv.authHandler.DeclarePeer("k", "did:key:z6Mksjm1puegvWqoRsYxu9Xz4Snu1WLHFce8FGEVKhWEtoX4", []string{"Ground"}, peerServer.URL, peerServer.URL))
+	require.NoError(t, srv.authHandler.DeclarePeer("k", "did:key:z6Mksjm1puegvWqoRsYxu9Xz4Snu1WLHFce8FGEVKhWEtoX4", []string{"pond"}, peerServer.URL, peerServer.URL))
 	caller := auth.Admitted(auth.LevelRoot)
 	caller.Identity = "person:root"
 

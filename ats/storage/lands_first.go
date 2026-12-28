@@ -38,6 +38,18 @@ type TakenIn struct {
 	Whole   bool
 	Found   int
 	TakenIn int
+	// 「[Opus 5.6] Files is how many files the record holds, and News how many of them the operational db」
+	// 「[Opus 5.6] was not known to hold whole. A record of files without news was not read.」
+	Files int
+	News  int
+}
+
+// 「[Opus 5.6] FiledRecord is a record kept in files, which knows the ones the operational db holds every row」
+// 「[Opus 5.6] of: those it was told of, those the operational db sent it since, and its merges of only those.」
+type FiledRecord interface {
+	Files() ([]string, error)
+	HeldFiles() ([]string, error)
+	HoldFiles(files []string) error
 }
 
 // TakeIn reads the record once, from the mark on, and takes in what the
@@ -51,6 +63,16 @@ func TakeIn(first, record RawAttestationStore, mark Mark) (TakenIn, error) {
 	if !ok {
 		return done, errors.New("the record does not answer filter queries, so nothing can be taken in")
 	}
+	// 「[Opus 5.6] Listed before the record is read: a file written while it is read is news to the next open.」
+	filed, inFiles := record.(FiledRecord)
+	var files []string
+	if inFiles {
+		var err error
+		if files, done.News, err = news(filed); err != nil {
+			return done, err
+		}
+		done.Files = len(files)
+	}
 
 	since, marked, err := mark.Read()
 	if err != nil {
@@ -61,6 +83,17 @@ func TakeIn(first, record RawAttestationStore, mark Mark) (TakenIn, error) {
 		return done, errors.Wrap(err, "the operational db did not say whether it holds any attestation")
 	}
 	filter := ats.AttestationFilter{Limit: ats.EveryRow, TimeStart: types.Unbounded(), TimeEnd: types.Unbounded()}
+	// "make sure QNTX can boot under a minute"
+	//
+	// 「[Opus 5.6] A start of q read the one file its own compaction had just written, 635 MB, for 34 s,」
+	// 「[Opus 5.6] and took in none of the 159 attestations it answered.」
+	//
+	// 「[Opus 5.6] The files held say so without the mark: they are written once a take-in is whole. A record」
+	// 「[Opus 5.6] that was empty then leaves no mark, and azns1 woke its database for one on its second open.」
+	if inFiles && holds && len(files) > 0 && done.News == 0 {
+		done.Since = since
+		return done, nil
+	}
 	if marked && holds {
 		done.Since = since
 		filter.TimeStart = types.BoundAt(since)
@@ -93,7 +126,35 @@ func TakeIn(first, record RawAttestationStore, mark Mark) (TakenIn, error) {
 			return done, errors.Wrap(err, "the take-in mark could not be written")
 		}
 	}
+	if inFiles {
+		if err := filed.HoldFiles(files); err != nil {
+			return done, errors.Wrapf(err, "the record did not take that its %d files are held", len(files))
+		}
+	}
 	return done, nil
+}
+
+// 「[Opus 5.6] news is the record's files, and how many of them the operational db is not known to hold whole.」
+func news(record FiledRecord) ([]string, int, error) {
+	files, err := record.Files()
+	if err != nil {
+		return nil, 0, errors.Wrap(err, "the record did not say which files it holds")
+	}
+	held, err := record.HeldFiles()
+	if err != nil {
+		return nil, 0, errors.Wrap(err, "the record did not say which of its files are held")
+	}
+	known := make(map[string]bool, len(held))
+	for _, file := range held {
+		known[file] = true
+	}
+	unknown := 0
+	for _, file := range files {
+		if !known[file] {
+			unknown++
+		}
+	}
+	return files, unknown, nil
 }
 
 // holdsAny asks a store that can answer without counting, and counts the rest.

@@ -20,6 +20,7 @@ import (
 	"github.com/teranos/QNTX/internal/measure"
 	plugingrpc "github.com/teranos/QNTX/plugin/grpc"
 	errors "github.com/teranos/sacred-error"
+	"go.uber.org/zap"
 )
 
 const (
@@ -41,10 +42,12 @@ type keepsNeeds interface {
 type pulsePlugins struct {
 	s       *QNTXServer
 	machine string
-	says    func(machine string) (machineSaid, error)
+	says    func() (machineSaid, error)
 	needs   keepsNeeds
+	logger  *zap.SugaredLogger
 
 	mu        sync.Mutex
+	unread    string           // 「[Opus 5.6] why what the machine says was not read, as it was said last」
 	known     map[string]int64 // 「[Opus 5.5] what each needs, in bytes; 0 where no run told」
 	available map[string]int64 // 「[Opus 5.5] what was available as each was started」
 }
@@ -55,13 +58,10 @@ func (s *QNTXServer) pulseStarts(name string) bool {
 	return name != "" && s.deps.cfg.Files.ReadWith == name && plugingrpc.Yields(name)
 }
 
-// 「[Opus 5.5] pulseRunsPlugins has Pulse start and stop what its jobs need. A node whose config names」
-// 「[Opus 5.5] no etcd reads no machine: its plugin still runs only for its jobs.」
-func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, error)) {
-	if s.deps.cfg.Etcd.Endpoint == "" {
-		says = func(string) (machineSaid, error) { return machineSaid{}, nil }
-	}
-	plugins := &pulsePlugins{s: s, machine: machineName(), says: says, needs: s.nodeRecords(),
+// 「[Opus 5.6] pulseRunsPlugins has Pulse start and stop what its jobs need. On a machine that says」
+// 「[Opus 5.6] nothing of itself, its plugin still runs only for its jobs.」
+func (s *QNTXServer) pulseRunsPlugins(says func() (machineSaid, error)) {
+	plugins := &pulsePlugins{s: s, machine: machineName(), says: says, needs: s.nodeRecords(), logger: s.logger,
 		known: map[string]int64{}, available: map[string]int64{}}
 	s.daemon.RunPlugins(plugins, plugins.overloaded)
 	if pm, err := s.getPluginManager(); err == nil {
@@ -69,12 +69,21 @@ func (s *QNTXServer) pulseRunsPlugins(says func(machine string) (machineSaid, er
 	}
 }
 
-// 「[Opus 5.5] saysNow is what the machine says; nothing where that was not read, which」
-// 「[Opus 5.5] machineHoldsJobs says in the log.」
+// 「[Opus 5.5] saysNow is what the machine says; nothing where that was not read.」
+// 「[Opus 5.6] Which is said here, once, as machineHoldsJobs does: what this look could not read, the」
+// 「[Opus 5.6] next one of machineHoldsJobs may read, and then nobody said it.」
 func (p *pulsePlugins) saysNow() machineSaid {
-	said, err := p.says(p.machine)
+	said, err := p.says()
+	unread := ""
 	if err != nil {
-		return machineSaid{}
+		said, unread = machineSaid{}, err.Error()
+	}
+	p.mu.Lock()
+	changed := unread != p.unread
+	p.unread = unread
+	p.mu.Unlock()
+	if err != nil && changed {
+		p.logger.Errorw("What the machine says was not read, so Pulse runs plugins without it", "machine", p.machine, "error", err)
 	}
 	return said
 }

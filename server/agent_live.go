@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/claudecode"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -42,7 +43,7 @@ func (s *QNTXServer) HandleNodeAgentLive(w http.ResponseWriter, r *http.Request)
 func (s *QNTXServer) HandleElementLive(w http.ResponseWriter, r *http.Request) {
 	element := r.PathValue("element")
 	if element == "" {
-		writeError(w, http.StatusBadRequest, "no element is named")
+		writeError(w, http.StatusBadRequest, governance.Say("no-element-is-named"))
 		return
 	}
 	agent, refused := s.holdElementAgent(element)
@@ -57,33 +58,33 @@ func (s *QNTXServer) HandleElementLive(w http.ResponseWriter, r *http.Request) {
 // turn still prints, and the mark to ask from next.
 func (s *QNTXServer) handleLive(w http.ResponseWriter, r *http.Request, agent *rootAgent, called string) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"))
 		return
 	}
 	harness := r.URL.Query().Get("harness")
 	if harness != agentLineClaude {
 		// Pi prints to a pipe the node reads (internal/pi/run.go), and Codex
 		// has no stream here: nothing is on disk to tail.
-		writeError(w, http.StatusBadRequest, "live tails the stream a turn prints to, and only Claude Code prints to one: harness is claude, and "+strconv.Quote(harness)+" was sent")
+		writeError(w, http.StatusBadRequest, governance.Say("live-tails-the-stream-a-turn-prints", "harness", strconv.Quote(harness)))
 		return
 	}
 	mark := int64(0)
 	if from := r.URL.Query().Get("mark"); from != "" {
 		var err error
 		if mark, err = strconv.ParseInt(from, 10, 64); err != nil || mark < 0 {
-			writeError(w, http.StatusBadRequest, "mark is where in the stream to read from, a whole number, and "+strconv.Quote(from)+" is not")
+			writeError(w, http.StatusBadRequest, governance.Say("mark-is-where-in-the-stream-to", "from", strconv.Quote(from)))
 			return
 		}
 	}
 	in := agent.in(s.claudeHarness())
 	going := in.answering.Load()
 	if going == nil {
-		writeError(w, http.StatusNotFound, called+" is not in a turn in Claude Code, so there is no stream to tail")
+		writeError(w, http.StatusNotFound, governance.Say("is-not-in-a-turn-in-claude", "called", called))
 		return
 	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "streaming not supported")
+		writeError(w, http.StatusInternalServerError, governance.Say("streaming-not-supported"))
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")

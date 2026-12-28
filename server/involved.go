@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -172,17 +173,17 @@ func (s *QNTXServer) pullIsOver(subject, title, link, closedAt string, merged bo
 	if err != nil {
 		return err
 	}
-	told, err := newestLines(s, involvedKey(toldOver, subject), "who was told a pull request is over")
+	were, err := newestLines(s, involvedKey(toldOver, subject), "who was told a pull request is over")
 	if err != nil {
 		return err
 	}
-	became := "was closed without being merged"
+	over := governance.Say("pull-closed", "pull", subject)
 	if merged {
-		became = "was merged"
+		over = governance.Say("pull-merged", "pull", subject)
 	}
 	failed := []string{}
 	for did := range involved {
-		if line, was := told[did]; was {
+		if line, was := were[did]; was {
 			if of, _ := line.Attributes["closed_at"].(string); of == closedAt {
 				continue
 			}
@@ -196,7 +197,7 @@ func (s *QNTXServer) pullIsOver(subject, title, link, closedAt string, merged bo
 			s.logger.Infow("A session that was involved in a pull request holds no name now: it is told nothing of it", "pull", subject, "agent", did)
 			continue
 		}
-		if err := s.collectGitHubs(to, subject+" "+became+": "+title+"\n"+link); err != nil {
+		if err := s.collectGitHubs(to, governance.Together(": ", over, title+"\n"+link)); err != nil {
 			failed = append(failed, err.Error())
 			continue
 		}

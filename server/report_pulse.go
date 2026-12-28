@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	appcfg "github.com/teranos/QNTX/internal/config"
@@ -60,73 +59,26 @@ func (s *QNTXServer) sendReport(ctx context.Context) (*protocol.MailReport, erro
 		return nil, errors.New("nobody has claimed this node, so there is no ROOT User to report to")
 	}
 
+	began := time.Now()
 	reader, why := s.sentryReader(ctx)
-	r := s.gatherReport(ctx, time.Now().UTC(), reader, why)
-	mail, err := renderReport(r)
+	r := s.gatherReport(ctx, weekEndingBy(began), reader, why)
+	gathered := time.Now()
+	mail, err := renderReport(ctx, r, s.drawChart)
+	drawn := time.Now()
 	if err != nil {
 		return nil, errors.Wrap(err, "the report could not be rendered")
 	}
-	// "make the report also get delivered to the Node Room"
+	// "now i dont want the node agenty to get it"
 	//
-	// "i do feel like the NODE Agent should be receiving this as well, so i receive it, and the NODE Agent at the
-	// same time"
-	roomErr := s.sayReportInNodeRoom(ctx, mail)
-	if roomErr != nil {
-		s.logger.Errorw("The weekly report was not said in the Node Room", "error", roomErr)
-	}
+	// 「[Fable 5.2] The report goes to the ROOT User and is said nowhere else.」
 	messageID, attestationID, err := s.nodeMailer.SendAsNode(ctx, root.ID, mail)
 	sent := &protocol.MailReport{To: root.PrimaryEmail(), MessageId: messageID, AttestationId: attestationID}
 	if err != nil {
-		err = errors.Wrapf(err, "the report to the ROOT User %s was not sent", root.ID)
-		if roomErr != nil {
-			err = errors.WithSecondaryError(err, roomErr)
-		}
-		return sent, err
+		return sent, errors.Wrapf(err, "the report to the ROOT User %s was not sent", root.ID)
 	}
-	s.logger.Infow("Weekly report sent", "user", root.ID, "message_id", messageID, "attestation", attestationID)
-	// The mail went: a report asked for again would mail it twice. That the Node Room was not said to is the error
-	// line logged above, which next week's report counts among its error lines.
+	s.logger.Infow("Weekly report sent", "user", root.ID, "message_id", messageID, "attestation", attestationID,
+		"gathered_ms", gathered.Sub(began).Milliseconds(), "drawn_ms", drawn.Sub(gathered).Milliseconds(), "sent_ms", time.Since(drawn).Milliseconds())
 	return sent, nil
-}
-
-// 「[Opus 5.5] sayReportInNodeRoom says the report in the Node Room of the one plugin that holds rooms. While rooms are off」
-// 「[Opus 5.5] the report is mailed and said nowhere else.」
-func (s *QNTXServer) sayReportInNodeRoom(ctx context.Context, mail services.NodeMail) error {
-	if !s.roomsOn() {
-		return nil
-	}
-	provider, rooms, refused := s.roomsOf("")
-	if refused != nil {
-		return errors.Newf("the report has no Node Room to be said in: %s", refused.GetSays())
-	}
-	return sayReportIn(ctx, rooms, provider, mail)
-}
-
-// sayReportIn says the report in the Node Room provider holds, as the node: what the mail is called, with the
-// report whole as text and its graphs beside it.
-//
-// It names nobody as who says it. A room's provider says what nobody is named for as the node itself, under the
-// name the node has there (qntx-node in switchai-py); a name it does not hold it takes for a person at the node,
-// registers and brings into the room.
-func sayReportIn(ctx context.Context, rooms protocol.RoomsServiceClient, provider string, mail services.NodeMail) error {
-	target, err := nodeRoomForComments(ctx, rooms, provider)
-	if err != nil {
-		return errors.Wrap(err, "the report has no Node Room to be said in")
-	}
-	text, err := services.BodyOf(mail.Bodies, services.MailText)
-	if err != nil {
-		return errors.Wrap(err, "the report has no text to say in the Node Room")
-	}
-	files := []*protocol.RoomFile{{Name: strings.ReplaceAll(mail.Subject, " ", "-") + ".txt", Type: "text/plain", Data: []byte(text)}}
-	for _, img := range mail.Inline {
-		files = append(files, &protocol.RoomFile{Name: img.FileName, Type: img.ContentType, Data: img.Data})
-	}
-	if _, err := rooms.PostToRoom(ctx, &protocol.PostToRoomRequest{
-		Provider: provider, Room: target.Room, Body: mail.Subject, Files: files,
-	}); err != nil {
-		return errors.Wrap(err, "the report was not said in the Node Room")
-	}
-	return nil
 }
 
 // setupWeeklyReport reads Sentry's settings, registers the report and keeps its

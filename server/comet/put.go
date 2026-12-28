@@ -37,7 +37,7 @@ func (b Builder) groundPut() (commit, bin string, err error) {
 	return commit, bin, nil
 }
 
-// 「[Fable 5.2] putCommitFile says, beside an agent's ground, which commit it is of, where mycelia put it.」
+// 「[Fable 5.2] putCommitFile says, beside an agent's ground, which commit it is of.」
 func putCommitFile(home string) string { return AgentGround(home) + ".commit" }
 
 // 「[Fable 5.2] PutStands is whether the agent in home runs under the ground mycelia put last. Not standing,」

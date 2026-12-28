@@ -175,15 +175,46 @@ func TestTheServicesRefusalReachesTheAgentWhole(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), `"title":"the proposal was not asked"`)
 }
 
-// 「[Opus 5.5] A person is no caller: an activity is an agent's.」
-func TestAPersonAsksNoActivity(t *testing.T) {
+// "it’s ridiculous, it should just be the user of connector"
+//
+// 「[Fable 5.2] A person starts an activity as themselves: through their connector and in」
+// 「[Fable 5.2] their own session they are one caller, and another person is another.」
+func TestAPersonAsksAsThemselvesThroughTheirConnector(t *testing.T) {
 	service := &theService{}
 	s := rnsNode(t, service.serve(t))
-	r := httptest.NewRequest(http.MethodPost, "/api/rns/Start", nil)
-	r = r.WithContext(auth.WithAdmission(r.Context(), auth.Admission{Identity: "apple:x"}))
-	_, refused := rnsAnswer(t, s, "Start")(sigil.WithCaller(r.Context(), r), sigil.Sent{"activity": "Perf"})
-	require.NotNil(t, refused)
-	assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
+	as := func(admitted auth.Admission) context.Context {
+		r := httptest.NewRequest(http.MethodPost, "/api/rns/Start", nil)
+		r = r.WithContext(auth.WithAdmission(r.Context(), admitted))
+		return sigil.WithCaller(r.Context(), r)
+	}
+	for _, admitted := range []auth.Admission{
+		{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"},
+		{Identity: "apple:x"},
+		{Identity: "apple:y", ClientDID: "did:key:client", TokenDID: "did:key:token"},
+	} {
+		_, refused := rnsAnswer(t, s, "Start")(as(admitted), sigil.Sent{"activity": "Uncle"})
+		require.Nil(t, refused, refused.GetSays())
+	}
+	require.Len(t, service.signers, 3)
+	assert.Equal(t, service.signers[0], service.signers[1], "a person's connector and their own session are one caller")
+	assert.NotEqual(t, service.signers[0], service.signers[2], "two persons are two callers")
+}
+
+// 「[Fable 5.2] Nobody the node admitted, and a token issued through another client than」
+// 「[Fable 5.2] its grant's, ask no activity.」
+func TestNobodyAsksNoActivity(t *testing.T) {
+	service := &theService{}
+	s := rnsNode(t, service.serve(t))
+	for _, admitted := range []auth.Admission{
+		{},
+		{Identity: "apple:x", ClientDID: "did:key:other", Grant: &auth.Grant{DID: "did:key:a"}},
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/api/rns/Start", nil)
+		r = r.WithContext(auth.WithAdmission(r.Context(), admitted))
+		_, refused := rnsAnswer(t, s, "Start")(sigil.WithCaller(r.Context(), r), sigil.Sent{"activity": "Uncle"})
+		require.NotNil(t, refused)
+		assert.Equal(t, sigil.NotAllowed, refused.GetWhy())
+	}
 	assert.Empty(t, service.signers, "the service was asked")
 }
 

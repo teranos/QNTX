@@ -16,6 +16,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // googleCloudPath is where ROOT is sent to Google to connect the node.
@@ -120,7 +122,7 @@ func googleCloudAuthorize(client OperatorClient, redirectURI string) string {
 // read at the callback: only ROOT's Google account connects it.
 func (h *Handler) handleGoogleCloud(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if h.google == nil {

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/pulse/async"
@@ -90,7 +91,7 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 	r.Header.Set("Authorization", signed)
 	answer, err := toRelay.Do(r)
 	if err != nil {
-		return nil, relayAway(ctx, 0, errors.Wrapf(err, "%s did not reach %s", operation, relay.URL))
+		return nil, relayAway(ctx, 0, nil, errors.Wrapf(err, "%s did not reach %s", operation, relay.URL))
 	}
 	defer answer.Body.Close()
 	raw, err := io.ReadAll(answer.Body)
@@ -106,7 +107,7 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 		if json.Unmarshal(raw, &refused) == nil && strings.HasPrefix(refused.Error, operation+": ") {
 			return nil, errors.New(refused.Error)
 		}
-		return nil, relayAway(ctx, answer.StatusCode, errors.Newf("%s answered %s with %s: %s", relay.URL, operation, strconv.Itoa(answer.StatusCode), raw))
+		return nil, relayAway(ctx, answer.StatusCode, raw, errors.Newf("%s answered %s with %s: %s", relay.URL, operation, strconv.Itoa(answer.StatusCode), raw))
 	}
 	var given struct {
 		Answer map[string]json.RawMessage `json:"answer"`
@@ -130,11 +131,20 @@ func relayAsk(ctx context.Context, signAs func(origin string) (string, error), r
 // 「[Opus 5.5] relayAway is err, and async.ErrAway with it when nobody was there to answer: the far node」
 // 「[Opus 5.5] was not reached, or what stands before it says it is not up (503). An ask that was heard」
 // 「[Opus 5.5] and ran out of time, or whose asker is gone, is not that.」
-func relayAway(ctx context.Context, status int, err error) error {
-	if ctx.Err() != nil || (status != 0 && status != http.StatusServiceUnavailable) {
+//
+// 「[Opus 5.6] A 502 without a word is the proxy's, which reached nobody behind it: a node that answers」
+// 「[Opus 5.6] 502 says why. On 2026-12-25 q's laye was replaced in two seconds, and k gave up three of a」
+// 「[Opus 5.6] vault's folders in them.」
+func relayAway(ctx context.Context, status int, said []byte, err error) error {
+	if ctx.Err() != nil {
 		return err
 	}
-	return async.Away(err)
+	switch {
+	case status == 0, status == http.StatusServiceUnavailable, status == http.StatusBadGateway && len(said) == 0:
+		return async.Away(err)
+	default:
+		return err
+	}
 }
 
 // 「[Opus 5.5] relayCredential asks the relay for a git credential for one repository, as」
@@ -162,7 +172,7 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 	r.Header.Set("Authorization", signed)
 	answer, err := toRelay.Do(r)
 	if err != nil {
-		return subsystem.GitCredential{}, relayAway(ctx, 0, errors.Wrapf(err, "%s was not reached for a credential for %s/%s", relay.URL, owner, repo))
+		return subsystem.GitCredential{}, relayAway(ctx, 0, nil, errors.Wrapf(err, "%s was not reached for a credential for %s/%s", relay.URL, owner, repo))
 	}
 	defer answer.Body.Close()
 	raw, err := io.ReadAll(answer.Body)
@@ -170,7 +180,7 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 		return subsystem.GitCredential{}, errors.Wrapf(err, "what %s answered for %s/%s did not read", relay.URL, owner, repo)
 	}
 	if answer.StatusCode != http.StatusOK {
-		return subsystem.GitCredential{}, relayAway(ctx, answer.StatusCode, errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw))
+		return subsystem.GitCredential{}, relayAway(ctx, answer.StatusCode, raw, errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw))
 	}
 	var given struct {
 		Username string `json:"username"`
@@ -210,11 +220,11 @@ func relayOrigin(raw string) (string, error) {
 func githubRelaySigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "relay",
-		Does: "Set the node this node's subsystems ask GitHub through, for a node that does not hold the App. An empty url turns it off.",
+		Does: governance.Say("github-relay-relay"),
 		Takes: []*protocol.Param{
-			{Name: "url", Says: "The origin of the node holding the App, which this node asks as itself. Empty turns the relay off."},
+			{Name: "url", Says: governance.Say("relay-url")},
 		},
-		Gives: []*protocol.Field{{Name: "relay", Says: "The relay as it now stands."}},
+		Gives: []*protocol.Field{{Name: "relay", Says: governance.Say("relay-relay")}},
 		Http:  &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/relay"},
 	}
 }

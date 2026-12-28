@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/bufbuild/protocompile"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	"google.golang.org/genproto/googleapis/api/annotations"
@@ -183,7 +184,7 @@ func pinnedAt(name string) (string, []string, *protocol.Refusal) {
 	switch len(found) {
 	case 0:
 		return "", nil, &protocol.Refusal{Why: sigil.NotFound, Param: "reference",
-			Says: "the node holds no schema for " + name + "; it holds " + strings.Join(held, ", ")}
+			Says: governance.Say("the-node-holds-no-schema-for-it", "name", name, "held", strings.Join(held, ", "))}
 	case 1:
 	default:
 		return "", nil, failed("%s is pinned more than once: %s", name, strings.Join(found, ", "))

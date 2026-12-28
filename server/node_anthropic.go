@@ -15,6 +15,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -90,42 +91,42 @@ func anthropicIDsIn(pasted string) map[string]string {
 func (s *QNTXServer) anthropicSignum() sigil.Signum {
 	at := "/api/anthropic"
 	takes := []*protocol.Param{
-		{Name: "given", Required: true, Says: "Whatever was copied from the Console: the node places each id in it by its kind, an fdis_ issuer, an svac_ service account, an fdrl_ rule, a UUID organization."},
+		{Name: "given", Required: true, Says: governance.Say("node-anthropic-given")},
 	}
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "anthropic",
-			Description: "The node at Anthropic: its issuer and subject, the rule its identity token is traded at, and whether Anthropic accepts it. ROOT's.",
+			Description: governance.Say("anthropic"),
 			Tags:        []string{"anthropic", "oidc"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "am",
-					Does:   "The node's issuer and subject, the ids ROOT gave, and whether Anthropic accepts the node's identity, asked now.",
+					Does:   governance.Say("anthropic-am"),
 					Answer: "protocol.NodeAnthropic",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: at},
 				},
 				{
 					Name: "order",
-					Does: "What ROOT's agents spend first, the session or the Console, and whether the other follows once the first is exhausted.",
+					Does: governance.Say("anthropic-order"),
 					Takes: []*protocol.Param{
-						{Name: "first", Required: true, OneOf: anthropicSources, Says: "session, the Claude subscription, or console, the node's OIDC at the Console."},
-						{Name: "then", OneOf: []string{"true", "false"}, Says: "Whether the other follows once the first is exhausted. Not sent, it does not."},
+						{Name: "first", Required: true, OneOf: anthropicSources, Says: governance.Say("anthropic-order-first")},
+						{Name: "then", OneOf: []string{"true", "false"}, Says: governance.Say("anthropic-order-then")},
 					},
 					Answer: "protocol.NodeAnthropic",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at + "/order"},
 				},
 				{
 					Name: "cap",
-					Does: "The most each Session an element's agent runs in at Anthropic may spend: it pauses there, and goes on once the cap is raised past what it spent. Set none, the node's default.",
+					Does: governance.Say("anthropic-cap"),
 					Takes: []*protocol.Param{
-						{Name: "amount", Says: "A number above zero in " + anthropicCapCurrency + ", with at most two places after the point: 200 or 12.50. Left out, the cap is the node's default again."},
+						{Name: "amount", Says: governance.Say("anthropic-cap-amount", "anthropic-cap-currency", anthropicCapCurrency)},
 					},
 					Answer: "protocol.NodeAnthropic",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at + "/cap"},
 				},
 				{
 					Name:   "set",
-					Does:   "Keeps each id of Anthropic's in what was given, placed by its kind, and asks Anthropic whether it accepts the node once the organization, the service account and the rule are known.",
+					Does:   governance.Say("anthropic-set"),
 					Takes:  takes,
 					Answer: "protocol.NodeAnthropic",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: at},
@@ -178,11 +179,11 @@ func (s *QNTXServer) anthropicAm(ctx context.Context, _ sigil.Sent) (any, *proto
 func (s *QNTXServer) anthropicSet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the node's ids at Anthropic are given through the gate, and this came through none"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-nodes-ids-at-anthropic-are-given")}
 	}
 	found := anthropicIDsIn(sent["given"])
 	if len(found) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "given", Says: "no id of Anthropic's in " + strings.TrimSpace(sent["given"]) + ": an organization's is a UUID, an issuer's starts fdis_, a service account's svac_, a rule's fdrl_"}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "given", Says: governance.Say("no-id-of-anthropics-in-an-organizations", "sent", strings.TrimSpace(sent["given"]))}
 	}
 	// What was given joins what the node kept: each id is given once, at its own step.
 	if _, refused := s.changeAnthropicLine(admitted.Identity, func(kept *anthropicKept) {

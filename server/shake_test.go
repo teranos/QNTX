@@ -83,7 +83,7 @@ func TestAShakenScreenshotIsPutWhereTheElementReadsIt(t *testing.T) {
 	// What is said reaches it on stdin, whole.
 	stdin, err := os.ReadFile(filepath.Join(ran, theRunSaying(t, ran), "stdin"))
 	require.NoError(t, err)
-	assert.Equal(t, "why is this red?\n\nA screenshot of element note-1 is at "+at+". Read it.", string(stdin))
+	assert.Equal(t, shakePrompt("why is this red?", "note-1", at), string(stdin))
 
 	// What was said is written down as it was said, and where the screenshot went.
 	told := toldRows(t, s, answer.GetSession())
@@ -112,7 +112,7 @@ func TestAPictureAttachedInChatIsCarriedToTheAgent(t *testing.T) {
 	require.NoError(t, err)
 	stdin, err := os.ReadFile(filepath.Join(ran, "0", "stdin"))
 	require.NoError(t, err)
-	assert.Equal(t, "what is in this?\n\nA picture is at "+at+". Read it.", string(stdin))
+	assert.Equal(t, shakePrompt("what is in this?", "", at), string(stdin))
 
 	told := toldRows(t, s, answer.GetSession())
 	require.Len(t, told, 1)
@@ -185,8 +185,7 @@ func TestEachElementIsItsOwnAgentAndItsOwnConversation(t *testing.T) {
 	assert.NotEqual(t, note.did, s.nodeAgent.did)
 	assert.Equal(t, s.nodeAgent.home, note.home)
 	args := ranWith(t, ran, theRunSaying(t, ran), "args")
-	assert.Contains(t, after(args, "--append-system-prompt"), "You are the element note-1")
-	assert.Contains(t, after(args, "--append-system-prompt"), note.did)
+	assert.Equal(t, note.isSaidToBe(), after(args, "--append-system-prompt"))
 	assert.Equal(t, opusLow.Claude.Model, after(args, "--model"))
 	assert.Contains(t, ranWith(t, ran, theRunSaying(t, ran), "env"), "CLAUDE_CODE_OAUTH_TOKEN=the-plan-token")
 

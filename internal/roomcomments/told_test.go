@@ -6,6 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	qntxtest "github.com/teranos/QNTX/internal/testing"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // What an agent was told is kept per room and per agent, and read back.
@@ -48,8 +50,8 @@ func TestWhatWasToldIsNotToldTwice(t *testing.T) {
 
 func TestWhatTheTurnIsToldOfTheRoom(t *testing.T) {
 	said := []Said{{At: "2026-11-09T20:00:00Z", Sender: "qodo-code-review", Body: "Server tests fail.\n"}, {At: "2026-11-09T20:05:00Z", Sender: "someone", Body: "Agreed."}}
-	assert.Equal(t, "What was said in the room since you were last told:\n\n[2026-11-09T20:00:00Z] qodo-code-review:\nServer tests fail.\n\n[2026-11-09T20:05:00Z] someone:\nAgreed.\n", Digest(said, false))
-	assert.Contains(t, Digest(said, true), "(Older than this was not read.)")
+	assert.Equal(t, governance.Say("room-said-since")+"\n\n[2026-11-09T20:00:00Z] qodo-code-review:\nServer tests fail.\n\n[2026-11-09T20:05:00Z] someone:\nAgreed.\n", Digest(said, false))
+	assert.Contains(t, Digest(said, true), governance.Say("room-older-unread"))
 }
 
 // The Room shows a comment as said by whoever wrote it, not by the node.
@@ -84,7 +86,7 @@ func TestEachPullRequestIsToldOnceInShortForm(t *testing.T) {
 		{At: ready.At, Sender: ready.Poster(), Body: ready.Message()},
 	}
 
-	assert.Equal(t, "What was said in the room since you were last told:\n\n"+
+	assert.Equal(t, governance.Say("room-said-since")+"\n\n"+
 		"- teranos/QNTX #1757: 2 messages, by qodo-code-review and coderabbitai, the last at 2026-11-15T21:45:12Z\n"+
 		"- teranos/QNTX-Web #136: 1 message, by teranos, the last at 2026-11-15T21:50:00Z\n"+
 		"\n[2026-11-15T21:41:00Z] someone:\nAgreed.\n", Digest(said, false))

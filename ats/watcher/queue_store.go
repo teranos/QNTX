@@ -2,8 +2,11 @@ package watcher
 
 import (
 	"database/sql"
-	"github.com/teranos/QNTX/internal/sqlclose"
+	"strings"
+	"sync"
 	"time"
+
+	"github.com/teranos/QNTX/internal/sqlclose"
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/internal/db"
@@ -34,6 +37,76 @@ type QueueStats struct {
 // QueueStore manages the watcher_execution_queue table.
 type QueueStore struct {
 	db *sql.DB
+
+	// "Software needs to be more lean, more based on what is actually happening."
+	// 「[Opus 5.6] When the next row is due, so that nobody looks before it. What puts a row in or」
+	// 「[Opus 5.6] back says so here, and counts itself: a look that was under way meanwhile does not」
+	// 「[Opus 5.6] lay the queue to rest over it.」
+	mu         sync.Mutex
+	quietUntil time.Time
+	put        uint64
+}
+
+// 「[Opus 5.6] queueLooksAnyway is how long the queue is left alone at most, for a row that came in」
+// 「[Opus 5.6] by another way than this store.」
+const queueLooksAnyway = time.Minute
+
+// 「[Opus 5.6] dueAt says a row is due at t; the zero time is now.」
+func (s *QueueStore) dueAt(t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.put++
+	if t.Before(s.quietUntil) {
+		s.quietUntil = t
+	}
+}
+
+// 「[Opus 5.6] quiet is whether nothing is due yet.」
+func (s *QueueStore) quiet(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return now.Before(s.quietUntil)
+}
+
+// 「[Opus 5.6] rest leaves the queue alone until its next row is due, the rows of the watchers that」
+// 「[Opus 5.6] wait aside.」
+func (s *QueueStore) rest(now time.Time, waiting []string) error {
+	s.mu.Lock()
+	put := s.put
+	s.mu.Unlock()
+	aside, args := besides(waiting)
+	var first sql.NullString
+	if err := s.db.QueryRow(`SELECT MIN(not_before) FROM watcher_execution_queue WHERE status = 'queued'`+aside, args...).Scan(&first); err != nil {
+		return errors.Wrap(err, "failed to read when the next queued run is due")
+	}
+	until := now.Add(queueLooksAnyway)
+	if first.Valid {
+		due, err := time.Parse(sqlTimeFormat, first.String)
+		if err != nil {
+			return errors.Wrapf(err, "when the next queued run is due does not read: %q", first.String)
+		}
+		if due.Before(until) {
+			until = due
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.put == put {
+		s.quietUntil = until
+	}
+	return nil
+}
+
+// 「[Opus 5.6] besides is the words that leave out the rows of these watchers, and their arguments.」
+func besides(watcherIDs []string) (string, []any) {
+	if len(watcherIDs) == 0 {
+		return "", nil
+	}
+	args := make([]any, len(watcherIDs))
+	for i, id := range watcherIDs {
+		args[i] = id
+	}
+	return " AND watcher_id NOT IN (?" + strings.Repeat(", ?", len(watcherIDs)-1) + ")", args
 }
 
 // NewQueueStore creates a new QueueStore.
@@ -53,13 +126,24 @@ func (s *QueueStore) Enqueue(entry *QueueEntry) error {
 	if err != nil {
 		return errors.Wrapf(err, "failed to enqueue execution for watcher %s", entry.WatcherID)
 	}
+	s.dueAt(entry.NotBefore)
 	return nil
 }
 
 // DequeueRoundRobin atomically claims up to one entry per watcher where status='queued'
 // and not_before <= now. Returns the claimed entries (status set to 'running').
-func (s *QueueStore) DequeueRoundRobin(now time.Time, limit int) (claimed []*QueueEntry, err error) {
+// 「[Opus 5.6] The rows of the watchers named waiting are left where they are.」
+//
+// 「[Opus 5.6] The search is made before the write lock is taken, and with nothing due the lock is」
+// 「[Opus 5.6] not taken: on k, 2026-12-23, it was held for up to 11 s while the disk was read, and」
+// 「[Opus 5.6] every attestation waited behind it. A row is claimed only while it is still queued.」
+func (s *QueueStore) DequeueRoundRobin(now time.Time, limit int, waiting ...string) (claimed []*QueueEntry, err error) {
 	nowStr := now.UTC().Format(sqlTimeFormat)
+
+	entries, err := s.dequeueCandidates(nowStr, limit, waiting)
+	if err != nil || len(entries) == 0 {
+		return nil, err
+	}
 
 	// Use Exec to start an IMMEDIATE transaction so the write lock is acquired
 	// upfront (with busy_timeout) rather than failing at UPDATE time with
@@ -70,44 +154,49 @@ func (s *QueueStore) DequeueRoundRobin(now time.Time, limit int) (claimed []*Que
 	}
 	defer func() { err = db.Undone(err, tx) }()
 
-	entries, err := dequeueCandidates(tx, nowStr, limit)
-	if err != nil {
-		return nil, err
-	}
-
 	// Mark all selected entries as 'running'
 	for _, e := range entries {
-		_, err := tx.Exec(`UPDATE watcher_execution_queue SET status = 'running', updated_at = ? WHERE id = ?`,
+		marked, err := tx.Exec(`UPDATE watcher_execution_queue SET status = 'running', updated_at = ? WHERE id = ? AND status = 'queued'`,
 			nowStr, e.ID)
 		if err != nil {
 			return nil, errors.Wrapf(err, "failed to mark entry %d as running", e.ID)
 		}
+		n, err := marked.RowsAffected()
+		if err != nil {
+			return nil, errors.Wrapf(err, "whether entry %d was marked as running is not known", e.ID)
+		}
+		if n == 0 {
+			continue
+		}
 		e.Status = "running"
+		claimed = append(claimed, e)
 	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, errors.Wrap(err, "failed to commit dequeue transaction")
 	}
 
-	return entries, nil
+	return claimed, nil
 }
 
 // dequeueCandidates selects the MIN(id) per watcher_id where status='queued'
 // and not_before <= now — round-robin fairness, one entry per watcher per
 // drain cycle. Reads in its own scope so the rows are closed before the
 // status updates that follow, which need the connection they would hold.
-func dequeueCandidates(tx *sql.Tx, nowStr string, limit int) (_ []*QueueEntry, err error) {
-	rows, err := tx.Query(`
+func (s *QueueStore) dequeueCandidates(nowStr string, limit int, waiting []string) (_ []*QueueEntry, err error) {
+	aside, args := besides(waiting)
+	args = append(append([]any{nowStr}, args...), limit)
+	rows, err := s.db.Query(`
 		SELECT q.id, q.watcher_id, q.attestation_json, q.status, q.reason, q.attempt, q.not_before, q.last_error, q.created_at, q.updated_at
 		FROM watcher_execution_queue q
 		INNER JOIN (
 			SELECT watcher_id, MIN(id) as min_id
 			FROM watcher_execution_queue
-			WHERE status = 'queued' AND not_before <= ?
+			WHERE status = 'queued' AND not_before <= ?`+aside+`
 			GROUP BY watcher_id
 			LIMIT ?
 		) sub ON q.id = sub.min_id
-		ORDER BY q.id`, nowStr, limit)
+		ORDER BY q.id`, args...)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to query dequeue candidates")
 	}
@@ -132,6 +221,27 @@ func dequeueCandidates(tx *sql.Tx, nowStr string, limit int) (_ []*QueueEntry, e
 	return entries, nil
 }
 
+// 「[Opus 5.6] WaitedSince is the queued rows of a watcher made before since, the oldest first.」
+func (s *QueueStore) WaitedSince(watcherID string, since time.Time, limit int) (_ []*QueueEntry, err error) {
+	rows, err := s.db.Query(`
+		SELECT id, watcher_id, attestation_json FROM watcher_execution_queue
+		WHERE watcher_id = ? AND status = 'queued' AND created_at < ?
+		ORDER BY id LIMIT ?`, watcherID, since.UTC().Format(sqlTimeFormat), limit)
+	if err != nil {
+		return nil, errors.Wrapf(err, "failed to read what waits for watcher %s", watcherID)
+	}
+	defer func() { err = sqlclose.With(err, rows.Close(), "rows for WaitedSince") }()
+	var waited []*QueueEntry
+	for rows.Next() {
+		e := &QueueEntry{}
+		if err := rows.Scan(&e.ID, &e.WatcherID, &e.AttestationJSON); err != nil {
+			return nil, errors.Wrap(err, "failed to scan what waits")
+		}
+		waited = append(waited, e)
+	}
+	return waited, errors.Wrap(rows.Err(), "error iterating what waits")
+}
+
 // Complete marks a queue entry as completed.
 func (s *QueueStore) Complete(id int64) error {
 	now := time.Now().UTC().Format(sqlTimeFormat)
@@ -151,6 +261,7 @@ func (s *QueueStore) Requeue(id int64, notBefore time.Time) error {
 	if err != nil {
 		return errors.Wrapf(err, "failed to requeue entry %d", id)
 	}
+	s.dueAt(notBefore)
 	return nil
 }
 
@@ -172,6 +283,7 @@ func (s *QueueStore) RequeueOrphans() (int64, error) {
 	if err != nil {
 		return 0, errors.Wrap(err, "failed to requeue orphaned entries")
 	}
+	s.dueAt(time.Time{})
 	return result.RowsAffected()
 }
 

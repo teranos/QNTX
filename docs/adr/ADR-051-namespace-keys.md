@@ -73,9 +73,26 @@ reading every key:
 
 "there is no need to make someone mint an api key for claude"
 
-- A claude login sigil runs the sign-in under the agent's config dir, hands
-  the URL out, takes the code in, and claude am says whether the agent is
-  signed in. No key of this ADR's kind exists for Claude.
+- 「[Opus 5.6] A claude login sigil runs the sign-in, hands the URL out, takes the code in,」
+  「[Opus 5.6] and claude am says whether the agent is signed in.」
+
+「[Opus 5.6] The login could belong to the namespace」
+
+"it should, this is the idea"
+
+"people have better things to do with their lives than to have to keep logging in"
+
+- 「[Opus 5.6] A namespace is signed in to Claude Code once, and its agent has that sign-in」
+  「[Opus 5.6] whichever model it is.」
+
+「[Opus 5.6] Do you want me to build that next, so a namespace logs in once a year instead of once a month?」
+
+"yes"
+
+- 「[Opus 5.6] The sign-in ends in Claude Code's one-year token, kept as the namespace's key」
+  「[Opus 5.6] `claude`. Nobody types or sees it: the node reads it off Claude Code and seals it.」
+  「[Opus 5.6] Dropping the key signs the namespace out. A sign-in the Console pays for is kept」
+  「[Opus 5.6] as Claude Code keeps it, and drops the token held before it.」
 
 ## Not done
 

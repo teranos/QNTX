@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -325,12 +326,12 @@ func inScope(signum *protocol.Signum, named string) (messages map[string]bool, w
 		}
 		if len(messages) == 0 {
 			return nil, false, &protocol.Refusal{Why: sigil.Invalid, Param: "sigil",
-				Says: fmt.Sprintf("%s %s carries no message, so none of its fields can follow a column", signum.GetName(), named)}
+				Says: governance.Say("carries-no-message-so-none-of-its", "signum", fmt.Sprintf("%s", signum.GetName()), "named", fmt.Sprintf("%s", named))}
 		}
 		return messages, false, nil
 	}
 	return nil, false, &protocol.Refusal{Why: sigil.NotFound, Param: "sigil",
-		Says: fmt.Sprintf("%s holds no sigil %s; it holds %s", signum.GetName(), named, strings.Join(names, ", "))}
+		Says: governance.Say("holds-no-sigil-it-holds", "signum", fmt.Sprintf("%s", signum.GetName()), "named", fmt.Sprintf("%s", named), "names", fmt.Sprintf("%s", strings.Join(names, ", ")))}
 }
 
 func splitField(full string) (string, string) {
@@ -390,10 +391,10 @@ func following(signum *protocol.Signum, reference string) (*protocol.Follows, *p
 		names = append(names, f.GetReference())
 	}
 	if len(names) == 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "signum", Says: signum.GetName() + " follows nothing"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "signum", Says: governance.Say("follows-nothing", "signum", signum.GetName())}
 	}
 	return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "reference",
-		Says: fmt.Sprintf("%s does not follow %s; it follows %s", signum.GetName(), reference, strings.Join(names, ", "))}
+		Says: governance.Say("does-not-follow-it-follows", "signum", fmt.Sprintf("%s", signum.GetName()), "reference", fmt.Sprintf("%s", reference), "names", fmt.Sprintf("%s", strings.Join(names, ", ")))}
 }
 
 // Hold holds a signum, or one sigil of it, to the models of the schema of a
@@ -417,7 +418,7 @@ func Hold(signum *protocol.Signum, named, reference string, schema Schema) (Pari
 		}
 	}
 	if resolves(follows, columns) == 0 {
-		return Parity{}, failed("%s follows %s, and the schema has none of its columns", signum.GetName(), reference)
+		return Parity{}, failed("%s", governance.Say("follows-and-the-schema-has-none-of", "signum", fmt.Sprintf("%s", signum.GetName()), "reference", fmt.Sprintf("%s", reference)))
 	}
 
 	p := Parity{Signum: signum.GetName(), Sigil: named, Reference: reference, Unfollowed: map[string][]string{}, Missing: []string{}, Required: []string{}}
@@ -433,12 +434,12 @@ func Hold(signum *protocol.Signum, named, reference string, schema Schema) (Pari
 		}
 		found, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(message))
 		if err != nil {
-			return Parity{}, failed("%s follows %s, and %s is no message", signum.GetName(), c.field, message)
+			return Parity{}, failed("%s", governance.Say("follows-and-is-no-message", "signum", fmt.Sprintf("%s", signum.GetName()), "field", fmt.Sprintf("%s", c.field), "message", fmt.Sprintf("%s", message)))
 		}
 		descriptor := found.Descriptor()
 		fd := descriptor.Fields().ByName(protoreflect.Name(field))
 		if fd == nil {
-			return Parity{}, failed("%s follows %s, and %s has no field %s", signum.GetName(), c.field, message, field)
+			return Parity{}, failed("%s", governance.Say("follows-and-has-no-field", "signum", fmt.Sprintf("%s", signum.GetName()), "field", fmt.Sprintf("%s", c.field), "message", fmt.Sprintf("%s", message), "field2", fmt.Sprintf("%s", field)))
 		}
 		messages[message] = descriptor
 		followedFields[c.field] = true
@@ -461,7 +462,7 @@ func Hold(signum *protocol.Signum, named, reference string, schema Schema) (Pari
 		}
 		found, err := protoregistry.GlobalTypes.FindMessageByName(protoreflect.FullName(message))
 		if err != nil {
-			return Parity{}, failed("%s %s carries %s, which is no message", signum.GetName(), named, message)
+			return Parity{}, failed("%s", governance.Say("carries-which-is-no-message", "signum", fmt.Sprintf("%s", signum.GetName()), "named", fmt.Sprintf("%s", named), "message", fmt.Sprintf("%s", message)))
 		}
 		messages[message] = found.Descriptor()
 	}

@@ -7,18 +7,20 @@ import (
 	"time"
 
 	appcfg "github.com/teranos/QNTX/internal/config"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // HandleProject runs configured projection methods on all embeddings.
 // POST /api/embeddings/project
 func (h *Handler) HandleProject(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed-2"), http.StatusMethodNotAllowed)
 		return
 	}
 
 	if h.Service == nil {
-		http.Error(w, "Embedding service not available", http.StatusServiceUnavailable)
+		http.Error(w, governance.Say("embedding-service-not-available"), http.StatusServiceUnavailable)
 		return
 	}
 
@@ -40,7 +42,7 @@ func (h *Handler) HandleProject(w http.ResponseWriter, r *http.Request) {
 	results, err := RunAllProjections(r.Context(), methods, h.Store, h.Service, h.CallReduce, h.Logger, params, model)
 	if err != nil {
 		h.Logger.Errorw("Projection failed", "methods", methods, "error", err)
-		http.Error(w, fmt.Sprintf("Projection failed: %s", err), http.StatusInternalServerError)
+		http.Error(w, governance.Say("projection-failed", "err", fmt.Sprintf("%s", err)), http.StatusInternalServerError)
 		return
 	}
 

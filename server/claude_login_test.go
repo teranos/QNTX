@@ -19,6 +19,9 @@ import (
 // standInSignInURL is the URL the stand-in prints, as Claude Code prints its own.
 const standInSignInURL = "https://claude.com/cai/oauth/authorize?code=true&state=stand-in"
 
+// 「[Opus 5.6] standInToken is how the token the stand-in prints starts; the code it was given ends it.」
+const standInToken = "sk-ant-oat01-stand-in-"
+
 func loggingIn(s *QNTXServer, sent sigil.Sent) (map[string]any, *protocol.Refusal) {
 	asked := httptest.NewRequest(http.MethodPost, "/api/agent/login", nil)
 	h := s.claudeHarness()

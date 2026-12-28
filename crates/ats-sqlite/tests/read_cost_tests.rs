@@ -270,3 +270,55 @@ fn the_count_is_kept_not_counted() {
     big.clear().unwrap();
     assert_eq!(big.count().unwrap(), 0);
 }
+
+// "Software needs to be more lean, more based on what is actually happening."
+//
+// 「[Opus 5.6] A session on k held 17,744 rows, 12,452 of them lines of its file, and what was said in」
+// 「[Opus 5.6] it was found by reading rows of every kind (2026-12-23).」
+#[test]
+fn a_read_by_two_names_pays_for_neither_name_alone() {
+    let mut store = SqliteStore::in_memory().unwrap();
+    let mut put = |id: String, predicate: &str, context: &str, at: i64| {
+        let mut a = AttestationBuilder::new()
+            .id(id)
+            .subject("s")
+            .predicate(predicate)
+            .context(context)
+            .timestamp(at)
+            .source("test")
+            .build();
+        a.created_at = at;
+        store.put(a).unwrap();
+    };
+    for i in 0..3_000 {
+        put(format!("before-{i}"), "said", "another", i * 1000);
+        put(format!("line-{i}"), "line", "session", (10_000 + i) * 1000);
+        put(format!("after-{i}"), "said", "another", (20_000 + i) * 1000);
+    }
+    for i in 0..5 {
+        put(
+            format!("said-{i}"),
+            "said",
+            "session",
+            (10_000 + i * 700) * 1000 + 1,
+        );
+    }
+    let both = AxFilter {
+        predicates: vec!["said".into(), "never".into()],
+        contexts: vec!["session".into()],
+        limit: 5_000,
+        ..AxFilter::default()
+    };
+    let (steps, ids) = read(&store, &both);
+    assert_eq!(ids, ["said-4", "said-3", "said-2", "said-1", "said-0"]);
+    assert!(
+        steps < 3_000,
+        "{steps} steps for five rows: the read walked one name whole"
+    );
+
+    let nobody = AxFilter {
+        contexts: vec!["nowhere".into()],
+        ..both
+    };
+    assert!(read(&store, &nobody).1.is_empty());
+}

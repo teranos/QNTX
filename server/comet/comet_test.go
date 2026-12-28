@@ -179,22 +179,61 @@ func TestEachOfGroundsBinariesIsBuiltByItsGoal(t *testing.T) {
 }
 
 // "only the compiled controls being their own thing shipped to the user"
-// A sand for another platform is compiled as ground's `make sand` compiles it, and linked with
-// nothing: it imports no symbol, so no stubs and no libraries.
-func TestASandForAnotherPlatformIsCompiledAloneAndLinkedWithNothing(t *testing.T) {
-	assert.Equal(t, []string{"ldc2", "-betterC", "--lowmem", "-mtriple=arm64-apple-macos14.0", "-O", "-release",
-		"-fvisibility=hidden", "--function-sections", "--data-sections",
-		"-I=source", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d"},
-		sandCompiled("aarch64-darwin"))
-	assert.Contains(t, sandCompiled("x86_64-linux"), "-relocation-model=pic")
-	assert.NotContains(t, sandCompiled("aarch64-darwin"), "-relocation-model=pic")
+// "isnt hardcoded stuff just like the bane of the existence of the whole comet infrastructure"
+// "like, the issue will not go away"
+// 「[Fable 5.2] A sand for another platform is built by ground's own goal, in ground's dev shell: the」
+// 「[Fable 5.2] node names the platform and no flag of the compile or the link. The node's copy of」
+// 「[Fable 5.2] those flags compiled no sand from ground 90b98fb until 2026-12-23.」
+func TestASandForAnotherPlatformIsBuiltByGroundsOwnGoal(t *testing.T) {
+	native, err := Native()
+	require.NoError(t, err)
+	other := "aarch64-darwin"
+	if native == other {
+		other = "x86_64-linux"
+	}
+	var ran [][]string
+	builds := t.TempDir()
+	kept := filepath.Join(builds, "ground-toolchain")
+	b := Builder{Node: ranNode{builtNode{builds: builds, abi: "7"}, &ran}, NixBin: "/nix/bin"}
+	abi, err := b.sandIn(context.Background(), t.TempDir(), nil, other)
+	require.NoError(t, err)
+	assert.Equal(t, "7", abi)
 
-	assert.Equal(t, []string{"ld64.lld", "-dylib", "-arch", "arm64", "-platform_version", "macos", "14.0", "14.0",
-		"-dead_strip", "-o", "build/libground_sand.dylib", "build/sand.o"}, sandLinked("aarch64-darwin"))
-	assert.Equal(t, []string{"ld.lld", "-shared", "--gc-sections", "-z", "defs", "-o", "build/libground_sand.so", "build/sand.o"},
-		sandLinked("aarch64-linux"))
+	// "I do like things that last"
+	// 「[Opus 5.6] Each step enters the one kept toolchain, and the ones before it are let go of last.」
+	require.Len(t, ran, 3)
+	assert.Equal(t, []string{"develop", ".#default", "--profile", kept, "--command", "make", "sand"}, ran[0][len(ran[0])-7:])
+	assert.Equal(t, []string{"develop", ".#default", "--profile", kept, "--command", "make", "sand-for", "SAND_FOR=" + other}, ran[1][len(ran[1])-8:])
+	assert.Equal(t, []string{"profile", "wipe-history", "--profile", kept}, ran[2][len(ran[2])-4:])
+	for _, step := range ran {
+		for _, word := range step {
+			assert.NotContains(t, word, "ldc2")
+			assert.NotContains(t, word, "lld")
+			assert.NotContains(t, word, "-I=")
+		}
+	}
+
+	// 「[Fable 5.2] For its own platform, make sand is all of it.」
+	ran = nil
+	_, err = b.sandIn(context.Background(), t.TempDir(), nil, native)
+	require.NoError(t, err)
+	require.Len(t, ran, 2)
+	assert.Equal(t, []string{"make", "sand"}, ran[0][len(ran[0])-2:])
+	assert.Contains(t, ran[1], "wipe-history")
+
 	assert.Equal(t, "libground_sand.dylib", SandFile("x86_64-darwin"))
 	assert.Equal(t, "libground_sand.so", SandFile("x86_64-linux"))
+}
+
+// 「[Fable 5.2] ranNode is builtNode, keeping every command it was asked to run.」
+type ranNode struct {
+	builtNode
+	ran *[][]string
+}
+
+func (r ranNode) Run(ctx context.Context, dir string, env []string, name string, args ...string) error {
+	*r.ran = append(*r.ran, append([]string{name}, args...))
+	return r.builtNode.Run(ctx, dir, env, name, args...)
 }
 
 // "A person configures controls; the model is on the enforced side of them"
@@ -418,6 +457,11 @@ func TestAnEngineWhoseABIIsNotKeptHasItsCometBuiltFromItsOwnGround(t *testing.T)
 	h := handler()
 	h.Builder = Builder{Node: node, NixBin: "/nix/bin"}
 	h.Ctx = context.Background()
+	// "and Comet not working is pretty serious if you ask me."
+	// 「[Fable 5.2] A comet that did not build is the node's own to raise, once for the build, and not only an」
+	// 「[Fable 5.2] answer to the sky that asks after it.」
+	failed := make(chan string, 4)
+	h.Failed = func(n Name, rev string, err error) { failed <- n.Key() + " from " + rev + ": " + err.Error() }
 
 	first := httptest.NewRecorder()
 	h.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/comet/abcd-nl/grove/x86_64-linux/8?digest&ground=23a58f7", nil))
@@ -445,6 +489,14 @@ func TestAnEngineWhoseABIIsNotKeptHasItsCometBuiltFromItsOwnGround(t *testing.T)
 	}
 	assert.Contains(t, said, "ground 23a58f7 did not build")
 	assert.Contains(t, said, "no GitHub in a test")
+	select {
+	case raised := <-failed:
+		assert.Contains(t, raised, "abcd-nl/grove/x86_64-linux/8 from 23a58f7: ")
+		assert.Contains(t, raised, "no GitHub in a test")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the build failed and the node raised nothing")
+	}
+	assert.Empty(t, failed, "raised once")
 	select {
 	case asked := <-node.asked:
 		t.Fatalf("a second build asked for %v", asked)
@@ -570,4 +622,19 @@ func TestAnEnginesGroundOfAnotherABIKeepsNothing(t *testing.T) {
 	held, err := os.ReadFile(kept)
 	require.NoError(t, err)
 	assert.Equal(t, "a comet", string(held))
+}
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] A comet carries the pbt of the machine it is for, and says they are that machine's.」
+func TestACometSaysWhichPbtAreTheMachines(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	node := builtNode{builds: t.TempDir(), abi: "7"}
+	_, err := Builder{Node: node, NixBin: "/nix/bin"}.Build(context.Background(), Name{Owner: "abcd-nl", Repo: "grove", Platform: "x86_64-linux", Machine: "abcd-nl/l"})
+	require.NoError(t, err)
+	local := filepath.Join(node.builds, "comet-abcd-nl-grove", "ground", "controls", "local")
+	assert.FileExists(t, filepath.Join(local, "machine-qntx.pbt"))
+	said, err := os.ReadFile(filepath.Join(local, ".origins"))
+	require.NoError(t, err)
+	assert.Equal(t, "machine- abcd-nl/l\n", string(said))
 }

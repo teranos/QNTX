@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/skill"
@@ -21,27 +22,27 @@ func (s *QNTXServer) skillsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "skills",
-			Description: "What an agent can do with this node, as skills: one per signum it serves, each written as a SKILL.md when asked, and any SKILL.md read as the same thing.",
+			Description: governance.Say("skills"),
 			Tags:        []string{"skills", "agent skills"},
 			Follows:     skill.Follows(),
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every signum the node serves, as a skill: its name, what it is for, the words it is found by, and how each of its sigils is asked.",
+					Does:   governance.Say("skills-list"),
 					Answer: "protocol.Skills",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/skills"},
 				},
 				{
 					Name:   "file",
-					Does:   "One of the node's skills written as a SKILL.md, and how it departs from what Agent Skills takes. It is written whether or not it departs.",
-					Takes:  []*protocol.Param{{Name: "name", Required: true, Says: "The skill, by its name: a signum's."}},
+					Does:   governance.Say("skills-file"),
+					Takes:  []*protocol.Param{{Name: "name", Required: true, Says: governance.Say("skills-file-name")}},
 					Answer: "protocol.SkillFile",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/skills/file"},
 				},
 				{
 					Name:   "read",
-					Does:   "Read a SKILL.md as a skill, whoever wrote it: its front matter's fields, the ones Agent Skills does not have kept as they were written, and its body as the instructions.",
-					Takes:  []*protocol.Param{{Name: "file", Required: true, Says: "The SKILL.md, whole."}},
+					Does:   governance.Say("skills-read"),
+					Takes:  []*protocol.Param{{Name: "file", Required: true, Says: governance.Say("skills-read-file")}},
 					Answer: "protocol.Skill",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/skills/read"},
 				},
@@ -80,7 +81,7 @@ func (s *QNTXServer) skillsFile(_ context.Context, sent sigil.Sent) (any, *proto
 		return &protocol.SkillFile{File: string(file), Departs: departs}, nil
 	}
 	return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "name",
-		Says: "no skill " + sent["name"] + "; the node holds " + strings.Join(names, ", ")}
+		Says: governance.Say("no-skill-the-node-holds", "sent", sent["name"], "names", strings.Join(names, ", "))}
 }
 
 func skillsRead(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {

@@ -1,0 +1,4 @@
+CREATE TABLE {schema}.schema_migrations (
+    version NVARCHAR(32) NOT NULL PRIMARY KEY,
+    applied_at DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET()
+);

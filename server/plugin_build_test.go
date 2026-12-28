@@ -14,6 +14,8 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 func TestBuildOfReadsWhatDatapuntIsBuiltFrom(t *testing.T) {
@@ -65,6 +67,19 @@ func TestAFailedBuildsMailNamesEverySourceAndWhy(t *testing.T) {
 	}
 	if !strings.Contains(nodeBody(t, mail, services.MailHTML), "&lt;exit 1&gt;") {
 		t.Errorf("html not escaped: %s", nodeBody(t, mail, services.MailHTML))
+	}
+}
+
+// 「[Opus 5.6] A node with nobody to mail still says in its log why a plugin did not build.」
+func TestAFailedBuildIsInTheLogWhateverBecomesOfItsMail(t *testing.T) {
+	core, said := observer.New(zapcore.ErrorLevel)
+	(&QNTXServer{}).mailBuildFailure(context.Background(), pluginBuild{name: "raven"}, nil, errors.New("nobody set GitHub up"), zap.New(core).Sugar())
+	lines := said.FilterMessage("A plugin did not build").All()
+	if len(lines) != 1 || lines[0].ContextMap()["error"] != "nobody set GitHub up" {
+		t.Fatalf("said: %+v", said.All())
+	}
+	if said.Len() != 2 {
+		t.Errorf("what became of the mail is a line of its own: %+v", said.All())
 	}
 }
 

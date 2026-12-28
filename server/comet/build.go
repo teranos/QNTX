@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,10 @@ type Builder struct {
 	NixBin string
 	// 「[Fable 5.2] Put is where mycelia puts ground on this machine; empty, and the node builds it (put.go).」
 	Put string
+	// 「[Opus 5.6] Controls is the repository whose controls/ govern every agent of the node, and Sands where」
+	// 「[Opus 5.6] they are kept built: agents read there and write nothing (node_controls.go).」
+	Controls Source
+	Sands    string
 }
 
 // "one build at a time"
@@ -97,7 +102,7 @@ func (b Builder) buildIn(ctx context.Context, n Name, work string) (string, erro
 	if n.GroundRev != "" {
 		ground.Branch = n.GroundRev
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, of)
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, map[string]string{ofMachine: n.Machine}, of)
 	if err != nil {
 		return "", errors.Wrapf(err, "the comet of %s did not build", n.Base())
 	}
@@ -143,7 +148,7 @@ func machineSand(machine, named string) (map[string]string, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "the control %s of %s was not read", path, named)
 		}
-		sand["machine-"+filepath.Base(path)] = string(pbt)
+		sand[ofMachine+filepath.Base(path)] = string(pbt)
 	}
 	return sand, nil
 }
@@ -175,11 +180,33 @@ func (b Builder) unpack(ctx context.Context, source Source, work, dir string) (s
 // prepare unpacks ground's branch in work with sand beside its own controls, and answers where, and
 // the environment its steps run in. of names what the sand was built from, for its version.
 func (b Builder) prepare(ctx context.Context, work string, sand map[string]string, of string) (string, []string, error) {
-	return b.prepareFrom(ctx, Ground, work, sand, of)
+	return b.prepareFrom(ctx, Ground, work, sand, nil, of)
+}
+
+// 「[Opus 5.6] What the name of each pbt begins with in ground's controls/local, by whose it is: one of the」
+// 「[Opus 5.6] machine a comet is for, of the agent's grove checkout, of the repository of the node's controls.」
+const (
+	ofMachine = "machine-"
+	ofGrove   = "grove-"
+	ofNode    = "node-"
+)
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] origins is whose, as ground reads it beside the pbt (ground tools/stamp.d whose): a line is what」
+// 「[Opus 5.6] the names begin with, a space, and owner/repo.」
+func origins(whose map[string]string) string {
+	lines := make([]string, 0, len(whose))
+	for begins, repo := range whose {
+		lines = append(lines, begins+" "+repo+"\n")
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "")
 }
 
 // prepareFrom is prepare with ground's sources from ground, a branch or a revision.
-func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand map[string]string, of string) (string, []string, error) {
+// 「[Opus 5.6] whose is the repository the pbt of sand are of, by what their names begin with.」
+func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand, whose map[string]string, of string) (string, []string, error) {
 	src := filepath.Join(work, "ground")
 	groundRev, err := b.unpack(ctx, ground, work, src)
 	if err != nil {
@@ -195,6 +222,11 @@ func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sa
 	for name, pbt := range sand {
 		if err := os.WriteFile(filepath.Join(local, name), []byte(pbt), 0o644); err != nil {
 			return "", nil, errors.Wrapf(err, "failed to write the comet's %s in %s", name, local)
+		}
+	}
+	if len(whose) > 0 {
+		if err := os.WriteFile(filepath.Join(local, ".origins"), []byte(origins(whose)), 0o644); err != nil {
+			return "", nil, errors.Wrapf(err, "failed to write whose each pbt of the comet is in %s", local)
 		}
 	}
 	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {
@@ -293,7 +325,11 @@ func (b Builder) stepApart(ctx context.Context, src string, env []string, name s
 	for _, each := range env {
 		args = append(args, "--setenv="+each)
 	}
-	command := append([]string{"nice", "-n", "19", filepath.Join(b.NixBin, "nix")}, b.inGround(src, "make", goalOf(name))...)
+	entered, err := b.inGround(src, "make", goalOf(name))
+	if err != nil {
+		return err
+	}
+	command := append([]string{"nice", "-n", "19", filepath.Join(b.NixBin, "nix")}, entered...)
 	quoted := make([]string, len(command))
 	for i, word := range command {
 		quoted[i] = shellQuoted(word)
@@ -342,13 +378,18 @@ func builtRev(src string) (string, error) {
 
 // sandIn builds the sand in src for platform at build/<SandFile>, and answers the engine ABI it is for.
 // make sand builds it natively and says its ABI; the ABI is one layout hash whichever 64-bit platform
-// ground's flake names, so a sand for another is compiled for its triple and linked with nothing.
+// 「[Fable 5.2] ground's flake names, so a sand for another is the same ABI.」
+// "isnt hardcoded stuff just like the bane of the existence of the whole comet infrastructure"
+// 「[Fable 5.2] The sand for another platform is ground's own goal, make sand-for: how it is compiled」
+// 「[Fable 5.2] and linked is said in ground's Makefile alone. The copy of it kept here compiled no」
+// 「[Fable 5.2] sand from ground 90b98fb until 2026-12-23. A ground that has no such goal builds no」
+// 「[Fable 5.2] comet for another platform, and what make said of it is the build's failure.」
 func (b Builder) sandIn(ctx context.Context, src string, env []string, platform string) (string, error) {
 	native, err := Native()
 	if err != nil {
 		return "", err
 	}
-	if err := b.step(ctx, src, env, b.inGround(src, "make", "sand")); err != nil {
+	if err := b.stepInGround(ctx, src, env, "make", "sand"); err != nil {
 		return "", err
 	}
 	abi, err := BuiltABI(src)
@@ -356,17 +397,11 @@ func (b Builder) sandIn(ctx context.Context, src string, env []string, platform 
 		return "", err
 	}
 	if platform != native {
-		steps := [][]string{
-			b.inGround(src, sandCompiled(platform)...),
-			append([]string{"shell", "--inputs-from", src, "nixpkgs#lld_21", "-c"}, sandLinked(platform)...),
-		}
-		for _, args := range steps {
-			if err := b.step(ctx, src, env, args); err != nil {
-				return "", err
-			}
+		if err := b.stepInGround(ctx, src, env, "make", "sand-for", "SAND_FOR="+platform); err != nil {
+			return "", err
 		}
 	}
-	return abi, nil
+	return abi, b.dropOldToolchains(ctx, src, env)
 }
 
 // keepBuilt puts the binary built in src as name at kept, with its digest beside it.
@@ -397,49 +432,51 @@ func goalOf(name string) string {
 	return name
 }
 
-// inGround is args run in ground's own dev shell, the toolchain its flake.lock pins.
-func (b Builder) inGround(src string, args ...string) []string {
+// 「[Opus 5.6] inGround is args run in ground's own dev shell, the toolchain its flake.lock pins, kept at toolchain.」
+func (b Builder) inGround(src string, args ...string) ([]string, error) {
+	kept, err := b.toolchain()
+	if err != nil {
+		return nil, err
+	}
 	nix := filepath.Join(b.NixBin, "nix")
-	return append([]string{"shell", "--inputs-from", src, "nixpkgs#gnumake", "-c", nix, "develop", ".#default", "--command"}, args...)
+	return append([]string{"shell", "--inputs-from", src, "nixpkgs#gnumake", "-c", nix,
+		"develop", ".#default", "--profile", kept, "--command"}, args...), nil
+}
+
+// "I do like things that last"
+//
+// 「[Opus 5.6] toolchain is the nix profile ground's dev shell is entered through. A profile is a GC root, so」
+// 「[Opus 5.6] no collect takes the toolchain however full the disk is. On q a collect every half hour threw」
+// 「[Opus 5.6] out 2.7 GB until 2026-12-24, and the next build fetched them again.」
+func (b Builder) toolchain() (string, error) {
+	builds, err := b.Node.BuildsDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(builds, "ground-toolchain"), nil
+}
+
+// 「[Opus 5.6] dropOldToolchains lets go of every toolchain but the one just built with: each that ground's」
+// 「[Opus 5.6] flake.lock ever pinned is a root of its own, and together they would fill the disk.」
+func (b Builder) dropOldToolchains(ctx context.Context, src string, env []string) error {
+	kept, err := b.toolchain()
+	if err != nil {
+		return err
+	}
+	return errors.Wrapf(b.step(ctx, src, env, []string{"profile", "wipe-history", "--profile", kept}),
+		"the toolchains ground was built with before were not let go of at %s", kept)
+}
+
+// 「[Opus 5.6] stepInGround is step in ground's own dev shell.」
+func (b Builder) stepInGround(ctx context.Context, src string, env []string, args ...string) error {
+	entered, err := b.inGround(src, args...)
+	if err != nil {
+		return err
+	}
+	return b.step(ctx, src, env, entered)
 }
 
 // step runs one nix invocation in src at nice 19, so the node it builds on keeps answering.
 func (b Builder) step(ctx context.Context, src string, env []string, args []string) error {
 	return b.Node.Run(ctx, src, env, "nice", append([]string{"-n", "19", filepath.Join(b.NixBin, "nix")}, args...)...)
-}
-
-// darwinTargets are the Darwin platforms a sand is linked for: LDC's triple and ld64's arch.
-var darwinTargets = map[string]struct{ triple, arch string }{
-	"aarch64-darwin": {"arm64-apple-macos14.0", "arm64"},
-	"x86_64-darwin":  {"x86_64-apple-macos14.0", "x86_64"},
-}
-
-// linuxTargets are the Linux platforms a sand is linked for: LDC's triple.
-var linuxTargets = map[string]string{
-	"aarch64-linux": "aarch64-linux-gnu",
-	"x86_64-linux":  "x86_64-linux-gnu",
-}
-
-// sandCompiled is the LDC invocation that compiles the sand for platform into build/sand.o, as
-// ground's make sand compiles it: bin/sand.d with sand.builtin and sand.view alone (ground Makefile, sand:).
-func sandCompiled(platform string) []string {
-	triple := linuxTargets[platform]
-	pic := []string{"-relocation-model=pic"}
-	if target, darwin := darwinTargets[platform]; darwin {
-		triple, pic = target.triple, nil
-	}
-	args := []string{"ldc2", "-betterC", "--lowmem", "-mtriple=" + triple, "-O", "-release",
-		"-fvisibility=hidden", "--function-sections", "--data-sections"}
-	args = append(args, pic...)
-	return append(args, "-I=source", "-J=.", "-i=sand.builtin", "-i=sand.view", "-c", "--singleobj", "-of=build/sand.o", "bin/sand.d")
-}
-
-// sandLinked links build/sand.o into the library platform loads, against nothing.
-func sandLinked(platform string) []string {
-	out := filepath.Join("build", SandFile(platform))
-	if target, darwin := darwinTargets[platform]; darwin {
-		return []string{"ld64.lld", "-dylib", "-arch", target.arch, "-platform_version", "macos", "14.0", "14.0",
-			"-dead_strip", "-o", out, "build/sand.o"}
-	}
-	return []string{"ld.lld", "-shared", "--gc-sections", "-z", "defs", "-o", out, "build/sand.o"}
 }

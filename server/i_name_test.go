@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -46,7 +47,7 @@ func TestAnAgentIsToldANameIsTakenAndHoldsAnother(t *testing.T) {
 	require.NotNil(t, refusal, "a name another agent holds was given twice")
 	assert.Equal(t, sigil.NotAllowed, refusal.GetWhy())
 	assert.Equal(t, "name", refusal.GetParam())
-	assert.Contains(t, refusal.GetSays(), "is taken")
+	assert.Contains(t, refusal.GetSays(), governance.Say("name-taken", "name", ""))
 	assert.NotContains(t, refusal.GetSays(), "walnut", "who holds the name was told to another agent")
 
 	named, refusal = s.iName(hazel, sigil.Sent{"name": "Deploy Agent"})
@@ -128,7 +129,7 @@ func TestANameAnotherHoldsIsStillRefused(t *testing.T) {
 		_, refusal = s.iName(asking, sigil.Sent{"name": name})
 		require.NotNil(t, refusal, "a name another agent holds was given to a second")
 		assert.Equal(t, sigil.NotAllowed, refusal.GetWhy())
-		assert.Contains(t, refusal.GetSays(), "is taken")
+		assert.Contains(t, refusal.GetSays(), governance.Say("name-taken", "name", ""))
 	}
 
 	// Each still holds its own.
@@ -272,7 +273,7 @@ func TestOfTwoLinesAboutOneNameTheOlderStands(t *testing.T) {
 
 	_, refusal = s.iName(asAgent("did:key:z6Mkhazel"), sigil.Sent{"name": "Room Agent"})
 	require.NotNil(t, refusal, "the younger line held the name too")
-	assert.Contains(t, refusal.GetSays(), "is taken")
+	assert.Contains(t, refusal.GetSays(), governance.Say("name-taken", "name", ""))
 
 	named, refusal = s.iName(asAgent("did:key:z6Mkhazel"), sigil.Sent{"name": "Deploy Agent"})
 	require.Nil(t, refusal, refusal.GetSays())
@@ -564,7 +565,7 @@ func TestTheNameOfARevokedTokenIsTakenByTheAgentAsking(t *testing.T) {
 	require.Nil(t, refusal, refusal.GetSays())
 	_, refusal = s.iName(session, sigil.Sent{"name": "Alder"})
 	require.NotNil(t, refusal, "a name a live token holds was given to a second")
-	assert.Contains(t, refusal.GetSays(), "is taken")
+	assert.Contains(t, refusal.GetSays(), governance.Say("name-taken", "name", ""))
 
 	require.NoError(t, tokens.Revoke(held[0].ID))
 	named, refusal := s.iName(session, sigil.Sent{"name": "Alder"})
@@ -583,7 +584,7 @@ func TestTheNameOfARevokedTokenIsTakenByTheAgentAsking(t *testing.T) {
 	require.NoError(t, tokens.Enable(held[0].ID))
 	_, refusal = s.iName(old, sigil.Sent{"name": "Alder"})
 	require.NotNil(t, refusal, "a token enabled again took back the name it was let go of")
-	assert.Contains(t, refusal.GetSays(), "is taken")
+	assert.Contains(t, refusal.GetSays(), governance.Say("name-taken", "name", ""))
 }
 
 // "and it needs to be more clear if a session named itself, or if the User gave it that name]"

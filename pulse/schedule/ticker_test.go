@@ -8,6 +8,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/pulse/async"
@@ -336,4 +339,39 @@ func TestCheckJobs_ZeroIntervalNeverRuns(t *testing.T) {
 	held, err := store.GetJob("SPJ_zero_interval")
 	require.NoError(t, err)
 	assert.Empty(t, held.LastExecutionId, "a schedule with interval 0 was executed")
+}
+
+// "so we know what line, like what namespace"
+//
+// 「[Opus 5.5] On q a files.read run was said still queued every 5 minutes for a week, and the」
+// 「[Opus 5.5] jobs API, which asks the namespace q serves, did not find it. The warning names the」
+// 「[Opus 5.5] namespace the ticker found it in.」
+func TestARunStillQueuedIsSaidWithTheNamespaceItWaitsIn(t *testing.T) {
+	db := qntxtest.CreateTestDB(t)
+	store := NewStore(db)
+	queue := async.NewQueue(db)
+	ticker := NewTicker(store, queue, nil, &mockBroadcaster{}, DefaultTickerConfig(), logger.Logger)
+	core, written := observer.New(zapcore.WarnLevel)
+	ticker.pulseLog = zap.New(core).Sugar()
+
+	scheduledJob := &Job{
+		MadeBy:          string(async.MadeByNoCaller),
+		Id:              "SPJ_still_queued",
+		HandlerName:     "files.read",
+		Payload:         []byte(`{}`),
+		SourceUrl:       "files.read",
+		Namespace:       "pond",
+		IntervalSeconds: 0,
+		State:           StateActive,
+	}
+	first, err := ticker.enqueueAsyncJob(scheduledJob)
+	require.NoError(t, err)
+	again, err := ticker.enqueueAsyncJob(scheduledJob)
+	require.NoError(t, err)
+	require.Equal(t, first, again)
+
+	said := written.FilterMessage("A scheduled run is still queued from an earlier tick; nothing ran").All()
+	require.Len(t, said, 1, "a run still queued was not said")
+	assert.Equal(t, "pond", said[0].ContextMap()["namespace"], "the run was said without the namespace it waits in")
+	assert.Equal(t, first, said[0].ContextMap()["existing_job_id"])
 }

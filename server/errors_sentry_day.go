@@ -23,6 +23,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 const (
@@ -338,7 +340,7 @@ func (s *QNTXServer) HandleSentryRaise(w http.ResponseWriter, r *http.Request) {
 	}
 	raised, err := s.raiseDay(r.Context(), asked.Project, time.Now())
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "the cap of "+asked.Project+" was not raised", http.StatusBadRequest)
+		writeWrappedError(w, s.logger, err, governance.Say("the-cap-of-was-not-raised", "project", asked.Project), http.StatusBadRequest)
 		return
 	}
 	s.logger.Named("errors").Infow("A project's cap was raised for today", "project", raised.Project, "per_day", raised.PerDay, "sent", len(raised.Sent))
@@ -357,7 +359,7 @@ func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
 	for _, project := range s.sentryCapped() {
 		today, err := s.projectDay(r.Context(), project, now)
 		if err != nil {
-			writeWrappedError(w, s.logger, err, "the day of "+project+" was not read", http.StatusInternalServerError)
+			writeWrappedError(w, s.logger, err, governance.Say("the-day-of-was-not-read", "project", project), http.StatusInternalServerError)
 			return
 		}
 		projects = append(projects, sentryDayOf{dayFull: today, Full: today.full(), Cap: s.capOf(r.Context(), project)})
@@ -425,7 +427,7 @@ func (s *QNTXServer) HandleSentryProject(w http.ResponseWriter, r *http.Request)
 	}
 	today, err := s.sayOfProject(r.Context(), asked.Project, asked.Paused, asked.PerDay, time.Now())
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "what was said of "+asked.Project+" was not kept", http.StatusBadRequest)
+		writeWrappedError(w, s.logger, err, governance.Say("what-was-said-of-was-not-kept", "project", asked.Project), http.StatusBadRequest)
 		return
 	}
 	s.logger.Named("errors").Infow("What a project sends Sentry was said", "project", today.Project, "paused", today.Paused, "per_day", today.PerDay)

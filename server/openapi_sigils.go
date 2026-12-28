@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -15,17 +16,17 @@ func (s *QNTXServer) openapiSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "openapi",
-			Description: "The document of what the node serves: every path the reach table names, who reaches it, and what each sigil does there.",
+			Description: governance.Say("openapi"),
 			Tags:        []string{"openapi", "document", "reach"},
 			Oasf:        []string{"software_engineering/api_development/api_specification"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "document",
-					Does: "The OpenAPI document for this build: every path the reach table names, who reaches it, and what each sigil does there.",
+					Does: governance.Say("openapi-document"),
 					Gives: []*protocol.Field{
-						{Name: "openapi", Says: "The OpenAPI version the document is written in."},
-						{Name: "info", Says: "This build's title and version tag."},
-						{Name: "paths", Says: "Every path, who reaches it, and each sigil's operation on it."},
+						{Name: "openapi", Says: governance.Say("openapi-document-openapi")},
+						{Name: "info", Says: governance.Say("openapi-document-info")},
+						{Name: "paths", Says: governance.Say("openapi-document-paths")},
 					},
 					Http: &protocol.Endpoint{Method: http.MethodGet, Path: "/openapi.json"},
 				},

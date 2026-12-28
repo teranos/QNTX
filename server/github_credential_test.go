@@ -92,7 +92,7 @@ func TestTheNodeMintsAGitCredentialForOneRepository(t *testing.T) {
 func gitAsks(t *testing.T, s *QNTXServer, body string) (int, map[string]any) {
 	t.Helper()
 	answered := httptest.NewRecorder()
-	s.HandleGitHubCredential(answered, httptest.NewRequest(http.MethodPost, githubCredentialPath, strings.NewReader(body)))
+	s.HandleGitHubCredential(answered, rootRequest(httptest.NewRequest(http.MethodPost, githubCredentialPath, strings.NewReader(body))))
 	var said map[string]any
 	require.NoError(t, json.Unmarshal(answered.Body.Bytes(), &said), "the node answered %s", answered.Body.String())
 	return answered.Code, said

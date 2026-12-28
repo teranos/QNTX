@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -38,6 +39,12 @@ const (
 	// 「[Opus 5.5] runsEvery is how often a node looks for a job it could take, besides each」
 	// 「[Opus 5.5] delivery that places one and each runner of its own that ends.」
 	runsEvery = 30 * time.Second
+	// "imagine T is suddenly busy, and K is not, then K can do builds for T, no?"
+	// 「[Opus 5.6] runsLaterAfter is how long a job has waited before a machine that holds back on」
+	// 「[Opus 5.6] it takes it. T is there again within it after its node starts: three minutes on」
+	// 「[Fable 5.2] 2026-12-23.」
+	// "let's say 6 min instead of 10"
+	runsLaterAfter = 6 * time.Minute
 	// 「[Opus 5.5] runsGroup is the runner group a one-job runner joins: GitHub's Default.」
 	runsGroup = 1
 	// 「[Opus 5.5] runsJitConfig is where the runner reads its configuration from its environment」
@@ -60,7 +67,7 @@ type runsStatus func(ctx context.Context, owner, repo string, id int64) (string,
 // 「[Opus 5.5] oneJobRuns is the node's runners of one job each. The node starts one at a time.」
 type oneJobRuns struct {
 	host   gitHubHost
-	says   func(machine string) (machineSaid, error)
+	says   func() (machineSaid, error)
 	ask    runsAsk
 	start  runsStart
 	status runsStatus
@@ -149,7 +156,7 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	}
 	// "QNTX is supposed to direct the runner"
 	// "Mycelia owns readings"
-	said, err := r.says(r.name)
+	said, err := r.says()
 	if err != nil {
 		return "no runner is started: what the machine says was not read: " + err.Error()
 	}
@@ -160,10 +167,22 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 	if err != nil {
 		return "no runner is started: the jobs that wait were not read: " + err.Error()
 	}
+	heldBack := ""
 	for _, key := range oldestFirst(waiting) {
 		job, ok := waitingOf(waiting[key])
-		if !ok || !servesLabels(settings.RunsLabels, job.Labels) {
+		if !ok {
 			continue
+		}
+		if !servesLabels(settings.RunsLabels, job.Labels) {
+			if !servesLabels(slices.Concat(settings.RunsLabels, settings.RunsLater), job.Labels) {
+				continue
+			}
+			if why := leftToAnother(job, r.now()); why != "" {
+				if heldBack == "" {
+					heldBack = key + " " + why
+				}
+				continue
+			}
 		}
 		owner, repo, ok := repoOfJob(job.HTMLURL)
 		if !ok {
@@ -205,7 +224,27 @@ func (r *oneJobRuns) pass(ctx context.Context) string {
 		}()
 		return "runner " + name + " started for " + key + " of " + owner + "/" + repo
 	}
+	if heldBack != "" {
+		return heldBack
+	}
 	return "nothing waits that this machine serves"
+}
+
+// "T could pick up work for L or K but it doenst have to ?"
+//
+// 「[Opus 5.6] leftToAnother is why a machine that holds back on job leaves it now; empty once」
+// 「[Opus 5.6] the job has waited runsLaterAfter. A job that does not say since when it waits is」
+// 「[Opus 5.6] left, and that is said.」
+func leftToAnother(job waitingJob, now time.Time) string {
+	since, err := time.Parse(time.RFC3339, job.CreatedAt)
+	if err != nil {
+		return "is left to another machine: it says no time it waits since, " + strconv.Quote(job.CreatedAt)
+	}
+	from := since.Add(runsLaterAfter)
+	if now.Before(from) {
+		return "is left to another machine until " + from.UTC().Format(time.RFC3339)
+	}
+	return ""
 }
 
 // 「[Opus 5.5] claim adds this machine's line under the job, only while the key says only the」
@@ -390,12 +429,13 @@ func runsCommand(settings GitHubSettings) []string {
 func githubRunsSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "runs",
-		Does: "Turn starting runners of one job each, at the runner's path, for jobs waiting under " + backlogPrefix + " on or off for this node, and say what the machine serves and as whom. Given only enabled, the rest stays as it is. Refused when turned on where the node names no etcd.",
+		Does: governance.Say("github-runs-runs", "backlog-prefix", backlogPrefix),
 		Takes: []*protocol.Param{
-			{Name: "enabled", Required: true, Says: "true or false."},
-			{Name: "labels", Says: "The labels this machine serves besides self-hosted, comma separated."},
-			{Name: "user", Says: "Who a runner runs as; empty is the node's own user."},
-			{Name: "slice", Says: "The systemd slice a runner runs in; empty is the node's own."},
+			{Name: "enabled", Required: true, Says: governance.Say("runs-enabled")},
+			{Name: "labels", Says: governance.Say("runs-labels")},
+			{Name: "later", Says: governance.Say("runs-later", "after", runsLaterAfter.String())},
+			{Name: "user", Says: governance.Say("runs-user")},
+			{Name: "slice", Says: governance.Say("runs-slice")},
 		},
 		Answer: "protocol.GitHubRuns",
 		Http:   &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/runs"},
@@ -405,10 +445,10 @@ func githubRunsSigil() *protocol.Sigil {
 func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	if on && g.host.backlogKeys() == nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "this node names no etcd where jobs wait (am.toml [etcd] endpoint)"}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("this-node-names-no-etcd-where-jobs")}
 	}
 	settings, err := g.host.nodeRecords().GitHub()
 	if err != nil {
@@ -416,12 +456,10 @@ func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protoco
 	}
 	settings.Runs = on
 	if labels, ok := sent["labels"]; ok {
-		settings.RunsLabels = nil
-		for _, label := range strings.Split(labels, ",") {
-			if label = strings.TrimSpace(label); label != "" {
-				settings.RunsLabels = append(settings.RunsLabels, label)
-			}
-		}
+		settings.RunsLabels = labelsSent(labels)
+	}
+	if later, ok := sent["later"]; ok {
+		settings.RunsLater = labelsSent(later)
 	}
 	if user, ok := sent["user"]; ok {
 		settings.RunsUser = strings.TrimSpace(user)
@@ -435,8 +473,19 @@ func (g *gitHub) githubRuns(ctx context.Context, sent sigil.Sent) (any, *protoco
 	runs := g.oneJobs()
 	runs.kick()
 	last, running := runs.Last()
-	return &protocol.GitHubRuns{Enabled: settings.Runs, Labels: settings.RunsLabels, User: settings.RunsUser, Slice: settings.RunsSlice,
+	return &protocol.GitHubRuns{Enabled: settings.Runs, Labels: settings.RunsLabels, Later: settings.RunsLater, User: settings.RunsUser, Slice: settings.RunsSlice,
 		Last: last, Running: running}, nil
+}
+
+// 「[Opus 5.6] labelsSent is the labels a comma separated parameter names.」
+func labelsSent(sent string) []string {
+	var labels []string
+	for _, label := range strings.Split(sent, ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	return labels
 }
 
 // 「[Opus 5.5] A runner outlives the node that started it: a job that deploys the node ends」

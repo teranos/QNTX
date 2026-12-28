@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // First-time setup: what an unclaimed node says about itself.
@@ -106,7 +108,7 @@ func (h *Handler) claimed() bool {
 // GET /setup
 func (h *Handler) HandleSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 
@@ -156,20 +158,20 @@ type claimRequest struct {
 // POST /setup/claim
 func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 
 	// A claimed node has an owner, and a second claim is not a thing that can
 	// happen. The route is still a way in — through the auth element, not here.
 	if h.claimed() {
-		h.writeError(w, r, http.StatusConflict, "a User exists", nil)
+		h.writeError(w, r, http.StatusConflict, governance.Say("a-user-exists"), nil)
 		return
 	}
 
 	var req claimRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body did not parse as JSON", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-did-not-parse-as-json"), err)
 		return
 	}
 
@@ -177,7 +179,7 @@ func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 	// make this an open redirect signed by this node.
 	identity, ok := h.claimableBy(req.Provider)
 	if !ok {
-		h.writeError(w, r, http.StatusForbidden, "no provider matches", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("no-provider-matches"), nil)
 		return
 	}
 
@@ -188,13 +190,13 @@ func (h *Handler) HandleClaim(w http.ResponseWriter, r *http.Request) {
 // as the element's ceremony — the only difference is where the host came from.
 func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity setupIdentity, peerPubkeyHex string) {
 	if h.nodeKey == nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "no node key", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("no-node-key"), nil)
 		return
 	}
 
 	p, known := h.providerAt(NamespaceDefault(), identity.provider)
 	if !known || p.Kind != kindRedirect {
-		h.writeError(w, r, http.StatusBadRequest, identity.provider+" is not a redirect provider", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("is-not-a-redirect-provider", "provider", identity.provider), nil)
 		return
 	}
 	if _, err := decodePeerPubkey(peerPubkeyHex); err != nil {
@@ -212,7 +214,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not mint a ceremony ticket for a claim",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony ticket was not made", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-ticket-was-not-made"), err)
 		return
 	}
 	h.setCeremonyCookie(w, ceremony)
@@ -221,7 +223,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	authorizeURL, st, err := p.authorize(r.Context(), host, redirectURI)
 	if err != nil {
 		h.logger.Infow("claim could not start", "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, r, http.StatusBadGateway, host+" did not answer", err)
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("did-not-answer-3", "host", host), err)
 		return
 	}
 
@@ -235,7 +237,7 @@ func (h *Handler) startClaim(w http.ResponseWriter, r *http.Request, identity se
 	if err != nil {
 		h.logger.Errorw("could not record a claim ceremony, so its callback would find nothing",
 			"route", identity.route, "provider", p.ID, "host", host, "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the ceremony was not recorded", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-ceremony-was-not-recorded"), err)
 		return
 	}
 

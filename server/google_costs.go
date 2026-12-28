@@ -11,7 +11,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -22,10 +21,12 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -109,14 +110,14 @@ func linkTheBilling(ctx context.Context, token, project string) (string, error) 
 	here := googleBillingPage + "?project=" + url.QueryEscape(project)
 	switch len(open) {
 	case 0:
-		return "", &auth.GoogleCloudFix{Says: "The Google account you said yes with has no open billing account, so " + project + " cannot be linked to one. Open one, then try again.", Link: googleBillingPages, Full: "billingAccounts lists " + strconv.Itoa(len(seen.Accounts)) + " account(s), none open"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("the-google-account-you-said-yes-with", "project", project), Link: googleBillingPages, Full: "billingAccounts lists " + strconv.Itoa(len(seen.Accounts)) + " account(s), none open"}
 	case 1:
 		if err := googleCall(ctx, token, http.MethodPut, googleBilling+"/v1/projects/"+url.PathEscape(project)+"/billingInfo", map[string]any{"billingAccountName": open[0]}, nil); err != nil {
 			return "", errors.Wrapf(err, "%s was not linked to %s", project, open[0])
 		}
 		return open[0], nil
 	}
-	return "", &auth.GoogleCloudFix{Says: "The Google account you said yes with has several open billing accounts: " + strings.Join(names, ", ") + ". Link the one for " + project + ", then try again.", Link: here, Full: "billingAccounts lists " + strings.Join(open, ", ")}
+	return "", &auth.GoogleCloudFix{Says: governance.Say("the-google-account-you-said-yes-with-2", "names", strings.Join(names, ", "), "project", project), Link: here, Full: "billingAccounts lists " + strings.Join(open, ", ")}
 }
 
 // proveGoogleCosts asks until Google lets the node read what its budgets report, as
@@ -165,7 +166,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		return "", err
 	}
 	if !held {
-		return "", &auth.GoogleCloudFix{Says: "Connect this node to Google Cloud first, in Node Connectors.", Full: "the node has no GOOGLE line"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("connect-this-node-to-google-cloud-first"), Full: "the node has no GOOGLE line"}
 	}
 	project := kept.project.ProjectID
 	if err := enableServices(ctx, token, project, googleCostServices); err != nil {
@@ -184,7 +185,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		}
 	}
 	if billing.Account == "" {
-		return "", &auth.GoogleCloudFix{Says: project + " has no billing account linked, so there are no costs to watch. Link one, then try again.", Link: googleBillingPage + "?project=" + url.QueryEscape(project), Full: "billingInfo names no billingAccountName"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("has-no-billing-account-linked-so-there", "project", project), Link: googleBillingPage + "?project=" + url.QueryEscape(project), Full: "billingInfo names no billingAccountName"}
 	}
 	member := "serviceAccount:" + kept.account
 	if err := grantOn(ctx, token, googleBilling+"/v1/"+billing.Account, http.MethodGet, "roles/billing.viewer", member); err != nil {
@@ -210,7 +211,7 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 		return "", errors.Wrapf(err, "the budgets of %s were not read", billing.Account)
 	}
 	if len(listed.Budgets) == 0 {
-		return "", &auth.GoogleCloudFix{Says: billing.Account + " has no budget, so nothing reports what it costs. Make one, then try again.", Link: googleBillingPages + "/" + strings.TrimPrefix(billing.Account, "billingAccounts/") + "/budgets", Full: "the Budget API lists none"}
+		return "", &auth.GoogleCloudFix{Says: governance.Say("has-no-budget-so-nothing-reports-what", "account", billing.Account), Link: googleBillingPages + "/" + strings.TrimPrefix(billing.Account, "billingAccounts/") + "/budgets", Full: "the Budget API lists none"}
 	}
 	for _, budget := range listed.Budgets {
 		rule := map[string]any{"notificationsRule": map[string]any{"pubsubTopic": topic, "schemaVersion": "1.0"}}
@@ -229,6 +230,11 @@ func (s *QNTXServer) connectGoogleCosts(ctx context.Context, token, by string) (
 	if metered {
 		budgets++
 	}
+	rest, err := s.meterTheRest(ctx, token, billing.Account, topic, by)
+	if err != nil {
+		return "", err
+	}
+	budgets += rest
 	counted := fmt.Sprintf("%d budgets", budgets)
 	if budgets == 1 {
 		counted = "1 budget"
@@ -349,60 +355,20 @@ func (s *QNTXServer) readGoogleBudgets(ctx context.Context, token string) error 
 	s.googleHaltMu.Lock()
 	s.googleBudgetsSet = set
 	s.googleHaltMu.Unlock()
+	var billed struct {
+		Called string `json:"displayName"`
+	}
+	if err := googleCall(ctx, token, http.MethodGet, googleBilling+"/v1/"+account, nil, &billed); err != nil {
+		return errors.Wrapf(err, "what %s is called was not read", account)
+	}
+	s.googleHaltMu.Lock()
+	s.googleAccountCalled = billed.Called
+	s.googleHaltMu.Unlock()
 	return nil
 }
 
 // googleNow is the time a day is counted by.
 var googleNow = time.Now
-
-// 「[Opus 5.5] googleSpentTodayOn is what the budget of id has spent today, and its newest report:」
-// what it last reported less what it reported before today in the same period. Before Google's first
-// report of a period that began earlier there is nothing to count from, so today is
-// counted from today's first report, and a report comes hours after the spending.
-func (s *QNTXServer) googleSpentTodayOn(id string) (spent float64, on googleBudgetReport, err error) {
-	reports, err := s.googleEveryBudgetReport()
-	if err != nil {
-		return 0, on, err
-	}
-	slices.SortStableFunc(reports, func(a, b googleBudgetReport) int { return a.published.Compare(b.published) })
-	var each []googleBudgetReport
-	for _, report := range reports {
-		if report.id == id {
-			each = append(each, report)
-		}
-	}
-	today := googleNow().UTC().Truncate(24 * time.Hour)
-	if len(each) > 0 {
-		newest := each[len(each)-1]
-		on = newest
-		if newest.published.Before(today) {
-			return 0, on, nil
-		}
-		base, counted := 0.0, false
-		for _, report := range each {
-			if report.since != newest.since {
-				continue
-			}
-			if report.published.Before(today) {
-				base, counted = report.cost, true
-			}
-		}
-		if !counted {
-			began, err := time.Parse(time.RFC3339Nano, newest.since)
-			if err != nil || began.Before(today) {
-				for _, report := range each {
-					if report.since == newest.since {
-						base = report.cost
-						break
-					}
-				}
-			}
-		}
-		// In cents: 5.80 less 5 is otherwise just under 0.80.
-		spent = math.Round((newest.cost-base)*100) / 100
-	}
-	return spent, on, nil
-}
 
 // googleBudgetReports is what each budget last reported, by when Google published it,
 // so a report arriving late does not stand over a newer one.
@@ -451,28 +417,23 @@ func (s *QNTXServer) googleEveryBudgetReport() ([]googleBudgetReport, error) {
 }
 
 // 「[Opus 5.5] googleItemLimit is ROOT's newest limit of subject on item: a period's, or a day's.」
-// 「[Opus 5.5] A line naming no item was set before items were, on the node. Zero is none.」
+// 「[Opus 5.6] It is in the currency Google bills in, whatever it was set in. Zero is none.」
 func (s *QNTXServer) googleItemLimit(subject, item string) (float64, error) {
-	lines, err := s.googleCostLines(subject)
+	most, err := s.googleItemMost(subject, item)
 	if err != nil {
 		return 0, err
 	}
-	for _, line := range lines {
-		on, _ := line.Attributes["item"].(string)
-		if on == "" {
-			on = googleNodeItem
-		}
-		if on == item {
-			amount, _ := line.Attributes["amount"].(float64)
-			return amount, nil
-		}
+	perDollar, _, err := s.googleDollar()
+	if err != nil {
+		return 0, err
 	}
-	return 0, nil
+	return most.billed(perDollar)
 }
 
 // googleHaltChanged mails ROOT when an item's halt turned on or off, once each way, and
 // 「[Opus 5.5] names the item: the others run on.」
 func (s *QNTXServer) googleHaltChanged() {
+	defer s.googleProjectsReached()
 	items, err := s.googleSpendItems()
 	if err != nil {
 		s.logger.Errorw("What spends at Google was not read to say what halted", "error", err)
@@ -591,6 +552,9 @@ func (s *QNTXServer) watchGoogleCosts() {
 		if err := s.googleCostsTick(ctx); err != nil {
 			s.logger.Errorw("What the node's budgets at Google reported was not read", "error", err)
 		}
+		if err := s.readGoogleAccount(ctx); err != nil {
+			s.logger.Errorw("The projects on the billing account at Google, or what a dollar is billed at, were not read", "error", err)
+		}
 		cancel()
 	}
 }
@@ -671,7 +635,7 @@ func (s *QNTXServer) googleCostsAm(am *protocol.NodeGoogle, connect string) *pro
 					spending.Cost = report.cost
 				}
 			}
-			if spending.SpentToday, _, err = s.googleSpentTodayOn(item.meter()); err != nil {
+			if spending.SpentToday, _, err = s.googleSpentOn(item.meter(), usage.Day); err != nil {
 				return &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 			}
 		}
@@ -695,7 +659,7 @@ func (s *QNTXServer) googleCostsAm(am *protocol.NodeGoogle, connect string) *pro
 func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	amount, err := strconv.ParseFloat(strings.TrimSpace(sent["amount"]), 64)
 	if err != nil || amount < 0 {
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "amount", Says: "amount is a number, in the budget's currency, and zero takes the limit off"}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "amount", Says: governance.Say("amount-is-a-number-in-the-budgets")}
 	}
 	by := "root"
 	if admitted, ok := auth.AdmissionFrom(ctx); ok && admitted.Identity != "" {
@@ -708,7 +672,7 @@ func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, 
 	if _, found, err := s.googleSpendItemNamed(item); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	} else if !found {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "item", Says: "nothing spends at Google as " + item + ": node, or a namespace whose key was made there"}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "item", Says: governance.Say("nothing-spends-at-google-as-node-or", "item", item)}
 	}
 	subject := googleLimitLineSubject
 	switch sent["per"] {
@@ -716,7 +680,7 @@ func (s *QNTXServer) googleLimitSet(ctx context.Context, sent sigil.Sent) (any, 
 	case "day":
 		subject = googleDayLimitLineSubject
 	default:
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "per", Says: "per is period or day, and this is " + sent["per"]}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "per", Says: governance.Say("per-is-period-or-day-and-this", "sent", sent["per"])}
 	}
 	if refused := s.keepGoogleCostLine(subject, "set", by, map[string]any{"amount": amount, "item": item}); refused != nil {
 		return nil, refused

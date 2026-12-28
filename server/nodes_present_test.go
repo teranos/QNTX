@@ -31,3 +31,23 @@ func TestANodeIsPresentByTheDIDItSaidWhileTheReadIsFresh(t *testing.T) {
 	_, known = p.known("did:key:l", now.Add(presenceTTL+time.Second))
 	assert.False(t, known, "a read older than the lease says nothing")
 }
+
+// "A new machine should not need this by hand."
+//
+// 「[Fable 5.2] A key that gave no name is handed to laye by the node it is present as, so it is」
+// 「[Fable 5.2] put before the node's ROOT. One that gave a name keeps it, and a key that is no」
+// 「[Fable 5.2] node's is still handed with none.」
+func TestAKeyThatGaveNoNameIsCalledByTheNodeItIsPresentAs(t *testing.T) {
+	var p presentDIDs
+	now := time.Date(2026, 12, 23, 11, 26, 41, 0, time.UTC)
+
+	assert.Equal(t, "", p.calledUnknown("did:key:t", "", now), "nothing was read yet")
+
+	p.read(map[string][]byte{
+		"T": []byte(`{"did":"did:key:t","origin":"http://t.localhost:8770"}`),
+	}, now)
+	assert.Equal(t, "node T", p.calledUnknown("did:key:t", "", now))
+	assert.Equal(t, "its own name", p.calledUnknown("did:key:t", "its own name", now))
+	assert.Equal(t, "", p.calledUnknown("did:key:a-session", "", now), "no node is present by this key")
+	assert.Equal(t, "", p.calledUnknown("did:key:t", "", now.Add(presenceTTL+time.Second)), "a read older than the lease says nothing")
+}

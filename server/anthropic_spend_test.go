@@ -34,6 +34,9 @@ func spending(t *testing.T) (binary, ran string) {
 	return binary, ran
 }
 
+// 「[Opus 5.6] ungoverned is a turn whose governance is not what is looked at.」
+func ungoverned(governing) string { return "" }
+
 func rootSaid(binary, home string) claudecode.Said {
 	return claudecode.Said{Binary: binary, Home: home, Session: "s-1", Says: "what is up", Model: "claude-opus-5-5", Effort: "low",
 		Mode: "dontAsk", Token: "the-plan-token", Started: func(string) {}}
@@ -50,14 +53,14 @@ func TestTheSessionExhaustedRootsAgentGoesOnOnTheConsoleWhenRootTickedIt(t *test
 	agent := &rootAgent{home: t.TempDir(), namespace: auth.NamespaceSystem}
 
 	rootAsksAnthropic(t, s, "order", sigil.Sent{"first": anthropicSession})
-	stopped, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, func(claudecode.Message) {})
+	stopped, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.True(t, stopped.IsError, "nothing follows: the turn ends exhausted")
 	assert.Contains(t, stopped.Text, "session limit")
 	assert.Equal(t, anthropicSession, s.anthropicInUse.Load())
 
 	rootAsksAnthropic(t, s, "order", sigil.Sent{"first": anthropicSession, "then": "true"})
-	went, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, func(claudecode.Message) {})
+	went, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.False(t, went.IsError, went.Text)
 	assert.Equal(t, "answered on the Console", went.Text)
@@ -113,7 +116,7 @@ func TestAnotherAgentsTurnRunsAsSaid(t *testing.T) {
 	rootAsksAnthropic(t, s, "order", sigil.Sent{"first": anthropicConsole, "then": "true"})
 	binary, _ := spending(t)
 	agent := &rootAgent{home: t.TempDir(), namespace: "pond"}
-	answer, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, func(claudecode.Message) {})
+	answer, err := s.spend(agent, rootSaid(binary, agent.home), shaken{}, ungoverned, func(claudecode.Message) {})
 	require.NoError(t, err)
 	assert.Contains(t, answer.Text, "session limit", "a namespace's agent is not ROOT's: it spends as it was signed in")
 }

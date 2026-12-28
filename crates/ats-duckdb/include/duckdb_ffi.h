@@ -58,6 +58,13 @@ typedef struct {
     char *asked_json;
 } AskedResultC;
 
+/* 「[Opus 5.6] Parquet files by path: a JSON array of strings.」 */
+typedef struct {
+    bool success;
+    char *error_msg;
+    char *files_json;
+} FilesResultC;
+
 /* Store lifecycle */
 
 /**
@@ -119,6 +126,18 @@ MergedResultC      duckdb_storage_compact(const DuckdbStore *store);
  * How many Parquet files the namespace holds. Against S3, one listing.
  */
 CountResultC       duckdb_storage_file_count(const DuckdbStore *store);
+
+/**
+ * 「[Opus 5.6] The Parquet files the namespace holds, by path. Against S3, one listing.」
+ */
+FilesResultC       duckdb_storage_files(const DuckdbStore *store);
+
+/**
+ * 「[Opus 5.6] The files the landing file holds every row of: those duckdb_storage_hold_files named,」
+ * 「[Opus 5.6] those duckdb_storage_write_file wrote since, and a merge of nothing but such files.」
+ */
+FilesResultC       duckdb_storage_held_files(const DuckdbStore *store);
+StorageResultC     duckdb_storage_hold_files(const DuckdbStore *store, const char *files_json);
 
 /**
  * The requests the store has made of its location since it opened. A running
@@ -428,6 +447,7 @@ void duckdb_attestation_result_free(AttestationResultC result);
 void duckdb_count_result_free(CountResultC result);
 void duckdb_merged_result_free(MergedResultC result);
 void duckdb_asked_result_free(AskedResultC result);
+void duckdb_files_result_free(FilesResultC result);
 void duckdb_tokens_result_free(TokensResultC result);
 void duckdb_users_result_free(UsersResultC result);
 void duckdb_namespaces_result_free(NamespacesResultC result);

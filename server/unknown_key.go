@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"os"
+	"time"
 )
 
 // "CAN WE PLEASE STOP EXPECTING AN AGENT TO REQUEST IT OWN PERMISSIONS AND ALSO BE PERFECT?"
@@ -33,6 +34,7 @@ func (s *QNTXServer) tellLayeUnknownKey(did, label string) {
 	if s.authHandler == nil {
 		return
 	}
+	label = s.present.calledUnknown(did, label, time.Now())
 	own, err := s.authHandler.OwnDID()
 	if err != nil {
 		s.logger.Errorw("A key this node holds nothing for was not put before its ROOT", "did", did, "error", err)
@@ -57,4 +59,20 @@ func (s *QNTXServer) tellLayeUnknownKey(did, label string) {
 				"did", did, "label", label, "person", person)
 		}()
 	}
+}
+
+// "A new machine should not need this by hand."
+//
+// 「[Fable 5.2] calledUnknown is the name a key that gave none is handed to laye by: the node it」
+// 「[Fable 5.2] is present as. laye puts no key before a person without a name (laye-front asked_by).」
+// 「[Fable 5.2] T's node asked q for a runner on 2026-12-23 11:26:41 UTC, its key by its did alone:」
+// 「[Fable 5.2] laye answered 422 for each ROOT, and nothing waited for anyone.」
+func (p *presentDIDs) calledUnknown(did, label string, now time.Time) string {
+	if label != "" {
+		return label
+	}
+	if node, present := p.nodeOf(did, now); present {
+		return "node " + node
+	}
+	return ""
 }

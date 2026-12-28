@@ -37,6 +37,10 @@ type Grant struct {
 	// 「[Fable 5.2] speaks for, as the issuer said it. MintedByUser is this node's own.」
 	// 「[Fable 5.2] Empty on a token this node issued, and where the issuer said none.」
 	UserAtIssuer string `json:"user_at_issuer,omitempty"`
+	// "this is what i was trying to make easier in a way."
+	// 「[Fable 5.2] ConnectorAtIssuer is the issuer saying the token was issued through a」
+	// 「[Fable 5.2] connector the issuer keeps itself. Only an issuer's answer sets it.」
+	ConnectorAtIssuer bool `json:"connector_at_issuer,omitempty"`
 	// Level is what kind of token this is, chosen at minting.
 	Level Level `json:"level,omitempty"`
 	// Namespaces is where the token may act, named by the record rather than by

@@ -21,7 +21,9 @@ import (
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -1029,9 +1031,8 @@ func TestPluginServer_WebSocketStreaming(t *testing.T) {
 // TestPluginServer_PortAutoIncrement verifies that the server automatically
 // increments to the next available port when the requested port is occupied.
 func TestPluginServer_PortAutoIncrement(t *testing.T) {
-	logger := zaptest.NewLogger(t).Sugar()
-	plugin := newMockPlugin()
-	server := NewPluginServer(plugin, logger)
+	core, said := observer.New(zapcore.InfoLevel)
+	server := NewPluginServer(newMockPlugin(), zap.New(core).Sugar())
 
 	// Find a free port to use as base
 	baseListener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -1057,17 +1058,21 @@ func TestPluginServer_PortAutoIncrement(t *testing.T) {
 	serverStarted := make(chan string, 1)
 
 	go func() {
-		// The server should automatically increment to basePort+1
 		err := server.Serve(ctx, baseAddr)
 		serverErrChan <- err
 	}()
 
-	// Give server time to start and announce port
-	time.Sleep(500 * time.Millisecond)
-
-	// Try to connect to basePort+1 (where server should have bound)
-	expectedPort := mustParsePort(t, basePortStr) + 1
-	expectedAddr := fmt.Sprintf("127.0.0.1:%d", expectedPort)
+	// 「[Opus 5.6] The port it came to is read from what it says. The next one up can be taken too, by」
+	// 「[Opus 5.6] anything on the machine, and the server then goes on past it (2026-12-24: 40577 and」
+	// 「[Opus 5.6] 40578 were, it served at 40579, and this test failed at 40578).」
+	const serving = "Starting gRPC plugin server"
+	require.Eventually(t, func() bool { return said.FilterMessage(serving).Len() == 1 }, 5*time.Second, 10*time.Millisecond)
+	expectedAddr, isAddr := said.FilterMessage(serving).All()[0].ContextMap()["address"].(string)
+	require.True(t, isAddr)
+	_, cameTo, err := net.SplitHostPort(expectedAddr)
+	require.NoError(t, err)
+	expectedPort := mustParsePort(t, cameTo)
+	require.Greater(t, expectedPort, mustParsePort(t, basePortStr))
 
 	connCtx, connCancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer connCancel()

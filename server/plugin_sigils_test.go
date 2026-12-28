@@ -534,7 +534,7 @@ func TestASignumTheTableNamesIsReachedBySuper(t *testing.T) {
 	require.Empty(t, refused)
 	require.Len(t, rows, 2)
 	for _, surface := range []string{"http", "mcp", "a2a"} {
-		assert.Equal(t, []string{"SUPER"}, rows[0].Reach[surface].Levels, "over "+surface)
+		assert.ElementsMatch(t, []string{"SUPER", "TOKEN"}, rows[0].Reach[surface].Levels, "over "+surface)
 	}
 
 	w := httptest.NewRecorder()

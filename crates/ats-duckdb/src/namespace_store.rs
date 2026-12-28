@@ -39,6 +39,9 @@ pub enum Record {
     /// Postgres, at the connection string `url` names: an ssm:// or env:
     /// reference, never the password itself.
     Postgres { url: String },
+    /// 「[Opus 5.6] Azure SQL, at the database `url` names, as」
+    /// 「[Opus 5.6] `<server>.database.windows.net/<database>`. It carries no secret.」
+    AzureSql { url: String },
 }
 
 /// A namespace as found at a location: its name, what its `ns.toml` says when
@@ -408,6 +411,10 @@ fn render(definition: &Definition) -> Result<String> {
             plain_enough("record.url", url)?;
             format!("kind = \"postgres\"\nurl = \"{url}\"")
         }
+        Record::AzureSql { url } => {
+            plain_enough("record.url", url)?;
+            format!("kind = \"azuresql\"\nurl = \"{url}\"")
+        }
     };
     Ok(format!(
         "owner = \"{}\"\nenabled = {}\ncreated_at = \"{}\"\n\n[record]\n{record}",
@@ -602,6 +609,31 @@ mod tests {
                 .expect("definition")
                 .expect("defined");
             assert_eq!(found.record, record);
+        }
+
+        #[test]
+        fn azure_sql_names_its_database_and_reads_back() {
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            let record = Record::AzureSql {
+                url: "qntx.database.windows.net/pond".to_string(),
+            };
+            store.set_record("pond", record.clone()).expect("give");
+
+            let wrote = std::fs::read_to_string(dir.path().join("pond/ns.toml")).expect("read");
+            assert!(wrote.ends_with(
+                "[record]\nkind = \"azuresql\"\nurl = \"qntx.database.windows.net/pond\"\n"
+            ));
+            let found = store
+                .definition("pond")
+                .expect("definition")
+                .expect("defined");
+            assert_eq!(found.record, record);
+            let json = serde_json::to_string(&record).expect("json");
+            assert_eq!(
+                json,
+                r#"{"kind":"azuresql","url":"qntx.database.windows.net/pond"}"#
+            );
         }
 
         #[test]

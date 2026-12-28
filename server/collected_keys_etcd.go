@@ -51,7 +51,9 @@ func (e *etcdCollectedKeys) Set(whole map[string][]byte) error {
 		}
 		e.keys = keys
 	}
-	if err := e.keys.Set(whole); err != nil {
+	// "i want things that are overdue like that to still end up in ag for me to release when i start that session again"
+	// 「[Opus 5.6] What waits on a person stays until they let it go: the next Set is without it.」
+	if err := e.keys.Set(whole, etcdcgo.UntilTakenOut); err != nil {
 		e.keys.Close()
 		e.keys = nil
 		return errors.Wrapf(err, "what is collected was not kept in etcd at %s", e.endpoint)

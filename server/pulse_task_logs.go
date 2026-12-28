@@ -5,6 +5,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/pulse/schedule"
 )
 
@@ -15,7 +16,7 @@ func (s *QNTXServer) handleGetTaskLogsForJob(w http.ResponseWriter, r *http.Requ
 
 	logs, err := store.ListLogsForTask(jobID, taskID)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to query task logs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-query-task-logs"), http.StatusInternalServerError)
 		return
 	}
 

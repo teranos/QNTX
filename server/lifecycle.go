@@ -57,7 +57,7 @@ func (s *QNTXServer) startBackgroundServices() {
 	s.wg.Go("passkeys.kept", s.keepLayesPasskeys)
 	// On its own: a phone Apple is slow to reach holds up nothing that is delivered.
 	s.wg.Go("waits.shown", s.keepShowingWhatWaits)
-	s.wg.Go("usage.github", s.keepUsage)
+	s.wg.Go("usage.github", s.theUsage().Keep)
 	// Pulse runs because the node runs. It is not separate enough from the node
 	// to be worth turning on and off, so there is no state to consult here and
 	// nothing that can leave a node up with its scheduled work silently dead.
@@ -133,7 +133,12 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	if nowhere := nixIsNowhere(); nowhere != "" {
 		s.logger.Errorw(nowhere, "looked_in", nixBins)
 	}
-	s.groundTheAgents()
+	if s.agentsControls().Repo != "" {
+		// 「[Opus 5.6] The merge that brought them mailed what was wrong with them; a restart does not again.」
+		s.takeControls(func(error) {})
+	} else {
+		s.groundTheAgents()
+	}
 	step("agents grounded")
 
 	// What this node can answer, and then what the table grants reach to. A
@@ -170,6 +175,18 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	if s.onReady != nil {
 		sacred.Go("server.onReady", s.onReady)
 	}
+	if s.integrityChecker != nil {
+		sacred.Go("store.integrity", s.keepCheckingIntegrity)
+	}
+
+	// 「[Opus 5.6] Every request served is a span, so a caller's journey through the」
+	// 「[Sonnet 5.5, Opus 5.5] node is read in Sentry; the gate names it by its route. A routine one」
+	// 「[Sonnet 5.5, Opus 5.5] is not sent once it ended (RoutineSpan), and is counted all the same.」
+	served := otelhttp.NewHandler(strictTransport(s.served), "served")
+	if err := s.goOnNATS(served); err != nil {
+		return err
+	}
+	step("on NATS")
 
 	sacred.Go("server.pprof", func() { s.servePprof(s.deps.cfg.Server.PprofPort) })
 	s.startResting(s.deps.cfg.Server.NamespaceIdle)
@@ -179,10 +196,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 		// The node's own mux. Anything registered on http.DefaultServeMux —
 		// net/http/pprof's init, or a route someone forgot to declare — is not
 		// on this one and answers 404.
-		// Every request served is a span, so a caller's journey through the
-		// 「[Sonnet 5.5, Opus 5.5] node is read in Sentry; the gate names it by its route. A routine one」
-		// 「[Sonnet 5.5, Opus 5.5] is not sent once it ended (RoutineSpan), and is counted all the same.」
-		Handler:           otelhttp.NewHandler(strictTransport(s.served), "served"),
+		Handler:           served,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// ReadTimeout and WriteTimeout must be 0 — non-zero values kill
@@ -205,6 +219,9 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	// Listening already, so what GitHub sends again waits at the socket rather
 	// than being refused before Serve takes it.
 	s.wg.Go("github.deliveriesCatchUp", s.CatchUpDeliveries)
+	// 「[Opus 5.6] Azure asks the node who it is before it answers, so the clouds are asked once the node can be.」
+	s.wg.Go("usage.clouds", func() { s.theUsage().WatchClouds(s.deps.cfg.Usage) })
+	s.wg.Go("usage.net", func() { s.theUsage().WatchNet(s.deps.cfg.Usage) })
 	s.registerForwards()
 	s.wg.Go("github.forwardsSweep", s.SweepForwards)
 	return s.httpServer.Serve(listener)
@@ -275,6 +292,10 @@ func (s *QNTXServer) Stop() error {
 		s.servicesManager.Shutdown()
 	}
 	s.logger.Debugw("Plugins shut down")
+
+	if s.overNATS != nil {
+		s.overNATS.Close()
+	}
 
 	// Gracefully shut down the HTTP server — stops accepting new connections
 	// while allowing in-flight requests to complete.
@@ -372,6 +393,7 @@ closingNamespaces:
 		}
 	}
 	s.logger.Infow("Namespaces closed", "took", time.Since(closeStart))
+	s.closeStores()
 
 	// Stop config watcher
 	if s.configWatcher != nil {
@@ -388,6 +410,7 @@ closingNamespaces:
 	s.flushErrors()
 	// 「[Opus 5.5] And the last of the spans the node ended.」
 	s.flushSpans()
+	s.closeSpans()
 
 	// Opening/Closing Phase 4: Mark shutdown complete
 	s.setState(ServerStateStopped)

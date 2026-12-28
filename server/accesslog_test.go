@@ -340,6 +340,17 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		ended := recorder.Ended()
 		return ended[len(ended)-1]
 	}
+	peerAsked := func(path string, status int, took time.Duration, failed bool) sdktrace.ReadOnlySpan {
+		start := time.Now()
+		_, span := tracer.Start(context.Background(), "ask K "+path, trace.WithSpanKind(trace.SpanKindClient), trace.WithTimestamp(start),
+			trace.WithAttributes(attrPath.String(path), attrStatus.Int(status)))
+		if failed {
+			span.SetStatus(codes.Error, "failed")
+		}
+		span.End(trace.WithTimestamp(start.Add(took)))
+		ended := recorder.Ended()
+		return ended[len(ended)-1]
+	}
 	job := func(name string, took time.Duration, failed bool) sdktrace.ReadOnlySpan {
 		start := time.Now()
 		_, span := tracer.Start(context.Background(), name, trace.WithSpanKind(trace.SpanKindConsumer), trace.WithTimestamp(start))
@@ -355,10 +366,12 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		served(http.MethodGet, "/am/statusline", 200, 20*time.Millisecond, false),
 		served(http.MethodGet, "/am/version", 200, time.Millisecond, false),
 		served(http.MethodGet, "/api/plugins", 200, time.Millisecond, false),
+		served(http.MethodGet, "/api/attestations", 200, time.Millisecond, false),
 		served(http.MethodGet, "/comet/teranos/QNTX/aarch64-darwin/1", 404, time.Millisecond, false),
 		served(http.MethodHead, "/comet/teranos/QNTX/aarch64-darwin/1", 200, time.Millisecond, false),
 		job("process plugin.update", 300*time.Millisecond, false),
 		job("process github.forward", 50*time.Millisecond, false),
+		peerAsked("/am/statusline", 200, 20*time.Millisecond, false),
 	} {
 		assert.True(t, RoutineSpan(routine), "%s was sent", routine.Name())
 	}
@@ -366,11 +379,16 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 		served(http.MethodGet, "/am/statusline", 500, 20*time.Millisecond, true),
 		served(http.MethodGet, "/am/statusline", 200, 3*time.Second, false),
 		served(http.MethodGet, "/api/collected", 200, time.Millisecond, false),
+		served(http.MethodGet, "/api/attestations", 200, 2*time.Second, false),
+		served(http.MethodGet, "/api/attestations", 500, time.Millisecond, true),
 		served(http.MethodPost, "/comet/teranos/QNTX/aarch64-darwin", 200, time.Millisecond, false),
 		served(http.MethodPost, "/api/plugins", 200, time.Millisecond, false),
 		job("process plugin.update", 300*time.Millisecond, true),
 		job("process github.forward", 2*time.Second, false),
 		job("process vault.sync", time.Millisecond, false),
+		peerAsked("/am/statusline", 0, 20*time.Millisecond, true),
+		peerAsked("/am/statusline", 500, 20*time.Millisecond, false),
+		peerAsked("/api/notes", 200, 20*time.Millisecond, false),
 	} {
 		assert.False(t, RoutineSpan(sent), "%s was dropped", sent.Name())
 	}

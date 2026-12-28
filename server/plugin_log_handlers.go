@@ -7,13 +7,15 @@ import (
 
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // HandlePluginLogs streams plugin log entries via Server-Sent Events.
 // GET /api/plugins/{name}/logs
 func (s *QNTXServer) HandlePluginLogs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"))
 		return
 	}
 
@@ -36,7 +38,7 @@ func (s *QNTXServer) HandlePluginLogs(w http.ResponseWriter, r *http.Request) {
 	// SSE headers
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		writeError(w, http.StatusInternalServerError, "streaming not supported")
+		writeError(w, http.StatusInternalServerError, governance.Say("streaming-not-supported"))
 		return
 	}
 

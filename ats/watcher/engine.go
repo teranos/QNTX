@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -121,6 +123,10 @@ type Engine struct {
 
 	// Persistent execution queue (replaces in-memory retry)
 	queueStore *QueueStore
+	// 「[Opus 5.6] The drain loop's own: which watchers waited on a plugin at its last tick, and when」
+	// 「[Opus 5.6] it last looked for what had waited too long.」
+	waitedOn   []string
+	lookedLate time.Time
 
 	// Element types that can actually execute (e.g. "prompt", "py", "se").
 	// Set by the server after plugin discovery. If nil, all types are allowed.
@@ -865,10 +871,41 @@ func (e *Engine) queueWriteFailed(watcherID, op string, id int64, err error) {
 }
 
 // drainOnce dequeues and processes one batch of entries (one per watcher, round-robin).
+//
+// 「[Opus 5.6] A watcher whose plugin is not loaded keeps its rows where they are until the plugin」
+// 「[Opus 5.6] is: put back one at a time every minute, 359 of them wrote to k's store every two」
+// 「[Opus 5.6] seconds for a plugin k does not load.」
 func (e *Engine) drainOnce() {
-	entries, err := e.queueStore.DequeueRoundRobin(time.Now(), drainBatchSize)
+	now := time.Now()
+	plugins, waiting := e.waitingOnPlugins()
+	if !slices.Equal(waiting, e.waitedOn) {
+		e.waitedOn = waiting
+		e.queueStore.dueAt(time.Time{})
+	}
+	if now.Sub(e.lookedLate) >= queueLooksAnyway {
+		// 「[Opus 5.6] A node that just started has its plugins still to load: one row is given up」
+		// 「[Opus 5.6] then, and the rest once they had their minute.」
+		atMost := drainBatchSize
+		if e.lookedLate.IsZero() {
+			atMost = 1
+		}
+		e.lookedLate = now
+		for _, id := range waiting {
+			e.giveUpWaiting(id, plugins[id], now, atMost)
+		}
+	}
+	if e.queueStore.quiet(now) {
+		return
+	}
+	entries, err := e.queueStore.DequeueRoundRobin(now, drainBatchSize, waiting...)
 	if err != nil {
 		e.logger.Warnw("Failed to dequeue from execution queue", "error", err)
+		return
+	}
+	if len(entries) == 0 {
+		if err := e.queueStore.rest(now, waiting); err != nil {
+			e.logger.Warnw("When the execution queue is next due was not read; it is looked at every tick", "error", err)
+		}
 		return
 	}
 
@@ -887,21 +924,10 @@ func (e *Engine) drainOnce() {
 			continue
 		}
 
-		// If the action depends on a plugin that isn't loaded, defer execution,
-		// for as long as maxPluginWait. Put back every minute with nothing
-		// counting, a row waited forever on a plugin the node never loads.
-		if required := actionRequiresPlugin(watcher); required != "" && e.pluginExecutor != nil {
-			if !e.pluginExecutor.IsPluginLoaded(required) {
-				if waited := time.Since(entry.CreatedAt); waited > maxPluginWait {
-					why := errors.Newf("gave up after waiting %s for plugin %s, which was not loaded", maxPluginWait, required)
-					e.recordError(watcher.ID, why.Error(), queuedAttestationID(entry))
-					e.queueWriteFailed(entry.WatcherID, "fail", entry.ID, e.queueStore.Fail(entry.ID, why.Error()))
-					continue
-				}
-				e.queueWriteFailed(entry.WatcherID, "requeue", entry.ID,
-					e.queueStore.Requeue(entry.ID, time.Now().Add(60*time.Second)))
-				continue
-			}
+		// 「[Opus 5.6] Its plugin went away since this tick began: the row waits with the others.」
+		if required := actionRequiresPlugin(watcher); required != "" && e.pluginExecutor != nil && !e.pluginExecutor.IsPluginLoaded(required) {
+			e.queueWriteFailed(entry.WatcherID, "requeue", entry.ID, e.queueStore.Requeue(entry.ID, now))
+			continue
 		}
 
 		// For rate-limited entries, use Reserve/Cancel to peek at when the next token is available
@@ -974,6 +1000,47 @@ func (e *Engine) drainOnce() {
 				e.updateEdgeCursor(watcher, &as)
 			}
 		}
+	}
+}
+
+// 「[Opus 5.6] waitingOnPlugins is the watchers whose action needs a plugin that is not loaded: each」
+// 「[Opus 5.6] with that plugin, and their ids in order.」
+func (e *Engine) waitingOnPlugins() (map[string]string, []string) {
+	if e.pluginExecutor == nil {
+		return nil, nil
+	}
+	needs := map[string]string{}
+	e.mu.RLock()
+	for id, w := range e.watchers {
+		if required := actionRequiresPlugin(w); required != "" && w.Enabled {
+			needs[id] = required
+		}
+	}
+	e.mu.RUnlock()
+	loaded := map[string]bool{}
+	for id, plugin := range needs {
+		if _, asked := loaded[plugin]; !asked {
+			loaded[plugin] = e.pluginExecutor.IsPluginLoaded(plugin)
+		}
+		if loaded[plugin] {
+			delete(needs, id)
+		}
+	}
+	return needs, slices.Sorted(maps.Keys(needs))
+}
+
+// 「[Opus 5.6] giveUpWaiting fails what waited longer than maxPluginWait, and the watcher says so:」
+// 「[Opus 5.6] a row would otherwise wait forever on a plugin the node never loads.」
+func (e *Engine) giveUpWaiting(watcherID, plugin string, now time.Time, atMost int) {
+	late, err := e.queueStore.WaitedSince(watcherID, now.Add(-maxPluginWait), atMost)
+	if err != nil {
+		e.logger.Warnw("What waited too long for a plugin was not read", "watcher_id", watcherID, "plugin", plugin, "error", err)
+		return
+	}
+	for _, entry := range late {
+		why := errors.Newf("gave up after waiting %s for plugin %s, which was not loaded", maxPluginWait, plugin)
+		e.recordError(watcherID, why.Error(), queuedAttestationID(entry))
+		e.queueWriteFailed(watcherID, "fail", entry.ID, e.queueStore.Fail(entry.ID, why.Error()))
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"github.com/teranos/QNTX/internal/version"
@@ -273,7 +274,7 @@ func (s *QNTXServer) sendJobToClient(client *Client, job *async.Job, isInitial b
 func (s *QNTXServer) HandleUnmatched(w http.ResponseWriter, r *http.Request) {
 	s.logger.Debugw("No route", "path", r.URL.Path)
 	measure.Count(measure.RouteUnmatched, 1, measure.String(measure.AttrMethod, r.Method))
-	http.Error(w, "nothing answers "+r.URL.Path+" on this node; its web is served beside it", http.StatusNotFound)
+	http.Error(w, governance.Say("nothing-answers-on-this-node-its-web", "path", r.URL.Path), http.StatusNotFound)
 }
 
 // HandleHealth serves the unauthenticated liveness probe.
@@ -374,7 +375,7 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 		}
 		if !found || !record.Enabled {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "name",
-				Says: fmt.Sprintf("Plugin %q is not enabled: enable it in the plugin element", name)}
+				Says: governance.Say("plugin-is-not-enabled-enable-it-in", "name", fmt.Sprintf("%q", name))}
 		}
 		// Snapshot config for diff detection
 		if acc := pm.Accumulator(); acc != nil {
@@ -487,12 +488,12 @@ func (s *QNTXServer) pluginAction(ctx context.Context, name, action string) (*pr
 			acc.Emit(name, plugingrpc.BannerDisabled)
 		}
 		if unkept != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the plugin is stopped, and " + unkept.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-plugin-is-stopped-and", "error", unkept.Error())}
 		}
 
 	default:
 		return nil, &protocol.Refusal{Why: sigil.Failed,
-			Says: fmt.Sprintf("Unknown action: %s (expected 'pause', 'resume', 'restart', 'enable', 'disable' or 'archive')", action)}
+			Says: governance.Say("unknown-action-expected-pause-resume-restart-enable", "action", fmt.Sprintf("%s", action))}
 	}
 
 	// Return updated state

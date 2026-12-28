@@ -189,6 +189,24 @@ func TestAKeyLayeCarriedThatIsNobodysIsToldOnceAsAKeyToAdmit(t *testing.T) {
 	require.Equal(t, []string{keyDID, ""}, told, "the key was told twice, not at all, or a person's key was told")
 }
 
+// "why can nameless entities come onto my ag and grab my attention?"
+//
+// 「[Opus 5.6] A session laye let in by the word of a key it knows no person of is refused, and nobody is asked」
+// 「[Opus 5.6] to make it ROOT.」
+func TestASessionLetInByAKeyOfNobodyAsksNoRoot(t *testing.T) {
+	h, _, laye, layeDID, nodeDID := behindLaye(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	keyDID := EncodeDIDKey(key.Public().(ed25519.PublicKey))
+	h.SetLayeSays(func(string) (string, bool, error) { return "", false, ErrLetInByNobody })
+	var told []string
+	h.SetUnknownKey(func(did, label string) { told = append(told, did, label) })
+
+	_, ok := presentedSigned(h, carriedBy(t, laye, layeDID, keyDID, nodeDID))
+	assert.False(t, ok, "a session of nobody's was admitted")
+	assert.Empty(t, told, "ROOT was asked to admit a session")
+}
+
 // "laye owns identity, laye owns login, laye owns A2A"
 //
 // 「[Fable 5.2] A key laye carries is a person's by laye's record, and laye's record also」

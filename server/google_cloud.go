@@ -21,6 +21,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/identity"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/named"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -203,7 +204,7 @@ func googleFixOf(err error) error {
 	for _, detail := range answer.Error.Details {
 		if detail.Metadata.ActivationURL != "" {
 			return &auth.GoogleCloudFix{
-				Says: "Google Cloud has the " + detail.Metadata.ServiceTitle + " turned off in your project, and the node cannot turn it on itself. Turn it on, then try again.",
+				Says: governance.Say("google-cloud-has-the-turned-off-in", "service-title", detail.Metadata.ServiceTitle),
 				Link: detail.Metadata.ActivationURL,
 				Full: err.Error(),
 			}
@@ -494,22 +495,22 @@ func (s *QNTXServer) googleSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "google",
-			Description: "The node at Google Cloud: set up as its own workload identity on ROOT's yes at Google, and whether Google trades its identity token. ROOT's.",
+			Description: governance.Say("google"),
 			Tags:        []string{"google", "oidc"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "am",
-					Does:   "The node's issuer and subject, where ROOT connects it, what it was set up as at Google Cloud, and whether Google trades its identity token, asked now.",
+					Does:   governance.Say("google-am"),
 					Answer: "protocol.NodeGoogle",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/google"},
 				},
 				{
 					Name: "limit",
-					Does: "Set a limit ROOT holds on one thing that spends at Google: it halts at 80% of what its own project spent against it, and nothing else halts for it. Zero takes it off.",
+					Does: governance.Say("google-limit"),
 					Takes: []*protocol.Param{
-						{Name: "amount", Required: true, Says: "A number, in the budget's currency. Zero takes the limit off."},
-						{Name: "item", Says: "What it limits: node, the node's own identity, or a namespace whose key was made at Google. Named none, node."},
-						{Name: "per", OneOf: []string{"period", "day"}, Says: "What the limit is per: the budget's period, or a day. Named none, the period."},
+						{Name: "amount", Required: true, Says: governance.Say("google-limit-amount")},
+						{Name: "item", Says: governance.Say("google-limit-item")},
+						{Name: "per", OneOf: []string{"period", "day"}, Says: governance.Say("google-limit-per")},
 					},
 					Answer: "protocol.NodeGoogle",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/google/limit"},

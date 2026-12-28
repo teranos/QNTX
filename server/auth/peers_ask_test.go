@@ -72,6 +72,23 @@ func TestAPeerIsAskedInOneNamespaceItServes(t *testing.T) {
 	assert.Equal(t, []string{NamespaceDefault()}, claims.Namespaces)
 }
 
+// 「[Opus 5.6] A grant goes as far as it reaches here, and no further: a SUPER key ROOT minted asks a peer as SUPER.」
+func TestAPeerIsAskedAtTheLevelOfTheKeyThatAsks(t *testing.T) {
+	primary, got, _ := anyPeer(t)
+	admitted := Admitted(LevelSuper)
+	admitted.Identity = mastodonAccount
+	require.Equal(t, LevelRoot, primary.levelOf(mastodonAccount), "who minted the key is ROOT")
+
+	answer := primary.AskPeerIn(context.Background(), admitted, primary.Peers()[0], NamespaceDefault(), "/api/transcripts", time.Second, 1<<10)
+	require.NoError(t, answer.Err)
+	signed, carried := strings.CutPrefix(got.authorization, signedScheme)
+	require.True(t, carried, "the person was not carried by a signature: %q", got.authorization)
+	var claims carriedClaims
+	_, _, err := jwt.NewParser().ParseUnverified(signed, &claims)
+	require.NoError(t, err)
+	assert.Equal(t, string(LevelSuper), claims.Level)
+}
+
 // 「[Opus 5.5] A namespace the peer is not declared serving is not asked in.」
 func TestAPeerIsNotAskedInANamespaceItDoesNotServe(t *testing.T) {
 	primary, got, _ := anyPeer(t)

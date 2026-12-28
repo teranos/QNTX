@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/parity"
@@ -38,7 +39,7 @@ func (s *QNTXServer) signa() []sigil.Signum {
 
 // 「[Opus 5.5] signaWith is the node's signa, with the rooms signum or without it.」
 func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
-	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.memorySignum(), s.collectedSignum(), s.deploysSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum(), s.skillsSignum()}
+	own := []sigil.Signum{s.staandsSignum(), s.iSignum(), s.reachSignum(), s.mailSignum(), s.pluginsSignum(), s.githubSignum(), s.namespacesSignum(), s.rolesSignum(), s.amSignum(), s.openapiSignum(), s.paritySignum(), s.transcriptsSignum(), s.agentsSignum(), s.keysSignum(), s.consumedSignum(), s.anthropicSignum(), s.googleSignum(), s.approvalsSignum(), s.nodeAgentSignum(), s.elementsSignum(), s.memorySignum(), s.collectedSignum(), s.deploysSignum(), s.vectorsSignum(), s.embeddingsSignum(), s.searchSignum(), s.skillsSignum(), s.notesSignum()}
 	if a2a, err := s.a2aClientSignum(); err != nil {
 		s.logger.Errorw("a signum is not served", "signum", "a2a", "error", err)
 	} else {
@@ -56,7 +57,9 @@ func (s *QNTXServer) signaWith(rooms bool) []sigil.Signum {
 	// "humans are provenance"
 	// 「[Opus 5.5] What a subsystem linked into this build owns, the node's own no longer answers.」
 	own = slices.DeleteFunc(own, func(held sigil.Signum) bool {
-		return slices.ContainsFunc(linked, func(sub sigil.Signum) bool { return sub.GetName() == held.GetName() })
+		return slices.ContainsFunc(linked, func(sub sigil.Signum) bool {
+			return sub.GetName() == held.GetName()
+		})
 	})
 	return append(append(own, linked...), s.pluginSigna()...)
 }
@@ -188,7 +191,7 @@ func overHTTP(path string, bound []heldBy, gate sigil.Gate, reaching func(string
 			default:
 				body, err := answerJSON(asked.Answer)
 				if err != nil {
-					writeError(w, http.StatusInternalServerError, "what "+held.sigil.GetName()+" answered does not marshal: "+err.Error())
+					writeError(w, http.StatusInternalServerError, governance.Say("what-answered-does-not-marshal", "sigil", held.sigil.GetName(), "error", err.Error()))
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -199,7 +202,7 @@ func overHTTP(path string, bound []heldBy, gate sigil.Gate, reaching func(string
 		}
 		gate(path, auth.Reach{}, func(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusMethodNotAllowed,
-				path+" answers "+strings.Join(methods, ", ")+", and this was "+r.Method)
+				governance.Say("answers-and-this-was", "path", path, "methods", strings.Join(methods, ", "), "method", r.Method))
 		})(w, r)
 	}
 }

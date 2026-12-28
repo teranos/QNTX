@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -24,23 +25,23 @@ func (s *QNTXServer) askedByPlugin(ctx context.Context, storeToken, signum, name
 		return nil, refused
 	}
 	if !onSurface(held.sigil, reach.OverPlugin) {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: signum + " " + name + " is not asked over the plugin surface"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("is-not-asked-over-the-plugin-surface", "signum", signum, "name", name)}
 	}
 	if storeToken != "" {
 		admitted, open := s.admissionOfCall(storeToken)
 		if !open {
-			return nil, &protocol.Refusal{Why: sigil.NotAllowed, Param: "store_token", Says: "store_token names no open sigil call a caller made, so " + signum + " " + name + " has nobody to be asked as"}
+			return nil, &protocol.Refusal{Why: sigil.NotAllowed, Param: "store_token", Says: governance.Say("store-token-names-no-open-sigil-call", "signum", signum, "name", name)}
 		}
 		ctx = auth.InProcess(ctx, admitted)
 	}
 	caller, err := http.NewRequestWithContext(ctx, http.MethodPost, "/"+reach.OverPlugin+"/"+signum+"/"+name, nil)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no asking of " + signum + " " + name + " was made: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-asking-of-was-made", "signum", signum, "name", name, "error", err.Error())}
 	}
 	asked := held.asking(reach.OverPlugin, s.gate, s.reachingOver, caller).Ask(ctx, arrived)
 	switch {
 	case asked.Rejected != nil:
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: signum + " " + name + " is not yours to ask: " + strings.TrimSpace(asked.Rejected.Body)}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("is-not-yours-to-ask", "signum", signum, "name", name, "body", strings.TrimSpace(asked.Rejected.Body))}
 	case asked.Refusal != nil:
 		return nil, asked.Refusal
 	}
@@ -60,10 +61,10 @@ func (s *QNTXServer) servedSigil(signum, name string) (heldBy, *protocol.Refusal
 			}
 			answer, answers := served.Answers[name]
 			if !answers {
-				return heldBy{}, &protocol.Refusal{Why: sigil.Failed, Says: signum + " " + name + " has nothing that answers it"}
+				return heldBy{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("has-nothing-that-answers-it", "signum", signum, "name", name)}
 			}
 			return heldBy{signum: signum, sigil: held, answer: answer}, nil
 		}
 	}
-	return heldBy{}, &protocol.Refusal{Why: sigil.NotFound, Says: "the node serves no sigil " + name + " of " + signum}
+	return heldBy{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("the-node-serves-no-sigil-of", "name", name, "signum", signum)}
 }

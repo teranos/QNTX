@@ -89,7 +89,24 @@ func TestABindingIsCollectedOnce(t *testing.T) {
 
 	second := httptest.NewRecorder()
 	h.handleBindingResult(second, req())
-	assert.Equal(t, http.StatusNotFound, second.Code)
+	assert.Equal(t, http.StatusOK, second.Code)
+	assert.JSONEq(t, `{"binding": null}`, second.Body.String())
+}
+
+func TestNothingYetIsNoErrorAndNothingForATicketIs(t *testing.T) {
+	h := ticketHandler()
+
+	asks := httptest.NewRequest(http.MethodGet, "/auth/binding/result", nil)
+	asks.AddCookie(&http.Cookie{Name: ceremonyCookieName, Value: "the-ticket"})
+	recorded := httptest.NewRecorder()
+	h.handleBindingResult(recorded, asks)
+	assert.Equal(t, http.StatusOK, recorded.Code)
+	assert.JSONEq(t, `{"binding": null}`, recorded.Body.String())
+
+	names := httptest.NewRequest(http.MethodGet, "/auth/binding/result?ceremony=the-ticket", nil)
+	recorded = httptest.NewRecorder()
+	h.handleBindingResult(recorded, names)
+	assert.Equal(t, http.StatusNotFound, recorded.Code)
 }
 
 func TestAnUncollectedBindingExpires(t *testing.T) {

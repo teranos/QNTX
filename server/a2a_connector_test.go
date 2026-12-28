@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -59,6 +60,28 @@ func TestWhatAConnectorSaysToTheNodeAgentIsCollected(t *testing.T) {
 	assert.False(t, s.collectsFor(&rootAgent{}, httptest.NewRequest("POST", "/api/agent/say", nil)), "an agent that is not the Node Agent")
 }
 
+// "Sender without name isn't really true, it's the person that installed the connector,"
+//
+// 「[Opus 5.6] What a connector says is said by its person, by their name; an agent's own key is called」
+// 「[Opus 5.6] by what it holds, and a connector whose person has no name by its token's DID.」
+func TestAConnectorSpeaksByItsPersonsName(t *testing.T) {
+	s := rootKnowingServer(t)
+	cases := []struct {
+		name     string
+		admitted auth.Admission
+		called   string
+	}{
+		{"claude.ai's connector", auth.Admission{Identity: "apple:x", DisplayName: "Ada", ClientDID: "did:key:client", TokenDID: "did:key:token"}, "Ada"},
+		{"a connector of a person with no name", auth.Admission{Identity: "apple:x", ClientDID: "did:key:client", TokenDID: "did:key:token"}, "did:key:token"},
+		{"an agent's own key", auth.Admission{DisplayName: "Ada", ClientDID: "did:key:agent", TokenDID: "did:key:agent"}, "did:key:agent"},
+	}
+	for _, c := range cases {
+		r := httptest.NewRequest("POST", "/a2a", nil)
+		r = r.WithContext(auth.WithAdmission(r.Context(), c.admitted))
+		assert.Equal(t, c.called, s.whoSpeaks(r, spokenBy(r)), c.name)
+	}
+}
+
 // 「[Fable 5.2] What waits is released, held, put off, canceled and edited by a person in」
 // 「[Fable 5.2] their own session. Through a connector each press is refused, whoever」
 // 「[Fable 5.2] signed the connector in.」
@@ -71,7 +94,7 @@ func TestAConnectorPressesNothingOfWhatWaits(t *testing.T) {
 		refused := aPersonsToSay(asConnector, press)
 		require.NotNil(t, refused, "a connector's %s was let through", press)
 		assert.Equal(t, sigil.NotAllowed, refused.GetWhy(), press)
-		assert.Contains(t, refused.GetSays(), "through a connector", press)
+		assert.Contains(t, refused.GetSays(), governance.Say("collected-through-a-connector", "does", press), press)
 	}
 	assert.Nil(t, aPersonsToSay(asAPerson(), "release"), "a person's own press was refused")
 }

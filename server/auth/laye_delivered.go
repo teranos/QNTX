@@ -9,6 +9,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "yeah, because right now, i dont even see the outgoing towards node agent in ag right? yeah thats fucked up as well"
@@ -63,7 +65,7 @@ func (h *Handler) layeHandingBack(r *http.Request, now time.Time) error {
 
 func (h *Handler) handleLayeDelivered(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, layeDeliveredPath+" answers POST", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("answers-post-2", "laye-delivered-path", layeDeliveredPath), nil)
 		return
 	}
 	if err := h.layeHandingBack(r, time.Now()); err != nil {
@@ -71,16 +73,16 @@ func (h *Handler) handleLayeDelivered(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.layeDelivered == nil {
-		h.writeError(w, r, http.StatusServiceUnavailable, "this node runs no agent laye delivers to", nil)
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("this-node-runs-no-agent-laye-delivers"), nil)
 		return
 	}
 	var delivered LayeDelivered
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&delivered); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "laye hands {did, to, from, says, tasks}", shown{err})
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("laye-hands-did-to-from-says-tasks"), shown{err})
 		return
 	}
 	if delivered.DID == "" || strings.TrimSpace(delivered.Says) == "" {
-		h.writeError(w, r, http.StatusBadRequest, "did and says are each named", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("did-and-says-are-each-named"), nil)
 		return
 	}
 	task, err := h.layeDelivered(r.Context(), delivered)

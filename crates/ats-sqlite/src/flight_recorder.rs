@@ -24,7 +24,7 @@
 use std::cell::RefCell;
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -43,14 +43,33 @@ const IN_MEMORY: &str = "/dev/shm";
 /// 「[Opus 5.5] The base path of the database's records: in memory where the machine has that,」
 /// 「[Opus 5.5] else beside the database.」
 pub fn base_path(database: &str, in_memory: &Path) -> String {
-    let whole = std::fs::canonicalize(database)
-        .map_or_else(|_| database.to_string(), |p| p.display().to_string());
+    let whole = whole_path(Path::new(database)).display().to_string();
     let name = format!("{}.flight", whole.trim_start_matches('/').replace('/', "_"));
     let probe = in_memory.join(format!("{name}.{}", std::process::id()));
     if std::fs::write(&probe, "").is_ok() && std::fs::remove_file(&probe).is_ok() {
         return in_memory.join(name).display().to_string();
     }
     format!("{database}.flight")
+}
+
+/// "no, nothing matters in comparison to healhy k, to k up"
+///
+/// 「[Opus 5.6] The database's whole path, also before the database is there: a node that starts from」
+/// 「[Opus 5.6] an empty store is asked for it first. Under its name alone the nodes of a machine shared」
+/// 「[Opus 5.6] one record, and where another user had written it, every call into the store said it」
+/// 「[Opus 5.6] could not: 445235 lines in k's journal on 2026-12-24, which holds 500 MB.」
+fn whole_path(database: &Path) -> PathBuf {
+    if let Ok(whole) = std::fs::canonicalize(database) {
+        return whole;
+    }
+    let absolute = std::path::absolute(database).unwrap_or_else(|_| database.to_path_buf());
+    match (
+        absolute.parent().map(std::fs::canonicalize),
+        absolute.file_name(),
+    ) {
+        (Some(Ok(folder)), Some(name)) => folder.join(name),
+        _ => absolute,
+    }
 }
 
 /// Set the base path for flight recorder files.
@@ -182,5 +201,23 @@ mod tests {
 
         let beside = base_path(&database, &dir.path().join("none"));
         assert_eq!(beside, format!("{database}.flight"));
+    }
+
+    #[test]
+    fn a_record_has_its_whole_path_before_the_database_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = dir.path().join("shm");
+        std::fs::create_dir(&memory).unwrap();
+        std::fs::create_dir(dir.path().join("a")).unwrap();
+        let database = dir.path().join("a").join("..").join("a").join("qntx.db");
+        let named = database.display().to_string();
+
+        let before = base_path(&named, &memory);
+        std::fs::write(&database, "").unwrap();
+        assert_eq!(before, base_path(&named, &memory));
+        assert!(before.ends_with("_a_qntx.db.flight"), "{before}");
+
+        let alone = memory.join("not-there-yet.db.flight").display().to_string();
+        assert_ne!(base_path("not-there-yet.db", &memory), alone);
     }
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -16,7 +17,7 @@ import (
 
 // screenshotParam is the screenshot a call hands the agent, by its file id.
 func screenshotParam() *protocol.Param {
-	return &protocol.Param{Name: "file_id", Says: "The id /api/files gave a picture: the screenshot of the element, or a picture attached in chat. The node puts it where the agent works and the prompt says to read it."}
+	return &protocol.Param{Name: "file_id", Says: governance.Say("shake-file-id")}
 }
 
 // shakeDir is where screenshots are put under the agent's work, which is its
@@ -32,18 +33,18 @@ func (s *QNTXServer) screenshotFor(agent *rootAgent, sent sigil.Sent) (string, *
 		return "", nil
 	}
 	if id != filepath.Base(id) {
-		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "file_id", Says: "a file is named by the id /api/files gave it, and " + id + " is a path"}
+		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "file_id", Says: governance.Say("a-file-is-named-by-the-id", "id", id)}
 	}
 	stored, found, err := s.storedFile(id)
 	if err != nil {
 		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "file_id", Says: err.Error()}
 	}
 	if !found {
-		return "", &protocol.Refusal{Why: sigil.NotFound, Param: "file_id", Says: "this node holds no file " + id + " to hand " + agent.called}
+		return "", &protocol.Refusal{Why: sigil.NotFound, Param: "file_id", Says: governance.Say("this-node-holds-no-file-to-hand", "id", id, "called", agent.called)}
 	}
 	at := filepath.Join(agent.home, "work", shakeDir, filepath.Base(stored))
 	if err := copyFile(stored, at); err != nil {
-		return "", &protocol.Refusal{Why: sigil.Failed, Says: "the screenshot was not put where " + agent.called + " reads it: " + err.Error()}
+		return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-screenshot-was-not-put-where-reads", "called", agent.called, "error", err.Error())}
 	}
 	return at, nil
 }
@@ -57,9 +58,9 @@ func shakePrompt(says, element, screenshot string) string {
 	case screenshot == "":
 		return says
 	case element == "":
-		return says + "\n\nA picture is at " + screenshot + ". Read it."
+		return governance.Together("\n\n", says, governance.Say("picture", "picture", screenshot))
 	}
-	return says + "\n\nA screenshot of element " + element + " is at " + screenshot + ". Read it."
+	return governance.Together("\n\n", says, governance.Say("picture-of-an-element", "element", element, "picture", screenshot))
 }
 
 // copyFile copies from to to, making to's directory.

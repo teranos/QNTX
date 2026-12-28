@@ -12,6 +12,8 @@ import (
 	"time"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // A peer's people log in at the primary (nodes.primary): the passkey is done
@@ -81,26 +83,26 @@ func goingOnThisNode(asked string) string {
 // code challenge and a state only this node can answer.
 func (h *Handler) handleElsewhere(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	if !h.logsInElsewhere {
-		h.writeError(w, r, http.StatusNotFound, "this node's people log in here", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("this-nodes-people-log-in-here"), nil)
 		return
 	}
 	did, err := h.ownDID()
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "this node cannot name itself to "+h.loginAt, shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("this-node-cannot-name-itself-to", "login-at", h.loginAt), shown{err})
 		return
 	}
 	verifier, err := randomTicket()
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "no code verifier was drawn", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("no-code-verifier-was-drawn"), err)
 		return
 	}
 	state, err := randomTicket()
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "no state was drawn", err)
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("no-state-was-drawn"), err)
 		return
 	}
 	now := time.Now()
@@ -126,57 +128,57 @@ func (h *Handler) handleElsewhere(w http.ResponseWriter, r *http.Request) {
 // node's list says whether they are in.
 func (h *Handler) handleElsewhereBack(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		http.Error(w, governance.Say("method-not-allowed"), http.StatusMethodNotAllowed)
 		return
 	}
 	asked := r.URL.Query()
 	held, found := h.elsewhere.byState.LoadAndDelete(asked.Get("state"))
 	gone, isGone := held.(goneElsewhere)
 	if !found || !isGone || time.Since(gone.startedAt) > homewardTTL {
-		h.writeError(w, r, http.StatusNotFound, "no journey for this state", nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-journey-for-this-state"), nil)
 		return
 	}
 	if said := asked.Get("error"); names(said) {
 		h.logger.Infow("The node logged in at refused somebody", "login_at", h.loginAt,
 			"error", said, "description", asked.Get("error_description"))
-		h.writeError(w, r, http.StatusUnauthorized, h.loginAt+" said "+said, nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("said", "login-at", h.loginAt, "said", said), nil)
 		return
 	}
 	now := time.Now()
 	raw, err := h.exchangeElsewhere(asked.Get("code"), gone.verifier, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "exchange a code", "error": err.Error()})
-		h.writeError(w, r, http.StatusBadGateway, "the code was not exchanged", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("the-code-was-not-exchanged"), shown{err})
 		return
 	}
 	grant, live, err := h.askIssuer(h.loginAt, raw, now)
 	if err != nil {
 		h.attest(PredicateUnanswered, h.loginAt, map[string]any{"asked": h.loginAt, "doing": "say who logged in", "error": err.Error()})
-		h.writeError(w, r, http.StatusBadGateway, h.loginAt+" did not say who logged in", shown{err})
+		h.writeError(w, r, http.StatusBadGateway, governance.Say("did-not-say-who-logged-in", "login-at", h.loginAt), shown{err})
 		return
 	}
 	did, err := h.ownDID()
 	if err != nil || !live || grant.ClientDID != did {
-		h.writeError(w, r, http.StatusUnauthorized, h.loginAt+" vouches for nobody this node sent", nil)
+		h.writeError(w, r, http.StatusUnauthorized, governance.Say("vouches-for-nobody-this-node-sent", "login-at", h.loginAt), nil)
 		return
 	}
 	if !h.stillAdmitted(grant.MintedBy) {
 		h.logger.Infow("Somebody logged in elsewhere is not admitted here",
 			"login_at", h.loginAt, "identity", quoteIdentity(grant.MintedBy))
 		h.attest(PredicateRefused, grant.MintedBy, map[string]any{"login_at": h.loginAt, "reason": "not listed here"})
-		h.writeError(w, r, http.StatusForbidden, "logged in at "+h.loginAt+", and not admitted here", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("logged-in-at-and-not-admitted-here", "login-at", h.loginAt), nil)
 		return
 	}
 	user, err := h.userFromThePrimary(grant.MintedBy)
 	if err != nil {
 		h.attest(PredicateUnanswered, grant.MintedBy, map[string]any{"asked": "User store", "doing": "join", "error": err.Error()})
-		h.writeError(w, r, http.StatusServiceUnavailable, "the User store did not answer", shown{err})
+		h.writeError(w, r, http.StatusServiceUnavailable, governance.Say("the-user-store-did-not-answer"), shown{err})
 		return
 	}
 	user = h.keptByTheIssuersUser(user, grant.UserAtIssuer)
 	token, err := h.sessions.create(grant.MintedBy, user)
 	if err != nil {
-		h.writeError(w, r, http.StatusInternalServerError, "the session was not created", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-session-was-not-created"), shown{err})
 		return
 	}
 	h.setSessionCookie(w, token)

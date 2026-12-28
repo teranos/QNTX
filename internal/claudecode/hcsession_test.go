@@ -339,6 +339,18 @@ func TestASessionOutlivesTheNodeWhereItsDoorsDidNotMove(t *testing.T) {
 		{"it was started by this node", hcTerminal{CreatedMS: 3000, Status: heard}, false, false},
 		{"herdr-core never heard from it", hcTerminal{CreatedMS: 3000, Labels: map[string]string{DoorsLabel: doors}}, false, true},
 	} {
-		assert.Equal(t, c.ended, endedToResume(c.term, doors, started, !c.unreached), c.why)
+		assert.Equal(t, c.ended, endedToResume(c.term, doors, "", started, !c.unreached), c.why)
 	}
+}
+
+// 「[Opus 5.6] A session started before its sign-in was its namespace's is resumed on it.」
+func TestASessionOnASignInKeptElsewhereIsResumed(t *testing.T) {
+	said := Said{MCP: []MCPServer{{Name: "qntx", URL: "http://127.0.0.1:42259/mcp"}}}
+	heard := &herdr.Status{}
+	before := hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: said.doors()}}
+	said.Env = LoginIn("/agents/garden/.claude-login")
+	on := hcTerminal{CreatedMS: 1000, Status: heard, Labels: map[string]string{DoorsLabel: said.doors()}}
+
+	assert.True(t, endedToResume(before, said.doors(), "", time.UnixMilli(2000), true))
+	assert.False(t, endedToResume(on, said.doors(), "", time.UnixMilli(2000), true))
 }

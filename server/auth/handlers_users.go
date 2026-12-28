@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "could you create a ts Users glyph to let us do the minimal management of users as ROOT ?"
@@ -19,13 +21,13 @@ import (
 // usersCollection answers GET /auth/users.
 func (h *Handler) usersCollection(w http.ResponseWriter, r *http.Request, _ Presented) {
 	if r.Method != http.MethodGet {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	held, err := h.users.List()
 	if err != nil {
 		h.logger.Errorw("could not list Users", "error", err)
-		h.writeError(w, r, http.StatusInternalServerError, "the User store did not answer", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("the-user-store-did-not-answer"), shown{err})
 		return
 	}
 	if held == nil {
@@ -43,14 +45,14 @@ func (h *Handler) usersCollection(w http.ResponseWriter, r *http.Request, _ Pres
 //	POST /auth/users/{id}/level
 func (h *Handler) handleUserByID(w http.ResponseWriter, r *http.Request, p Presented) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	const prefix = "/auth/users/"
 	rest := strings.TrimPrefix(r.URL.Path, prefix)
 	id, verb, found := strings.Cut(rest, "/")
 	if !found || id == "" {
-		h.writeError(w, r, http.StatusBadRequest, "no User id in "+r.URL.Path, nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("no-user-id-in", "path", r.URL.Path), nil)
 		return
 	}
 	switch verb {
@@ -65,7 +67,7 @@ func (h *Handler) handleUserByID(w http.ResponseWriter, r *http.Request, p Prese
 	case "level":
 		h.levelUser(w, r, p, id)
 	default:
-		h.writeError(w, r, http.StatusNotFound, "no such verb on a User: "+verb, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-such-verb-on-a-user", "verb", verb), nil)
 	}
 }
 
@@ -74,19 +76,19 @@ func (h *Handler) handleUserByID(w http.ResponseWriter, r *http.Request, p Prese
 func (h *Handler) nameUser(w http.ResponseWriter, r *http.Request, p Presented, id string) {
 	route, _ := p.Admitted()
 	if h.levelOf(route) != LevelRoot {
-		h.writeError(w, r, http.StatusForbidden, "a User is named by ROOT", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("a-user-is-named-by-root"), nil)
 		return
 	}
 	var body struct {
 		DisplayName string `json:"display_name"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body is not a JSON object of display_name", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-is-not-a-json-object"), err)
 		return
 	}
 	name := strings.TrimSpace(body.DisplayName)
 	if name == "" || strings.ContainsFunc(name, unicode.IsControl) {
-		h.writeError(w, r, http.StatusBadRequest, "display_name is one line of text", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("display-name-is-one-line-of-text"), nil)
 		return
 	}
 	u, found, err := h.userByID(id)
@@ -98,7 +100,7 @@ func (h *Handler) nameUser(w http.ResponseWriter, r *http.Request, p Presented, 
 		return
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User "+id, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user", "id", id), nil)
 		return
 	}
 	if refusal, bad := refuseName(u, name); bad {
@@ -110,7 +112,7 @@ func (h *Handler) nameUser(w http.ResponseWriter, r *http.Request, p Presented, 
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 		return
 	}
 	h.logger.Infow("User named", "user", u.ID, "by", p.UserID, "path", r.URL.Path)
@@ -130,7 +132,7 @@ func (h *Handler) switchUser(w http.ResponseWriter, r *http.Request, p Presented
 		return
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User "+id, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user", "id", id), nil)
 		return
 	}
 
@@ -144,7 +146,7 @@ func (h *Handler) switchUser(w http.ResponseWriter, r *http.Request, p Presented
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 		return
 	}
 
@@ -179,18 +181,18 @@ func (h *Handler) levelUser(w http.ResponseWriter, r *http.Request, p Presented,
 	// ROOT being somebody is presented as them (asBecome), so their route is not ROOT's and is refused here.
 	route, admitted := p.Admitted()
 	if !admitted || h.levelOf(route) != LevelRoot {
-		h.writeError(w, r, http.StatusForbidden, "a User's level is set by ROOT", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("a-users-level-is-set-by-root"), nil)
 		return
 	}
 	var body struct {
 		Level Level `json:"level"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
-		h.writeError(w, r, http.StatusBadRequest, "the body is not a JSON object of level", err)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("the-body-is-not-a-json-object-2"), err)
 		return
 	}
 	if !slices.Contains(userLevels, body.Level) {
-		h.writeError(w, r, http.StatusBadRequest, "a User is one of "+userLevelsSaid()+", not "+string(body.Level), nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("a-user-is-one-of-not", "user-levels-said", userLevelsSaid(), "level", string(body.Level)), nil)
 		return
 	}
 	u, found, err := h.userByID(id)
@@ -202,16 +204,16 @@ func (h *Handler) levelUser(w http.ResponseWriter, r *http.Request, p Presented,
 		return
 	}
 	if !found {
-		h.writeError(w, r, http.StatusNotFound, "no User "+id, nil)
+		h.writeError(w, r, http.StatusNotFound, governance.Say("no-user", "id", id), nil)
 		return
 	}
 	if u.Level == LevelRoot {
-		h.writeError(w, r, http.StatusBadRequest, "there is one ROOT User, and ROOT stays ROOT", nil)
+		h.writeError(w, r, http.StatusBadRequest, governance.Say("there-is-one-root-user-and-root"), nil)
 		return
 	}
 	from := u.Level
 	if from == body.Level {
-		h.writeError(w, r, http.StatusConflict, "User "+u.ID+" is "+string(from)+" already", nil)
+		h.writeError(w, r, http.StatusConflict, governance.Say("user-is-already", "id", u.ID, "from", string(from)), nil)
 		return
 	}
 	u.Level = body.Level
@@ -219,7 +221,7 @@ func (h *Handler) levelUser(w http.ResponseWriter, r *http.Request, p Presented,
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 		return
 	}
 	h.logger.Infow("User leveled", "user", u.ID, "by", p.UserID, "from", from, "to", u.Level, "path", r.URL.Path)

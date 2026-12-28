@@ -461,6 +461,12 @@
       ],
       "x-qntx-prefix": true
     },
+    "/api/github/credential": {
+      "x-qntx-reach": [
+        "ROOT",
+        "TOKEN"
+      ]
+    },
     "/api/google": {
       "x-qntx-reach": [
         "ROOT"
@@ -585,6 +591,18 @@
       ]
     },
     "/api/namespaces/{name}/store": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
+    "/api/notes": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
+    "/api/notes/read": {
       "x-qntx-reach": [
         "ROOT",
         "SUPER"

@@ -266,6 +266,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	if err != nil {
 		return errors.Wrap(err, "failed to open the access_tokens table")
 	}
+	lasting, err := table.KeysLast(time.Now().UTC().UnixMilli())
+	if err != nil {
+		return errors.Wrap(err, "failed to let the keys that were said yes to last")
+	}
+	if lasting > 0 {
+		s.logger.Infow("Keys that were said yes to last until they are revoked", "keys", lasting)
+	}
 	tokenStore := auth.TokenStore(table)
 	s.keepLastUsed(table)
 	s.dropExpiredTokens(table)

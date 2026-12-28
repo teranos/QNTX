@@ -11,6 +11,7 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -48,7 +49,7 @@ func (s *QNTXServer) handleGetTypes(w http.ResponseWriter, r *http.Request) {
 	}
 	allTypes, err := s.held.Served().GetAttestations(filter)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to query type attestations", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-query-type-attestations"), http.StatusInternalServerError)
 		return
 	}
 
@@ -95,11 +96,11 @@ func (s *QNTXServer) handleGetType(w http.ResponseWriter, r *http.Request, typeN
 	}
 	results, err := s.held.Served().GetAttestations(filter)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, fmt.Sprintf("failed to fetch type attestation %q", typeName), http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-fetch-type-attestation", "type-name", fmt.Sprintf("%q", typeName)), http.StatusInternalServerError)
 		return
 	}
 	if len(results) == 0 {
-		writeError(w, http.StatusNotFound, fmt.Sprintf("Type %q not found", typeName))
+		writeError(w, http.StatusNotFound, governance.Say("type-not-found", "type-name", fmt.Sprintf("%q", typeName)))
 		return
 	}
 
@@ -156,13 +157,13 @@ func (s *QNTXServer) handleCreateType(w http.ResponseWriter, r *http.Request) {
 
 	// Validate required fields
 	if req.Name == "" {
-		writeError(w, http.StatusBadRequest, "Type name is required")
+		writeError(w, http.StatusBadRequest, governance.Say("type-name-is-required"))
 		return
 	}
 
 	// Validate type name follows same rules as field names
 	if err := validateFieldName(req.Name); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid type name '%s': %v", req.Name, err))
+		writeError(w, http.StatusBadRequest, governance.Say("invalid-type-name", "name", fmt.Sprintf("%s", req.Name), "err", fmt.Sprintf("%v", err)))
 		return
 	}
 
@@ -176,14 +177,14 @@ func (s *QNTXServer) handleCreateType(w http.ResponseWriter, r *http.Request) {
 	// Check total field count limit
 	totalFields := len(req.RichStringFields) + len(req.ArrayFields)
 	if totalFields > 50 {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("Too many fields: %d. Maximum 50 fields allowed per type", totalFields))
+		writeError(w, http.StatusBadRequest, governance.Say("too-many-fields-maximum-50-fields-allowed", "total-fields", fmt.Sprintf("%d", totalFields)))
 		return
 	}
 
 	// Validate all field names in rich_string_fields
 	for _, fieldName := range req.RichStringFields {
 		if err := validateFieldName(fieldName); err != nil {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid rich_string_field '%s': %v", fieldName, err))
+			writeError(w, http.StatusBadRequest, governance.Say("invalid-rich-string-field", "field-name", fmt.Sprintf("%s", fieldName), "err", fmt.Sprintf("%v", err)))
 			return
 		}
 	}
@@ -191,7 +192,7 @@ func (s *QNTXServer) handleCreateType(w http.ResponseWriter, r *http.Request) {
 	// Validate all field names in array_fields
 	for _, fieldName := range req.ArrayFields {
 		if err := validateFieldName(fieldName); err != nil {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid array_field '%s': %v", fieldName, err))
+			writeError(w, http.StatusBadRequest, governance.Say("invalid-array-field", "field-name", fmt.Sprintf("%s", fieldName), "err", fmt.Sprintf("%v", err)))
 			return
 		}
 	}
@@ -211,13 +212,13 @@ func (s *QNTXServer) handleCreateType(w http.ResponseWriter, r *http.Request) {
 	case [2]bool{true, true}:
 		for _, end := range []struct{ key, name string }{{"start_field", req.StartField}, {"end_field", req.EndField}} {
 			if err := validateFieldName(end.name); err != nil {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("Invalid %s '%s': %v", end.key, end.name, err))
+				writeError(w, http.StatusBadRequest, governance.Say("invalid", "key", fmt.Sprintf("%s", end.key), "name", fmt.Sprintf("%s", end.name), "err", fmt.Sprintf("%v", err)))
 				return
 			}
 			attributes[end.key] = end.name
 		}
 	case [2]bool{true, false}, [2]bool{false, true}:
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("start_field %q and end_field %q: a type names where its attestations start and end, both or neither", req.StartField, req.EndField))
+		writeError(w, http.StatusBadRequest, governance.Say("start-field-and-end-field-a-type", "start-field", fmt.Sprintf("%q", req.StartField), "end-field", fmt.Sprintf("%q", req.EndField)))
 		return
 	case [2]bool{false, false}:
 	}
@@ -232,7 +233,7 @@ func (s *QNTXServer) handleCreateType(w http.ResponseWriter, r *http.Request) {
 			"type", req.Name,
 			"label", req.Label,
 			"attributes", attributes)
-		writeError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to create type attestation for '%s': %v", req.Name, err))
+		writeError(w, http.StatusInternalServerError, governance.Say("failed-to-create-type-attestation-for", "name", fmt.Sprintf("%s", req.Name), "err", fmt.Sprintf("%v", err)))
 		return
 	}
 

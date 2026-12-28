@@ -167,6 +167,13 @@ type PluginManager struct {
 	accumulator       *PluginAccumulator
 	pids              pids
 	retryCancels      map[string]context.CancelFunc // per-plugin retry cancellation
+	atBoot            map[string]bool               // 「[Opus 5.6] what TakeAtBoot handed to boot」
+
+	// 「[Opus 5.6] up is closed by Up, which sets the two beside it first.」
+	up         chan struct{}
+	upOnce     sync.Once
+	upRegistry *plugin.Registry
+	upServices plugin.ServiceRegistry
 
 	// What the node hands the manager as it comes up, each when it is there.
 	// A plugin is joined to what has been handed over, and nothing else.
@@ -350,6 +357,8 @@ func NewPluginManager(logger *zap.SugaredLogger, rootLogger *zap.SugaredLogger, 
 		plugins:           make(map[string]*managedPlugin),
 		failedPlugins:     make(map[string]string),
 		retryCancels:      make(map[string]context.CancelFunc),
+		atBoot:            make(map[string]bool),
+		up:                make(chan struct{}),
 		joints:            make(map[string]joint),
 		logger:            logger,
 		rootLogger:        rootLogger,
@@ -730,12 +739,63 @@ type comeback interface {
 }
 
 // bootComeback is a plugin that failed while the node was booting. Boot
-// registers what loaded once it is done loading; a plugin that loads after
-// that runs, and is not registered by this.
-type bootComeback struct{}
+// 「[Opus 5.6] registers what had loaded when it was done loading. A plugin that loads after that is」
+// 「[Opus 5.6] taken in here, as one that failed on a running node is, once the node is up.」
+//
+// 「[Opus 5.6] On k, cyrnel came up 14 s after boot had registered the others (2026-12-24 15:23). It」
+// 「[Opus 5.6] ran for four hours, nobody had initialized it, and k embedded nothing.」
+type bootComeback struct{ m *PluginManager }
 
-func (bootComeback) back(context.Context, string) error { return nil }
-func (bootComeback) down(string, error)                 {}
+func (c bootComeback) back(ctx context.Context, name string) error {
+	select {
+	case <-ctx.Done():
+		// 「[Opus 5.6] Taken over by a restart or a disable, or the node goes: neither is this one's.」
+		return nil
+	case <-c.m.up:
+	}
+	if c.m.takenAtBoot(name) {
+		return nil
+	}
+	c.m.logger.Infow("A plugin came up after the node had started, and is taken in now", "plugin", name)
+	return c.m.registerRestarted(ctx, name, c.m.upRegistry, c.m.upServices, BannerBoot)
+}
+
+func (c bootComeback) down(name string, err error) {
+	select {
+	case <-c.m.up:
+		c.m.upRegistry.MarkFailed(name, err.Error())
+	default:
+		// 「[Opus 5.6] Boot reads why from the failed plugins when it is done loading.」
+	}
+}
+
+// 「[Opus 5.6] TakeAtBoot is what had loaded when boot was done loading, for boot to register and」
+// 「[Opus 5.6] initialize. What loads after it is bootComeback's.」
+func (m *PluginManager) TakeAtBoot() []plugin.DomainPlugin {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	taken := make([]plugin.DomainPlugin, 0, len(m.plugins))
+	for name, p := range m.plugins {
+		m.atBoot[name] = true
+		taken = append(taken, p.client)
+	}
+	return taken
+}
+
+func (m *PluginManager) takenAtBoot(name string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.atBoot[name]
+}
+
+// 「[Opus 5.6] Up says the node has started: a plugin that comes up from here on is registered with」
+// 「[Opus 5.6] this registry and initialized with these services. Only the first call counts.」
+func (m *PluginManager) Up(registry *plugin.Registry, services plugin.ServiceRegistry) {
+	m.upOnce.Do(func() {
+		m.upRegistry, m.upServices = registry, services
+		close(m.up)
+	})
+}
 
 // registryComeback is a plugin that failed on a running node: it is registered
 // and initialized again when it comes back, and marked failed until it does.
@@ -775,8 +835,7 @@ func (m *PluginManager) LoadPlugins(ctx context.Context, configs []PluginConfig)
 			m.mu.Unlock()
 
 			// Enabled means forever — retry until server shuts down.
-			// Registration happens later in loadPluginsAsync.
-			go m.retryPluginForever(m.shutdownCtx, pluginCfg, bootComeback{})
+			go m.retryPluginForever(m.shutdownCtx, pluginCfg, bootComeback{m: m})
 		}
 	}
 
@@ -1622,6 +1681,18 @@ func (m *PluginManager) killStalePluginProcesses(name string) {
 	}
 }
 
+// 「[Opus 5.6] InitializeAtBoot is how long a plugin of the node's boot has to initialize, also one」
+// 「[Opus 5.6] that comes up after it.」
+const InitializeAtBoot = 120 * time.Second
+
+// 「[Opus 5.6] initializesWithin is how long a plugin has to initialize, by why it is asked to.」
+func initializesWithin(reason BannerReason) time.Duration {
+	if reason == BannerBoot {
+		return InitializeAtBoot
+	}
+	return 30 * time.Second
+}
+
 // registerRestarted re-registers a successfully relaunched plugin with the
 // registry, initializes it with services and joins it to what the node has
 // handed over. Emits the banner after its health check completes (async) so
@@ -1644,13 +1715,14 @@ func (m *PluginManager) registerRestarted(ctx context.Context, name string, regi
 	}
 	registry.MarkReady(name)
 
-	// Initialize with a 30s deadline. Plugin ATS connectivity checks can take
+	// 「[Opus 5.6] Initialize with a deadline. Plugin ATS connectivity checks can take」
 	// 10-15s when the RustStore mutex is contended (5s watchdog alerts).
 	// Use a goroutine + select so we never block banner emission.
 	m.logger.Debugw("registerRestarted: calling Initialize", "plugin", name)
+	within := initializesWithin(reason)
 	initDone := make(chan error, 1)
 	go func() {
-		initCtx, initCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		initCtx, initCancel := context.WithTimeout(context.Background(), within)
 		defer initCancel()
 		initDone <- proxy.Initialize(initCtx, services)
 	}()
@@ -1662,8 +1734,8 @@ func (m *PluginManager) registerRestarted(ctx context.Context, name string, regi
 		if err != nil {
 			return m.notJoined(name, proxy, registry, reason, errors.Wrapf(err, "plugin %s did not initialize", name))
 		}
-	case <-time.After(30 * time.Second):
-		return m.notJoined(name, proxy, registry, reason, errors.Newf("plugin %s did not answer Initialize within 30s", name))
+	case <-time.After(within):
+		return m.notJoined(name, proxy, registry, reason, errors.Newf("plugin %s did not answer Initialize within %s", name, within))
 	}
 
 	roles, err := m.join(name, proxy)

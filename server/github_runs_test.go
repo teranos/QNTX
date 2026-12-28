@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +43,7 @@ func runsNode(t *testing.T, askErr error, settings func(*GitHubSettings)) (*oneJ
 	seen := &runsSeen{ends: make(chan error, 1)}
 	r := &oneJobRuns{
 		host: host,
-		says: func(string) (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
+		says: func() (machineSaid, error) { return machineSaid{Says: machineReady}, nil },
 		ask: func(_ context.Context, owner, repo, name string, labels []string) (string, error) {
 			seen.asked = append(seen.asked, owner+"/"+repo+" "+name)
 			seen.labels = append(seen.labels, labels)
@@ -82,7 +83,7 @@ func placeJob(t *testing.T, keys *backlogHeld, id int64, labels ...string) strin
 // "If steal is occurring, Mycelia prefers not to deploy."
 func TestAMachineWhoseTimeIsStolenStartsNoRunner(t *testing.T) {
 	r, keys, seen := runsNode(t, nil, nil)
-	r.says = func(string) (machineSaid, error) {
+	r.says = func() (machineSaid, error) {
 		return machineSaid{Says: "i am overloaded", Why: "steal over the last minute is 56.3%, over max_steal, 5%"}, nil
 	}
 	key := placeJob(t, keys, 7001, "self-hosted", "linux")
@@ -132,16 +133,13 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 	} {
 		r, keys, seen := runsNode(t, nil, nil)
 		key := placeJob(t, keys, 7001, "self-hosted", "linux")
-		r.says = func(machine string) (machineSaid, error) {
-			assert.Equal(t, "q", machine)
-			return machineSaidOf([]byte(value))
-		}
+		r.says = func() (machineSaid, error) { return machineSaidOf([]byte(value)) }
 		assert.Equal(t, said, r.pass(context.Background()))
 		assert.Empty(t, seen.asked)
 		assert.NotContains(t, keys.held[key], "trying")
 
 		// 「[Opus 5.5] The job stands as it waited, and is taken once the machine is ready.」
-		r.says = func(string) (machineSaid, error) {
+		r.says = func() (machineSaid, error) {
 			return machineSaidOf([]byte(`{"says":"I am ready for work","at":8,"load":0.2}`))
 		}
 		assert.Equal(t, "runner q-7001 started for "+key+" of teranos/pyre", r.pass(context.Background()))
@@ -151,8 +149,8 @@ func TestOnlyAMachineThatSaysItIsReadyStartsARunner(t *testing.T) {
 func TestAMachineWhoseWordsWereNotReadStartsNoRunner(t *testing.T) {
 	r, keys, seen := runsNode(t, nil, nil)
 	placeJob(t, keys, 7001, "self-hosted", "linux")
-	r.says = func(string) (machineSaid, error) { return machineSaid{}, errors.New("etcd is away") }
-	assert.Equal(t, "no runner is started: what the machine says was not read: etcd is away", r.pass(context.Background()))
+	r.says = func() (machineSaid, error) { return machineSaid{}, errors.New("mycelia is away") }
+	assert.Equal(t, "no runner is started: what the machine says was not read: mycelia is away", r.pass(context.Background()))
 	assert.Empty(t, seen.asked)
 }
 
@@ -286,4 +284,53 @@ func TestAJobsRepositoryIsReadFromItsPage(t *testing.T) {
 	assert.Equal(t, "pyre", repo)
 	_, _, ok = repoOfJob("https://example.com/teranos/pyre/actions/runs/9/job/7001")
 	assert.False(t, ok, "a page off github.com names no repository GitHub is asked about")
+}
+
+// "imagine T is suddenly busy, and K is not, then K can do builds for T, no?"
+//
+// 「[Opus 5.6] A machine that holds back on a label leaves the job to another until it has」
+// 「[Opus 5.6] waited runsLaterAfter, and then takes it. What it serves outright it takes at once,」
+// 「[Opus 5.6] also while an older job is held back on.」
+func TestAMachineThatHoldsBackTakesOnlyAJobThatHasWaited(t *testing.T) {
+	holdsBack := func(s *GitHubSettings) { s.RunsLater = []string{"compiles"} }
+	since := time.Unix(1797457800, 0)
+	place := func(t *testing.T, keys *backlogHeld, id int64, createdAt string, labels ...string) string {
+		key := placeJob(t, keys, id, labels...)
+		var job waitingJob
+		require.NoError(t, json.Unmarshal([]byte(keys.held[key]), &job))
+		job.CreatedAt = createdAt
+		item, err := json.Marshal(job)
+		require.NoError(t, err)
+		keys.write(key, string(item), backlogUnchangedFor)
+		return key
+	}
+	waitsSince := since.UTC().Format(time.RFC3339)
+
+	r, keys, seen := runsNode(t, nil, holdsBack)
+	key := place(t, keys, 41, waitsSince, "self-hosted", "linux", "compiles")
+	r.now = func() time.Time { return since.Add(runsLaterAfter - time.Second) }
+	assert.Contains(t, r.pass(context.Background()), key+" is left to another machine until ")
+	assert.Empty(t, seen.asked, "GitHub was asked for a runner of a job left to another")
+
+	place(t, keys, 42, waitsSince, "self-hosted", "linux")
+	assert.Contains(t, r.pass(context.Background()), "runner q-42 started")
+
+	r, keys, _ = runsNode(t, nil, holdsBack)
+	place(t, keys, 41, waitsSince, "self-hosted", "linux", "compiles")
+	r.now = func() time.Time { return since.Add(runsLaterAfter) }
+	assert.Contains(t, r.pass(context.Background()), "runner q-41 started")
+
+	r, keys, seen = runsNode(t, nil, holdsBack)
+	place(t, keys, 41, "", "self-hosted", "linux", "compiles")
+	assert.Contains(t, r.pass(context.Background()), "it says no time it waits since")
+	assert.Empty(t, seen.asked)
+}
+
+// 「[Opus 5.6] What a machine holds back on is kept with the node's settings and read back.」
+func TestWhatAMachineHoldsBackOnIsKept(t *testing.T) {
+	r, _, _ := runsNode(t, nil, func(s *GitHubSettings) { s.RunsLater = []string{"compiles"} })
+	kept, err := r.host.nodeRecords().GitHub()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"compiles"}, kept.RunsLater)
+	assert.Equal(t, []string{"linux", "x64"}, kept.RunsLabels)
 }

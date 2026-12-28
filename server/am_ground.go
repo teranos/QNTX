@@ -11,11 +11,13 @@ import (
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/ats/watcher"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/comet"
 	"github.com/teranos/QNTX/server/sigil"
 	"github.com/teranos/QNTX/server/statusline"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -50,8 +52,8 @@ func groundWatches() ([]map[string]any, error) {
 // What ug's status line posts for its session, and who it posts as (ground
 // ug/usage.d attestationInto).
 const (
-	ugReadingPredicate = "rate_limit"
-	ugActor            = "ug"
+	ugReadingPredicate = usage.ReadingPredicate
+	ugActor            = usage.ReadingActor
 )
 
 // How far back a session's readings are looked for, and how many are read.
@@ -152,7 +154,7 @@ func (s *QNTXServer) amGround(ctx context.Context, _ sigil.Sent) (any, *protocol
 	watches, err := groundWatches()
 	if err != nil {
 		s.logger.Errorw("am ground could not read what the node watches for Ground", "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what the node watches for Ground did not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-the-node-watches-for-ground-did", "error", err.Error())}
 	}
 
 	var held []statusline.News
@@ -174,12 +176,12 @@ func (s *QNTXServer) amGround(ctx context.Context, _ sigil.Sent) (any, *protocol
 	if caller := sigil.Caller(ctx); caller != nil {
 		store, err := s.storeFor(caller)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no namespace to read ug's readings from: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-namespace-to-read-ugs-readings-from", "error", err.Error())}
 		}
 		sessions, windows, err = ugReadings(store, since)
 		if err != nil {
 			s.logger.Errorw("am ground could not read what ug posted", "error", err)
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what ug posted did not read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-ug-posted-did-not-read", "error", err.Error())}
 		}
 	}
 	now := time.Now().UnixMilli()
@@ -228,7 +230,7 @@ func (s *QNTXServer) amGround(ctx context.Context, _ sigil.Sent) (any, *protocol
 	comets, err := comet.Held(dir, func(owner, repo string) (int, error) { return s.movedThisWeek(ctx, owner, repo) })
 	if err != nil {
 		s.logger.Errorw("am ground could not read the comets the node keeps", "dir", dir, "error", err)
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the comets the node keeps did not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-comets-the-node-keeps-did-not", "error", err.Error())}
 	}
 	return map[string]any{"started": started, "left": left, "watches": watches, "news": news, "failed": failed, "ug": ug, "comets": comets}, nil
 }

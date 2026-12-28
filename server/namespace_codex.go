@@ -10,6 +10,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/codex"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/comet"
@@ -38,7 +39,7 @@ func (s *QNTXServer) namespaceCodexAgent(ctx context.Context, sent sigil.Sent) (
 		return aCodexAgentHeld{}, codexRefusal(err)
 	}
 	if !set {
-		return aCodexAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: asked.namespace + " opted into no Codex agent: set one with agents set, harness codex"}
+		return aCodexAgentHeld{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("opted-into-no-codex-agent-set-one", "namespace", asked.namespace)}
 	}
 	line := codexLine{setBy: setBy}
 	for name, into := range map[string]*string{"model": &line.model, "sandbox": &line.sandbox} {
@@ -61,7 +62,7 @@ func codexRefusal(err error) *protocol.Refusal {
 func (s *QNTXServer) setCodexAgent(sent sigil.Sent, admitted auth.Admission, namespace, model string) (any, *protocol.Refusal) {
 	sandbox := sent["sandbox"]
 	if !codexSandbox(sandbox) {
-		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "sandbox", Says: "Codex sandbox must be explicitly read-only or workspace-write, got " + sandbox}
+		return nil, &protocol.Refusal{Why: sigil.NotOneOf, Param: "sandbox", Says: governance.Say("codex-sandbox-must-be-explicitly-read-only", "sandbox", sandbox)}
 	}
 	agent, refused := s.holdNamespaceAgent(namespace, model, admitted.Identity)
 	if refused != nil {
@@ -192,7 +193,9 @@ func (s *QNTXServer) codexSay(ctx context.Context, sent sigil.Sent) (any, *proto
 				defer cancel()
 				var persistErr error
 				var last string
-				answer, err := (codex.Said{Binary: binary, Home: agent.home, Session: thread, Says: t.says, Model: line.model, Sandbox: line.sandbox, System: agent.isSaidToBe(), MCPURL: s.reachOf(agent) + "/mcp", Ground: comet.AgentGround(agent.home), TrustHooks: true}).Run(runCtx, func(e codex.Event) {
+				said := codex.Said{Binary: binary, Home: agent.home, Session: thread, Says: t.says, Model: line.model, Sandbox: line.sandbox, System: agent.isSaidToBe(), MCPURL: s.reachOf(agent) + "/mcp", Ground: comet.AgentGround(agent.home), TrustHooks: true, Env: t.env}
+				t.governs(governing{told: said.System, limits: [][2]string{{"sandbox", said.Sandbox}, {"model", said.Model}}})
+				answer, err := said.Run(runCtx, func(e codex.Event) {
 					if persistErr != nil {
 						return
 					}

@@ -19,6 +19,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2acompat/a2av0"
 	a2apb "github.com/a2aproject/a2a-go/v2/a2apb/v1"
 	"github.com/a2aproject/a2a-go/v2/a2apb/v1/pbconv"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/parity"
@@ -185,14 +186,14 @@ func (s *QNTXServer) a2aClientSignum() (sigil.Signum, error) {
 		}
 		answered, err := pbconv.ToProtoAgentCard(card)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Param: "card", Says: "the card at " + sent["card"] + " is no lf.a2a.v1.AgentCard: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Param: "card", Says: governance.Say("the-card-at-is-no-lf-a2a", "sent", sent["card"], "error", err.Error())}
 		}
 		return answered, nil
 	}
 	// The nodes this one knows, so its agents can name each by peer.
 	signum.Sigils = append(signum.Sigils, &protocol.Sigil{
 		Name:   "Peers",
-		Does:   "The nodes this one knows: nodes.peers, each by the label peer names it by, where it answers, the did:key its card is verified by and the namespaces it serves; and nodes.primary, the origin this node's people log in at.",
+		Does:   governance.Say("a2a-client-peers"),
 		Answer: "protocol.NodePeers",
 		Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/a2a/Peers"},
 	})
@@ -206,7 +207,7 @@ func (s *QNTXServer) a2aClientSignum() (sigil.Signum, error) {
 // fields of its request as the pinned spec says them.
 func a2aTakes(method protoreflect.MethodDescriptor, says map[string]string) []*protocol.Param {
 	takes := []*protocol.Param{
-		{Name: "peer", Says: "The node the agent is served at, by its label in nodes.peers; or card. Neither, with tenant: the agent this node serves there, by the name it holds (i name) or its namespace."},
+		{Name: "peer", Says: governance.Say("a2a-client-peer")},
 		{Name: "card", Says: says[resolveSays]},
 	}
 	fields := method.Input().Fields()
@@ -272,7 +273,7 @@ func (s *QNTXServer) a2aCalled(op a2aOperation, input protoreflect.MessageDescri
 			return nil, refusal
 		}
 		if err := protojson.Unmarshal(said, request); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Says: "what was sent is no " + string(input.FullName()) + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Says: governance.Say("what-was-sent-is-no", "full-name", string(input.FullName()), "error", err.Error())}
 		}
 		// What is said to a name is a Task that ends when it was received or
 		// not, which can be minutes: the one who says it is answered with the
@@ -302,11 +303,11 @@ func (s *QNTXServer) a2aCalled(op a2aOperation, input protoreflect.MessageDescri
 			// The agent's time ran out, or its caller stopped waiting first.
 			if cause := context.Cause(ctx); cause != nil {
 				if errors.Is(cause, errAgentTurnTimedOut) {
-					return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent + " did not answer " + op.rpc + " within " + agentTurnTimeout.String()}
+					return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("did-not-answer-within", "agent", agent, "rpc", op.rpc, "agent-turn-timeout", agentTurnTimeout.String())}
 				}
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent + " had not answered " + op.rpc + " when its caller stopped waiting: " + cause.Error()}
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("had-not-answered-when-its-caller-stopped", "agent", agent, "rpc", op.rpc, "error", cause.Error())}
 			}
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent + " answered " + op.rpc + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("answered", "agent", agent, "rpc", op.rpc, "error", err.Error())}
 		}
 		return answered, nil
 	}
@@ -338,7 +339,7 @@ func a2aRequestJSON(input protoreflect.MessageDescriptor, sent sigil.Sent) ([]by
 		switch {
 		case field.Kind() == protoreflect.MessageKind || field.IsList() || field.IsMap():
 			if !json.Valid([]byte(value)) {
-				return nil, &protocol.Refusal{Why: sigil.Invalid, Param: string(field.Name()), Says: string(field.Name()) + " is sent as the JSON of " + string(field.FullName()) + ", and what was sent is not JSON"}
+				return nil, &protocol.Refusal{Why: sigil.Invalid, Param: string(field.Name()), Says: governance.Say("is-sent-as-the-json-of-and", "field", string(field.Name()), "full-name", string(field.FullName()))}
 			}
 			said = json.RawMessage(value)
 		case field.Kind() == protoreflect.BoolKind, field.Kind() == protoreflect.Int32Kind:
@@ -366,13 +367,13 @@ func (s *QNTXServer) a2aClientOf(ctx context.Context, sent sigil.Sent) (*a2aclie
 		return s.ownClient(ctx, strings.TrimSpace(sent["tenant"]))
 	}
 	if (label == "") == (at == "") {
-		return nil, "", &protocol.Refusal{Why: sigil.Invalid, Param: "peer", Says: "an agent is named by a peer, by a card, or by the tenant it is served at on this node"}
+		return nil, "", &protocol.Refusal{Why: sigil.Invalid, Param: "peer", Says: governance.Say("an-agent-is-named-by-a-peer")}
 	}
 	if label != "" {
 		peers := s.peers()
 		found := slices.IndexFunc(peers, func(peer auth.Client) bool { return peer.Label == label })
 		if found < 0 {
-			return nil, "", &protocol.Refusal{Why: sigil.NotFound, Param: "peer", Says: "nodes.peers names no " + label}
+			return nil, "", &protocol.Refusal{Why: sigil.NotFound, Param: "peer", Says: governance.Say("nodes-peers-names-no", "label", label)}
 		}
 		client, err := s.peerClient(ctx, peers[found], "", nil)
 		if err != nil {
@@ -390,7 +391,7 @@ func (s *QNTXServer) a2aClientOf(ctx context.Context, sent sigil.Sent) (*a2aclie
 		a2aclient.WithCompatTransport(a2av0.Version, a2asdk.TransportProtocolHTTPJSON, a2av0.NewRESTTransportFactory(a2av0.RESTTransportConfig{Client: public})),
 		a2aclient.WithCompatTransport(a2av0.Version, a2asdk.TransportProtocolJSONRPC, a2av0.NewJSONRPCTransportFactory(a2av0.JSONRPCTransportConfig{Client: public})))
 	if err != nil {
-		return nil, "", &protocol.Refusal{Why: sigil.Failed, Param: "card", Says: "no A2A client speaks to " + card.Name + ": " + err.Error()}
+		return nil, "", &protocol.Refusal{Why: sigil.Failed, Param: "card", Says: governance.Say("no-a2a-client-speaks-to", "name", card.Name, "error", err.Error())}
 	}
 	return client, card.Name, nil
 }
@@ -415,13 +416,13 @@ func resolveCard(ctx context.Context, at string) (*a2asdk.AgentCard, *protocol.R
 	}
 	// The resolver reads a file:// card from the node's own disk.
 	if u, err := url.Parse(at); err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return refused(&protocol.Refusal{Why: sigil.Invalid, Param: "card", Says: at + " is no http or https URL a card is read from"})
+		return refused(&protocol.Refusal{Why: sigil.Invalid, Param: "card", Says: governance.Say("is-no-http-or-https-url-a", "at", at)})
 	}
 	// a2a-go's 0.3 parser reads a card in either version, 1.0 as it is.
 	card, err := (&agentcard.Resolver{Client: publicClient(), CardParser: a2av0.NewAgentCardParser()}).Resolve(ctx, at)
 	if err != nil {
 		span.RecordError(err)
-		return refused(&protocol.Refusal{Why: sigil.Failed, Param: "card", Says: "the card at " + at + " was not resolved: " + err.Error()})
+		return refused(&protocol.Refusal{Why: sigil.Failed, Param: "card", Says: governance.Say("the-card-at-was-not-resolved", "at", at, "error", err.Error())})
 	}
 	bindings := make([]string, 0, len(card.SupportedInterfaces))
 	for _, held := range card.SupportedInterfaces {

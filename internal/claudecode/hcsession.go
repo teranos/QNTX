@@ -3,6 +3,8 @@ package claudecode
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -105,13 +107,35 @@ func (t inSession) core() herdr.Core {
 // 「[Opus 5.5] each MCP server's URL, as the session was started with them.」
 const DoorsLabel = "qntx-doors"
 
+// 「[Opus 5.6] GovernedLabel is the label it keeps of what governed its agent as it was started (Said.Governed).」
+const GovernedLabel = "qntx-governed"
+
 // 「[Opus 5.5] doors is each MCP server's URL the turn is said with, in one line.」
+// 「[Opus 5.6] And where its sign-in is kept, when that is not its config dir: a session」
+// 「[Opus 5.6] started on a sign-in kept elsewhere is ended between turns and resumed.」
 func (s Said) doors() string {
 	urls := make([]string, 0, len(s.MCP))
 	for _, server := range s.MCP {
 		urls = append(urls, server.URL)
 	}
+	for _, kv := range s.Env {
+		if strings.HasPrefix(kv, loginDirKey) {
+			urls = append(urls, kv)
+		}
+	}
 	return strings.Join(urls, " ")
+}
+
+// 「[Opus 5.6] SignInLabel is the label a session's terminal keeps of the token it was started on:」
+// 「[Opus 5.6] the start of its hash, so a session goes on on the token its namespace holds now.」
+const SignInLabel = "qntx-sign-in"
+
+func (s Said) signIn() string {
+	if s.Token == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(s.Token))
+	return hex.EncodeToString(sum[:6])
 }
 
 // 「[Opus 5.5] endedToResume is whether a live session is ended between turns and resumed:」
@@ -122,8 +146,15 @@ func (s Said) doors() string {
 // 「[Fable 5.2] server that went away five times and then never again: on q it gave up at」
 // 「[Fable 5.2] 2026-12-16 23:57:21, the node's door was open again at 23:57:34, and the Node」
 // 「[Fable 5.2] Agent answered without the node's sigils from then on.」
-func endedToResume(term hcTerminal, doors string, nodeStarted time.Time, reached bool) bool {
+//
+// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
+//
+// 「[Opus 5.6] Or one started under anything but what governs its agent now.」
+func endedToResume(term hcTerminal, doors, governed string, nodeStarted time.Time, reached bool) bool {
 	if term.Status == nil {
+		return true
+	}
+	if governed != "" && term.Labels[GovernedLabel] != governed {
 		return true
 	}
 	return term.CreatedMS < nodeStarted.UnixMilli() && (!reached || term.Labels[DoorsLabel] != doors)
@@ -183,7 +214,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	// 「[Fable 5.2, Opus 5.5] said in: what is pasted sits unsent and nothing says when it is done (chat:node,」
 	// 2026-12-11 15:44 to 16:37). It is ended and resumed as well.」
 	doors := s.doors()
-	if live && endedToResume(term, doors, nodeStarted, s.Reached) {
+	if live && (endedToResume(term, doors, s.Governed, nodeStarted, s.Reached) || term.Labels[SignInLabel] != s.signIn()) {
 		if err := core.Call(ctx, "terminal.kill", map[string]any{"terminal": name}, nil); err != nil {
 			return false, errors.Wrapf(err, "the session %s, started before this node or never heard from, was not ended to be resumed", name)
 		}
@@ -192,6 +223,12 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		}
 		live, s.Resumes = false, true
 		name = terminalName(s.Session)
+	}
+	// 「[Opus 5.6] Read on from before the session starts: what its controls say as it does is of this turn.」
+	log := sessionLog(config, at, s.Session)
+	from := int64(0)
+	if info, err := os.Stat(log); err == nil {
+		from = info.Size()
 	}
 	if !live {
 		if err := onboarded(config, at); err != nil {
@@ -206,9 +243,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		} else {
 			args = append(args, "--session-id", s.Session)
 		}
-		if s.System != "" {
-			args = append(args, "--append-system-prompt", s.System)
-		}
+		args = append(args, s.told()...)
 		if len(s.MCP) > 0 {
 			args = append(args, "--mcp-config", s.mcpConfig(), "--strict-mcp-config")
 		}
@@ -248,7 +283,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, GovernedLabel: s.Governed, SignInLabel: s.signIn()}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
@@ -264,11 +299,6 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 		return false, errors.Newf("the session %s in herdr-core waits on a person (%s): %s", name, term.Status.Kind, term.Status.Msg)
 	}
 
-	log := sessionLog(config, at, s.Session)
-	from := int64(0)
-	if info, err := os.Stat(log); err == nil {
-		from = info.Size()
-	}
 	cost, err := costIn(log)
 	if err != nil {
 		return false, err
@@ -499,6 +529,14 @@ func followSession(ctx context.Context, stream string, turn inSession, each func
 				switch m.Type {
 				case "cost-state":
 					cost = m.TotalCostUSD
+				case "attachment":
+					if len(HooksSaid(m)) == 0 {
+						break
+					}
+					each(m)
+					if _, err := out.Write(line); err != nil {
+						return errors.Wrapf(err, "the session was not copied into %s", stream)
+					}
 				case "user", "assistant":
 					if m.Type == "assistant" {
 						if text := saidText(m); text != "" {

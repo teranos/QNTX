@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +13,8 @@ import (
 
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
+	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/namespaces"
@@ -91,16 +95,17 @@ func (s *QNTXServer) transcriptsSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "transcripts",
-			Description: "What was said and done in each agent session Ground recorded, read from the namespace the caller stands in.",
+			Description: governance.Say("transcripts"),
 			Tags:        []string{"transcripts", "agent", "session"},
 			Follows:     []*protocol.Follows{transcriptsFollowTEI()},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "read",
-					Does: "Every session Ground recorded here, newest first, as turns: what the person asked, what the agent answered, the tools it reached for, what Ground's controls said, what a rite found, and an API error in the words it came in.",
+					Does: governance.Say("transcripts-read"),
 					Takes: []*protocol.Param{
-						{Name: "session", Says: "One session, by its id."},
-						{Name: "limit", Kind: sigil.Count, Says: "How many sessions, newest first."},
+						{Name: "session", Says: governance.Say("transcripts-read-session")},
+						{Name: "name", Says: governance.Say("transcripts-read-name")},
+						{Name: "limit", Kind: sigil.Count, Says: governance.Say("transcripts-read-limit")},
 					},
 					Answer: "protocol.Transcripts",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/transcripts"},
@@ -114,17 +119,30 @@ func (s *QNTXServer) transcriptsSignum() sigil.Signum {
 func (s *QNTXServer) transcriptsRead(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a transcript is read from where its caller stands, and this asking carried no request"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("a-transcript-is-read-from-where-its")}
+	}
+	if ofGround, served := s.transcriptsOfGround(ctx, caller); served {
+		answer, refused := ofGround(sent)
+		if refused != nil {
+			return nil, refused
+		}
+		// 「[Opus 5.6] A name, and the newest, are the ground namespace's to say. A session it does」
+		// 「[Opus 5.6] not hold can be held here still, so one asked by its id is looked for on.」
+		if len(answer.GetTranscripts()) > 0 || sent["session"] == "" {
+			return answer, nil
+		}
+	} else if sent["name"] != "" {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Param: "name", Says: governance.Say("a-name-is-read-from-the-namespace", "ground-namespace", groundNamespace)}
 	}
 	store, err := s.storeFor(caller)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no namespace to read transcripts from: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("no-namespace-to-read-transcripts-from", "error", err.Error())}
 	}
 	limit := transcriptSessionLimit
 	if sent["limit"] != "" {
 		limit, err = strconv.Atoi(sent["limit"])
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: "limit is a whole number, and " + sent["limit"] + " is not"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: governance.Say("limit-is-a-whole-number-and-is", "sent", sent["limit"])}
 		}
 	}
 	sessions := []string{sent["session"]}
@@ -133,7 +151,7 @@ func (s *QNTXServer) transcriptsRead(ctx context.Context, sent sigil.Sent) (any,
 		for _, predicate := range transcriptPredicates {
 			found, err := store.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Limit: maxTranscriptRead})
 			if err != nil {
-				return nil, &protocol.Refusal{Why: sigil.Failed, Says: "could not read " + predicate + ": " + err.Error()}
+				return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("could-not-read", "predicate", predicate, "error", err.Error())}
 			}
 			events = append(events, found...)
 		}
@@ -163,6 +181,109 @@ const (
 	transcriptAskBytes  = 256 << 20
 )
 
+// 「[Opus 5.6] The namespace the history of every session is kept in, whichever machine it ran on,」
+// 「[Opus 5.6] and where the node serving it answers its transcripts (QNTX-Provenance, transcribing.go).」
+const (
+	groundNamespace       = "Ground"
+	groundTranscriptsPath = "/api/sessions/transcripts"
+	sessionsSignumName    = "sessions"
+	sessionsTranscripts   = "transcripts"
+)
+
+// 「[Opus 5.6] groundsPeer is the peer nodes.peers says serves the ground namespace.」
+func (s *QNTXServer) groundsPeer() (auth.Client, bool) {
+	if s.authHandler == nil {
+		return auth.Client{}, false
+	}
+	for _, peer := range s.authHandler.Peers() {
+		if peer.Serves(groundNamespace) {
+			return peer, true
+		}
+	}
+	return auth.Client{}, false
+}
+
+// "would be so cool to have it not matter"
+//
+// "but i dont want nodes to matter"
+//
+// 「[Opus 5.6] transcriptsOfGround is how the ground namespace is asked for its sessions: of this node,」
+// 「[Opus 5.6] when it serves that namespace itself and the caller may act in it, and else of the peer」
+// 「[Opus 5.6] that serves it.」
+func (s *QNTXServer) transcriptsOfGround(ctx context.Context, caller *http.Request) (func(sigil.Sent) (*protocol.Transcripts, *protocol.Refusal), bool) {
+	if peer, served := s.groundsPeer(); served {
+		return func(sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+			return s.transcriptsOfPeer(caller, peer, sent)
+		}, true
+	}
+	answers, linked := s.linkedAnswer(sessionsSignumName, sessionsTranscripts)
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	if !linked || !gated || s.held == nil || !admitted.MayActIn(groundNamespace) {
+		return nil, false
+	}
+	ground, err := s.held.Serves(groundNamespace)
+	if err != nil {
+		return nil, false // 「[Opus 5.6] This node does not serve it.」
+	}
+	// 「[Opus 5.6] As a peer is asked: for this one namespace, whichever the caller stands in.」
+	admitted.Namespaces = []string{ground}
+	within := sigil.WithCaller(ctx, caller.WithContext(auth.WithAdmission(caller.Context(), admitted)))
+	return func(sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+		answer, refused := answers(within, sent)
+		if refused != nil {
+			return nil, refused
+		}
+		held, is := answer.(*protocol.Transcripts)
+		if !is {
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-namespace-answered-what-is-no-transcript", "ground-namespace", groundNamespace)}
+		}
+		return held, nil
+	}, true
+}
+
+// 「[Opus 5.6] transcriptsOfPeer asks peer what was asked here, as the caller, in the ground」
+// 「[Opus 5.6] namespace. What it refuses is refused here in its own words.」
+func (s *QNTXServer) transcriptsOfPeer(caller *http.Request, peer auth.Client, sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
+	admitted, gated := auth.AdmissionFrom(caller.Context())
+	if !gated {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-asked-as-whoever-asks-and-this", "label", peer.Label)}
+	}
+	asking := url.Values{}
+	for name, value := range sent {
+		asking.Set(name, value)
+	}
+	asked := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, groundTranscriptsPath+"?"+asking.Encode(), transcriptAskWithin, transcriptAskBytes)
+	if asked.Err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: peer.Label + "/" + groundNamespace + ": " + asked.Err.Error()}
+	}
+	if asked.Status != http.StatusOK {
+		return nil, refusedByPeer(asked)
+	}
+	held := &protocol.Transcripts{}
+	if err := protojson.Unmarshal(asked.Body, held); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("answered-what-is-no-transcript", "label", peer.Label, "ground-namespace", groundNamespace, "error", err.Error())}
+	}
+	return held, nil
+}
+
+// 「[Opus 5.6] refusedByPeer is a peer's refusal as the peer made it (refusalEnvelope): the kind」
+// 「[Opus 5.6] of no, the param, and what it says. An answer that is no Error is said whole.」
+func refusedByPeer(asked auth.PeerAnswer) *protocol.Refusal {
+	why := whyOf(int32(asked.Status))
+	var made errors.Error
+	if err := json.Unmarshal(asked.Body, &made); err != nil {
+		return &protocol.Refusal{Why: why, Says: governance.Say("answered-3", "name", asked.Name, "ground-namespace", groundNamespace, "status", strconv.Itoa(asked.Status), "body", string(asked.Body))}
+	}
+	if code, coded := made.Code(); coded && slices.Contains(kindsOfNo, code.Reason) {
+		why = code.Reason
+	}
+	param, pointed := made.Path()
+	if pointed {
+		param = strings.TrimPrefix(param, "/")
+	}
+	return &protocol.Refusal{Why: why, Param: param, Says: made.Title()}
+}
+
 // 「[Opus 5.5] transcriptAtPeers is one session asked for by id and held nowhere here: it is」
 // 「[Opus 5.5] read where it lives. Each namespace a peer serves is asked as the caller,」
 // 「[Opus 5.5] signed for that namespace alone (auth.Handler.AskPeerIn), and the first that」
@@ -181,6 +302,10 @@ func (s *QNTXServer) transcriptAtPeers(caller *http.Request, session string) (an
 	var unasked []string
 	for _, peer := range s.authHandler.Peers() {
 		for _, namespace := range peer.Namespaces {
+			// 「[Opus 5.6] It was asked first (transcriptsOfGround), and holds none.」
+			if slug.Of(namespace) == slug.Of(groundNamespace) {
+				continue
+			}
 			asked := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, namespace, path, transcriptAskWithin, transcriptAskBytes)
 			if asked.Err != nil {
 				unasked = append(unasked, peer.Label+"/"+namespace+": "+asked.Err.Error())
@@ -201,7 +326,7 @@ func (s *QNTXServer) transcriptAtPeers(caller *http.Request, session string) (an
 		}
 	}
 	if len(unasked) > 0 {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "session " + session + " is held nowhere here, and not every peer could be asked: " + strings.Join(unasked, "; ")}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("session-is-held-nowhere-here-and-not", "session", session, "unasked", strings.Join(unasked, "; "))}
 	}
 	return none, nil
 }
@@ -243,7 +368,7 @@ func sessionsIn(store namespaces.Reading, sessions []string, limit int) ([]trans
 	for _, session := range sessions {
 		found, err := store.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Contexts: []string{"session:" + session}, Limit: maxTranscriptRead})
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "could not read session " + session + ": " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("could-not-read-session", "session", session, "error", err.Error())}
 		}
 		events = append(events, found...)
 	}
@@ -361,10 +486,17 @@ func turnOf(as *types.As) (transcriptTurn, bool) {
 		turn.Speaker, turn.Text = "error", attr("error")+": "+attr("last_assistant_message")
 	case "ritual:rite":
 		turn.Speaker, turn.Text = "rite", riteSaid(as.Attributes)
+	case governedPredicate:
+		turn.Speaker, turn.Text = "governed", attr("governed")
 	default:
 		event, grounded := strings.CutPrefix(predicate, "Grounded")
 		if !grounded {
 			return transcriptTurn{}, false
+		}
+		// 「[Opus 5.6] What a control said to an agent of the node, in the words the agent was told it.」
+		if said := attr("said"); said != "" {
+			turn.Speaker, turn.Text = "ground", event+": "+said
+			break
 		}
 		turn.Speaker, turn.Text = "ground", attr("control")+" on "+event
 	}

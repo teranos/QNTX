@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage/etcdcgo"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
@@ -80,7 +81,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 		if kept, held := read[at]; held {
 			var holder heldName
 			if err := json.Unmarshal(kept.Value, &holder); err != nil {
-				return "", &protocol.Refusal{Why: sigil.Failed, Says: "what " + at + " holds does not read: " + err.Error()}
+				return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-holds-does-not-read", "at", at, "error", err.Error())}
 			}
 			if holder.DID == did && holder.Name == name {
 				return name, nil
@@ -91,7 +92,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 			if holder.DID != did {
 				if !revoked(holder.DID) {
 					return "", &protocol.Refusal{Why: sigil.NotAllowed, Param: "name",
-						Says: strconv.Quote(name) + " is taken: another agent holds it. Ask again with another name."}
+						Says: governance.Say("is-taken-another-agent-holds-it-ask", "name", strconv.Quote(name))}
 				}
 				theirs := namedAt + holder.DID
 				was, err := l.names.read(theirs)
@@ -133,7 +134,7 @@ func (l *layeNames) take(did, name, given string, revoked func(string) bool, now
 		// Another wrote between the reading and the writing.
 	}
 	return "", &protocol.Refusal{Why: sigil.Failed,
-		Says: strconv.Quote(name) + " was asked for by others as often as this asked " + strconv.Itoa(nameTries) + " times; ask again"}
+		Says: governance.Say("was-asked-for-by-others-as-often", "name", strconv.Quote(name), "name-tries", strconv.Itoa(nameTries))}
 }
 
 func (l *layeNames) seed(did, name, given string, at time.Time) (bool, error) {
@@ -167,7 +168,8 @@ func (e *etcdPrefix) read(keys ...string) (map[string]etcdcgo.Kept, error) {
 func (e *etcdPrefix) swap(unchanged map[string]int64, put map[string][]byte, del []string) (bool, error) {
 	var swapped bool
 	err := e.with(func(k *etcdcgo.Keys) (err error) {
-		swapped, err = k.Swap(unchanged, put, del)
+		// 「[Opus 5.6] A name is its holder's until it is given up, or given to another.」
+		swapped, err = k.Swap(unchanged, put, del, etcdcgo.UntilTakenOut)
 		return err
 	})
 	return swapped, err

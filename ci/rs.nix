@@ -51,6 +51,7 @@ in
         "crates/ats-sqlite/Cargo.toml"
         "crates/ats-duckdb/Cargo.toml"
         "crates/ats-postgres/Cargo.toml"
+        "crates/ats-azuresql/Cargo.toml"
         "crates/ats-etcd/Cargo.toml"
         "crates/ats-wasm/Cargo.toml"
         "ats/storage/duckdbcgo/**"
@@ -64,9 +65,15 @@ in
         "internal/db/postgres/migrations/**"
         "cmd/parity/**"
         "scripts/with-postgres.sh"
+        "ats/storage/azuresqlcgo/**"
+        "cmd/qntx/commands/namespace_azuresql*.go"
+        "cmd/qntx/commands/pausing_record.go"
+        "internal/db/azuresql/migrations/**"
+        "scripts/with-sqlserver.sh"
         "scripts/with-etcd.sh"
         "scripts/with-etcd.test.sh"
         "ats/storage/etcdcgo/**"
+        "server/machine_says*.go"
         "flake.lock"
         ".github/workflows/rs.yml"
       ];
@@ -115,7 +122,7 @@ in
         # 「[Opus 5.5] ats-etcd tests need an etcd and run in the job that has the pinned one.」
         {
           name = "Test Rust libraries";
-          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-etcd --exclude qntx-reduce-plugin";
+          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude qntx-reduce-plugin";
         }
 
         {
@@ -246,6 +253,42 @@ in
       ];
     };
 
+    # 「[Opus 5.6] Azure SQL backend, against a SQL Server in a container of its own that」
+    # 「[Opus 5.6] scripts/with-sqlserver.sh starts.」
+    ats-azuresql = {
+      name = "Azure SQL Backend";
+      runs-on = "ubuntu-latest";
+
+      steps = [
+        checkout
+
+        installNix
+
+        cachix
+
+        {
+          name = "Build FFI static libs via Nix and stage them for CGO";
+          run = ''
+            nix build .#ats-ffi --print-build-logs --out-link result-ffi
+            mkdir -p target/release
+            cp result-ffi/lib/libats_* target/release/
+          '';
+        }
+
+        {
+          name = "Test ats-azuresql";
+          run = "scripts/with-sqlserver.sh nix develop --command cargo test --package ats-azuresql";
+        }
+
+        {
+          name = "Test the Go side";
+          run = ''
+            scripts/with-sqlserver.sh nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustazuresql -v -timeout 10m ./ats/storage/azuresqlcgo/... && go test -tags rustduckdb,rustazuresql -v -timeout 10m -run "AzureSQL" ./cmd/qntx/commands/'
+          '';
+        }
+      ];
+    };
+
     # 「[Opus 5.5] etcd backend. Every test here runs against a member of its own
     # 「[Opus 5.5] that scripts/with-etcd.sh starts from the pinned etcd,」
     # 「[Opus 5.5] server/parity/etcd_<version>_<rev>.」」
@@ -275,7 +318,7 @@ in
 
         {
           name = "Test ats-etcd";
-          run = "scripts/with-etcd.sh result-etcd/bin nix develop --command cargo test --package ats-etcd --features ffi";
+          run = "scripts/with-etcd.sh result-etcd/bin nix develop --command cargo test --package ats-etcd --features ffi --no-fail-fast -- --show-output";
         }
 
         {

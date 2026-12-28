@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 // "user should be able to disable their acc, but reawaken (enable) it later as well"
@@ -162,7 +164,7 @@ func (h *Handler) rejectUnanswered(w http.ResponseWriter, r *http.Request, admit
 // POST /i/disable
 func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	u, route, ok := h.arrivingUser(w, r)
@@ -179,7 +181,7 @@ func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 		return
 	}
 	h.logger.Infow("User switched off", "user", u.ID, "by", u.ID)
@@ -192,7 +194,7 @@ func (h *Handler) HandleDisable(w http.ResponseWriter, r *http.Request) {
 // POST /i/enable
 func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		h.writeError(w, r, http.StatusMethodNotAllowed, "method not allowed", nil)
+		h.writeError(w, r, http.StatusMethodNotAllowed, governance.Say("method-not-allowed"), nil)
 		return
 	}
 	u, route, ok := h.arrivingUser(w, r)
@@ -206,7 +208,7 @@ func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 	if u.DisabledBy != u.ID {
 		h.logger.Infow("User not switched on", "user", u.ID, "disabled_by", u.DisabledBy,
 			"reason", "switched off by somebody else")
-		h.writeError(w, r, http.StatusForbidden, "this User was switched off by "+u.DisabledBy+", and only they switch it on", nil)
+		h.writeError(w, r, http.StatusForbidden, governance.Say("this-user-was-switched-off-by-and", "disabled-by", u.DisabledBy), nil)
 		return
 	}
 
@@ -215,7 +217,7 @@ func (h *Handler) HandleEnable(w http.ResponseWriter, r *http.Request) {
 		h.attest(PredicateUnanswered, route, map[string]any{
 			"asked": "User store", "doing": "write", "user": u.ID, "error": err.Error(),
 		})
-		h.writeError(w, r, http.StatusInternalServerError, "User "+u.ID+" was not written", shown{err})
+		h.writeError(w, r, http.StatusInternalServerError, governance.Say("user-was-not-written", "id", u.ID), shown{err})
 		return
 	}
 	h.logger.Infow("User switched on", "user", u.ID, "by", u.ID)

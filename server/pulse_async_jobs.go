@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/pulse/async"
 )
 
@@ -35,7 +36,7 @@ func (s *QNTXServer) HandlePulseJob(w http.ResponseWriter, r *http.Request) {
 	// Extract job ID from URL path
 	pathParts := extractPathParts(r.URL.Path, "/api/pulse/jobs/")
 	if len(pathParts) == 0 || pathParts[0] == "" {
-		writeError(w, http.StatusBadRequest, "Missing job ID")
+		writeError(w, http.StatusBadRequest, governance.Say("missing-job-id"))
 		return
 	}
 	jobID := pathParts[0]
@@ -85,7 +86,7 @@ func (s *QNTXServer) HandlePulseJob(w http.ResponseWriter, r *http.Request) {
 	if len(pathParts) == 1 && r.Method == http.MethodDelete {
 		s.logger.Infow("Pulse cancel job", "job_id", jobID)
 		if err := s.daemon.GetQueue().CancelJob(jobID, "cancelled through "+r.URL.Path); err != nil {
-			writeWrappedError(w, s.logger, err, "the job was not cancelled", http.StatusConflict)
+			writeWrappedError(w, s.logger, err, governance.Say("the-job-was-not-cancelled"), http.StatusConflict)
 			return
 		}
 		s.handleGetAsyncJob(w, r, jobID)
@@ -117,21 +118,21 @@ func (s *QNTXServer) handleListAsyncJobs(w http.ResponseWriter, r *http.Request)
 	// with a count that says it is the whole list.
 	activeJobs, err := queue.ListActiveJobs(limit)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to list active jobs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-active-jobs"), http.StatusInternalServerError)
 		return
 	}
 	allJobs = append(allJobs, activeJobs...)
 
 	completedJobs, err := queue.ListJobs(async.JobStatusCompleted, limit)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to list completed jobs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-completed-jobs"), http.StatusInternalServerError)
 		return
 	}
 	allJobs = append(allJobs, completedJobs...)
 
 	failedJobs, err := queue.ListJobs(async.JobStatusFailed, limit)
 	if err != nil {
-		writeWrappedError(w, s.logger, err, "failed to list failed jobs", http.StatusInternalServerError)
+		writeWrappedError(w, s.logger, err, governance.Say("failed-to-list-failed-jobs"), http.StatusInternalServerError)
 		return
 	}
 	allJobs = append(allJobs, failedJobs...)

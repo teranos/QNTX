@@ -538,13 +538,20 @@ impl AttestationStore for SqliteStore {
             return Err(StoreError::AlreadyExists(attestation.id.clone()));
         }
 
-        put_attestation(&self.conn, &attestation)?;
+        // 「[Opus 5.6] Each INSERT was a commit of its own, five for a row with one of each, and an」
+        // 「[Opus 5.6] exit between two left a row without its junction rows. A savepoint, as a caller」
+        // 「[Opus 5.6] may hold a transaction already: sql_begin, and ats-dev's import.」
+        let one = self.conn.savepoint().map_err(SqliteError::from)?;
+        put_attestation(&one, &attestation)?;
+        one.commit().map_err(SqliteError::from)?;
 
         // Periodic PASSIVE checkpoint — moves WAL pages to the main DB without
         // truncating WAL or -shm. Safe with concurrent readers (PASSIVE skips
         // pages that readers hold). Every 5000 puts keeps WAL bounded at ~20MB.
         self.put_count += 1;
-        if self.put_count.is_multiple_of(5000) {
+        // 「[Opus 5.6] Not inside a caller's transaction: SQLite refuses it there, and the put would」
+        // 「[Opus 5.6] say it failed with its row written.」
+        if self.put_count.is_multiple_of(5000) && self.conn.is_autocommit() {
             self.conn
                 .execute_batch("PRAGMA wal_checkpoint(PASSIVE)")
                 .map_err(|e| StoreError::Backend(format!("wal_checkpoint(PASSIVE) failed: {e}")))?;
@@ -708,30 +715,35 @@ fn placeholders(n: usize) -> String {
 /// A read walks an index newest first and stops at its LIMIT, so what it
 /// costs is the rows it answers with, not the rows the file holds (082).
 pub fn build_query_sql(filter: &AxFilter) -> (String, Vec<String>) {
-    // Each table with the index that finds one attestation's names.
-    let names: [(&str, &str, &str, &Vec<String>); 4] = [
+    // 「[Opus 5.6] Each table with the index that finds one attestation's names, and the」
+    // 「[Opus 5.6] one that holds a name's rows by when they were kept.」
+    let names: [(&str, &str, &str, &str, &Vec<String>); 4] = [
         (
             "attestation_subjects",
             "subject",
             "idx_junc_subject_id",
+            "idx_junc_subject_created",
             &filter.subjects,
         ),
         (
             "attestation_predicates",
             "predicate",
             "idx_junc_predicate_id",
+            "idx_junc_predicate_created",
             &filter.predicates,
         ),
         (
             "attestation_contexts",
             "context",
             "idx_junc_context_id",
+            "idx_junc_context_created",
             &filter.contexts,
         ),
         (
             "attestation_actors",
             "actor",
             "idx_junc_actor_id",
+            "idx_junc_actor_created",
             &filter.actors,
         ),
     ];
@@ -743,13 +755,38 @@ pub fn build_query_sql(filter: &AxFilter) -> (String, Vec<String>) {
     let mut conditions = Vec::new();
     let mut params: Vec<String> = Vec::new();
     let mut walk = None;
-    for (table, column, by_id, values) in names {
+    for (table, column, by_id, by_time, values) in names {
         if values.is_empty() {
             continue;
         }
         if walk.is_none() && !windowed {
             walk = Some((table, column, values));
             continue;
+        }
+        // "Software needs to be more lean, more based on what is actually happening."
+        // 「[Opus 5.6] An attestation is kept under each of its names at one created_at, so the two」
+        // 「[Opus 5.6] indexes alone say which walked rows can hold this name as well, and only those」
+        // 「[Opus 5.6] are read. On k (2026-12-23) the prompts and tools of a session of 66,021 rows came」
+        // 「[Opus 5.6] in 7.3 s this way, and had not come in 45 s by each row's own names.」
+        if walk.is_some() {
+            for (side, end) in [(">=", "min"), ("<=", "max")] {
+                let ends: Vec<String> = values
+                    .iter()
+                    .map(|_| {
+                        format!("(SELECT {end}(created_at) FROM {table} INDEXED BY {by_time} WHERE {column} = ?)")
+                    })
+                    .collect();
+                conditions.push(format!(
+                    "j.created_at {side} (SELECT {end}(column1) FROM (VALUES ({})))",
+                    ends.join("), (")
+                ));
+                params.extend(values.iter().cloned());
+            }
+            conditions.push(format!(
+                "EXISTS (SELECT 1 FROM {table} INDEXED BY {by_time} WHERE {column} IN ({}) AND created_at = j.created_at)",
+                placeholders(values.len())
+            ));
+            params.extend(values.iter().cloned());
         }
         // Left to choose, sqlite reads every row of the name for each row walked.
         conditions.push(format!(

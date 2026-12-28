@@ -88,7 +88,7 @@ func (e *etcdBacklogKeys) Put(key string, revision int64, value []byte, goesAfte
 	if err != nil {
 		return false, err
 	}
-	put, err := keys.SwapFor(map[string]int64{key: revision}, map[string][]byte{key: value}, nil, int64(goesAfter/time.Second))
+	put, err := keys.Swap(map[string]int64{key: revision}, map[string][]byte{key: value}, nil, etcdcgo.For(goesAfter))
 	if err != nil {
 		return false, e.failed(err)
 	}

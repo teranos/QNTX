@@ -24,6 +24,7 @@ import (
 	elementstorage "github.com/teranos/QNTX/element/storage"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/db/rustdriver"
+	"github.com/teranos/QNTX/internal/entra"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/sacred"
@@ -190,6 +191,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		namespaces:  namespaces,
 		location:    location,
 		postgresCA:  cfg.Storage.Postgres.CA,
+		azure:       cfg.Usage.Azure,
 		dbPath:      dbPath,
 		operational: database,
 		defaultDB:   defaultLanding.db,
@@ -220,6 +222,10 @@ type parquetHandles struct {
 	// postgresCA is the certificate a postgres record is verified against,
 	// this node's own: a path on one machine is not written in a namespace.
 	postgresCA string
+	// 「[Opus 5.6] azure names the managed identity this node is at Azure, which Usage reads」
+	// 「[Opus 5.6] the subscription as. proves is how the node says who it is, guarded by mu.」
+	azure  config.UsageAzureConfig
+	proves entra.Proves
 	// dbPath is the operational db; each namespace's landing file sits beside it.
 	dbPath string
 	// operational is where the tables that are not attestations still live
@@ -297,6 +303,7 @@ type landed struct {
 	db     *sql.DB
 	name   string
 	sent   storage.FileSentMark
+	files  storage.FilesMark
 	unsent atomic.Int64
 	// 「[Opus 5.5] filled is told once a file's worth waits unsent (storage.SendBatch).」
 	//
@@ -383,12 +390,38 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		return nil, err
 	}
 
-	_, hasSent, err := landing.sent.Read()
+	filed, inFiles := record.(storage.FiledRecord)
+	if inFiles {
+		held, err := landing.files.Read()
+		if err != nil {
+			return fail(errors.Wrapf(err, "the landing file of %s could not say which files it holds", name))
+		}
+		if err := filed.HoldFiles(held); err != nil {
+			return fail(errors.Wrapf(err, "the record of %s did not take which files are held", name))
+		}
+	}
+
+	last, hasSent, err := landing.sent.Read()
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not read its send mark", name))
 	}
-	if hasSent {
-		if err := sendAndCompact(landing, record); err != nil {
+	takenIn := storage.FileMark{Path: path + ".taken-in"}
+	waits, err := waitsForItsRecord(landing, record)
+	if err != nil {
+		return fail(errors.Wrapf(err, "the landing file of %s could not say whether it holds its record", name))
+	}
+	switch {
+	case hasSent && waits:
+		if err := landing.tellsTheSender(last); err != nil {
+			return fail(err)
+		}
+	case hasSent:
+		// "make sure QNTX can boot under a minute"
+		//
+		// 「[Opus 5.6] It compacts nothing: whoever opens a namespace waits for this, and at a start that is」
+		// 「[Opus 5.6] everybody. On q on 2026-12-24 a start read and wrote the 635 MB of system for 58 s,」
+		// 「[Opus 5.6] and q answered nobody for 100. sendEvery compacts once the namespace is open.」
+		if err := sendLast(landing, record); err != nil {
 			return fail(errors.Wrapf(err, "the landing file of %s could not send what it held before it closed", name))
 		}
 		// What that send carried was landed by a process that is gone, and
@@ -397,9 +430,12 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 	}
 
 	started := time.Now()
-	took, err := storage.TakeIn(landing.RustStore, record, storage.FileMark{Path: path + ".taken-in"})
+	took, err := storage.TakeIn(landing.RustStore, record, takenIn)
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not take in its record", name))
+	}
+	if err := keepHeldFiles(landing, record); err != nil {
+		return fail(err)
 	}
 	elapsed := time.Since(started)
 	logger.Logger.Infow("Namespace taken in from the record",
@@ -409,6 +445,8 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		"since", took.Since.UTC().Format(time.RFC3339Nano),
 		"found", took.Found,
 		"taken_in", took.TakenIn,
+		"files", took.Files,
+		"news", took.News,
 		"took", elapsed,
 	)
 	whole := measure.String(measure.AttrWhole, strconv.FormatBool(took.Whole))
@@ -447,7 +485,7 @@ func openLandingFile(dbPath, name string) (*landed, error) {
 	}
 	db := sql.OpenDB(rustdriver.Connector("namespace:"+name, store.StorePtr(), store.ReadConnPtr(), store.Mu(), store.MuRead(), store))
 	db.SetMaxOpenConns(4)
-	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}, filled: make(chan struct{}, 1)}, nil
+	return &landed{RustStore: store, db: db, name: name, sent: storage.FileSentMark{Path: path + ".sent"}, files: storage.FilesMark{Path: path + ".files"}, filled: make(chan struct{}, 1)}, nil
 }
 
 // WALCheckpoint checkpoints the operational db and every landing file, each by
@@ -526,6 +564,12 @@ func (h *parquetHandles) OpenNamespace(name string, kept storage.NamespaceRecord
 			return nil, err
 		}
 		return h.sendsTo(name, pg)
+	case storage.RecordAzureSQL:
+		azure, err := openAzureSQLRecord(kept.URL, azureNode{tenant: h.azure.Tenant, client: h.azure.Client, proves: h.identityToken}, name)
+		if err != nil {
+			return nil, err
+		}
+		return h.sendsTo(name, azure)
 	}
 	return nil, errors.Newf("%s names a record of kind %q, which this node does not know", name, kept.Kind)
 }
@@ -674,6 +718,10 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 	defer send.Stop()
 	unsent := time.NewTicker(unsentInterval)
 	defer unsent.Stop()
+	// 「[Opus 5.6] A namespace that rests after an hour, and a node that starts often, never reach the」
+	// 「[Opus 5.6] interval: what was sent as they closed and opened is compacted here.」
+	opened := time.NewTimer(compactAfterOpen)
+	defer opened.Stop()
 	// Per tick, not per goroutine: a namespace whose sender died keeps taking
 	// attestations and sends none of them.
 	sayUnsent := func() {
@@ -698,6 +746,12 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 		}
 		sayUnsent()
 	}
+	compactOnce := func() {
+		defer sacred.Said("parquet.compact." + name)
+		if err := compact(landing, record); err != nil {
+			logger.Logger.Errorw("The record did not compact after its namespace opened", "store", name, "error", err)
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -705,6 +759,8 @@ func sendEvery(ctx context.Context, landing *landed, record record, name string,
 			return
 		case <-send.C:
 			sendOnce(true)
+		case <-opened.C:
+			compactOnce()
 		case <-landing.filled:
 			sendOnce(false)
 		case <-unsent.C:
@@ -720,7 +776,29 @@ func sendAndCompact(landing *landed, record record) error {
 	if err != nil || sent == 0 {
 		return err
 	}
-	return record.afterSend(landing.name)
+	return compact(landing, record)
+}
+
+// 「[Opus 5.6] compact lets the record do what it does after a send, and keeps which files are held after it.」
+func compact(landing *landed, record record) error {
+	if err := record.afterSend(landing.name); err != nil {
+		return err
+	}
+	return keepHeldFiles(landing, record)
+}
+
+// 「[Opus 5.6] keepHeldFiles writes which of the record's files the landing file holds whole, for the next」
+// 「[Opus 5.6] open. A node that stops before it is written reads the record then, as it did every time.」
+func keepHeldFiles(landing *landed, record record) error {
+	filed, inFiles := record.(storage.FiledRecord)
+	if !inFiles {
+		return nil
+	}
+	held, err := filed.HeldFiles()
+	if err != nil {
+		return errors.Wrapf(err, "the record of %s did not say which files are held", landing.name)
+	}
+	return landing.files.Write(held)
 }
 
 // 「[Opus 5.5] sendLast sends and compacts nothing: the send of a namespace that closes, and of a file's worth waiting.」
@@ -747,7 +825,7 @@ func sendWhatWaits(landing *landed, record record) (int, error) {
 	logger.Logger.Infow("Sent to the record", "store", name, "record", record.what(), "rows", sent, "took", took)
 	measure.Took(measure.StoreSent, took, store)
 	measure.Sized(measure.StoreSentRows, sent, store)
-	return sent, nil
+	return sent, keepHeldFiles(landing, record)
 }
 
 // parquetRecord is Parquet at the node's location.

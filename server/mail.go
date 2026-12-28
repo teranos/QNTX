@@ -10,6 +10,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/sigil"
@@ -92,42 +93,42 @@ func (s *QNTXServer) mailSignum() sigil.Signum {
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "mail",
-			Description: "Mail the node sends on plugins' behalf: every mail sent or refused, one mail whole, the templates mail is filled from, the account it goes through, and the weekly report to ROOT.",
+			Description: governance.Say("mail"),
 			Tags:        []string{"mail", "templates", "report"},
 			Oasf:        []string{"research_knowledge_productivity/office_productivity/email_management"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name: "sent",
-					Does: "Every mail the node sent on a plugin's behalf, and every one the transport refused, newest first.",
+					Does: governance.Say("mail-sent"),
 					Takes: []*protocol.Param{{Name: "limit", Kind: sigil.Count,
-						Says: "How many mails at most. Naming none is one hundred."}},
+						Says: governance.Say("mail-sent-limit")}},
 					Answer: "protocol.MailSent",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: mailPath},
 				},
 				{
 					Name:   "templates",
-					Does:   "The templates mail is filled from: QNTX's neutral and dark ones, and the newest each plugin set under each name.",
+					Does:   governance.Say("mail-templates"),
 					Answer: "protocol.MailTemplates",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: mailTemplatesPath},
 				},
 				{
 					Name:   "account",
-					Does:   "What the node sends mail through: the address it sends from, whether SES is enabled in am.toml, and what SES says of the account now.",
+					Does:   governance.Say("mail-account"),
 					Answer: "protocol.MailAccount",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: mailAccountPath},
 				},
 				{
 					Name:   "report",
-					Does:   "Send the weekly report to the ROOT User now: the one the node sends on its own schedule (ADR-042).",
+					Does:   governance.Say("mail-report"),
 					Answer: "protocol.MailReport",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: mailReportPath},
 				},
 				{
 					Name: "message",
-					Does: "One mail whole, as it was sent: who it went to and from, its subject, its html and text, and the images the html shows.",
+					Does: governance.Say("mail-message"),
 					Takes: []*protocol.Param{
-						{Name: "id", Required: true, Says: "The mail's attestation, as the sent list names it."},
-						{Name: "user", Required: true, Says: "The User it went to, as the sent list names it."},
+						{Name: "id", Required: true, Says: governance.Say("mail-message-id")},
+						{Name: "user", Required: true, Says: governance.Say("mail-message-user")},
 					},
 					Answer: "protocol.MailMessage",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: mailMessagePath},
@@ -149,7 +150,7 @@ func (s *QNTXServer) mailSent(_ context.Context, sent sigil.Sent) (any, *protoco
 	if said := sent["limit"]; said != "" {
 		n, err := strconv.Atoi(said)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: "limit is a count, and " + said + " is not one"}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "limit", Says: governance.Say("limit-is-a-count-and-is-not", "said", said)}
 		}
 		limit = min(n, storage.MaxAttestationLimit)
 	}
@@ -171,7 +172,7 @@ func (s *QNTXServer) mailSent(_ context.Context, sent sigil.Sent) (any, *protoco
 	for _, predicate := range []string{services.PredicateMailSent, services.PredicateMailFailed} {
 		found, err := store.GetAttestations(ats.AttestationFilter{TimeStart: types.Unbounded(), TimeEnd: types.Unbounded(), Predicates: []string{predicate}, Limit: limit})
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the mail " + predicate + " could not be read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-mail-could-not-be-read", "predicate", predicate, "error", err.Error())}
 		}
 		for _, as := range found {
 			if !slices.Contains(as.Predicates, predicate) {
@@ -213,7 +214,7 @@ func (s *QNTXServer) mailTemplates(_ context.Context, _ sigil.Sent) (any, *proto
 	neutral := services.NeutralTemplate()
 	dark, err := services.DarkTemplate()
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the dark template could not be drawn: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-dark-template-could-not-be-drawn", "error", err.Error())}
 	}
 	// Both take what the neutral template takes: the dark one is it, drawn as a window.
 	values := []string{"subject", "body", "link (not required)", "link_label (not required)"}
@@ -246,7 +247,7 @@ func (s *QNTXServer) mailTemplates(_ context.Context, _ sigil.Sent) (any, *proto
 		Limit:      ats.EveryRow,
 	})
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the mail templates could not be read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-mail-templates-could-not-be-read", "error", err.Error())}
 	}
 
 	// The newest under each plugin and name is the one a mail is filled from.
@@ -264,7 +265,7 @@ func (s *QNTXServer) mailTemplates(_ context.Context, _ sigil.Sent) (any, *proto
 	for _, as := range newest {
 		kept, err := services.TemplateOf(as)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the mail templates could not be read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-mail-templates-could-not-be-read", "error", err.Error())}
 		}
 		templates = append(templates, &protocol.MailTemplateRow{
 			Id: as.ID, At: as.Timestamp.Format(time.RFC3339Nano),
@@ -328,7 +329,7 @@ func (s *QNTXServer) mailMessage(_ context.Context, sent sigil.Sent) (any, *prot
 			Limit:      ats.EveryRow,
 		})
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the mail to " + user + " could not be read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-mail-to-could-not-be-read", "user", user, "error", err.Error())}
 		}
 		for _, as := range found {
 			if as.ID != id || !slices.Contains(as.Predicates, predicate) {
@@ -343,7 +344,7 @@ func (s *QNTXServer) mailMessage(_ context.Context, sent sigil.Sent) (any, *prot
 			}}, nil
 		}
 	}
-	return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: "no mail " + id + " to " + user}
+	return nil, &protocol.Refusal{Why: sigil.NotFound, Param: "id", Says: governance.Say("no-mail-to", "id", id, "user", user)}
 }
 
 // imagesOf reads back the images a mail was sent with. None is a mail that had

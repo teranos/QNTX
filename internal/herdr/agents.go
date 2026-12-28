@@ -51,6 +51,9 @@ const phase1Unit = "qntx-agents-herdr-core"
 // 「[Opus 5.5] AgentsClaude is the one program qntx-hc may start as qntx-agents.」
 const AgentsClaude = "/usr/local/libexec/qntx/claude"
 
+// 「[Opus 5.6] AgentsSands is where the controls that govern the agents are kept built: root's, and only read by qntx-agents.」
+const AgentsSands = "/usr/local/libexec/qntx/sands"
+
 // 「[Opus 5.5] AgentsSudoers is the rule that lets it.」
 const AgentsSudoers = "/etc/sudoers.d/qntx-hc"
 

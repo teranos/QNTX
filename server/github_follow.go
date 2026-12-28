@@ -15,6 +15,7 @@ import (
 
 	answering "github.com/teranos/QNTX/internal/answered"
 	"github.com/teranos/QNTX/internal/forge"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -184,17 +185,17 @@ func followFailed(logger *zap.SugaredLogger, said string, f GitHubFollow, after,
 func githubFollowSigil() *protocol.Sigil {
 	return &protocol.Sigil{
 		Name: "follow",
-		Does: "Set what a push to a repo's branch dispatches: a workflow, run by the node's own GitHub when the push reaches the App's webhook. Turned off, the push dispatches nothing.",
+		Does: governance.Say("github-follow-follow"),
 		Takes: []*protocol.Param{
-			{Name: "repo", Required: true, Says: "The repository the push lands on, with its host: github.com/owner/repo."},
-			{Name: "branch", Required: true, Says: "The branch the push lands on."},
-			{Name: "dispatches", Required: true, Says: "The repository whose workflow is dispatched, with its host: github.com/owner/repo."},
-			{Name: "workflow", Required: true, Says: "The workflow's file name, as in deploy.yml."},
-			{Name: "ref", Required: true, Says: "The branch of dispatches the workflow runs from."},
-			{Name: "inputs", Required: true, Says: "The workflow's inputs as a JSON object of strings; {} for none."},
-			{Name: "enabled", Required: true, Says: "true or false."},
+			{Name: "repo", Required: true, Says: governance.Say("follow-repo")},
+			{Name: "branch", Required: true, Says: governance.Say("follow-branch")},
+			{Name: "dispatches", Required: true, Says: governance.Say("follow-dispatches")},
+			{Name: "workflow", Required: true, Says: governance.Say("follow-workflow")},
+			{Name: "ref", Required: true, Says: governance.Say("follow-ref")},
+			{Name: "inputs", Required: true, Says: governance.Say("follow-inputs")},
+			{Name: "enabled", Required: true, Says: governance.Say("follow-enabled")},
 		},
-		Gives: []*protocol.Field{{Name: "follow", Says: "The follow as it now stands."}},
+		Gives: []*protocol.Field{{Name: "follow", Says: governance.Say("follow-follow")}},
 		Http:  &protocol.Endpoint{Method: http.MethodPost, Path: githubPath + "/follow"},
 	}
 }
@@ -202,7 +203,7 @@ func githubFollowSigil() *protocol.Sigil {
 func (g *gitHub) githubFollow(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	f := GitHubFollow{Branch: sent["branch"], Workflow: sent["workflow"], Ref: sent["ref"], Enabled: on}
 	for param, into := range map[string]*string{"repo": &f.Repo, "dispatches": &f.Dispatches} {
@@ -212,7 +213,7 @@ func (g *gitHub) githubFollow(ctx context.Context, sent sigil.Sent) (any, *proto
 		}
 		*into = named.String()
 	}
-	notObject := &protocol.Refusal{Why: sigil.Invalid, Param: "inputs", Says: "inputs is a JSON object of strings, and this said " + sent["inputs"]}
+	notObject := &protocol.Refusal{Why: sigil.Invalid, Param: "inputs", Says: governance.Say("inputs-is-a-json-object-of-strings", "sent", sent["inputs"])}
 	opens, err := json.NewDecoder(strings.NewReader(sent["inputs"])).Token()
 	if err != nil || opens != json.Delim('{') {
 		return nil, notObject

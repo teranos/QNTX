@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/herdr"
 	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -57,22 +58,19 @@ func storyOf(element string) string {
 // an element's agent, that the stories naming it are.
 func storiesAware(element string) string {
 	if story := storyOf(element); story != "" {
-		return "You are the user story " + story + " of github.com/teranos/QNTX-Web, and nothing else: that file is your contract, every time you are spoken to. " +
-			"What it says ROOT or a user does and sees is what has to hold. The elements it names are agents you can reach. " +
-			"So is every other story, named " + storyPrefix + " and its file's name: a story that leads into yours, or that yours leads into, is one to talk to."
+		return governance.Say("story-agent", "story", story)
 	}
-	return "The user stories in stories/ of github.com/teranos/QNTX-Web that name you are your contract: what they say a person does and sees with you is what has to hold."
+	return governance.Say("stories-of-an-element")
 }
 
 // elementsAware is what an element's agent is told of the others: each is an agent of its own,
 // reached through the elements say tool, and the ones it is linked to directly.
 func elementsAware(element string) string {
-	told := "Every element on the page is an agent of its own, as you are. You reach one with the say tool of the elements signum on the " + nodeAgentMCP +
-		" MCP server, naming its element id and the claude harness. Never say anything to an element that is waiting on your answer: it cannot answer you until you answer it."
+	directly := ""
 	if linked := elementLinks[element]; len(linked) > 0 {
-		told += " You work directly with " + strings.Join(linked, " and ") + "."
+		directly = governance.Say("linked-elements", "linked", strings.Join(linked, " and "))
 	}
-	return told + " " + storiesAware(element)
+	return governance.Together(" ", governance.Say("every-element", "mcp", nodeAgentMCP), directly, storiesAware(element))
 }
 
 // elementAgentPath is where an element's agent answers.
@@ -109,11 +107,11 @@ func (s *QNTXServer) elementsHome() string {
 func elementOf(sent sigil.Sent) (string, *protocol.Refusal) {
 	element := sent["element"]
 	if element == "" {
-		return "", &protocol.Refusal{Why: sigil.Missing, Param: "element", Says: "no element is named"}
+		return "", &protocol.Refusal{Why: sigil.Missing, Param: "element", Says: governance.Say("no-element-is-named")}
 	}
 	for _, part := range strings.Split(element, "/") {
 		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
-			return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: "an element is named by its id, and " + element + " is a path"}
+			return "", &protocol.Refusal{Why: sigil.Invalid, Param: "element", Says: governance.Say("an-element-is-named-by-its-id", "element", element)}
 		}
 	}
 	return element, nil
@@ -132,14 +130,14 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 		return held, nil
 	}
 	if s.nodeDID == nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no key of its own to derive the agent of " + element + " from"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-key-of-its-2", "element", element)}
 	}
 	if s.nodeAgent == nil {
 		return nil, s.thereIsNoNodeAgent()
 	}
 	agent, err := theAgent(s.nodeDID.PrivateKey, purpose, s.nodeAgent.home)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no key of its own: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-has-no-key-of-2", "element", element, "error", err.Error())}
 	}
 	agent.namespace, agent.called, agent.element = auth.NamespaceSystem, "the element "+element, element
 	agent.sessionDir = filepath.Join(elementsDir, elementKey(element))
@@ -148,18 +146,18 @@ func (s *QNTXServer) holdElementAgent(element string) (*rootAgent, *protocol.Ref
 	}
 	// The element's name is kept beside its sessions, so the node lists it after a restart (elements list).
 	if err := agent.keepIn(filepath.Join(agent.sessionDir, elementNameFile), element); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " was not written down: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-was-not-written-down", "element", element, "error", err.Error())}
 	}
 	// It is ROOT's kind, as the Node Agent is: the element is ROOT's to shake.
 	if s.authHandler != nil {
 		grant, err := s.authHandler.ElementAgentGrant(agent.did, element)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " speaks for nobody, so it would reach none of the node's sigils: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-speaks-for-nobody-so-2", "element", element, "error", err.Error())}
 		}
 		// 「[Opus 5.5] Its door is kept where it is kept, so a node started after keeps it」
 		// 「[Opus 5.5] where its session reaches it (herdr phase 5).」
 		if err := s.openDoor(agent, grant, filepath.Join(agent.home, agent.sessionDir)); err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the agent of " + element + " has no door to the node: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-agent-of-has-no-door-to-2", "element", element, "error", err.Error())}
 		}
 	}
 	held := s.elementAgents.hold(purpose, agent)
@@ -209,14 +207,14 @@ func (s *QNTXServer) elementsList(_ context.Context, _ sigil.Sent) (any, *protoc
 	}
 	names, err := filepath.Glob(filepath.Join(s.elementsHome(), "*", elementNameFile))
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the element agents under " + s.elementsHome() + " did not list: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-element-agents-under-did-not-list", "elements-home", s.elementsHome(), "error", err.Error())}
 	}
 	sort.Strings(names)
 	answer := &protocol.ElementAgents{Agents: []*protocol.ElementAgent{}}
 	for _, name := range names {
 		held, err := os.ReadFile(name)
 		if err != nil {
-			return nil, &protocol.Refusal{Why: sigil.Failed, Says: name + " did not read: " + err.Error()}
+			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("did-not-read", "name", name, "error", err.Error())}
 		}
 		element := strings.TrimSpace(string(held))
 		one := &protocol.ElementAgent{Element: element}
@@ -254,11 +252,11 @@ func (s *QNTXServer) elementSessions(ctx context.Context, sent sigil.Sent) (any,
 		return answer, nil
 	}
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what " + element + " is at Anthropic did not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-is-at-anthropic-did-not-read", "element", element, "error", err.Error())}
 	}
 	var held managedOf
 	if err := json.Unmarshal(kept, &held); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what " + element + " is at Anthropic did not parse: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-is-at-anthropic-did-not-parse", "element", element, "error", err.Error())}
 	}
 	answer.Agent = held.Agent
 	line, _, err := s.anthropicLine()
@@ -278,7 +276,7 @@ func (s *QNTXServer) elementSessions(ctx context.Context, sent sigil.Sent) (any,
 		})
 	}
 	if err := pages.Err(); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Sessions of " + element + " at Anthropic did not list: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-sessions-of-at-anthropic-did-not", "element", element, "error", err.Error())}
 	}
 	sort.SliceStable(answer.Sessions, func(i, j int) bool { return answer.Sessions[i].CreatedAt > answer.Sessions[j].CreatedAt })
 	return answer, nil
@@ -293,7 +291,7 @@ func (s *QNTXServer) elementPickSession(ctx context.Context, sent sigil.Sent) (a
 	}
 	picked := strings.TrimSpace(sent["session"])
 	if picked == "" {
-		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "session", Says: "no Session is named"}
+		return nil, &protocol.Refusal{Why: sigil.Missing, Param: "session", Says: governance.Say("no-session-is-named")}
 	}
 	if s.nodeAgent == nil {
 		return nil, s.thereIsNoNodeAgent()
@@ -301,11 +299,11 @@ func (s *QNTXServer) elementPickSession(ctx context.Context, sent sigil.Sent) (a
 	file := filepath.Join(s.elementsHome(), elementKey(element), managedElementFile)
 	kept, err := os.ReadFile(file)
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: element + " runs at no Console, so it has no Session to pick: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("runs-at-no-console-so-it-has", "element", element, "error", err.Error())}
 	}
 	var held managedOf
 	if err := json.Unmarshal(kept, &held); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "what " + element + " is at Anthropic did not parse: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-is-at-anthropic-did-not-parse", "element", element, "error", err.Error())}
 	}
 	line, _, err := s.anthropicLine()
 	if err != nil {
@@ -318,17 +316,17 @@ func (s *QNTXServer) elementPickSession(ctx context.Context, sent sigil.Sent) (a
 	// The Session is the agent's, as the Console says, or it is not picked.
 	found, err := client.Beta.Sessions.Get(ctx, picked, anthropic.BetaSessionGetParams{})
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: "the Console holds no Session " + picked + ": " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("the-console-holds-no-session", "picked", picked, "error", err.Error())}
 	}
 	if found.Agent.ID != held.Agent {
-		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: "Session " + picked + " is not " + element + "'s: it is agent " + found.Agent.ID + "'s"}
+		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("session-is-not-s-it-is-agent", "picked", picked, "element", element, "id", found.Agent.ID)}
 	}
 	if agent, ok := s.elementAgents.of(elementPurpose(element)); ok && agent.in(s.claudeHarness()).answering.Load() != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: element + " is answering; its Session is picked between turns"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-answering-its-session-is-picked-between", "element", element)}
 	}
 	held.Session = picked
 	if err := os.WriteFile(file, must(json.Marshal(held)), 0o600); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the Session picked for " + element + " was not kept: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-session-picked-for-was-not-kept", "element", element, "error", err.Error())}
 	}
 	return s.elementSessions(ctx, sent)
 }
@@ -343,58 +341,58 @@ func must(b []byte, err error) []byte {
 // elementsSignum is an element's agent: list, say, am, session and sessions, each at the element's path.
 func (s *QNTXServer) elementsSignum() sigil.Signum {
 	claude := s.claudeHarness()
-	element := &protocol.Param{Name: "element", Required: true, Says: "The id of the element on screen: a canvas element id, or a tray element id such as agent-element."}
+	element := &protocol.Param{Name: "element", Required: true, Says: governance.Say("element-agent-element")}
 	harness := harnessParam(s.elementHarnesses(), true)
 	return sigil.Signum{
 		Signum: &protocol.Signum{
 			Name:        "elements",
-			Description: "The element agent: each element is its own agent, and its own conversation, as ROOT speaks to it (ADR-054).",
+			Description: governance.Say("elements"),
 			Tags:        []string{"agent", "root"},
 			Sigils: []*protocol.Sigil{
 				{
 					Name:   "list",
-					Does:   "Every element agent this node holds, the stories' included, each by the element's name, with its session and whether it is answering.",
+					Does:   governance.Say("elements-list"),
 					Answer: "protocol.ElementAgents",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: "/api/elements"},
 				},
 				{
 					Name:   "say",
-					Does:   "Says something to the element's agent and gives what it answered. One conversation that continues: shaken on day 3, it goes on from day 1. Runs as [agent.root.claude] says.",
-					Takes:  append([]*protocol.Param{element, harness, {Name: "says", Required: true, Says: "What is said to it."}, screenshotParam()}, claude.sayTakes...),
+					Does:   governance.Say("elements-say"),
+					Takes:  append([]*protocol.Param{element, harness, {Name: "says", Required: true, Says: governance.Say("elements-say-says")}, screenshotParam()}, claude.sayTakes...),
 					Answer: "protocol.NodeAgentSaid",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/say"},
 				},
 				{
 					Name:   "am",
-					Does:   "Who the element's agent is and how the node runs it, in the harness named, or in every harness it can be spoken to in.",
+					Does:   governance.Say("elements-am"),
 					Takes:  []*protocol.Param{element, harnessParam(s.elementHarnesses(), false)},
 					Answer: "protocol.NodeAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath},
 				},
 				{
 					Name:   "sessions",
-					Does:   "Every Session the element's agent has at Anthropic's Console, newest first, the current one marked; none when it runs on the box.",
+					Does:   governance.Say("elements-sessions"),
 					Takes:  []*protocol.Param{element},
 					Answer: "protocol.ElementSessions",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath + "/sessions"},
 				},
 				{
 					Name:   "pick",
-					Does:   "Makes the Session named the one the element's chat goes on in at the Console: an earlier conversation, picked up where it left off. Answers as sessions does.",
-					Takes:  []*protocol.Param{element, {Name: "session", Required: true, Says: "The Session's id at the Console, one of the element's."}},
+					Does:   governance.Say("elements-pick"),
+					Takes:  []*protocol.Param{element, {Name: "session", Required: true, Says: governance.Say("elements-pick-session")}},
 					Answer: "protocol.ElementSessions",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/sessions"},
 				},
 				{
 					Name:   "session",
-					Does:   "The element's one conversation in the harness named, whole, as a transcript.",
+					Does:   governance.Say("elements-session"),
 					Takes:  []*protocol.Param{element, harness, lastParam()},
 					Answer: "protocol.SessionTranscript",
 					Http:   &protocol.Endpoint{Method: http.MethodGet, Path: elementAgentPath + "/session"},
 				},
 				{
 					Name:   "new",
-					Does:   "Begins a new conversation with the element's agent in the harness named: the one it continued is forgotten, and kept where the harness wrote it down. Answers as am does.",
+					Does:   governance.Say("elements-new"),
 					Takes:  []*protocol.Param{element, harness},
 					Answer: "protocol.NodeAgentAm",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: elementAgentPath + "/new"},
@@ -456,20 +454,20 @@ func (s *QNTXServer) elementNew(_ context.Context, sent sigil.Sent) (any, *proto
 	}
 	in := agent.in(h)
 	if in.answering.Load() != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is answering; a new conversation is begun between turns"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-answering-a-new-conversation-is-begun", "called", agent.called)}
 	}
 	if err := os.Remove(filepath.Join(agent.home, in.file)); err != nil && !os.IsNotExist(err) {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the conversation of " + agent.called + " was not forgotten: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-conversation-of-was-not-forgotten", "called", agent.called, "error", err.Error())}
 	}
 	answer := &protocol.NodeAgentAm{}
 	if !amInto(answer, s.amOf(h, agent, h.spec())) {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " said who it is in " + h.called + " as no Coding Agent Harness this node runs"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("said-who-it-is-in-as-no", "called", agent.called, "called2", h.called)}
 	}
 	return answer, nil
 }
 
 func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
-	if refused := throughLaye(ctx, "saying something to an element's agent"); refused != nil {
+	if refused := throughLaye(ctx, governance.Say("to-an-elements-agent")); refused != nil {
 		return nil, refused
 	}
 	h, agent, refused := s.elementAgentNamed(sent)
@@ -486,7 +484,7 @@ func (s *QNTXServer) elementSay(ctx context.Context, sent sigil.Sent) (any, *pro
 	case *protocol.PiSaid:
 		return &protocol.NodeAgentSaid{Pi: said}, nil
 	}
-	return nil, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " answered in " + h.called + " as no Coding Agent Harness this node runs"}
+	return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("answered-in-as-no-coding-agent-harness", "called", agent.called, "called2", h.called)}
 }
 
 func (s *QNTXServer) elementAm(_ context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
@@ -514,7 +512,7 @@ func (s *QNTXServer) elementAm(_ context.Context, sent sigil.Sent) (any, *protoc
 	}
 	into := &protocol.NodeAgentAm{}
 	if !amInto(into, answer) {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the element's agent said who it is in " + h.called + " as no Coding Agent Harness this node runs"}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-elements-agent-said-who-it-is", "called", h.called)}
 	}
 	return into, nil
 }

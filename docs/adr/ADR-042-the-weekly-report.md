@@ -35,20 +35,64 @@ brandon: "so, i do receive the e-mail, but there are errors in there about tryin
   the handler.
 - Neither shows how often.
 
+## 「[Fable 5.2] 2026-12-24: the mail is chronographs」
+
+"tallies dont say a lot you know ?"
+
+"all of this is much better doable using a teranos/chronograph svg"
+
+"gtaph is not showing what the vertical axis is"
+
+"a restart is a line, a vertical line the way you can draw with chronograph and downtime is an area"
+
+"i am saying, CPU, MEM, SWAP are one chronograph, and in that same chronogrpah you also see when downtime and when restarts"
+
+"in my view the lines can be between yellow and purple, purple being a longer boot time restart than yellow, which is more normal ."
+
+"just show a small legend"
+
+"the tally cancer about attestations"
+"but dont fucking delete iyt"
+
+"they become one chronograph over the week"
+
+"per QNTX, no clusterwide combined view, just show each one."
+
+「[Fable 5.2] Of "Error events Sentry took and dropped": "remove this". Of "Users registered per namespace": "Useless". Of "Top 3 4xx, Top 3 5xx, Top 3 error lines, Top 3 handler failures": "also useless".」
+
+"now i dont want the node agenty to get it"
+
+"via Pyre"
+"so you would need to build something like capy, for pyre with the right things installed."
+
+- 「[Fable 5.2] The mail is the node under its name and DID, then three chronographs of its week: CPU, memory and swap with each restart as a line and downtime as an area; attestations created per namespace; network and query time.」
+- 「[Fable 5.2] A mail shows no SVG, so each is a picture, drawn by the `chronopy` plugin ([teranos/chronograph](https://github.com/teranos/chronograph/tree/main/chronopy)). A chart that is not drawn says why where it would have stood.」
+- 「[Fable 5.2] What was agreed is the artifact "The weekly cluster mail", version F.」
+
 ## Where each part is read from
 
-- The node's own records: attestations per namespace, Users registered per
-  namespace (`auth.User` Namespace and CreatedAt), restarts (`node:started`),
-  handler failures (failed Pulse jobs).
-- Sentry: CPU, memory, swap, host.net.in and host.net.out, boot.subsystem.took,
-  query took, the 4xx and 5xx request lines, and downtime.
-- Downtime is the minutes in which the node sent Sentry no CPU sample: the
+- 「[Fable 5.2] The node's own records: when each attestation was made, per namespace, and」
+  「[Fable 5.2] when the node started (`node:started`).」
+- 「[Fable 5.2] Sentry: CPU, memory, swap, host.net.in and host.net.out, three hours a point;」
+  「[Fable 5.2] how long each boot took (`boot.subsystem.took`, a boot a trace); the slowest query」
+  「[Fable 5.2] of each half hour; and downtime.」
+- 「[Fable 5.2] A query is not a mark each: a node can time thousands in a week and Sentry answers a」
+  「[Fable 5.2] hundred rows a question. In the week to 24 December 2026 Sentry held 14,404 of k's and」
+  「[Fable 5.2] 20 of q's. The first mail made this way asked for both, and took q five and a half」
+  「[Fable 5.2] minutes.」
+- 「[Fable 5.2] Downtime is each half hour in which the node sent Sentry no CPU reading: the」
   node's own view of being down, sampled once a minute.
+- 「[Fable 5.2] The week ends where the last whole three hours ended, so the header and the charts」
+  「[Fable 5.2] name the same week. One that ended at the minute the mail was made was drawn up to」
+  「[Fable 5.2] three hours short.」
+- 「[Opus 5.6] When each attestation was made is counted in the index on it, and none is read. Reading」
+  「[Opus 5.6] them whole was 96 of the 104 seconds the mail of 25 December 2026 took q.」
 - The report goes to the ROOT User's primary address through MailService
   (ADR-041), and is attested like any other mail.
 
 ## Not done
 
-- The three slowest queries. No query's text is recorded, so the report names
-  the slowest times and not the queries.
+- 「[Fable 5.2] K, L and T beside Q in one mail: a node mails its own week.」
+- 「[Fable 5.2] CPU, memory and swap from Mycelia, which owns the machine. They are read from Sentry, which only Q sends them to.」
+- 「[Fable 5.2] Which query each mark is. No query's text is recorded.」
 - Downtime as seen from outside the box.

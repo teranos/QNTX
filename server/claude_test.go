@@ -56,6 +56,23 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"pwd > '" + ran + "'/$n/cwd\n" +
 		// Signing in, as Claude Code does it headless: the URL, then the code
 		// read on stdin and kept in the config dir. Status reads what is kept.
+		// 「[Opus 5.6] The sign-in is kept where CLAUDE_SECURESTORAGE_CONFIG_DIR says, as 2.1.322 keeps it.」
+		"login=\"${CLAUDE_SECURESTORAGE_CONFIG_DIR:-$CLAUDE_CONFIG_DIR}\"\n" +
+		// 「[Opus 5.6] For a year, in a terminal and nowhere else, as 2.1.322 does it: a code refused」
+		// 「[Opus 5.6] is asked for again, and the token is printed and kept nowhere.」
+		"if [ \"$1\" = setup-token ]; then\n" +
+		"  [ -t 0 ] || exit 0\n" +
+		"  printf '\\033[2G\\033[1mThis\\033[7Gwill\\033[22m\\r\\n\\033[38;5;246m" + standInSignInURL + "\\033[39m\\r\\n'\n" +
+		"  printf 'Paste\\033[8Gcode here if prompted >\\r\\n'\n" +
+		"  read code\n" +
+		"  if [ \"$code\" = bad-code ]; then printf '\\033[38;5;211mOAuth error: Invalid code\\033[39m\\r\\n'; read again; exit 1; fi\n" +
+		"  printf '\\033[33m" + standInToken + "%s\\033[39m\\r\\n' \"$code\"\n" +
+		"  exit 0\n" +
+		"fi\n" +
+		"if [ \"$1\" = auth ] && [ \"$2\" = status ] && [ -n \"$CLAUDE_CODE_OAUTH_TOKEN\" ]; then\n" +
+		"  echo '{\"loggedIn\":true,\"authMethod\":\"oauth_token\",\"apiProvider\":\"firstParty\"}'\n" +
+		"  exit 0\n" +
+		"fi\n" +
 		"if [ \"$1\" = auth ]; then\n" +
 		"  if [ \"$2\" = login ]; then\n" +
 		"    echo 'Opening browser to sign in…'\n" +
@@ -63,11 +80,11 @@ func claudeStandIn(t *testing.T, stream string) (binary, ran string) {
 		"    printf 'Paste code here if prompted > '\n" +
 		"    read code\n" +
 		"    if [ \"$code\" = bad-code ]; then echo 'Invalid code' >&2; exit 1; fi\n" +
-		"    printf '%s\\n' \"$code\" > \"$CLAUDE_CONFIG_DIR/.credentials.json\"\n" +
+		"    printf '%s\\n' \"$code\" > \"$login/.credentials.json\"\n" +
 		"    exit 0\n" +
 		"  fi\n" +
 		// Signed out, Claude Code 2.1.289 says so and exits 1.
-		"  if [ -f \"$CLAUDE_CONFIG_DIR/.credentials.json\" ]; then\n" +
+		"  if [ -f \"$login/.credentials.json\" ]; then\n" +
 		"    echo '{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"apiProvider\":\"firstParty\"}'\n" +
 		"    exit 0\n" +
 		"  fi\n" +
@@ -281,7 +298,7 @@ func TestTheNodeAgentsSessionReadsAsATranscriptItSigned(t *testing.T) {
 	require.NoError(t, err)
 	wrote, kept := system.(*handed)
 	require.True(t, kept, "the system store is not the one this test handed it")
-	require.Len(t, wrote.rows, 4)
+	require.Len(t, wrote.rows, 5)
 	for _, row := range wrote.rows {
 		assert.Equal(t, s.nodeAgent.did, row.SignerDID, "%s is not signed by the agent", row.Predicates[0])
 		assert.NotEmpty(t, row.Signature)
@@ -347,7 +364,7 @@ func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
 	holds(t, s.nodeAgentSignum(), "session", newest)
 
 	all, two := whole.(*protocol.SessionTranscript).GetTranscript(), newest.(*protocol.SessionTranscript).GetTranscript()
-	require.Len(t, all.GetTurns(), 4)
+	require.Len(t, all.GetTurns(), 5)
 	var said [][2]string
 	for _, turn := range two.GetTurns() {
 		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
@@ -359,7 +376,7 @@ func TestTheChatIsGivenTheNewestTurnsItAsksFor(t *testing.T) {
 
 	more, refused := s.nodeAgentSession(context.Background(), sigil.Sent{"harness": "claude", "last": "50"})
 	require.Nil(t, refused)
-	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 4, "asking for more than there are gives them all")
+	assert.Len(t, more.(*protocol.SessionTranscript).GetTranscript().GetTurns(), 5, "asking for more than there are gives them all")
 }
 
 // 「[Opus 5.5] paramNamed is the param of sig named name, or nil.」
@@ -381,6 +398,9 @@ func sessionSaid(t *testing.T, s *QNTXServer) [][2]string {
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
 	for _, turn := range answer.(*protocol.SessionTranscript).GetTranscript().GetTurns() {
+		if turn.GetSpeaker() == "governed" {
+			continue // 「[Opus 5.6] Said by the node of every harness alike (agent_governed_test.go).」
+		}
 		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
 	}
 	return said

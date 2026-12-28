@@ -122,9 +122,15 @@ var storeWriters = map[string]string{
 		"WriteWhatTheNodeKnowsOfItself: a line about the node. Reached from the Google ceremony's callback, " +
 		"an /auth/… route anyone reaches, only once Google named the account that said yes and h.IsRoot " +
 		"says it is ROOT's: \"Given that I am ROOT and my google identity is the ROOT identity\"",
+	// 「[Opus 5.6] A sign-in is asked for its store before the token is made.」
+	"agentsLogin": "writes nothing. Claude Code prints the token of a sign-in once, so the store setKeyLine " +
+		"will write it in is asked for before the sign-in begins, after mayHandle says they own the namespace, " +
+		"or are ROOT or SUPER",
 	"setKeyLine": "a KEY line of a namespace (ADR-051), in the namespace's own store through Write as " +
 		"the setter is admitted, after keysAsking refuses a token or a connector and mayHandleKeys says " +
-		"they own the namespace, or are ROOT or SUPER",
+		"they own the namespace, or are ROOT or SUPER; and the key claude, which nobody hands over: the node " +
+		"reads it off Claude Code at the end of agents login, which the reach table gives to no token, after " +
+		"mayHandle says the same of whoever signs in, a connector they signed in to included",
 	// 「[Opus 5.5] An MCP server the node consumes (ADR-038).」
 	"writeConsumedLine": "an MCP or MCP_CALL line of the node, in system through Write as the caller is admitted, " +
 		"after consumedUsing says they stand at ROOT, the node's agents included; a refreshed token is kept as " +
@@ -242,10 +248,9 @@ var nodeReaders = map[string]string{
 	"errors_kept.go:deleteErrors":             "the node's own errors, taken away",
 	"spans_kept.go:keepSpansKept":             "every span the node ended, kept every minute: the node's own record of its spans",
 	"spans_kept.go:flushSpans":                "the spans the node ended, kept as it stops",
-	"spans_kept.go:writeSpansOnce":            "one write of the spans the node ended, and the rows that have gone",
+	"spans_kept.go:spansIn":                   "where the spans the node ended are written while they have no file of their own",
+	"spans_kept.go:spansStand":                "the spans the node ended before they had a file of their own, until their time is over",
 	"spans_kept.go:HandleSpans":               "the node's own spans, read and emptied by ROOT",
-	"spans_kept.go:listSpans":                 "the node's own spans, as they are read",
-	"spans_kept.go:deleteSpans":               "the node's own spans, taken away",
 	"errors_sentry.go:ladder":                 "where the month stands with Sentry: what was sent and offered",
 	"errors_sentry.go:offerToSentry":          "what of the node's errors is offered to Sentry, and what was sent",
 	"errors_sentry_day.go:nodeSentToday":      "what the node sent each Sentry project today, counted against its cap",
@@ -273,20 +278,26 @@ var nodeReaders = map[string]string{
 	"sub_plugins.go:Init":                     "the plugin service registry, and plugins are the node's",
 	"sub_plugins.go:keepsErrorsAt":            "whether the node keeps errors, so a plugin is handed the node as its DSN",
 	"sub_ticker.go:openPulseReadDB":           "a second connection to the same file, so a read does not wait on a write",
-	"usage.go:HandleUsageLimit":               "the ceiling a week of every repository GitHub bills, as ROOT said it",
-	"usage.go:giveRepo":                       "ROOT's +$0.50 of one repository this week, and that it is no longer paused",
-	"usage.go:keepRepoPress":                  "ROOT's Pause and own ceiling of one repository, kept on the node that holds it",
-	"usage.go:usageJobsInto":                  "the jobs GitHub billed, which the App's one webhook brought this node",
-	"usage.go:usagePaused":                    "which repositories ROOT paused this week",
-	"usage_github.go:ceilings":                "the ceiling a week of every repository GitHub bills, and of one its own",
-	"usage_github.go:forgetHits":              "the repositories no longer stopped, taken off the node's list",
-	"usage_github.go:holdRepo":                "a repository stopped, and each workflow the node switches off for it",
-	"usage_github.go:keepJob":                 "a job GitHub billed, kept as the App's webhook brings it to the node",
-	"usage_github.go:letRepoGo":               "each workflow the node switched off, forgotten as it is switched on again",
-	"usage_github.go:readUsage":               "the jobs GitHub billed that are past their keep, taken away",
-	"usage_github.go:usageGitHub":             "whether the node has a database of its own to keep a ceiling in",
-	"usage_github.go:usageGivenTo":            "what ROOT gave each repository on top this week",
-	"usage_github.go:usageHeldNow":            "each workflow the node switched off, and no other, to be switched on again",
+	"usage.go:theUsage":                       "the node's database, handed to server/usage, whose own readers are below",
+	"usage/usage.go:HandleLimit":              "the ceiling a week of every repository GitHub bills, as ROOT said it",
+	"usage/usage.go:giveRepo":                 "ROOT's +$0.50 of one repository this week, and that it is no longer paused",
+	"usage/usage.go:keepRepoPress":            "ROOT's Pause and own ceiling of one repository, kept on the node that holds it",
+	"usage/usage.go:usageJobsInto":            "the jobs GitHub billed, which the App's one webhook brought this node",
+	"usage/net.go:keepNetPress":               "ROOT's +10 MB and own amount a day of one project's egress",
+	"usage/net.go:netNow":                     "what ROOT said a project may send a day",
+	"usage/net.go:tellOfNet":                  "what ROOT was mailed of a project's egress, so it is mailed once",
+	"usage/rate_said.go:rateSaid":             "the most ROOT said a cloud may cost a day, a week and a month",
+	"usage/rate_said.go:sayRate":              "a max of what a cloud may cost, as ROOT pressed it",
+	"usage/usage.go:usagePaused":              "which repositories ROOT paused this week",
+	"usage/github.go:ceilings":                "the ceiling a week of every repository GitHub bills, and of one its own",
+	"usage/github.go:forgetHits":              "the repositories no longer stopped, taken off the node's list",
+	"usage/github.go:holdRepo":                "a repository stopped, and each workflow the node switches off for it",
+	"usage/github.go:keepJob":                 "a job GitHub billed, kept as the App's webhook brings it to the node",
+	"usage/github.go:letRepoGo":               "each workflow the node switched off, forgotten as it is switched on again",
+	"usage/github.go:readUsage":               "the jobs GitHub billed that are past their keep, taken away",
+	"usage/github.go:usageGitHub":             "whether the node has a database of its own to keep a ceiling in",
+	"usage/github.go:usageGivenTo":            "what ROOT gave each repository on top this week",
+	"usage/github.go:usageHeldNow":            "each workflow the node switched off, and no other, to be switched on again",
 	"wake_github.go:dueWakes":                 "the wakes waiting for a quiet room, kept in the node's own file so a restart does not lose them",
 	"wake_github.go:tellDueAgents":            "the sweep that tells each agent whose room has gone quiet, from the node's own file",
 	"wake_github.go:notRunByAnAgent":          "whether an agent ran a pull request, kept in the node's own file beside the comments said into the room",
@@ -299,6 +310,12 @@ var nodeReaders = map[string]string{
 func TestEveryNodeReaderSaysWhy(t *testing.T) {
 	found, err := nodeReadersInPackage(".")
 	require.NoError(t, err)
+	// "to me it seems like usage things should be in their own go subpackage, not all in server all the time"
+	inUsage, err := nodeReadersInPackage("usage")
+	require.NoError(t, err)
+	for _, one := range inUsage {
+		found = append(found, "usage/"+one)
+	}
 
 	var named []string
 	for name := range nodeReaders {

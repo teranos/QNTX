@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 )
 
@@ -132,4 +134,64 @@ func TestAStaandRefusesInItsOwnTerms(t *testing.T) {
 	require.NotNil(t, refusal)
 	require.Equal(t, "market", refusal.GetParam())
 	require.Equal(t, http.StatusBadRequest, sigil.Status(refusal))
+}
+
+// "it doesn thave access to it's ow staand pixel yet"
+//
+// 「[Opus 5.6] The agent of a namespace reads what arrived at its own stands. Another namespace's are in no」
+// 「[Opus 5.6] list it is given, and asked for by name they are not there. ROOT reads them all.」
+func TestANamespaceReadsItsOwnStaandsAndNoOthers(t *testing.T) {
+	s, sys, _ := standServer(t, "clean", "garden")
+	for _, market := range []string{"clean", "garden"} {
+		define(t, sys, market, "home", time.Now())
+		fire(s, "/s/"+market+"/home?page=/&v=WHO-000001&s=SIT-000001", "https://"+market+".example/")
+	}
+	staands := s.staandsSignum()
+	markets := func(ctx context.Context) []string {
+		answer, refusal := sigilOf(t, staands, "list").answer(ctx, sigil.Sent{})
+		require.Nil(t, refusal)
+		held := []string{}
+		for _, stand := range answer.(*protocol.Staands).GetStaands() {
+			require.EqualValues(t, 1, stand.GetArrivals(), stand.GetMarket())
+			held = append(held, stand.GetMarket())
+		}
+		return held
+	}
+	clean := auth.WithAdmission(context.Background(), auth.Admitted(auth.LevelToken, "clean"))
+	root := auth.WithAdmission(context.Background(), auth.Admitted(auth.LevelRoot))
+	require.Equal(t, []string{"clean"}, markets(clean))
+	require.Equal(t, []string{"clean", "garden"}, markets(root))
+
+	for _, read := range []string{"metrics", "activity", "visits"} {
+		t.Run(read, func(t *testing.T) {
+			found := sigilOf(t, staands, read)
+			_, refusal := found.answer(clean, sigil.Sent{"market": "clean", "slug": "home", "type": "page"})
+			require.Nil(t, refusal)
+
+			_, refusal = found.answer(clean, sigil.Sent{"market": "garden", "slug": "home", "type": "page"})
+			require.NotNil(t, refusal, "clean read what arrived in garden")
+			_, absent := found.answer(clean, sigil.Sent{"market": "nowhere", "slug": "home", "type": "page"})
+			require.NotNil(t, absent)
+			require.Equal(t, absent.GetWhy(), refusal.GetWhy())
+			require.Equal(t, "no market garden is served here", refusal.GetSays())
+			require.Equal(t, "no market nowhere is served here", absent.GetSays())
+
+			_, refusal = found.answer(root, sigil.Sent{"market": "garden", "slug": "home", "type": "page"})
+			require.Nil(t, refusal)
+		})
+	}
+}
+
+// 「[Opus 5.6] A request nobody was admitted on reads no stand.」
+func TestARequestNobodyWasAdmittedOnReadsNoStaand(t *testing.T) {
+	s, sys, _ := standServer(t, "clean")
+	define(t, sys, "clean", "home", time.Now())
+	nobody := sigil.WithCaller(context.Background(), httptest.NewRequest(http.MethodGet, "/api/staands", nil))
+
+	answer, refusal := sigilOf(t, s.staandsSignum(), "list").answer(nobody, sigil.Sent{})
+	require.Nil(t, refusal)
+	require.Empty(t, answer.(*protocol.Staands).GetStaands())
+	_, refusal = sigilOf(t, s.staandsSignum(), "visits").answer(nobody, sigil.Sent{"market": "clean", "slug": "home"})
+	require.NotNil(t, refusal)
+	require.Equal(t, sigil.NotFound, refusal.GetWhy())
 }

@@ -60,9 +60,21 @@ func (e NoInstallation) Error() string {
 // InstallationToken is a token of the App's installation where owner/repo is,
 // narrowed to that repository. One minted before and still good is given again.
 func (s *GitHubServer) InstallationToken(ctx context.Context, owner, repo string) (InstallationToken, error) {
+	return s.repositoryToken(ctx, owner, repo, owner+"/"+repo, nil)
+}
+
+// 「[Opus 5.6] ReadingToken is InstallationToken narrowed to reading what the repository」
+// 「[Opus 5.6] holds: GitHub refuses a push with it.」
+func (s *GitHubServer) ReadingToken(ctx context.Context, owner, repo string) (InstallationToken, error) {
+	return s.repositoryToken(ctx, owner, repo, owner+"/"+repo+"#reading", &protocol.GitHubAppsAppsAppPermissions{Contents: "read"})
+}
+
+// 「[Opus 5.6] repositoryToken is a token for owner/repo that may do what permissions says,」
+// 「[Opus 5.6] or all the App may when it says nothing, kept as keptAs.」
+func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs string, permissions *protocol.GitHubAppsAppsAppPermissions) (InstallationToken, error) {
 	key := owner + "/" + repo
 	s.mu.Lock()
-	held, minted := s.installations[key]
+	held, minted := s.installations[keptAs]
 	s.mu.Unlock()
 	if minted && time.Until(held.until) > githubInstallationSkew {
 		return held, nil
@@ -83,7 +95,7 @@ func (s *GitHubServer) InstallationToken(ctx context.Context, owner, repo string
 		return InstallationToken{}, errors.Newf("which installation %s is under was not learned: %s", key, under.GetError())
 	}
 	answered, err := s.CreateAnInstallationAccessTokenForAnApp(ctx,
-		&protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest{InstallationId: under.GetId(), Repositories: []string{repo}})
+		&protocol.GitHubCreateAnInstallationAccessTokenForAnAppRequest{InstallationId: under.GetId(), Repositories: []string{repo}, Permissions: permissions})
 	if err != nil {
 		return InstallationToken{}, errors.Wrapf(err, "GitHub was not asked for a token for %s", key)
 	}
@@ -99,7 +111,7 @@ func (s *GitHubServer) InstallationToken(ctx context.Context, owner, repo string
 		App: under.GetAppSlug(), Contents: answered.GetPermissions().GetContents(), until: until,
 	}
 	s.mu.Lock()
-	s.installations[key] = token
+	s.installations[keptAs] = token
 	s.mu.Unlock()
 	return token, nil
 }

@@ -85,7 +85,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	// If dbPath still empty, openDatabase will use config.GetDatabasePath()
 
-	// Set dev mode early — openDatabase skips integrity check in dev mode
+	// 「[Opus 5.6] Set dev mode early: what opens after this asks for it.」
 	if serverDevMode {
 		config.SetDevMode()
 	}
@@ -164,6 +164,19 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	bootLog.Infow("NewQNTXServer complete", "took", time.Since(srvStart))
 
+	spans, err := openSpansFile(dbPath)
+	if err != nil {
+		return err
+	}
+	srv.SetSpansFile(spans)
+
+	// 「[Opus 5.6] A record at Azure is logged in to as the node itself.」
+	if proving, ok := rustStore.(interface {
+		SetIdentityToken(func(audience string) (string, error))
+	}); ok {
+		proving.SetIdentityToken(srv.IdentityToken)
+	}
+
 	// A namespace created after boot is reached by opening its store on the
 	// first request that names it, rather than by restarting the node.
 	if no, ok := rustStore.(server.NamespaceOpener); ok {
@@ -173,6 +186,11 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	// Wire Rust-side WAL checkpointer (closes read conns, checkpoints, reopens)
 	if cp, ok := rustStore.(server.WALCheckpointer); ok {
 		srv.SetWALCheckpointer(cp)
+	}
+
+	// 「[Opus 5.6] The store a sqlite node keeps everything in is checked while it runs.」
+	if ic, ok := rustStore.(server.IntegrityChecker); ok && cfg.Storage.Backend == "sqlite" && !config.IsDevMode() {
+		srv.SetIntegrityChecker(ic)
 	}
 
 	// Wire write lock inspector (diagnostics for UI)

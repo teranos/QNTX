@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	errors "github.com/teranos/sacred-error"
 
@@ -183,10 +184,10 @@ func (s *QNTXServer) boundedPluginRequest(w http.ResponseWriter, r *http.Request
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			writeError(w, http.StatusRequestEntityTooLarge,
-				fmt.Sprintf("%s takes at most %d bytes", r.URL.Path, pluginPathBody))
+				governance.Say("takes-at-most-bytes", "path", fmt.Sprintf("%s", r.URL.Path), "plugin-path-body", fmt.Sprintf("%d", pluginPathBody)))
 			return
 		}
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("the body of %s did not read: %v", r.URL.Path, err))
+		writeError(w, http.StatusBadRequest, governance.Say("the-body-of-did-not-read", "path", fmt.Sprintf("%s", r.URL.Path), "err", fmt.Sprintf("%v", err)))
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))

@@ -13,6 +13,7 @@ import (
 	a2asdk "github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2aclient"
 	"github.com/a2aproject/a2a-go/v2/a2acrypto"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
@@ -25,7 +26,7 @@ import (
 func (s *QNTXServer) peerClient(ctx context.Context, peer auth.Client, tenant string, heard *cardHeard) (*a2aclient.Client, error) {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
-		return nil, a2aRefusal(a2asdk.ErrUnauthenticated, "a peer is spoken to as the person asking here, and this came through no gate")
+		return nil, a2aRefusal(a2asdk.ErrUnauthenticated, governance.Say("a-peer-is-spoken-to-as-the"))
 	}
 	if _, err := s.authHandler.CarriedAs(admitted, peer); err != nil {
 		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, err.Error())
@@ -44,7 +45,7 @@ func (s *QNTXServer) peerClient(ctx context.Context, peer auth.Client, tenant st
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}),
 		a2aclient.WithCallInterceptors(carriedTo{carry: func() (string, error) { return s.authHandler.CarriedAs(admitted, peer) }}))
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "no A2A client speaks to "+peer.Label+": "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("no-a2a-client-speaks-to-2", "label", peer.Label, "error", err.Error()))
 	}
 	return client, nil
 }
@@ -107,13 +108,13 @@ func (s *QNTXServer) peersAgentCard(r *http.Request, peer auth.Client, namespace
 	defer func() { _ = client.Destroy() }()
 	card, err := client.GetExtendedAgentCard(ctx, &a2asdk.GetExtendedAgentCardRequest{Tenant: namespace})
 	if errors.Is(err, a2asdk.ErrTaskNotFound) {
-		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, peer.Label+" serves no agent at tenant "+namespace)
+		return nil, a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("serves-no-agent-at-tenant", "label", peer.Label, "namespace", namespace))
 	}
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, peer.Label+" did not hand over the card of the agent of "+namespace+": "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("did-not-hand-over-the-card-of", "label", peer.Label, "namespace", namespace, "error", err.Error()))
 	}
 	if err := verifiedByPeer(r.Context(), heard.body, peer); err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the card "+peer.Label+" handed over for the agent of "+namespace+" is not one it signed: "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-card-handed-over-for-the-agent", "label", peer.Label, "namespace", namespace, "error", err.Error()))
 	}
 	return card, nil
 }

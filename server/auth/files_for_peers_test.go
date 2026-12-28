@@ -90,6 +90,33 @@ func TestAPeerBringsAFileStraightToAPeer(t *testing.T) {
 }
 
 // A peer the primary does not know is brought nothing, and the node is told so.
+// "to me it feels like k should own my Media Assets"
+// 「[Fable 5.2] The primary calls the peer K and l holds a file for k: it is the same peer, and the file is brought.」
+func TestAPeerIsFoundByItsNameInAnyCase(t *testing.T) {
+	primary, l := primaryAskingGitHub(t, asksGitHubForNobody, locatesGitHubForNobody)
+	_, kDID := otherNode(t)
+	var brought bool
+	kServed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		brought = true
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"there","asset":"sha256:abc"}`))
+	}))
+	t.Cleanup(kServed.Close)
+	require.NoError(t, primary.DeclarePeer("K", kDID, []string{"Kapteyn"}, whereThePrimaryReachesK, whereThePrimaryReachesK))
+	require.NoError(t, l.SetDirect(map[string]string{"K": kServed.URL}))
+
+	status, said, err := l.BringFileToPeer(context.Background(), "k", "shot.jpeg", []byte("the picture"))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, status, string(said))
+	assert.True(t, brought, "the file went to the peer the primary calls K")
+
+	// 「[Fable 5.2] Two peers are not told apart by case alone.」
+	_, otherDID := otherNode(t)
+	err = primary.DeclarePeer("k", otherDID, []string{"Elsewhere"}, whereThePrimaryReachesK, whereThePrimaryReachesK)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "both k")
+}
+
 func TestAFileIsBroughtOnlyToAPeerThePrimaryKnows(t *testing.T) {
 	_, l := primaryAskingGitHub(t, asksGitHubForNobody, locatesGitHubForNobody)
 	_, _, err := l.BringFileToPeer(context.Background(), "nobody", "shot.jpeg", []byte("the picture"))

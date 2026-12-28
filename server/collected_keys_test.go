@@ -13,7 +13,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// "「[Opus 5.5] our gap is kv」"
+// "our gap is kv"
 
 // 「[Opus 5.5] keysHeld stands in for etcd: what the collection set it to last,
 // 「[Opus 5.5] or a refusal it was told to give.」」

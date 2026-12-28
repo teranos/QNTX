@@ -1,0 +1,39 @@
+control {
+  name: "this-node-keeps-no-errors-it-has"
+  msg: "this node keeps no errors: it has no database of its own"
+}
+
+control {
+  name: "answers-get-and-delete-and-key-answers"
+  msg: "${errors-path} answers GET and DELETE, and ${errors-path}/{key} answers DELETE"
+}
+
+control {
+  name: "failed-to-read-errors-kept"
+  msg: "failed to read errors_kept"
+}
+
+control {
+  name: "failed-to-read-a-row-of-errors"
+  msg: "failed to read a row of errors_kept"
+}
+
+control {
+  name: "failed-to-read-every-row-of-errors"
+  msg: "failed to read every row of errors_kept"
+}
+
+control {
+  name: "failed-to-read-where-the-month-stands"
+  msg: "failed to read where the month stands with Sentry"
+}
+
+control {
+  name: "the-errors-were-not-deleted"
+  msg: "the errors were not deleted"
+}
+
+control {
+  name: "no-error-is-kept-under"
+  msg: "no error is kept under ${key}"
+}

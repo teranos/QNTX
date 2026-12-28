@@ -104,6 +104,9 @@ func TestAgySessionReadsAsTheOthers(t *testing.T) {
 	holds(t, s.nodeAgentSignum(), "session", answer)
 	var said [][2]string
 	for _, turn := range answer.(*protocol.SessionTranscript).GetTranscript().GetTurns() {
+		if turn.GetSpeaker() == "governed" {
+			continue // 「[Opus 5.6] Said by the node of every harness alike (agent_governed_test.go).」
+		}
 		said = append(said, [2]string{turn.GetSpeaker(), turn.GetText()})
 	}
 	assert.Equal(t, [][2]string{

@@ -20,24 +20,27 @@ import (
 // 「[Opus 5.5] etcd, as the node sees it, and the machine's mycelia behind it: given an ask, it
 // 「[Opus 5.5] writes what came of it under /deployed/ with the asking's id, after a while.」」
 type deployEtcd struct {
-	mu      sync.Mutex
-	held    map[string]string
-	put     []string
-	putErr  error
-	readErr error
-	closed  int
+	mu   sync.Mutex
+	held map[string]string
+	put  []string
+	// 「[Opus 5.6] How long the last ask was said to stay.」
+	goesAfter time.Duration
+	putErr    error
+	readErr   error
+	closed    int
 	// 「[Opus 5.5] What mycelia does with an ask: nil takes nothing.」
 	mycelia func(key, value string) (done bool, said string)
 	after   time.Duration
 }
 
-func (d *deployEtcd) Put(key, value string) error {
+func (d *deployEtcd) Put(key, value string, goesAfter time.Duration) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.putErr != nil {
 		return d.putErr
 	}
 	d.put = append(d.put, key+"="+value)
+	d.goesAfter = goesAfter
 	d.held[key] = value
 	if d.mycelia != nil {
 		go func() {
@@ -97,6 +100,10 @@ func TestADeployIsAskedInEtcdAndWhatCameOfItIsSaid(t *testing.T) {
 	}
 	if d.closed != 1 {
 		t.Fatalf("etcd was closed %d times after the asking, and not once", d.closed)
+	}
+	// "if we want to keep things longer that is an intentional act, not something the system should decide to just linger on."
+	if d.goesAfter != 24*time.Hour {
+		t.Fatalf("the ask was put to stay %s, and not a day", d.goesAfter)
 	}
 }
 

@@ -12,9 +12,13 @@ import (
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/nodedid"
 	"github.com/teranos/QNTX/internal/sqlclose"
+	"github.com/teranos/QNTX/server"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
+
+// 「[Opus 5.6] openSpansFile is none: QuickDev keeps its spans where it keeps the rest.」
+func openSpansFile(string) (*server.SpansFile, error) { return nil, nil }
 
 // openSqliteDatabase is QuickDev's SQLite, without ATS: migrated by Go's
 // db.Migrate as the tests migrate it, and its attestations kept by

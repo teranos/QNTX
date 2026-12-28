@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/sigil"
 )
@@ -74,7 +75,7 @@ func (r NodeRecords) SetRooms(actor string, on bool) error {
 }
 
 // 「[Opus 5.5] roomsOff is what a rooms path answers while rooms are off.」
-var roomsOff = &protocol.Refusal{Why: sigil.NotFound, Says: "rooms are off on this node; ROOT switches them on in the am element"}
+var roomsOff = &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("rooms-are-off-on-this-node-root")}
 
 // 「[Opus 5.5] roomsWithheld is the rooms paths while rooms are off. The mux still holds」
 // 「[Opus 5.5] them (answeredFromSigils), and a path no sigil offers is ROOT's alone, so」
@@ -108,18 +109,18 @@ type amRooms struct {
 const amRoomsPath = "/am/rooms"
 
 func amRoomsSigils() []*protocol.Sigil {
-	gives := []*protocol.Field{{Name: "enabled", Says: "Whether the node offers rooms (ADR-057)."}}
+	gives := []*protocol.Field{{Name: "enabled", Says: governance.Say("rooms-on-enabled")}}
 	return []*protocol.Sigil{
 		{
 			Name:  "rooms",
-			Does:  "Whether the node offers rooms (ADR-057). Off until ROOT switches them on.",
+			Does:  governance.Say("rooms-on-rooms"),
 			Gives: gives,
 			Http:  &protocol.Endpoint{Method: http.MethodGet, Path: amRoomsPath},
 		},
 		{
 			Name:  "rooms_set",
-			Does:  "Switch rooms on or off for the node. Off, the node offers no rooms and says nothing into or out of them.",
-			Takes: []*protocol.Param{{Name: "enabled", Required: true, Says: "true or false."}},
+			Does:  governance.Say("rooms-on-rooms-set"),
+			Takes: []*protocol.Param{{Name: "enabled", Required: true, Says: governance.Say("rooms-set-enabled")}},
 			Gives: gives,
 			Http:  &protocol.Endpoint{Method: http.MethodPost, Path: amRoomsPath},
 		},
@@ -129,7 +130,7 @@ func amRoomsSigils() []*protocol.Sigil {
 func (s *QNTXServer) amRooms(context.Context, sigil.Sent) (any, *protocol.Refusal) {
 	on, err := s.nodeRecords().Rooms()
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "whether rooms are on was not read: " + err.Error()}
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("whether-rooms-are-on-was-not-read", "error", err.Error())}
 	}
 	return amRooms{Enabled: on}, nil
 }
@@ -137,7 +138,7 @@ func (s *QNTXServer) amRooms(context.Context, sigil.Sent) (any, *protocol.Refusa
 func (s *QNTXServer) amRoomsSet(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	on, err := strconv.ParseBool(sent["enabled"])
 	if err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: "enabled is true or false, and this said " + sent["enabled"]}
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "enabled", Says: governance.Say("enabled-is-true-or-false-and-this", "sent", sent["enabled"])}
 	}
 	s.rooms.mu.Lock()
 	defer s.rooms.mu.Unlock()

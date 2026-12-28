@@ -15,6 +15,15 @@ import (
 // holds nothing of.
 type LayeSays func(did string) (person string, found bool, err error)
 
+// "why is it ag, why isnt it the sender that is wrong"
+// "now i denied it"
+//
+// 「[Opus 5.6] ErrLetInByNobody is LayeSays of a session's key that another key let in at laye, where laye here」
+// 「[Opus 5.6] knows no person of that other key. The session asked for nothing on this node: it is refused, and」
+// 「[Opus 5.6] is not put before ROOT to admit. On 2026-12-26 an agent on T took a name, and its person was asked」
+// 「[Opus 5.6] to make it ROOT on q.」
+var ErrLetInByNobody = errors.New("laye let it in by the word of a key it knows no person of")
+
 // SetLayeSays gives the node laye's record of whose a key is, or none.
 func (h *Handler) SetLayeSays(says LayeSays) {
 	h.layeSays = says
@@ -191,6 +200,9 @@ func (h *Handler) whoLayeSays(did string, now time.Time) (TokenInfo, error) {
 		return TokenInfo{}, errors.New("this node reads no record of laye's")
 	}
 	person, found, err := h.layeSays(did)
+	if errors.Is(err, ErrLetInByNobody) {
+		return TokenInfo{}, errors.Wrapf(err, "%s is nobody's here", did)
+	}
 	if err != nil {
 		return TokenInfo{}, errors.Wrapf(err, "laye's record of %s was not read", did)
 	}

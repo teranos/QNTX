@@ -101,10 +101,10 @@ fn keys_are_set_after_the_connection_was_cut() {
     let at = format!("/cut-keys/{}/", std::process::id());
     let mut keys = EtcdKeys::open(&proxy.endpoint(), &at).unwrap();
     let one: BTreeMap<String, Vec<u8>> = [("a".to_string(), b"1".to_vec())].into();
-    keys.set(&one).unwrap();
+    keys.set(&one, ats_etcd::Stays::UntilTakenOut).unwrap();
     proxy.cut();
     let two: BTreeMap<String, Vec<u8>> = [("b".to_string(), b"2".to_vec())].into();
-    keys.set(&two).unwrap();
+    keys.set(&two, ats_etcd::Stays::UntilTakenOut).unwrap();
     proxy.cut();
     assert_eq!(keys.held().unwrap(), two);
 }

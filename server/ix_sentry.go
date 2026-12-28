@@ -22,6 +22,8 @@ import (
 	"strings"
 
 	errors "github.com/teranos/sacred-error"
+
+	"github.com/teranos/QNTX/internal/governance"
 )
 
 const (
@@ -36,18 +38,18 @@ const (
 func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
-		writeError(w, http.StatusMethodNotAllowed, "ix/sentry takes a POST")
+		writeError(w, http.StatusMethodNotAllowed, governance.Say("ix-sentry-takes-a-post"))
 		return
 	}
 	if s.errorsSeen == nil {
-		writeError(w, http.StatusServiceUnavailable, "this node keeps no errors: it has no database of its own")
+		writeError(w, http.StatusServiceUnavailable, governance.Say("this-node-keeps-no-errors-it-has"))
 		return
 	}
 	rest := strings.TrimPrefix(r.URL.Path, ixSentryPrefix)
 	envelope := strings.HasSuffix(rest, "/envelope/") || strings.HasSuffix(rest, "/envelope")
 	store := strings.HasSuffix(rest, "/store/") || strings.HasSuffix(rest, "/store")
 	if !strings.HasPrefix(rest, "api/") || (!envelope && !store) {
-		writeError(w, http.StatusNotFound, "ix/sentry takes "+ixSentryPrefix+"api/<project>/envelope/ and "+ixSentryPrefix+"api/<project>/store/")
+		writeError(w, http.StatusNotFound, governance.Say("ix-sentry-takes-api-project-envelope-and", "ix-sentry-prefix", ixSentryPrefix))
 		return
 	}
 	body, err := sentryBody(r)
@@ -72,7 +74,7 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	// 「[Opus 5.5] hands itself as cleanAPI is routed by the cleanapi line there.」
 	sender := strings.ToLower(senderOf(r, dsn))
 	if !senderNamed(sender) {
-		writeError(w, http.StatusUnauthorized, "ix/sentry keeps an error under the DSN's key, of letters, digits, '-', '_' or '.', and at most "+strconv.Itoa(senderMost)+" long; this request names "+strconv.Quote(sender))
+		writeError(w, http.StatusUnauthorized, governance.Say("ix-sentry-keeps-an-error-under-the", "sender-most", strconv.Itoa(senderMost), "sender", strconv.Quote(sender)))
 		return
 	}
 	from := errors.From(sender)
@@ -80,7 +82,7 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	for _, raw := range events {
 		var event sentEvent
 		if err := json.Unmarshal(raw, &event); err != nil {
-			writeError(w, http.StatusBadRequest, "an event of "+sender+" is not JSON: "+err.Error())
+			writeError(w, http.StatusBadRequest, governance.Say("an-event-of-is-not-json", "sender", sender, "error", err.Error()))
 			return
 		}
 		made, where := event.made(from, sender)

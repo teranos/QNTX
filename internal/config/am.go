@@ -14,6 +14,7 @@ type Config struct {
 	Watcher    WatcherConfig    `mapstructure:"watcher"`
 	Fetch      FetchConfig      `mapstructure:"fetch"`
 	Mail       MailConfig       `mapstructure:"mail"`
+	Usage      UsageConfig      `mapstructure:"usage"`
 	Sentry     SentryConfig     `mapstructure:"sentry"`
 	Apns       ApnsConfig       `mapstructure:"apns"`
 	Node       NodeConfig       `mapstructure:"node"`
@@ -23,13 +24,14 @@ type Config struct {
 	Agent      AgentConfig      `mapstructure:"agent"`
 	Collected  CollectedConfig  `mapstructure:"collected"`
 	Etcd       EtcdConfig       `mapstructure:"etcd"`
+	NATS       NATSConfig       `mapstructure:"nats"`
 	Files      FilesConfig      `mapstructure:"files"`
 
 	// said is the keys something said, recorded as the config is read.
 	said map[string]bool
 }
 
-// "「[Opus 5.5] isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?」"
+// "isnt the right framing to think of etcd another place where attestations can go? while QNTX holds it durably?"
 
 // 「[Opus 5.5] EtcdConfig names the etcd the node puts each attestation it
 // 「[Opus 5.5] creates into, for the window ats-etcd keeps. Empty endpoint: no window.」」
@@ -40,6 +42,16 @@ type EtcdConfig struct {
 	// it keeps; PasswordFile holds its password. Empty asks as nobody.
 	User         string `mapstructure:"user"`
 	PasswordFile string `mapstructure:"password_file"`
+}
+
+// "everything QNTX does that NATS could do instead"
+//
+// "should be done by NATS, and not QNTX"
+//
+// 「[Opus 5.6] NATSConfig names the NATS the node asks its peers over, and answers them on, with its」
+// 「[Opus 5.6] own key. Empty: peers are asked over HTTP.」
+type NATSConfig struct {
+	URL string `mapstructure:"url"`
 }
 
 // "and have a read on everything"
@@ -66,6 +78,11 @@ type AgentConfig struct {
 	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
 	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
 	Ground string `mapstructure:"ground"`
+	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
+	//
+	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
+	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none.」
+	Controls string `mapstructure:"controls"`
 }
 
 // "Let's say that I don't like how it's putting Claude on a pedestal."
@@ -352,6 +369,39 @@ type MailConfig struct {
 	From   string           `mapstructure:"from"` // The address every mail is sent from (e.g. "Garden <mail@garden.test>"). Omitted = system@ auth.rp_id. Empty = no mail is sent, and a send says why.
 	SES    MailSESConfig    `mapstructure:"ses"`
 	Report MailReportConfig `mapstructure:"report"`
+}
+
+// 「[Opus 5.6] UsageConfig is whose cost the Usage element says beside Google's, which ROOT connects by a press.」
+type UsageConfig struct {
+	AWS    UsageAWSConfig    `mapstructure:"aws"`
+	Azure  UsageAzureConfig  `mapstructure:"azure"`
+	Google UsageGoogleConfig `mapstructure:"google"`
+}
+
+// 「[Opus 5.6] UsageGoogleConfig is each project at Google whose traffic Usage shows. The node's service account may」
+// 「[Opus 5.6] roles/monitoring.viewer there. What Google costs is connected by ROOT's press, and needs nothing here.」
+type UsageGoogleConfig struct {
+	Net []string `mapstructure:"net"`
+}
+
+// 「[Opus 5.6] UsageAWSConfig is the budget at AWS holding the month's cost and its limit, read with the host's own」
+// 「[Opus 5.6] credentials, which may budgets:ViewBudget. No budget named, AWS is not in Usage.」
+type UsageAWSConfig struct {
+	Account string `mapstructure:"account"` // The 12 digits of the account the budget is in.
+	Budget  string `mapstructure:"budget"`  // The budget's name (e.g. "monthly").
+	Name    string `mapstructure:"name"`    // What Usage calls who is billed. Omit = the account.
+	// 「[Fable 5.2] Bucket is where teranos/aws-cost-monitoring-service writes each day's cost, and Region where that bucket is;」
+	// 「[Fable 5.2] the host's credentials may s3:GetObject and s3:ListBucket on it. Left out, a day and a week are not counted.」
+	Bucket string `mapstructure:"bucket"`
+	Region string `mapstructure:"region"`
+}
+
+// 「[Opus 5.6] UsageAzureConfig is the subscription at Azure and the identity there that trusts this node's issuer, with」
+// 「[Opus 5.6] Reader and Cost Management Reader on it. No subscription named, Azure is not in Usage.」
+type UsageAzureConfig struct {
+	Tenant       string `mapstructure:"tenant"`
+	Client       string `mapstructure:"client"`
+	Subscription string `mapstructure:"subscription"`
 }
 
 // MailReportConfig is the node's own report to the ROOT User (ADR-042).

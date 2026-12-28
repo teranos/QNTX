@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/version"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/reach"
@@ -130,38 +131,41 @@ var calledThroughSchema = map[string]any{
 	},
 }
 
-// "I actually think this part should be split up into, Node MCP server and Namespace MCP server's"
+// "a plugin exposes a signum, and that plugin is a connector to something,"
+// "you would expect it's signum to be the only real authority on what goes in there."
+// "so everything is its own capability in a more truer sense  of the word"
 
-// mcpNamespaceOf is the namespace an MCP URL names: /mcp/<namespace> is that
-// namespace's server, as /a2a/<tenant>/ is its agent, and /mcp is the node's.
-func mcpNamespaceOf(path string) (string, bool) {
+// 「[Fable 5.2] mcpSignumOf is the signum an MCP URL names: /mcp/<signum> is that signum's」
+// 「[Fable 5.2] server, and /mcp is the node's (ADR-038).」
+func mcpSignumOf(path string) (string, bool) {
 	rest, under := strings.CutPrefix(path, "/mcp/")
 	if !under {
 		return "", false
 	}
-	namespace, _, _ := strings.Cut(rest, "/")
-	return namespace, namespace != ""
+	signum, _, _ := strings.Cut(rest, "/")
+	return signum, signum != ""
 }
 
-// mcpServerRefuses is why the MCP server r asks is not its caller's, or zero.
-// A connector answers at the server of the namespace it was minted in (ADR-038).
+// 「[Fable 5.2] mcpServerRefuses is why the MCP server r asks is not its caller's, or zero.」
+// 「[Fable 5.2] A connector answers at a signum's server, in the one namespace its client」
+// 「[Fable 5.2] names (ADR-038).」
 func mcpServerRefuses(r *http.Request) (int, string) {
-	named, namesOne := mcpNamespaceOf(r.URL.Path)
+	named, namesOne := mcpSignumOf(r.URL.Path)
 	admitted, known := auth.AdmissionFrom(r.Context())
 	// A connector stands at CONNECTOR. ROOT through a client is ROOT's client,
 	// and is the node's like anyone but a connector (ADR-038).
 	if known && admitted.ClientDID != "" && !admitted.IsRoot() {
 		if len(admitted.Namespaces) != 1 {
-			return http.StatusForbidden, fmt.Sprintf("a connector acts in one namespace, and this one names %d", len(admitted.Namespaces))
+			return http.StatusForbidden, governance.Say("a-connector-acts-in-one-namespace-and", "namespaces", fmt.Sprintf("%d", len(admitted.Namespaces)))
 		}
-		if own := admitted.Namespaces[0]; !namesOne || named != own {
-			return http.StatusNotFound, fmt.Sprintf("this connector was minted in %s: its MCP server is /mcp/%s", own, own)
+		if !namesOne {
+			return http.StatusNotFound, governance.Say("a-connector-answers-at-a-signums-mcp")
 		}
 		return 0, ""
 	}
 	// Anyone but a connector is the node's.
 	if namesOne {
-		return http.StatusNotFound, fmt.Sprintf("/mcp/%s serves a connector minted in %s, and this caller is none: the node's MCP server is /mcp", named, named)
+		return http.StatusNotFound, governance.Say("mcp-serves-a-signum-to-a-connector-and", "named", fmt.Sprintf("%s", named))
 	}
 	return 0, ""
 }
@@ -178,21 +182,20 @@ func (s *QNTXServer) HandleMCP(w http.ResponseWriter, r *http.Request) {
 	// "very large requests we should not want to deal with"
 	//
 	// The node's MCP server takes what the Node Agent's A2A agent takes, and a
-	// namespace's what an agent at a tenant's takes: /mcp/<namespace> is that
-	// namespace's server as /a2a/<tenant>/ is its agent.
+	// 「[Fable 5.2] signum's what an agent at a tenant's takes.」
 	most := nodeBodyMost
-	if _, named := mcpNamespaceOf(r.URL.Path); named {
+	if _, named := mcpSignumOf(r.URL.Path); named {
 		most = tenantBodyMost
 	}
 	if r.Body != nil {
 		body, err := io.ReadAll(io.LimitReader(r.Body, int64(most)+1))
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "the MCP request body did not read: "+err.Error())
+			writeError(w, http.StatusBadRequest, governance.Say("the-mcp-request-body-did-not-read", "error", err.Error()))
 			return
 		}
 		if len(body) > most {
 			writeError(w, http.StatusRequestEntityTooLarge,
-				fmt.Sprintf("the MCP request body is more than the %d bytes %s takes", most, r.URL.Path))
+				governance.Say("the-mcp-request-body-is-more-than", "most", fmt.Sprintf("%d", most), "path", fmt.Sprintf("%s", r.URL.Path)))
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
@@ -243,10 +246,21 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 		options.Instructions = s.authHandler.ConnectorInstructions(admitted.ClientDID)
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "qntx", Version: version.VersionTag}, options)
+	// "they aren't like things that are part of every MCP ever"
+	//
+	// 「[Fable 5.2] A signum's server holds that signum's sigils and nothing beside them:」
+	// 「[Fable 5.2] no other signum's, and no route's. One no signum is named by holds nothing.」
+	own, ofOne := mcpSignumOf(r.URL.Path)
 	// A sigil is one tool, read from the sigil itself (ADR-039). Its path gates
 	// itself and is no route tool below, so one thing is offered once.
 	signa := s.checkedSigna()
+	if ofOne && !slices.ContainsFunc(signa, func(signum sigil.Signum) bool { return signum.GetName() == own }) && s.logger != nil {
+		s.logger.Warnw("an MCP server was asked for that no signum is named by, and it holds nothing", "named", own, "path", r.URL.Path)
+	}
 	for _, signum := range signa {
+		if ofOne && signum.GetName() != own {
+			continue
+		}
 		for _, sigil := range signum.GetSigils() {
 			held := heldBy{signum: signum.GetName(), sigil: sigil, answer: signum.Answers[sigil.GetName()]}
 			if !onSurface(sigil, reach.OverMCP) {
@@ -291,14 +305,14 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 				args := map[string]any{}
 				if len(req.Params.Arguments) > 0 {
 					if err := json.Unmarshal(req.Params.Arguments, &args); err != nil {
-						return refused("the arguments to %s did not read: %v", held.sigil.GetName(), err), nil
+						return refused("%s", governance.Say("the-arguments-to-did-not-read", "sigil", fmt.Sprintf("%s", held.sigil.GetName()), "err", fmt.Sprintf("%v", err))), nil
 					}
 				}
 				if refusal, taken := takenAsSaid(schema, toolNameOf(held.signum, held.sigil), args); !taken {
 					return refusal, nil
 				}
 				if s.served == nil {
-					return refused("the node is not serving, so %s cannot be asked", held.sigil.GetName()), nil
+					return refused("%s", governance.Say("the-node-is-not-serving-so-cannot", "sigil", fmt.Sprintf("%s", held.sigil.GetName()))), nil
 				}
 				// Who reaches it is asked again on the call, so a line written
 				// since the list was drawn holds, and a listed tool is still gated.
@@ -308,8 +322,8 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 	}
 
 	// Before anything is open the node serves nothing, and there is no route to
-	// make a tool of.
-	if s.served == nil {
+	// 「[Fable 5.2] make a tool of. A route is the node's, and no signum's.」
+	if s.served == nil || ofOne {
 		return server
 	}
 	for _, route := range s.served.Routes() {
@@ -337,7 +351,7 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 			var in calledThrough
 			if len(req.Params.Arguments) > 0 {
 				if err := json.Unmarshal(req.Params.Arguments, &in); err != nil {
-					return refused("the arguments to %s did not read: %v", toolName(path), err), nil
+					return refused("%s", governance.Say("the-arguments-to-did-not-read-2", "path", fmt.Sprintf("%s", toolName(path)), "err", fmt.Sprintf("%v", err))), nil
 				}
 			}
 			// Nothing says which methods a route answers, so the method is one
@@ -359,10 +373,10 @@ func (s *QNTXServer) mcpServerFor(r *http.Request) *mcp.Server {
 func takenAsSaid(schema map[string]any, tool string, arguments any) (*mcp.CallToolResult, bool) {
 	sent, err := json.Marshal(arguments)
 	if err != nil {
-		return refused("the arguments to %s do not marshal: %v", tool, err), false
+		return refused("%s", governance.Say("the-arguments-to-do-not-marshal", "tool", fmt.Sprintf("%s", tool), "err", fmt.Sprintf("%v", err))), false
 	}
 	if err := heldTo(schema, sent); err != nil {
-		return refused("%s (arguments): %s does not take what was sent: %v", sigil.Invalid, tool, err), false
+		return refused("%s", governance.Say("arguments-does-not-take-what-was-sent", "invalid", fmt.Sprintf("%s", sigil.Invalid), "tool", fmt.Sprintf("%s", tool), "err", fmt.Sprintf("%v", err))), false
 	}
 	return nil, true
 }
@@ -374,7 +388,7 @@ func describe(path string, prefix bool) string {
 	if prefix {
 		route += " (and every path under it)"
 	}
-	return "Calls " + route + " on this node's HTTP API. No sigil answers it yet, so what it takes and answers is not stated."
+	return governance.Say("calls-on-this-nodes-http-api-no", "route", route)
 }
 
 // callThrough asks the served API what the tool was asked, as the caller.
@@ -384,11 +398,11 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 		path = in.Path
 	}
 	if !answersOn(op, path) {
-		return refused("%s is not a path %s %s answers", path, op.Method, op.Path)
+		return refused("%s", governance.Say("is-not-a-path-answers", "path", fmt.Sprintf("%s", path), "method", fmt.Sprintf("%s", op.Method), "path2", fmt.Sprintf("%s", op.Path)))
 	}
 	// A route naming a segment answers any path, so the one asked is checked too.
 	if admitted, _ := auth.AdmissionFrom(asked.Context()); namespaced(admitted, path) {
-		return refused("%s is not a path %s %s answers", path, op.Method, op.Path)
+		return refused("%s", governance.Say("is-not-a-path-answers", "path", fmt.Sprintf("%s", path), "method", fmt.Sprintf("%s", op.Method), "path2", fmt.Sprintf("%s", op.Path)))
 	}
 
 	target := path
@@ -408,7 +422,7 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 
 	req, err := http.NewRequestWithContext(ctx, op.Method, target, body)
 	if err != nil {
-		return refused("%s %s could not be asked: %v", op.Method, target, err)
+		return refused("%s", governance.Say("could-not-be-asked-2", "method", fmt.Sprintf("%s", op.Method), "target", fmt.Sprintf("%s", target), "err", fmt.Sprintf("%v", err)))
 	}
 	req.Host = asked.Host
 	req.RemoteAddr = asked.RemoteAddr
@@ -430,7 +444,7 @@ func callThrough(ctx context.Context, served http.Handler, asked *http.Request, 
 	}
 	said := answer.body.String()
 	if status >= http.StatusBadRequest {
-		return refused("%s %s answered %d: %s", op.Method, target, status, strings.TrimSpace(said))
+		return refused("%s", governance.Say("answered-2", "method", fmt.Sprintf("%s", op.Method), "target", fmt.Sprintf("%s", target), "status", fmt.Sprintf("%d", status), "said", fmt.Sprintf("%s", strings.TrimSpace(said))))
 	}
 	if said == "" {
 		said = fmt.Sprintf("%s %s answered %d", op.Method, target, status)

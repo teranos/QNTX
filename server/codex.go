@@ -11,6 +11,7 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 	appcfg "github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/codex"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/comet"
 	"github.com/teranos/QNTX/server/sigil"
@@ -37,7 +38,7 @@ func (s *QNTXServer) codexHarness() *harness {
 		name: "codex", called: "Codex", file: codexSessionFile,
 		named:    func() bool { return named().Named() },
 		absent:   s.thereIsNoCodex,
-		fetching: "codex is still being fetched",
+		fetching: governance.Say("codex-is-still-being-fetched"),
 		spec:     func() agentSpec { return agentSpec{} },
 		part: func(_ context.Context, _ sigil.Sent, agent *rootAgent, _ agentSpec) (aTurn, *protocol.Refusal) {
 			return s.codexPart(named(), agent)
@@ -79,16 +80,16 @@ func (s *QNTXServer) thereIsNoCodex() *protocol.Refusal {
 		return s.thereIsNoNodeAgent()
 	}
 	if !s.deps.cfg.Agent.Root.Codex.Named() {
-		return &protocol.Refusal{Why: sigil.NotFound, Says: "this node's am.toml names no codex for the Node Agent ([agent.root.codex]), so it does not run in codex"}
+		return &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("this-nodes-am-toml-names-no-codex")}
 	}
-	return &protocol.Refusal{Why: sigil.Failed, Says: "this node holds no codex, so the Node Agent does not run in it"}
+	return &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-holds-no-codex-so-the")}
 }
 
 // codexPart is codex's part of one turn of the Node Agent: its own CODEX_HOME,
 // naming the node's gateway and the agent's ground, and its own thread.
 func (s *QNTXServer) codexPart(named appcfg.CodexConfig, agent *rootAgent) (aTurn, *protocol.Refusal) {
 	if s.reachOf(agent) == "" {
-		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: "this node knows no URL of its own, where codex reaches its gateway"}
+		return aTurn{}, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-knows-no-url-of-its")}
 	}
 	var binary string
 	// Codex names a key for the gateway, and is handed the agent's DID, which is
@@ -99,10 +100,10 @@ func (s *QNTXServer) codexPart(named appcfg.CodexConfig, agent *rootAgent) (aTur
 		ready: func(ctx context.Context, _ string, kept bool) (bool, *protocol.Refusal) {
 			var err error
 			if binary, err = s.harnessHeldBy("codex").Path(ctx); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: "this node has no codex to run: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("this-node-has-no-codex-to-run", "error", err.Error())}
 			}
 			if err := comet.Under(agent.home); err != nil {
-				return false, &protocol.Refusal{Why: sigil.Failed, Says: agent.called + " is said nothing until it runs under ground: " + err.Error()}
+				return false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("is-said-nothing-until-it-runs-under", "called", agent.called, "error", err.Error())}
 			}
 			if err := comet.AgentCodexConfig(agent.home, codexGateway(s.reachOf(agent), named.Gateway)); err != nil {
 				return false, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
@@ -121,6 +122,7 @@ func (s *QNTXServer) codexPart(named appcfg.CodexConfig, agent *rootAgent) (aTur
 				Binary: binary, Home: agent.home, Session: thread, Says: t.says,
 				Model: named.Model, Sandbox: named.Sandbox, APIKey: key, TrustHooks: true, Env: t.env,
 			}
+			t.governs(governing{told: said.System, limits: [][2]string{{"sandbox", said.Sandbox}, {"model", said.Model}}})
 			answer, err := said.Run(s.ctx, func(e codex.Event) { t.write(t.writes.rowsOfCodex(e, &last, t.now())) })
 			if err != nil {
 				t.write(t.writes.codexFailed(err.Error(), t.now()))

@@ -187,6 +187,38 @@ impl FfiResult for AskedResultC {
     }
 }
 
+/// 「[Opus 5.6] Parquet files by path, as a JSON array of strings.」
+#[repr(C)]
+pub struct FilesResultC {
+    pub success: bool,
+    pub error_msg: *mut c_char,
+    pub files_json: *mut c_char,
+}
+
+impl FilesResultC {
+    fn ok(files: &[String], call: &'static str) -> Self {
+        match serde_json::to_string(files) {
+            Ok(json) => Self {
+                success: true,
+                error_msg: ptr::null_mut(),
+                files_json: cstring_new_or_empty(&json),
+            },
+            Err(e) => Self::error(e.crosses(call)),
+        }
+    }
+}
+
+impl FfiResult for FilesResultC {
+    const ERROR_FALLBACK: &'static str = "error message contains null";
+    fn error_fields(error_msg: *mut c_char) -> Self {
+        Self {
+            success: false,
+            error_msg,
+            files_json: ptr::null_mut(),
+        }
+    }
+}
+
 // ============================================================================
 // Store lifecycle
 // ============================================================================
@@ -655,6 +687,60 @@ pub extern "C" fn duckdb_storage_file_count(store: *const DuckdbStore) -> CountR
             Ok(files) => CountResultC::ok(files),
             Err(e) => CountResultC::error(e.crosses("duckdb_storage_file_count")),
         }
+    })
+}
+
+/// 「[Opus 5.6] The Parquet files the namespace holds, by path. Against S3, one listing.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_storage_files(store: *const DuckdbStore) -> FilesResultC {
+    qntx_ffi_common::guarded_result("duckdb_storage_files", || {
+        if store.is_null() {
+            return FilesResultC::error("null store pointer");
+        }
+        let store = unsafe { &*store };
+        match store.files() {
+            Ok(files) => FilesResultC::ok(&files, "duckdb_storage_files"),
+            Err(e) => FilesResultC::error(e.crosses("duckdb_storage_files")),
+        }
+    })
+}
+
+/// 「[Opus 5.6] The files the landing file holds every row of (DuckdbStore::held_files).」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_storage_held_files(store: *const DuckdbStore) -> FilesResultC {
+    qntx_ffi_common::guarded_result("duckdb_storage_held_files", || {
+        if store.is_null() {
+            return FilesResultC::error("null store pointer");
+        }
+        let store = unsafe { &*store };
+        FilesResultC::ok(&store.held_files(), "duckdb_storage_held_files")
+    })
+}
+
+/// 「[Opus 5.6] Says which files the landing file holds every row of, as a JSON array of paths.」
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn duckdb_storage_hold_files(
+    store: *const DuckdbStore,
+    files_json: *const c_char,
+) -> StorageResultC {
+    qntx_ffi_common::guarded_result("duckdb_storage_hold_files", || {
+        if store.is_null() {
+            return StorageResultC::error("null store pointer");
+        }
+        let json_str = match unsafe { cstr_to_str(files_json) } {
+            Ok(s) => s,
+            Err(e) => return StorageResultC::error(e),
+        };
+        let files: Vec<String> = match serde_json::from_str(json_str) {
+            Ok(files) => files,
+            Err(e) => return StorageResultC::error(e.crosses("duckdb_storage_hold_files")),
+        };
+        let store = unsafe { &*store };
+        store.hold_files(files);
+        StorageResultC::ok()
     })
 }
 
@@ -2293,6 +2379,18 @@ pub extern "C" fn duckdb_merged_result_free(result: MergedResultC) {
         "duckdb_merged_result_free",
         || {
             unsafe { free_cstring(result.error_msg) };
+        },
+        |_| (),
+    )
+}
+
+#[no_mangle]
+pub extern "C" fn duckdb_files_result_free(result: FilesResultC) {
+    qntx_ffi_common::guarded(
+        "duckdb_files_result_free",
+        || {
+            unsafe { free_cstring(result.error_msg) };
+            unsafe { free_cstring(result.files_json) };
         },
         |_| (),
     )

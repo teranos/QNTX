@@ -18,6 +18,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/a2aproject/a2a-go/v2/errordetails"
 	"github.com/google/uuid"
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
@@ -238,16 +239,16 @@ func (h tenantIn03) GetExtendedAgentCard(ctx context.Context, req *a2asdk.GetExt
 	in03.Signatures = nil
 	raw, err := a2av0.NewStaticAgentCardProducer(&in03).(a2asrv.AgentCardJSONProducer).CardJSON(ctx)
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the card was not written in 0.3: "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-card-was-not-written-in-0", "error", err.Error()))
 	}
 	signers, err := h.s.cardSigners(ctx)
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the card was not signed: "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-card-was-not-signed", "error", err.Error()))
 	}
 	for _, signer := range signers {
 		sig, err := signer.Sign(ctx, raw)
 		if err != nil {
-			return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the card was not signed: "+err.Error())
+			return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-card-was-not-signed", "error", err.Error()))
 		}
 		in03.Signatures = append(in03.Signatures, *sig)
 	}
@@ -460,22 +461,22 @@ var _ a2asrv.CallInterceptor = a2aGate{}
 func (g a2aGate) Before(ctx context.Context, callCtx *a2asrv.CallContext, req *a2asrv.Request) (context.Context, any, error) {
 	exchange, held := a2aExchangeFrom(ctx)
 	if !held {
-		return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, "an A2A call reached the node through no exchange")
+		return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("an-a2a-call-reached-the-node-through"))
 	}
 	exchange.operation = callCtx.Method()
 	r, tenant := exchange.request, callCtx.Tenant()
 	// "Implement limits on message size" (§13.4): an agent at a tenant takes less than the Node Agent.
 	if tenant != "" && exchange.read > tenantBodyMost {
-		return ctx, nil, a2aRefusal(a2asdk.ErrInvalidRequest, "the request body is more than the "+strconv.Itoa(tenantBodyMost)+" bytes an agent at a tenant takes")
+		return ctx, nil, a2aRefusal(a2asdk.ErrInvalidRequest, governance.Say("the-request-body-is-more-than-the", "tenant-body-most", strconv.Itoa(tenantBodyMost)))
 	}
 	// A tenant no agent is served at is a resource that does not exist (§3.3.2).
 	if tenant != "" {
 		served, err := g.s.a2aServed(r, tenant)
 		if err != nil {
-			return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, "whether an agent is served at tenant "+tenant+" was not answered: "+err.Error())
+			return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("whether-an-agent-is-served-at-tenant", "tenant", tenant, "error", err.Error()))
 		}
 		if !served {
-			return ctx, nil, a2aRefusal(a2asdk.ErrTaskNotFound, "no agent is served at tenant "+tenant+g.s.nearSaid(tenant))
+			return ctx, nil, a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("no-agent-is-served-at-tenant", "tenant", tenant, "tenant2", g.s.nearSaid(tenant)))
 		}
 	}
 	// The card is the caller's, and needs no agent to give it.
@@ -485,7 +486,7 @@ func (g a2aGate) Before(ctx context.Context, callCtx *a2asrv.CallContext, req *a
 	// A peer's agent is the peer's: the node hands over its card, and the rest
 	// is asked of the peer.
 	if tenant != "" && slices.ContainsFunc(g.s.peers(), serving(tenant)) {
-		return ctx, nil, a2aRefusal(a2asdk.ErrUnsupportedOperation, exchange.operation+" is asked of the peer that serves "+tenant)
+		return ctx, nil, a2aRefusal(a2asdk.ErrUnsupportedOperation, governance.Say("is-asked-of-the-peer-that-serves", "operation", exchange.operation, "tenant", tenant))
 	}
 	ta, err := g.s.taskAgentAt(r, tenant)
 	if err != nil {
@@ -500,7 +501,7 @@ func (g a2aGate) Before(ctx context.Context, callCtx *a2asrv.CallContext, req *a
 	}
 	enforcer, err := a2asrv.NewAgentCardEnforcer(card.sdk())
 	if err != nil {
-		return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, "the card of "+ta.called+" is not one a2a-go enforces: "+err.Error())
+		return ctx, nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("the-card-of-is-not-one-a2a", "called", ta.called, "error", err.Error()))
 	}
 	if ctx, _, err = enforcer.Before(ctx, callCtx, req); err != nil {
 		return ctx, nil, err
@@ -548,14 +549,14 @@ func (s *QNTXServer) messageTaken(ta taskAgent, sent *a2asdk.SendMessageRequest)
 		return nil
 	}
 	if m.Role != a2asdk.MessageRoleUser {
-		return a2aRefusal(a2asdk.ErrInvalidParams, "a message sent to "+ta.called+" is the user's, and this one's role is "+string(m.Role))
+		return a2aRefusal(a2asdk.ErrInvalidParams, governance.Say("a-message-sent-to-is-the-users", "called", ta.called, "role", string(m.Role)))
 	}
 	// "acceptedOutputModes": what the client takes, of what the agent gives.
 	if config := sent.Config; ta.named && config != nil && len(config.AcceptedOutputModes) > 0 && !slices.ContainsFunc(config.AcceptedOutputModes, isTextPlain) {
-		return a2aRefusal(a2asdk.ErrUnsupportedContentType, ta.called+" is told in "+textPlain+", which acceptedOutputModes "+strings.Join(config.AcceptedOutputModes, ", ")+" does not take")
+		return a2aRefusal(a2asdk.ErrUnsupportedContentType, governance.Say("is-told-in-which-acceptedoutputmodes-does-not", "called", ta.called, "text-plain", textPlain, "accepted-output-modes", strings.Join(config.AcceptedOutputModes, ", ")))
 	}
 	if config := sent.Config; !ta.named && config != nil && len(config.AcceptedOutputModes) > 0 && !slices.ContainsFunc(config.AcceptedOutputModes, isTurnMode) {
-		return a2aRefusal(a2asdk.ErrUnsupportedContentType, ta.called+" gives "+strings.Join(turnModes, ", ")+", none of which acceptedOutputModes "+strings.Join(config.AcceptedOutputModes, ", ")+" takes")
+		return a2aRefusal(a2asdk.ErrUnsupportedContentType, governance.Say("gives-none-of-which-acceptedoutputmodes-takes", "called", ta.called, "turn-modes", strings.Join(turnModes, ", "), "accepted-output-modes", strings.Join(config.AcceptedOutputModes, ", ")))
 	}
 	// A turn takes nothing more once it is said: a message naming a task is
 	// one no task here accepts (§3.1.1, §3.4.2).
@@ -565,9 +566,9 @@ func (s *QNTXServer) messageTaken(ta taskAgent, sent *a2asdk.SendMessageRequest)
 			return err
 		}
 		if !held {
-			return a2aRefusal(a2asdk.ErrTaskNotFound, "task "+string(m.TaskID)+" is no task of "+ta.called)
+			return a2aRefusal(a2asdk.ErrTaskNotFound, governance.Say("task-is-no-task-of", "task-id", string(m.TaskID), "called", ta.called))
 		}
-		return a2aRefusal(a2asdk.ErrUnsupportedOperation, "task "+string(task.ID)+" is "+string(task.Status.State)+": a task of "+ta.called+" is one turn, which takes nothing more once it is said")
+		return a2aRefusal(a2asdk.ErrUnsupportedOperation, governance.Say("task-is-a-task-of-is-one", "id", string(task.ID), "state", string(task.Status.State), "called", ta.called))
 	}
 	session, err := s.contextOf(ta, m.ContextID)
 	if err != nil {
@@ -628,7 +629,7 @@ func (s *QNTXServer) a2aServed(r *http.Request, tenant string) (bool, error) {
 func (s *QNTXServer) a2aExtendedCardOf(ctx context.Context, req *a2asdk.GetExtendedAgentCardRequest) (*a2asdk.AgentCard, error) {
 	exchange, held := a2aExchangeFrom(ctx)
 	if !held {
-		return nil, a2aRefusal(a2asdk.ErrInternalError, "an A2A call reached the node through no exchange")
+		return nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("an-a2a-call-reached-the-node-through"))
 	}
 	r, tenant := exchange.request, req.Tenant
 	if peer := slices.IndexFunc(s.peers(), serving(tenant)); tenant != "" && peer >= 0 {
@@ -640,7 +641,7 @@ func (s *QNTXServer) a2aExtendedCardOf(ctx context.Context, req *a2asdk.GetExten
 	}
 	signed, err := s.signedCard(ctx, card.sdk())
 	if err != nil {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the card was not signed: "+err.Error())
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-card-was-not-signed", "error", err.Error()))
 	}
 	return signed, nil
 }
@@ -663,7 +664,7 @@ func (s *QNTXServer) a2aCardAt(r *http.Request, tenant string) (agentCard, error
 		// The Node Agent's card, at its name: given to a caller the node admitted (§13.3).
 		admission, admitted := auth.AdmissionFrom(r.Context())
 		if !admitted {
-			return agentCard{}, a2aRefusal(a2asdk.ErrUnauthenticated, "the extended agent card is given to a caller the node admitted, and this one came through no gate")
+			return agentCard{}, a2aRefusal(a2asdk.ErrUnauthenticated, governance.Say("the-extended-agent-card-is-given-to"))
 		}
 		card = s.a2aCardOf(r, admission, admitted)
 		card.Name, card.Tenant = tenant, tenant
@@ -689,7 +690,7 @@ func (s *QNTXServer) a2aCardAt(r *http.Request, tenant string) (agentCard, error
 		// "MUST require authentication" (§13.3).
 		admission, admitted := auth.AdmissionFrom(r.Context())
 		if !admitted {
-			return agentCard{}, a2aRefusal(a2asdk.ErrUnauthenticated, "the extended agent card is given to a caller the node admitted, and this one came through no gate")
+			return agentCard{}, a2aRefusal(a2asdk.ErrUnauthenticated, governance.Say("the-extended-agent-card-is-given-to"))
 		}
 		card = s.a2aCardOf(r, admission, admitted)
 	}
@@ -700,7 +701,7 @@ func (s *QNTXServer) a2aCardAt(r *http.Request, tenant string) (agentCard, error
 func sayIn(signum *protocol.Signum, agent string) (*protocol.Sigil, error) {
 	at := slices.IndexFunc(signum.GetSigils(), func(held *protocol.Sigil) bool { return held.GetName() == "say" })
 	if at < 0 {
-		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the "+signum.GetName()+" signum has no say to describe "+agent+" by")
+		return nil, a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-signum-has-no-say-to-describe", "signum", signum.GetName(), "agent", agent))
 	}
 	return signum.GetSigils()[at], nil
 }
@@ -710,7 +711,7 @@ func sayIn(signum *protocol.Signum, agent string) (*protocol.Sigil, error) {
 func (s *QNTXServer) namespaceAgentModel(namespace string) (string, error) {
 	line, set, err := s.agentLineOf(namespace)
 	if err != nil {
-		return "", a2aRefusal(a2asdk.ErrInvalidAgentResponse, "the agent of "+namespace+" was not read: "+err.Error())
+		return "", a2aRefusal(a2asdk.ErrInvalidAgentResponse, governance.Say("the-agent-of-was-not-read", "namespace", namespace, "error", err.Error()))
 	}
 	if set {
 		return line.spec.Model, nil
@@ -720,7 +721,7 @@ func (s *QNTXServer) namespaceAgentModel(namespace string) (string, error) {
 		return "", a2aRefusal(a2asdk.ErrInvalidAgentResponse, err.Error())
 	}
 	if !codexSet {
-		return "", a2aRefusal(a2asdk.ErrExtendedCardNotConfigured, namespace+" opted into no agent")
+		return "", a2aRefusal(a2asdk.ErrExtendedCardNotConfigured, governance.Say("opted-into-no-agent", "namespace", namespace))
 	}
 	model, err := oneText(row.Attributes, "model", agentLineSubject, row.ID, namespace)
 	if err != nil {
