@@ -921,7 +921,9 @@ mod tests {
 
             assert_eq!(held(&dir, "pond"), Vec::<String>::new());
             assert_eq!(held(&dir, DEFAULT), vec!["1-a.parquet", "2-b.parquet"]);
-            let landed = dir.path().join("default/attestations/1-a.parquet");
+            let landed = dir
+                .path()
+                .join(format!("{DEFAULT}/attestations/1-a.parquet"));
             assert_eq!(std::fs::read(landed).expect("read"), b"first");
         }
 
@@ -937,7 +939,7 @@ mod tests {
             store.drain("pond", DEFAULT).expect("drain");
 
             assert!(watchers.join("ax-1.json").exists());
-            assert!(!dir.path().join("default/watchers").exists());
+            assert!(!dir.path().join(format!("{DEFAULT}/watchers")).exists());
         }
 
         // Turning it off is reversible and comes first.
