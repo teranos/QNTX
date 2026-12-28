@@ -51,6 +51,8 @@ func appHoldingServer(t *testing.T, contents string) (*QNTXServer, *[]askedOfGit
 			refuse(http.StatusUnauthorized, "Bad credentials")
 		case r.Method+" "+r.URL.Path == "GET /repos/teranos/QNTX/installation":
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 7, "app_slug": "the-app"})
+		case r.Method+" "+r.URL.Path == "GET /app/installations":
+			_ = json.NewEncoder(w).Encode([]map[string]any{{"id": 7, "app_slug": "the-app"}})
 		case r.Method+" "+r.URL.Path == "POST /app/installations/7/access_tokens":
 			w.WriteHeader(http.StatusCreated)
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -126,7 +128,18 @@ func TestNoGitCredentialWhereTheAppIsNotInstalled(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, status)
 	assert.Contains(t, said["error"], "elsewhere/thing")
 	assert.Contains(t, said["error"], "Not Found")
-	assert.Len(t, *asked, 1, "a token was asked for where no installation was found")
+	// Whether it was renamed is asked of each installation, as that
+	// installation; none of them knows it, so nothing is handed to git.
+	routes := []string{}
+	for _, a := range *asked {
+		routes = append(routes, a.Route)
+	}
+	assert.Equal(t, []string{
+		"GET /repos/elsewhere/thing/installation",
+		"GET /app/installations",
+		"POST /app/installations/7/access_tokens",
+		"GET /repos/elsewhere/thing",
+	}, routes)
 }
 
 // A node that holds no App's key mints nothing, and says which key is missing.
