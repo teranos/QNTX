@@ -29,6 +29,9 @@ const nodeNamed = "qntx.pbt"
 // 「[Opus 5.6, Fable 5.2] sandsKept is how many commits of ground keep their sand: an agent stands on an older one until its next turn.」
 const sandsKept = 5
 
+// 「[Opus 5.6] takenFrom is the file beside the controls taken that says which repository they came from.」
+const takenFrom = ".taken-from"
+
 // 「[Opus 5.6, Fable 5.2] nodeControlsDir is where the node keeps the pbt it took last.」
 func nodeControlsDir() (string, error) {
 	home, err := os.UserHomeDir()
@@ -40,18 +43,29 @@ func nodeControlsDir() (string, error) {
 
 // 「[Opus 5.6, Fable 5.2] nodeControls is each pbt the node took last, by the name it lands under in ground's controls/local;」
 // 「[Opus 5.6, Fable 5.2] taken is whether it took any repository's yet.」
-func nodeControls() (sand map[string]string, taken bool, err error) {
+// 「[Opus 5.6] whose is the repository they came from, which is not the one the node names now where that one」
+// 「[Opus 5.6] did not come; none where they were taken before a node kept it.」
+func nodeControls() (sand, whose map[string]string, taken bool, err error) {
 	dir, err := nodeControlsDir()
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	controlsHeld.RLock()
 	defer controlsHeld.RUnlock()
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		return map[string]string{}, false, nil
+		return map[string]string{}, nil, false, nil
 	}
-	sand, err = controlsIn(dir)
-	return sand, true, err
+	if sand, err = controlsIn(dir); err != nil {
+		return nil, nil, true, err
+	}
+	from, err := os.ReadFile(filepath.Join(dir, takenFrom))
+	if os.IsNotExist(err) {
+		return sand, nil, true, nil
+	}
+	if err != nil {
+		return nil, nil, true, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
+	}
+	return sand, map[string]string{ofNode: string(from)}, true, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
@@ -118,6 +132,9 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	if err := os.MkdirAll(taken, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", taken)
 	}
+	if err := os.WriteFile(filepath.Join(taken, takenFrom), []byte(b.controlsRepo()), 0o644); err != nil {
+		return errors.Wrapf(err, "that the controls in %s are of %s was not written beside them", taken, b.Controls)
+	}
 	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", filepath.Dir(kept))
 	}
@@ -158,7 +175,7 @@ func (b Builder) NodeSandStands(home string) error {
 }
 
 func (b Builder) nodeSandStands(commit string) error {
-	sand, taken, err := nodeControls()
+	sand, _, taken, err := nodeControls()
 	if err != nil {
 		return err
 	}
@@ -196,7 +213,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	if !b.named() {
 		return nil
 	}
-	if _, taken, err := nodeControls(); err != nil {
+	if _, _, taken, err := nodeControls(); err != nil {
 		return err
 	} else if !taken {
 		if err := b.TakeControls(ctx); err != nil {
@@ -206,7 +223,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	if b.nodeSandStands(commit) == nil {
 		return nil
 	}
-	sand, _, err := nodeControls()
+	sand, whose, _, err := nodeControls()
 	if err != nil {
 		return err
 	}
@@ -215,7 +232,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 	if nodeSandFailed.of == of && nodeSandFailed.tries >= agentBuildTries {
 		return nodeSandFailed.err
 	}
-	if err := b.buildNodeSand(ctx, builds, commit, ground, digest, sand); err != nil {
+	if err := b.buildNodeSand(ctx, builds, commit, ground, digest, sand, whose); err != nil {
 		if nodeSandFailed.of != of {
 			nodeSandFailed.of, nodeSandFailed.tries = of, 0
 		}
@@ -245,7 +262,7 @@ func (b Builder) BuildNodeSand(ctx context.Context) error {
 	return b.nodeSand(ctx, builds, on, ground)
 }
 
-func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, ground Source, digest string, sand map[string]string) error {
+func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, ground Source, digest string, sand, whose map[string]string) error {
 	native, err := Native()
 	if err != nil {
 		return err
@@ -261,7 +278,7 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agents' controls in", work)
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, map[string]string{ofNode: b.controlsRepo()}, "agents:"+b.controlsRepo())
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, whose, "agents:"+b.controlsRepo())
 	if err != nil {
 		return err
 	}
@@ -359,7 +376,7 @@ func (b Builder) TurnSand(home string) (string, error) {
 	if keptBy(own) == home {
 		return own, nil
 	}
-	sand, taken, err := nodeControls()
+	sand, _, taken, err := nodeControls()
 	if err != nil {
 		return "", err
 	}

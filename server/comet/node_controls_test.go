@@ -244,3 +244,27 @@ func TestASandSaysWhoseEachPbtIs(t *testing.T) {
 	assert.Equal(t, "grove- sbvh-nl/grove\nnode- abcd-nl/q\n", origins("comet-agent-"+filepath.Base(home)))
 	assert.Equal(t, "node- abcd-nl/q\n", origins("comet-agents-controls"))
 }
+
+// 「[Opus 5.6] A node told of another repository whose controls do not come keeps the ones it has, and they」
+// 「[Opus 5.6] are still the first one's: a sand never says a pbt is of a repository it did not come from.」
+func TestControlsKeptWhenAnotherRepositoryDoesNotComeAreStillTheFirsts(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	ctx := context.Background()
+	home := t.TempDir()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	require.NoError(t, builder.TakeControls(ctx))
+
+	builder.Controls = Source{Owner: "abcd-nl", Repo: "other"}
+	node.source, node.gitHub = builder.Controls, errors.New("GitHub answered 503")
+	require.Error(t, builder.TakeControls(ctx))
+	require.NoError(t, builder.BuildAgent(ctx, home, doorOfOne))
+
+	for work, want := range map[string]string{
+		"comet-agents-controls":              "node- abcd-nl/q\n",
+		"comet-agent-" + filepath.Base(home): "grove- sbvh-nl/grove\nnode- abcd-nl/q\n",
+	} {
+		said, err := os.ReadFile(filepath.Join(node.builds, work, "ground", "controls", "local", ".origins"))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(said), work)
+	}
+}

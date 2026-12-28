@@ -34,30 +34,40 @@ func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-n
 // AgentSand is the agent's sand besides ground's own controls: its declaration, and each pbt of its
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
 func AgentSand(home, url string) (map[string]string, error) {
-	sand := map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
+	sand, _, err := agentSand(home, url)
+	return sand, err
+}
+
+// 「[Opus 5.6] agentSand is AgentSand, and the repository its pbt are of, by what their names begin with.」
+func agentSand(home, url string) (sand, whose map[string]string, err error) {
+	sand = map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
 	controls := filepath.Join(AgentGrove(home), "controls")
 	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
 	if err != nil {
-		return nil, errors.Wrapf(err, "the controls of the agent's grove checkout in %s were not listed", controls)
+		return nil, nil, errors.Wrapf(err, "the controls of the agent's grove checkout in %s were not listed", controls)
 	}
 	for _, path := range found {
 		pbt, err := os.ReadFile(path)
 		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
+			return nil, nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
 		}
 		sand[ofGrove+filepath.Base(path)] = string(pbt)
 	}
+	whose = map[string]string{ofGrove: "sbvh-nl/grove"}
 	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
 	if len(sand) > 1 {
-		node, _, err := nodeControls()
+		node, nodes, _, err := nodeControls()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		for begins, repo := range nodes {
+			whose[begins] = repo
 		}
 		for name, pbt := range node {
 			sand[name] = pbt
 		}
 	}
-	return sand, nil
+	return sand, whose, nil
 }
 
 // AgentLocalSand is where the agent's ground holds a local sand: under the HOME its turn carries,
@@ -119,7 +129,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := b.nodeSand(ctx, builds, on, ground); err != nil {
 		return err
 	}
-	sand, err := AgentSand(home, url)
+	sand, whose, err := agentSand(home, url)
 	if err != nil {
 		return err
 	}
@@ -152,10 +162,6 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
-	}
-	whose := map[string]string{ofGrove: "sbvh-nl/grove"}
-	if b.named() {
-		whose[ofNode] = b.controlsRepo()
 	}
 	src, env, err := b.prepareFrom(ctx, ground, work, sand, whose, "agent:"+filepath.Base(home))
 	if err != nil {
