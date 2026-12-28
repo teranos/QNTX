@@ -493,8 +493,8 @@ func (s *QNTXServer) googleKeysToConnect(connect, project string) (map[string]st
 		if ns.Name == auth.NamespaceSystem || (ns.Definition != nil && !ns.Definition.Enabled) {
 			continue
 		}
-		// One whose ns.toml did not read holds no key anybody can read. What is
-		// wrong with it is in the list of namespaces.
+		// 「[Opus 5.6] One whose ns.toml did not read holds no key anybody can read. What is」
+		// 「[Opus 5.6] wrong with it is in the list of namespaces.」
 		if ns.Unread != nil {
 			continue
 		}
