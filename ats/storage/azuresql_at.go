@@ -8,9 +8,9 @@ import (
 
 const azureSQLHosts = ".database.windows.net"
 
-// AzureSQLAt is the server and the database an azure sql record names, as
-// <server>.database.windows.net/<database>. Both go into a connection string,
-// so both are held to letters, digits, - and _.
+// 「[Opus 5.6] AzureSQLAt is the server and the database an azure sql record names, as」
+// 「[Opus 5.6] <server>.database.windows.net/<database>. Both go into a connection string,」
+// 「[Opus 5.6] so both are held to letters, digits, - and _.」
 func AzureSQLAt(named string) (server, database string, err error) {
 	host, database, _ := strings.Cut(named, "/")
 	name, azures := strings.CutSuffix(host, azureSQLHosts)
