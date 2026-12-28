@@ -24,6 +24,7 @@ import (
 	elementstorage "github.com/teranos/QNTX/element/storage"
 	"github.com/teranos/QNTX/internal/config"
 	"github.com/teranos/QNTX/internal/db/rustdriver"
+	"github.com/teranos/QNTX/internal/entra"
 	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/internal/sacred"
@@ -190,6 +191,7 @@ func openParquetDatabase(cfg *config.Config, dbPath string) (*sql.DB, ats.Attest
 		namespaces:  namespaces,
 		location:    location,
 		postgresCA:  cfg.Storage.Postgres.CA,
+		azure:       cfg.Usage.Azure,
 		dbPath:      dbPath,
 		operational: database,
 		defaultDB:   defaultLanding.db,
@@ -220,6 +222,10 @@ type parquetHandles struct {
 	// postgresCA is the certificate a postgres record is verified against,
 	// this node's own: a path on one machine is not written in a namespace.
 	postgresCA string
+	// 「[Opus 5.6] azure names the managed identity this node is at Azure, which Usage reads」
+	// 「[Opus 5.6] the subscription as. proves is how the node says who it is, guarded by mu.」
+	azure  config.UsageAzureConfig
+	proves entra.Proves
 	// google lets the node in at Google, for a firestore record. The server
 	// says how, once there is one.
 	google func(context.Context) (string, error)
@@ -398,11 +404,21 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 		}
 	}
 
-	_, hasSent, err := landing.sent.Read()
+	last, hasSent, err := landing.sent.Read()
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not read its send mark", name))
 	}
-	if hasSent {
+	takenIn := storage.FileMark{Path: path + ".taken-in"}
+	waits, err := waitsForItsRecord(landing, record)
+	if err != nil {
+		return fail(errors.Wrapf(err, "the landing file of %s could not say whether it holds its record", name))
+	}
+	switch {
+	case hasSent && waits:
+		if err := landing.tellsTheSender(last); err != nil {
+			return fail(err)
+		}
+	case hasSent:
 		// "make sure QNTX can boot under a minute"
 		//
 		// 「[Opus 5.6] It compacts nothing: whoever opens a namespace waits for this, and at a start that is」
@@ -417,7 +433,7 @@ func openLanding(dbPath, name string, record record) (*landed, error) {
 	}
 
 	started := time.Now()
-	took, err := storage.TakeIn(landing.RustStore, record, storage.FileMark{Path: path + ".taken-in"})
+	took, err := storage.TakeIn(landing.RustStore, record, takenIn)
 	if err != nil {
 		return fail(errors.Wrapf(err, "the landing file of %s could not take in its record", name))
 	}
@@ -551,6 +567,12 @@ func (h *parquetHandles) OpenNamespace(name string, kept storage.NamespaceRecord
 			return nil, err
 		}
 		return h.sendsTo(name, pg)
+	case storage.RecordAzureSQL:
+		azure, err := openAzureSQLRecord(kept.URL, azureNode{tenant: h.azure.Tenant, client: h.azure.Client, proves: h.identityToken}, name)
+		if err != nil {
+			return nil, err
+		}
+		return h.sendsTo(name, azure)
 	case storage.RecordFirestore:
 		fs, err := openFirestoreRecord(kept.Project, name, h.letInAtGoogle)
 		if err != nil {

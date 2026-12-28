@@ -22,13 +22,14 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 
 	am "github.com/teranos/QNTX/internal/config"
+	"github.com/teranos/QNTX/internal/entra"
 	errors "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.6] Where AWS and Azure answer. Vars so a test points them at a stand-in.」
 var (
 	awsBudgets      = "https://budgets.amazonaws.com"
-	azureLogin      = "https://login.microsoftonline.com"
+	azureLogin      = entra.Login
 	azureManagement = "https://management.azure.com"
 	awsSigns        = func(ctx context.Context) (aws.CredentialsProvider, error) {
 		cfg, err := awsconfig.LoadDefaultConfig(ctx)
@@ -37,10 +38,7 @@ var (
 	usageCloudCalls = &http.Client{Timeout: 20 * time.Second}
 )
 
-const (
-	usageCloudsEvery = time.Hour
-	azureAudience    = "api://AzureADTokenExchange"
-)
+const usageCloudsEvery = time.Hour
 
 // 「[Opus 5.6] WatchClouds asks each cloud the config names, at once and then every hour, until the node stops.」
 func (s *Usage) WatchClouds(of am.UsageConfig) {
@@ -318,32 +316,8 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 
 // 「[Opus 5.6] azureToken is the node at Azure: its identity token traded at the tenant that trusts its issuer.」
 func (s *Usage) azureToken(ctx context.Context, of am.UsageAzureConfig) (string, error) {
-	assertion, err := s.node.IdentityToken(azureAudience)
-	if err != nil {
-		return "", err
-	}
-	form := url.Values{
-		"grant_type":            {"client_credentials"},
-		"client_id":             {of.Client},
-		"scope":                 {"https://management.azure.com/.default"},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-		"client_assertion":      {assertion},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, azureLogin+"/"+url.PathEscape(of.Tenant)+"/oauth2/v2.0/token", strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", errors.Wrapf(err, "the node could not ask %s", azureLogin)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	var traded struct {
-		Token string `json:"access_token"`
-	}
-	if err := usageAsk(req, &traded); err != nil {
-		return "", errors.Wrapf(err, "Azure did not trade the identity of %s", s.node.DID())
-	}
-	if traded.Token == "" {
-		return "", errors.Newf("Azure gave no token for %s", s.node.DID())
-	}
-	return traded.Token, nil
+	token, err := entra.Trade(ctx, azureLogin, of.Tenant, of.Client, "https://management.azure.com/.default", s.node.IdentityToken)
+	return token.Value, errors.Wrapf(err, "Azure did not trade the identity of %s", s.node.DID())
 }
 
 // 「[Opus 5.6] usageAsk carries req out and reads its answer into out; what is refused is said as it was answered.」

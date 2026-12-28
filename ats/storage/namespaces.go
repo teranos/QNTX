@@ -18,7 +18,10 @@ type NamespaceDefinition struct {
 type NamespaceRecord struct {
 	Kind RecordKind `json:"kind"`
 	// URL is Postgres's connection string as an ssm:// or env: reference,
-	// never the password itself. Only a postgres record carries one.
+	// 「[Opus 5.6] never the password itself.」
+	//
+	// 「[Opus 5.6] For Azure SQL it is <server>.database.windows.net/<database>, and carries」
+	// 「[Opus 5.6] no secret: the node logs in as itself.」
 	URL string `json:"url,omitempty"`
 	// Project is the Google project whose default database keeps a firestore
 	// record. Only a firestore record carries one.
@@ -38,6 +41,10 @@ const (
 	RecordParquet RecordKind = "parquet"
 	// RecordPostgres is Postgres, at the connection string URL names.
 	RecordPostgres RecordKind = "postgres"
+	// "so these are QNTX namespaces"
+	//
+	// 「[Opus 5.6] RecordAzureSQL is an Azure SQL database, the one URL names.」
+	RecordAzureSQL RecordKind = "azuresql"
 	// "so we want a Firestore Namespace, store and retrieved as attestations"
 	//
 	// RecordFirestore is Firestore, in the project Project names.

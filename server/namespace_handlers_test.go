@@ -395,6 +395,8 @@ func TestANamespaceIsGivenTheStorageAskedFor(t *testing.T) {
 		{sigil.Sent{"name": "pond", "kind": "parquet"}, storage.NamespaceRecord{Kind: storage.RecordParquet}},
 		{sigil.Sent{"name": "pond", "kind": "postgres", "url": "ssm:///q/pond/postgres-url"},
 			storage.NamespaceRecord{Kind: storage.RecordPostgres, URL: "ssm:///q/pond/postgres-url"}},
+		{sigil.Sent{"name": "pond", "kind": "azuresql", "url": "qntx.database.windows.net/pond"},
+			storage.NamespaceRecord{Kind: storage.RecordAzureSQL, URL: "qntx.database.windows.net/pond"}},
 		{sigil.Sent{"name": "pond", "kind": "firestore", "project": "pond-506807"},
 			storage.NamespaceRecord{Kind: storage.RecordFirestore, Project: "pond-506807"}},
 	} {
@@ -453,6 +455,23 @@ func TestAPostgresRecordNamesItsURLByReference(t *testing.T) {
 
 		_, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store",
 			sigil.Sent{"name": "pond", "kind": "postgres", "url": url})
+
+		if refusal.GetParam() != "url" {
+			t.Errorf("%q: refusal = %v, want one naming url", url, refusal)
+		}
+		if fake.given != "" {
+			t.Errorf("%q reached the store", url)
+		}
+	}
+}
+
+func TestAnAzureSQLRecordNamesADatabaseAtAzure(t *testing.T) {
+	for _, url := range []string{"", "pond", "example.com/pond", "qntx.database.windows.net/pond;Password=x"} {
+		fake := &fakeNamespaces{}
+		s := namespaceServer(t, fake)
+
+		_, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store",
+			sigil.Sent{"name": "pond", "kind": "azuresql", "url": url})
 
 		if refusal.GetParam() != "url" {
 			t.Errorf("%q: refusal = %v, want one naming url", url, refusal)

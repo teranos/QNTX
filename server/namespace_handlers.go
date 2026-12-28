@@ -48,7 +48,7 @@ func (s *QNTXServer) namespacesSignum() sigil.Signum {
 					Takes: []*protocol.Param{
 						name,
 						{Name: "kind", Required: true, Says: governance.Say("namespaces-store-kind"), OneOf: []string{
-							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres), string(storage.RecordFirestore),
+							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres), string(storage.RecordAzureSQL), string(storage.RecordFirestore),
 						}},
 						{Name: "url", Says: governance.Say("namespaces-store-url")},
 						{Name: "project", Says: governance.Say("namespaces-store-project")},
@@ -191,8 +191,8 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 	name := sent["name"]
 	kind := storage.RecordKind(sent["kind"])
 	url, named := sent["url"]
-	if named && kind != storage.RecordPostgres {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-postgres-record-names-a-url", "kind", string(kind))}
+	if named && kind != storage.RecordPostgres && kind != storage.RecordAzureSQL {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-record-elsewhere-names-a-url", "kind", string(kind))}
 	}
 	project, named := sent["project"]
 	if named && kind != storage.RecordFirestore {
@@ -209,6 +209,11 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 		}
 		if err := secretref.Validate(url); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: err.Error()}
+		}
+		given.URL = url
+	case storage.RecordAzureSQL:
+		if _, _, err := storage.AzureSQLAt(url); err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("an-azure-sql-record-names-its-database")}
 		}
 		given.URL = url
 	case storage.RecordFirestore:

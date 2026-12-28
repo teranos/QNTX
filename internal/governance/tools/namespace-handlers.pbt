@@ -25,7 +25,7 @@ control {
 
 control {
   name: "namespaces-store"
-  msg: "Give a namespace its storage: sqlite, parquet, postgres or firestore. A namespace begins with none, and is given storage once."
+  msg: "Give a namespace its storage: sqlite, parquet, postgres, azuresql or firestore. A namespace begins with none, and is given storage once."
 }
 
 control {
@@ -35,7 +35,7 @@ control {
 
 control {
   name: "namespaces-store-url"
-  msg: "For postgres, its connection string as an ssm:// or env: reference, never the password itself."
+  msg: "For postgres, its connection string as an ssm:// or env: reference, never the password itself. For azuresql, <server>.database.windows.net/<database>: the node logs in as itself."
 }
 
 control {

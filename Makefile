@@ -1,4 +1,4 @@
-.PHONY: cli web-css test test-suite test-parquet test-postgres test-firestore test-coverage test-verbose clean server dev install proto rust-sqlite ats wasm-tarballs parity says openapi quickdev publish-crates libacp
+.PHONY: cli web-css test test-suite test-parquet test-postgres test-azuresql test-firestore test-coverage test-verbose clean server dev install proto rust-sqlite ats wasm-tarballs parity says openapi quickdev publish-crates libacp
 
 # The frontend is teranos/QNTX-Web. web/ here is the CSS QNTX itself reads (web/README.md).
 QNTX_WEB ?= ../QNTX-Web
@@ -124,6 +124,12 @@ test-postgres: rust-sqlite ## Run postgres backend tests against the pinned Supa
 	@cargo build --release -p ats-postgres --features ffi --lib
 	@scripts/with-postgres.sh result-postgres/bin cargo test -p ats-postgres
 	@scripts/with-postgres.sh result-postgres/bin nix develop .#default --command env LD_LIBRARY_PATH=$(CURDIR)/target/release DYLD_LIBRARY_PATH=$(CURDIR)/target/release go test -tags "rustsqlite,qntxwasm,rustduckdb,rustpostgres" -short ./ats/storage/postgrescgo/... ./cmd/qntx/commands/ ./cmd/parity/
+
+test-azuresql: rust-sqlite ## Run azure sql backend tests against a SQL Server in a container (requires Docker)
+	@nix develop .#default --command cargo build --release -p ats-duckdb --features ffi --lib
+	@cargo build --release -p ats-azuresql --features ffi --lib
+	@scripts/with-sqlserver.sh cargo test -p ats-azuresql
+	@scripts/with-sqlserver.sh nix develop .#default --command env LD_LIBRARY_PATH=$(CURDIR)/target/release DYLD_LIBRARY_PATH=$(CURDIR)/target/release go test -tags "rustsqlite,qntxwasm,rustduckdb,rustazuresql" -short ./ats/storage/azuresqlcgo/... ./cmd/qntx/commands/
 
 # The firestore backend runs against Google's own emulator, one of its own per
 # run (scripts/with-firestore.sh).

@@ -51,6 +51,7 @@ in
         "crates/ats-sqlite/Cargo.toml"
         "crates/ats-duckdb/Cargo.toml"
         "crates/ats-postgres/Cargo.toml"
+        "crates/ats-azuresql/Cargo.toml"
         "crates/ats-etcd/Cargo.toml"
         "crates/ats-firestore/Cargo.toml"
         "crates/ats-wasm/Cargo.toml"
@@ -65,6 +66,11 @@ in
         "internal/db/postgres/migrations/**"
         "cmd/parity/**"
         "scripts/with-postgres.sh"
+        "ats/storage/azuresqlcgo/**"
+        "cmd/qntx/commands/namespace_azuresql*.go"
+        "cmd/qntx/commands/pausing_record.go"
+        "internal/db/azuresql/migrations/**"
+        "scripts/with-sqlserver.sh"
         "ats/storage/firestorecgo/**"
         "cmd/qntx/commands/namespace_firestore.go"
         "cmd/qntx/commands/namespace_firestore_test.go"
@@ -122,7 +128,7 @@ in
         # ats-firestore tests need Google's emulator and run in the job that has it.
         {
           name = "Test Rust libraries";
-          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-etcd --exclude ats-firestore --exclude qntx-reduce-plugin";
+          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude ats-firestore --exclude qntx-reduce-plugin";
         }
 
         {
@@ -248,6 +254,42 @@ in
           name = "Test the Go side and make parity";
           run = ''
             scripts/with-postgres.sh result-postgres/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustpostgres -v -timeout 5m ./ats/storage/postgrescgo/... ./cmd/qntx/commands/ ./cmd/parity/'
+          '';
+        }
+      ];
+    };
+
+    # 「[Opus 5.6] Azure SQL backend, against a SQL Server in a container of its own that」
+    # 「[Opus 5.6] scripts/with-sqlserver.sh starts.」
+    ats-azuresql = {
+      name = "Azure SQL Backend";
+      runs-on = "ubuntu-latest";
+
+      steps = [
+        checkout
+
+        installNix
+
+        cachix
+
+        {
+          name = "Build FFI static libs via Nix and stage them for CGO";
+          run = ''
+            nix build .#ats-ffi --print-build-logs --out-link result-ffi
+            mkdir -p target/release
+            cp result-ffi/lib/libats_* target/release/
+          '';
+        }
+
+        {
+          name = "Test ats-azuresql";
+          run = "scripts/with-sqlserver.sh nix develop --command cargo test --package ats-azuresql";
+        }
+
+        {
+          name = "Test the Go side";
+          run = ''
+            scripts/with-sqlserver.sh nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustazuresql -v -timeout 10m ./ats/storage/azuresqlcgo/... && go test -tags rustduckdb,rustazuresql -v -timeout 10m -run "AzureSQL" ./cmd/qntx/commands/'
           '';
         }
       ];

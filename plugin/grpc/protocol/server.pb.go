@@ -3683,10 +3683,10 @@ func (x *NamespaceDefinition) GetRecord() *NamespaceRecord {
 // Mirrors storage.NamespaceRecord.
 type NamespaceRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// none, sqlite, parquet, postgres or firestore. A namespace begins with none.
+	// 「[Opus 5.6] none, sqlite, parquet, postgres, azuresql or firestore. A namespace begins with none.」
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Postgres's connection string as an ssm:// or env: reference, never the
-	// password itself. Only a postgres record carries one.
+	// 「[Opus 5.6] password itself. For azuresql, <server>.database.windows.net/<database>.」
 	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	// The Google project whose default database keeps a firestore record. Only a
 	// firestore record carries one.

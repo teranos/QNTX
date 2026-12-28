@@ -4,8 +4,13 @@ control {
 }
 
 control {
-  name: "only-a-postgres-record-names-a-url"
-  msg: "only a postgres record names a url, and this is ${kind}"
+  name: "only-a-record-elsewhere-names-a-url"
+  msg: "only a postgres or azuresql record names a url, and this is ${kind}"
+}
+
+control {
+  name: "an-azure-sql-record-names-its-database"
+  msg: "an azuresql record names its database as <server>.database.windows.net/<database>"
 }
 
 control {
