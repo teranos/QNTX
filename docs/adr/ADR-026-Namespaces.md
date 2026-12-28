@@ -79,7 +79,7 @@ The `system` namespace is the node: `node_identity`, the row keyed `'self'`.
 "not all namespaces need to have access to all plugins"
 "not all plugins need to have access to all namespaces"
 
-### A namespace remembers by meaning
+### 「[Fable 5.2] A namespace remembers by meaning」
 
 "Yo, but dont you think we should see it as a QNTX namespace  ?"
 "a namespace remembers by meaning, in Qdrant."
