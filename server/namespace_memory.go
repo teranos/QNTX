@@ -15,35 +15,35 @@ import (
 
 // "a namespace remembers by meaning, in Qdrant."
 //
-// memory is what one namespace remembers by meaning with: its embeddings, the
-// index their vectors are kept in, and what embeds an attestation made there.
+// 「[Fable 5.2] memory is what one namespace remembers by meaning with: its embeddings, the」
+// 「[Fable 5.2] index their vectors are kept in, and what embeds an attestation made there.」
 type memory struct {
 	namespace string
 	store     *storage.EmbeddingStore
 	rich      *storage.RichStore
 	index     *routedIndex
-	// observer embeds what is attested here; nil until an embedding provider
-	// has registered.
+	// 「[Fable 5.2] observer embeds what is attested here; nil until an embedding provider」
+	// 「[Fable 5.2] has registered.」
 	observer *serverembeddings.EmbeddingObserver
 }
 
-// memoryIn is the memory of the namespace named, nil when that namespace has
-// not started one.
+// 「[Fable 5.2] memoryIn is the memory of the namespace named, nil when that namespace has」
+// 「[Fable 5.2] not started one.」
 func (s *QNTXServer) memoryIn(namespace string) *memory {
 	s.memoriesMu.Lock()
 	defer s.memoriesMu.Unlock()
 	return s.memories[namespace]
 }
 
-// allMemories is every started namespace's memory, by namespace.
+// 「[Fable 5.2] allMemories is every started namespace's memory, by namespace.」
 func (s *QNTXServer) allMemories() map[string]*memory {
 	s.memoriesMu.Lock()
 	defer s.memoriesMu.Unlock()
 	return maps.Clone(s.memories)
 }
 
-// memorySubsystem is the step a namespace runs when it starts: what is
-// attested in it is embedded into it, and found by meaning in it.
+// 「[Fable 5.2] memorySubsystem is the step a namespace runs when it starts: what is」
+// 「[Fable 5.2] attested in it is embedded into it, and found by meaning in it.」
 type memorySubsystem struct{}
 
 func (memorySubsystem) Name() string { return "memory" }
@@ -53,15 +53,15 @@ func (memorySubsystem) Start(u *namespaces.Universe) error {
 	if s == nil || u == nil {
 		return nil
 	}
-	// The default's memory is made at boot by the embedding subsystem.
+	// 「[Fable 5.2] The default's memory is made at boot by the embedding subsystem.」
 	if u.Name() == s.held.ServedUniverse().Name() {
 		return nil
 	}
 	return s.rememberIn(u)
 }
 
-// embeddingsFor is the embeddings and attestations of the namespace a request
-// is asked in.
+// 「[Fable 5.2] embeddingsFor is the embeddings and attestations of the namespace a request」
+// 「[Fable 5.2] is asked in.」
 func (s *QNTXServer) embeddingsFor(r *http.Request) (*storage.EmbeddingStore, ats.AttestationStore, error) {
 	admitted, gated := auth.AdmissionFrom(r.Context())
 	u, err := s.universeFor(admitted, gated)
@@ -74,8 +74,8 @@ func (s *QNTXServer) embeddingsFor(r *http.Request) (*storage.EmbeddingStore, at
 	return u.Embeddings(), u.Store(), nil
 }
 
-// rememberIn hands one namespace's embeddings an index named for it, and
-// embeds what is attested there from now on.
+// 「[Fable 5.2] rememberIn hands one namespace's embeddings an index named for it, and」
+// 「[Fable 5.2] embeds what is attested there from now on.」
 func (s *QNTXServer) rememberIn(u *namespaces.Universe) error {
 	name := u.Name()
 	if u.Embeddings() == nil {
@@ -89,8 +89,8 @@ func (s *QNTXServer) rememberIn(u *namespaces.Universe) error {
 	}
 	here.store.SetIndex(here.index)
 
-	// Switched off and on again, a namespace gets a new memory and the
-	// observer before stops hearing it.
+	// 「[Fable 5.2] Switched off and on again, a namespace gets a new memory and the」
+	// 「[Fable 5.2] observer before stops hearing it.」
 	s.memoriesMu.Lock()
 	before := s.memories[name]
 	if s.memories == nil {
@@ -105,20 +105,20 @@ func (s *QNTXServer) rememberIn(u *namespaces.Universe) error {
 	if s.embeddingService != nil {
 		s.embedIn(here)
 	}
-	// What this namespace kept while no index took it is offered to the
-	// provider there is, off the caller's time.
+	// 「[Fable 5.2] What this namespace kept while no index took it is offered to the」
+	// 「[Fable 5.2] provider there is, off the caller's time.」
 	s.indexKeptIn(here)
 	return nil
 }
 
-// embedIn makes what is attested in one namespace be embedded into it, by the
-// embedding provider there is now.
+// 「[Fable 5.2] embedIn makes what is attested in one namespace be embedded into it, by the」
+// 「[Fable 5.2] embedding provider there is now.」
 func (s *QNTXServer) embedIn(here *memory) {
 	if here.observer != nil {
 		storage.UnregisterObserver(here.namespace, here.observer)
 	}
 	served := here.namespace == s.held.ServedUniverse().Name()
-	// Projections are drawn on the default's canvas, from the default's embeddings.
+	// 「[Fable 5.2] Projections are drawn on the default's canvas, from the default's embeddings.」
 	var project func(embeddingID string, embedding []float32)
 	if served {
 		project = s.projectToCanvas
@@ -132,7 +132,7 @@ func (s *QNTXServer) embedIn(here *memory) {
 		project,
 		serverembeddings.ModelNamesFromPaths(appcfg.GetStringSlice("cyrnel.models")),
 	)
-	// The namespace's own watchers match on what was embedded here.
+	// 「[Fable 5.2] The namespace's own watchers match on what was embedded here.」
 	engine := s.engineIn(here.namespace)
 	if served {
 		engine = s.watcherEngine
@@ -155,8 +155,8 @@ func (s *QNTXServer) embedIn(here *memory) {
 	storage.RegisterObserver(here.namespace, observer)
 }
 
-// indexKeptIn offers one namespace's kept embeddings to the vector search
-// provider, off the caller's time.
+// 「[Fable 5.2] indexKeptIn offers one namespace's kept embeddings to the vector search」
+// 「[Fable 5.2] provider, off the caller's time.」
 func (s *QNTXServer) indexKeptIn(here *memory) {
 	if router, _, refused := s.vectorRouter(); refused != nil || router == nil {
 		return
