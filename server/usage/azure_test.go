@@ -146,6 +146,18 @@ func TestOnlyWhatTheCreditDidNotPayCountsTowardsTheMax(t *testing.T) {
 	assert.Empty(t, azurePaid(days, nil))
 }
 
+func TestWhatACreditPaidBeforeItEndedTheNextOneDidNot(t *testing.T) {
+	day := func(said string) time.Time { return at(said + "T00:00:00Z") }
+	ended := azureLot{of: 100, began: day("2026-11-01"), ends: day("2026-12-01")}
+	stands := azureLot{of: 100, began: day("2026-11-15"), ends: day("2027-01-01")}
+	longGone := azureLot{of: 100, began: day("2026-09-01"), ends: day("2026-10-01")}
+
+	lots := azureLotsSince([]azureLot{longGone, ended, stands}, day("2026-12-01"))
+	assert.Equal(t, []azureLot{ended, stands}, lots)
+	assert.Equal(t, 100.0, azurePaid(map[time.Time]float64{day("2026-11-20"): 100, day("2026-12-01"): 100}, lots)[day("2026-12-01")])
+	assert.Empty(t, azureLotsSince([]azureLot{longGone, ended}, day("2026-12-01")))
+}
+
 func TestACreditThatEndedThisMonthPaidItsDaysAllTheSame(t *testing.T) {
 	answers := azureSaying("Off")
 	answers["default"], answers["usageDetails"] = orchardPays, `{"value":[

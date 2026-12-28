@@ -100,6 +100,10 @@ func TestACloudIsDrawnAgainstTheMaxThatWasPressedLast(t *testing.T) {
 			WidgetRow{Used: "$3", Of: "$30", Says: "until 1 Jan", Share: 0.1, Heading: 0.1, Why: "AWS answered 403"}},
 		"why something else was not read is the page's": {Cloud{Currency: "USD", Cost: 3, Limit: 30, Until: month, Why: "no price of a disk"},
 			WidgetRow{Used: "$3", Of: "$30", Says: "until 1 Jan", Share: 0.1, Heading: 0.1}},
+		"days not read are not of a month": {Cloud{Currency: "USD", Until: month, Why: "no such bucket", unsureDays: true, Rate: &Rate{Of: Each{Month: 30}, Took: Each{Month: 3}, Last: Month}},
+			WidgetRow{Used: "$3", Of: "$30", Says: "until 1 Jan", Share: 0.1, Heading: 0.1, Keys: &WidgetKeys{"+$1", "max $30 a month", "\u2212$1"}}},
+		"and are of a week": {Cloud{Currency: "USD", Until: month, Why: "no such bucket", unsureDays: true, Rate: &Rate{Of: Each{Week: 4}, Took: Each{Week: 1}, Last: Week}},
+			WidgetRow{Used: "$1", Of: "$4", Says: "until Mon 01:00", Share: 0.25, Heading: 0.25, Why: "no such bucket", Keys: &WidgetKeys{"+$1", "max $4 a week", "\u2212$1"}}},
 		"one never read says only why": {Cloud{Why: "AWS answered 403", unsure: true}, WidgetRow{Why: "AWS answered 403"}},
 	} {
 		t.Run(says, func(t *testing.T) {
@@ -228,6 +232,23 @@ func TestTheLastDollarOfAnOrganizationStays(t *testing.T) {
 	said, err := s.usageGitHubNow(t.Context(), aThursday)
 	require.NoError(t, err)
 	assert.Empty(t, widgetReads{now: aThursday, zone: time.UTC}.widgetGitHub(said).Keys.Less)
+}
+
+func TestAPressStepsWhatStandsAtGitHubAndNotWhatWasRead(t *testing.T) {
+	gh := newBilled("2026-12-17")
+	s := usageServer(t, gh)
+	require.NoError(t, s.readUsage(t.Context(), gh, aThursday))
+	gh.budgets[1].BudgetAmount = 21
+	refused, err := s.widgetMonth(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Empty(t, refused)
+	assert.EqualValues(t, 22, gh.budgets[1].BudgetAmount)
+
+	gh.budgets[1].BudgetAmount = usageMonthMaxMost
+	refused, err = s.widgetMonth(t.Context(), 1)
+	require.NoError(t, err)
+	assert.Contains(t, refused, "at the most")
+	assert.EqualValues(t, usageMonthMaxMost, gh.budgets[1].BudgetAmount)
 }
 
 func TestACountIsCutAndNotRounded(t *testing.T) {

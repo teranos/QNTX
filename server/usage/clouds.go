@@ -89,7 +89,7 @@ func (s *Usage) readUsageClouds(ctx context.Context, of am.UsageConfig, now time
 			s.cloudsMu.Unlock()
 			if notRead != nil {
 				s.logger.Named("usage").Errorw("What a day and a week cost at AWS was not read for the Usage element", "error", notRead)
-				said.Why = notRead.Error()
+				said.Why, said.unsureDays = notRead.Error(), true
 			}
 		}
 		keep("AWS", said, err)

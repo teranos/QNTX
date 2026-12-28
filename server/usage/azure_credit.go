@@ -46,6 +46,27 @@ type azureLot struct {
 }
 
 // "its coming our of the 200E allowance they give you for a month"
+// 「[Opus 5.6] azureLotsSince is every lot that says who paid what since a day: those that paid then, and those that paid beside」
+// 「[Opus 5.6] one of them before, for what the one paid the other did not.」
+func azureLotsSince(lots []azureLot, since time.Time) []azureLot {
+	for {
+		began := since
+		var kept []azureLot
+		for _, lot := range lots {
+			if lot.ends.After(since) {
+				kept = append(kept, lot)
+				if lot.began.Before(began) {
+					began = lot.began
+				}
+			}
+		}
+		if !began.Before(since) {
+			return kept
+		}
+		since = began
+	}
+}
+
 // 「[Opus 5.6] azurePaid is what of each day's charges the lots paid: each pays from the day it began until it is used up or」
 // 「[Opus 5.6] ends, the one that ends first before the others. days begin no later than the first lot.」
 func azurePaid(days map[time.Time]float64, lots []azureLot) map[time.Time]float64 {
@@ -96,7 +117,7 @@ func (a azureAmount) dollars(of string) (float64, error) {
 }
 
 // 「[Fable 5.2] azureCredit is the credit of the billing profile that pays the subscription, and when it began; none where none stands.」
-// 「[Opus 5.6] The lots are every one that paid since a day, one that ended by now among them.」
+// 「[Opus 5.6] The lots are those of azureLotsSince, one that ended by now among them.」
 func azureCredit(ask func(string, any) error, subscription string, since, now time.Time) (*Credit, time.Time, []azureLot, error) {
 	var billed struct {
 		Properties struct {
@@ -131,9 +152,6 @@ func azureCredit(ask func(string, any) error, subscription string, since, now ti
 	var paying []azureLot
 	for _, lot := range lots.Value {
 		one := lot.Properties
-		if !one.Ends.After(since) {
-			continue
-		}
 		given, err := one.Original.dollars("a credit")
 		if err != nil {
 			return nil, time.Time{}, nil, err
@@ -150,6 +168,7 @@ func azureCredit(ask func(string, any) error, subscription string, since, now ti
 			ends = one.Ends
 		}
 	}
+	paying = azureLotsSince(paying, since)
 	if ends.IsZero() {
 		return nil, time.Time{}, paying, nil
 	}

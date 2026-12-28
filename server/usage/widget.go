@@ -168,7 +168,7 @@ func (r widgetReads) widgetSpent(row *WidgetRow, spent, most, perDay float64, un
 // 「[Opus 5.6] widgetCloud is a cloud against the max that was pressed last, which is the one the page draws too.」
 func (r widgetReads) widgetCloud(name string, cloud Cloud) WidgetRow {
 	row := WidgetRow{Name: name}
-	if cloud.unsure || cloud.Currency == "" {
+	if cloud.unsure || cloud.Currency == "" || (cloud.unsureDays && cloud.Rate != nil && cloud.Rate.Last != Month) {
 		row.Why = cloud.Why
 	}
 	if cloud.Currency == "" {
@@ -388,8 +388,7 @@ func (s *Usage) widgetRate(ctx context.Context, name string, by int) (refused st
 		return "what " + name + " may cost was not read yet", nil
 	}
 	per := cloud.Rate.Last
-	amount := max(0, math.Round((cloud.Rate.Of.of(per)+float64(by))*100)/100)
-	return sets(ctx, "", per, amount)
+	return sets(ctx, "", per, max(0, cloud.Rate.Of.of(per)+float64(by)))
 }
 
 // 「[Opus 5.6] widgetMonth steps the month's max of the organization the row is of, which GitHub keeps.」
@@ -406,9 +405,16 @@ func (s *Usage) widgetMonth(ctx context.Context, by int) (refused string, err er
 	if !billed || owner.Max == nil || *owner.Max <= 0 {
 		return "no organization there has a max", nil
 	}
-	dollars := *owner.Max + float64(by)
-	if dollars < 1 {
-		return "the budget of " + owner.Name + " at GitHub is at its last dollar", nil
-	}
-	return "", s.sayMonthMax(ctx, gh, owner.Name, int64(dollars))
+	err = s.sayMonthMax(ctx, gh, owner.Name, func(stands int64) int64 {
+		switch to := stands + int64(by); {
+		case to < 1:
+			refused = "the budget of " + owner.Name + " at GitHub is at its last dollar"
+		case to > usageMonthMaxMost:
+			refused = "the budget of " + owner.Name + " at GitHub is at the most it is said at here"
+		default:
+			return to
+		}
+		return stands
+	})
+	return refused, err
 }
