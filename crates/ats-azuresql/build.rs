@@ -1,5 +1,5 @@
-// The migration list is generated from internal/db/azuresql/migrations/, as ats-sqlite's
-// is from internal/db/sqlite/migrations/: adding a .sql file is the whole job.
+// 「[Opus 5.6] The migration list is generated from internal/db/azuresql/migrations/, as ats-sqlite's」
+// 「[Opus 5.6] is from internal/db/sqlite/migrations/: adding a .sql file is the whole job.」
 
 use std::fs;
 use std::path::Path;

@@ -336,7 +336,7 @@
           # Build tags: rustsqlite (ADR-013), qntxwasm (wazero WASM module),
           # rustduckdb (ADR-024 parquet backend via ats-duckdb + duckdbcgo).
           # rustpostgres (the postgres backend via ats-postgres + postgrescgo).
-          # rustazuresql (a namespace kept in Azure SQL, via ats-azuresql + azuresqlcgo).
+          # 「[Opus 5.6] rustazuresql (a namespace kept in Azure SQL, via ats-azuresql + azuresqlcgo).」
           # Without rustduckdb, backend = "parquet" in am.toml would validate
           # but the duckdbcgo wrapper wouldn't be compiled in.
           # 「[Opus 5.5] libacp: an ACP harness runs through libACP (internal/acp).」

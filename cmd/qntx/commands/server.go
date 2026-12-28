@@ -171,7 +171,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	srv.SetSpansFile(spans)
 
-	// A record at Azure is logged in to as the node itself.
+	// 「[Opus 5.6] A record at Azure is logged in to as the node itself.」
 	if proving, ok := rustStore.(interface {
 		SetIdentityToken(func(audience string) (string, error))
 	}); ok {

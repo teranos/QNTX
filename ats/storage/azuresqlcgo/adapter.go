@@ -10,10 +10,10 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// ffiAttestation is the JSON shape shared between Go and Rust at the FFI
-// boundary: qntx_proto::Attestation, with int64 timestamps in milliseconds.
-// Identical shape to ats/storage/duckdbcgo/adapter.go, kept per backend as
-// sqlitecgo and duckdbcgo each keep theirs.
+// 「[Opus 5.6] ffiAttestation is the JSON shape shared between Go and Rust at the FFI」
+// 「[Opus 5.6] boundary: qntx_proto::Attestation, with int64 timestamps in milliseconds.」
+// 「[Opus 5.6] Identical shape to ats/storage/duckdbcgo/adapter.go, kept per backend as」
+// 「[Opus 5.6] sqlitecgo and duckdbcgo each keep theirs.」
 type ffiAttestation struct {
 	ID         string         `json:"id,omitempty"`
 	Subjects   []string       `json:"subjects,omitempty"`
@@ -64,7 +64,7 @@ func fromRustJSON(jsonBytes []byte) (*types.As, error) {
 	}, nil
 }
 
-// fromRustArray reads a JSON array of attestations.
+// 「[Opus 5.6] fromRustArray reads a JSON array of attestations.」
 func fromRustArray(body string) ([]*types.As, error) {
 	var raws []json.RawMessage
 	if err := json.Unmarshal([]byte(body), &raws); err != nil {

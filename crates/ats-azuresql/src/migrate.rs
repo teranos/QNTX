@@ -1,18 +1,18 @@
-//! Migration runner for the Azure SQL backend.
+//! 「[Opus 5.6] Migration runner for the Azure SQL backend.」
 //!
-//! Same shape as `ats_postgres::migrate`: the SQL files are embedded at compile
-//! time, each applies once, and the applied versions are recorded in
-//! `schema_migrations`. SQL Server has no search path, so a migration names the
-//! namespace's schema as `{schema}`.
+//! 「[Opus 5.6] Same shape as `ats_postgres::migrate`: the SQL files are embedded at compile」
+//! 「[Opus 5.6] time, each applies once, and the applied versions are recorded in」
+//! 「[Opus 5.6] `schema_migrations`. SQL Server has no search path, so a migration names the」
+//! 「[Opus 5.6] namespace's schema as `{schema}`.」
 
 use crate::error::{AzureSqlError, Result};
 use crate::Connection;
 
 include!(concat!(env!("OUT_DIR"), "/migrations.rs"));
 
-/// Make the namespace's schema and apply every pending migration in it.
+/// 「[Opus 5.6] Make the namespace's schema and apply every pending migration in it.」
 pub async fn migrate(client: &mut Connection, schema: &str) -> Result<()> {
-    // schema() held the name to letters that need no escaping in either quoting.
+    // 「[Opus 5.6] schema() held the name to letters that need no escaping in either quoting.」
     let make =
         format!("IF SCHEMA_ID(PARSENAME(N'{schema}', 1)) IS NULL EXEC(N'CREATE SCHEMA {schema}')");
     client.simple_query(make).await?.into_results().await?;
@@ -58,8 +58,8 @@ async fn apply(
         }
     }
     eprintln!("ats-azuresql: applying migration {version} in {schema}");
-    // A version is the digits a migration's file name begins with. With
-    // XACT_ABORT a statement that fails takes the whole transaction back.
+    // 「[Opus 5.6] A version is the digits a migration's file name begins with. With」
+    // 「[Opus 5.6] XACT_ABORT a statement that fails takes the whole transaction back.」
     client
         .simple_query(format!(
             "SET XACT_ABORT ON; BEGIN TRANSACTION; {} INSERT INTO {schema}.schema_migrations (version) VALUES (N'{version}'); COMMIT TRANSACTION;",

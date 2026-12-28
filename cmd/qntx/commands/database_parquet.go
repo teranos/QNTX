@@ -222,8 +222,8 @@ type parquetHandles struct {
 	// postgresCA is the certificate a postgres record is verified against,
 	// this node's own: a path on one machine is not written in a namespace.
 	postgresCA string
-	// azure names the managed identity this node is at Azure, which Usage reads
-	// the subscription as. proves is how the node says who it is, guarded by mu.
+	// 「[Opus 5.6] azure names the managed identity this node is at Azure, which Usage reads」
+	// 「[Opus 5.6] the subscription as. proves is how the node says who it is, guarded by mu.」
 	azure  config.UsageAzureConfig
 	proves entra.Proves
 	// google lets the node in at Google, for a firestore record. The server

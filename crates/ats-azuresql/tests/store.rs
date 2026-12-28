@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! The store against the SQL Server QNTX_AZURESQL names, which
-//! scripts/with-sqlserver.sh starts and names. Unset fails rather than skips: a
-//! test that passes without a database says nothing.
+//! 「[Opus 5.6] The store against the SQL Server QNTX_AZURESQL names, which」
+//! 「[Opus 5.6] scripts/with-sqlserver.sh starts and names. Unset fails rather than skips: a」
+//! 「[Opus 5.6] test that passes without a database says nothing.」
 
 use std::collections::HashMap;
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -16,7 +16,7 @@ fn url() -> String {
         .expect("QNTX_AZURESQL names no SQL Server; run under scripts/with-sqlserver.sh")
 }
 
-/// A namespace no other test touches.
+/// 「[Opus 5.6] A namespace no other test touches.」
 fn namespace() -> String {
     static N: AtomicUsize = AtomicUsize::new(0);
     format!(
@@ -56,7 +56,7 @@ fn an_attestation_round_trips() {
     assert_eq!(store.get("AS-2").unwrap(), None);
 }
 
-/// A filter that constrains nothing, asking for every row.
+/// 「[Opus 5.6] A filter that constrains nothing, asking for every row.」
 fn every_row() -> QueryFilter {
     QueryFilter {
         subjects: None,
@@ -151,8 +151,8 @@ fn the_schema_is_what_the_migrations_leave() {
     );
 }
 
-/// The rows a send carries hold what `put` holds, quotes, other scripts and a
-/// missing signature included.
+/// 「[Opus 5.6] The rows a send carries hold what `put` holds, quotes, other scripts and a」
+/// 「[Opus 5.6] missing signature included.」
 #[test]
 fn a_batch_holds_what_was_sent() {
     let store = AzureSqlStore::open(&url(), &namespace()).unwrap();
@@ -180,8 +180,8 @@ fn ids_that_differ_in_case_are_two() {
     assert_eq!(store.count().unwrap(), 2);
 }
 
-/// Opening reaches nothing, and after a call no session is left: an open one
-/// keeps a free database awake and spends its month.
+/// 「[Opus 5.6] Opening reaches nothing, and after a call no session is left: an open one」
+/// 「[Opus 5.6] keeps a free database awake and spends its month.」
 #[test]
 fn no_session_is_held_between_calls() {
     AzureSqlStore::open("Server=tcp:127.0.0.1,1;Database=none", "nowhere").unwrap();
@@ -190,7 +190,7 @@ fn no_session_is_held_between_calls() {
         .write_batch(&[attestation("AS-1", "ALICE", 1000)])
         .unwrap();
     store.count().unwrap();
-    // The server ends a session a moment after its connection closed.
+    // 「[Opus 5.6] The server ends a session a moment after its connection closed.」
     let mut held = store.other_sessions().unwrap();
     for _ in 0..20 {
         if held == 0 {
@@ -202,8 +202,8 @@ fn no_session_is_held_between_calls() {
     assert_eq!(held, 0);
 }
 
-/// A door before the SQL Server that takes the first connection and answers it
-/// nothing, as a database that is waking did, and lets the ones after through.
+/// 「[Opus 5.6] A door before the SQL Server that takes the first connection and answers it」
+/// 「[Opus 5.6] nothing, as a database that is waking did, and lets the ones after through.」
 fn silent_at_first() -> String {
     let (server, rest) = url()
         .split_once(';')
