@@ -2,8 +2,8 @@ package usage
 
 // "i want that but for Net, Net Egress in this case,"
 // 「[Opus 5.6] What goes in and out over the net of a project at Google, a UTC day, as Google itself counts it. Egress」
-// 「[Opus 5.6] has what ROOT says is OK a day: raised for today, or said anew. Hit, ROOT is mailed, and nothing is」
-// 「[Opus 5.6] stopped. Ingress is shown, and has no limit.」
+// 「[Opus 5.6] has what ROOT says is OK a day: raised for today, or said anew. Hit, the project is closed at Google」
+// 「[Opus 5.6] (net_closed.go) and ROOT is mailed. Ingress is shown, and has no limit.」
 
 import (
 	"cmp"
@@ -51,6 +51,9 @@ type netMinute struct {
 type netRead struct {
 	ways map[string][]netMinute
 	why  string
+	// 「[Opus 5.6] closed is that nothing goes out of it, and notHeld why that is not as it should be.」
+	closed  bool
+	notHeld string
 }
 
 // 「[Opus 5.6] NetWay is one way over the net, in bytes: since the UTC day began, and in each of the last hours.」
@@ -65,6 +68,8 @@ type NetOut struct {
 	Cap    int64 `json:"cap"`
 	PerDay int64 `json:"per_day"`
 	Full   bool  `json:"full"`
+	// 「[Opus 5.6] Closed is that Google lets nothing out of it now.」
+	Closed bool `json:"closed"`
 }
 
 // 「[Opus 5.6] Net is a project's traffic, as the element draws it.」
@@ -78,7 +83,7 @@ type Net struct {
 // 「[Opus 5.6] WatchNet asks Google at once and then every netEvery, until the node stops.」
 func (s *Usage) WatchNet(of am.UsageConfig) {
 	for len(of.Google.Net) > 0 {
-		ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+		ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
 		s.readNet(ctx, of.Google.Net, s.usageTime())
 		cancel()
 		select {
@@ -97,15 +102,20 @@ func (s *Usage) readNet(ctx context.Context, projects []string, now time.Time) {
 		if s.net == nil {
 			s.net = map[string]netRead{}
 		}
-		read := netRead{ways: ways}
-		if err != nil {
-			read = netRead{ways: s.net[project].ways, why: err.Error()}
+		read := s.net[project]
+		if read.why = ""; err != nil {
+			read.why = err.Error()
+		} else {
+			read.ways = ways
 		}
 		s.net[project] = read
 		s.netMu.Unlock()
 		if err != nil {
 			s.logger.Named("usage").Errorw("What goes over the net was not read for the Usage element", "project", project, "error", err)
 			continue
+		}
+		if err := s.holdNet(ctx, project, now); err != nil {
+			s.logger.Named("usage").Errorw("A project was not closed, or not opened, at Google", "project", project, "error", err)
 		}
 		if err := s.tellOfNet(ctx, project, now); err != nil {
 			s.logger.Named("usage").Errorw("ROOT was not told of an egress that hit its day", "project", project, "error", err)
@@ -193,7 +203,7 @@ func (s *Usage) netNow(ctx context.Context, project string, now time.Time) (Net,
 	if !asked {
 		return Net{}, false, nil
 	}
-	net := Net{In: netWay(read.ways[netIn], now), Out: NetOut{NetWay: netWay(read.ways[netOut], now), Cap: netPerDay}, RaisedBy: netRaisedBy, Why: read.why}
+	net := Net{In: netWay(read.ways[netIn], now), Out: NetOut{NetWay: netWay(read.ways[netOut], now), Cap: netPerDay, Closed: read.closed}, RaisedBy: netRaisedBy, Why: cmp.Or(read.notHeld, read.why)}
 	var said sql.NullInt64
 	var raised int64
 	if err := s.nodeDB.QueryRowContext(ctx, `SELECT (SELECT per_day FROM usage_net_said WHERE project = ?),
@@ -226,8 +236,12 @@ func (s *Usage) tellOfNet(ctx context.Context, project string, now time.Time) er
 		return nil
 	}
 	mb := func(bytes int64) string { return fmt.Sprintf("%.0f MB", float64(bytes)/1e6) }
+	stands := "Google lets nothing out of it until you raise it, or until midnight UTC."
+	if !net.Out.Closed {
+		stands = "It is NOT stopped: " + net.Why
+	}
 	if err := s.node.Tell(ctx, fmt.Sprintf("%s sent %s today", project, mb(net.Out.Today)),
-		fmt.Sprintf("You said %s a day is OK. Nothing is stopped.\n\nIn Usage, under Google, Net Out of %s is where you raise it.", mb(net.Out.PerDay), project)); err != nil {
+		fmt.Sprintf("You said %s a day is OK. %s\n\nIn Usage, under Google, Net Out of %s is where you raise it.", mb(net.Out.PerDay), stands, project)); err != nil {
 		return err
 	}
 	_, err = s.nodeDB.ExecContext(ctx, `INSERT INTO usage_net_told (project, day, per_day, at) VALUES (?, ?, ?, ?)
@@ -287,6 +301,10 @@ func (s *Usage) HandleNet(w http.ResponseWriter, r *http.Request) {
 	err := s.keepNetPress(ctx, asked.Project, asked.PerDay, now)
 	if err != nil {
 		s.node.Failed(w, err, governance.Say("the-press-on-net-out-was-not", "project", asked.Project), http.StatusInternalServerError)
+		return
+	}
+	if err := s.holdNet(ctx, asked.Project, now); err != nil {
+		s.node.Failed(w, err, governance.Say("the-press-was-kept-and-google-does-not", "project", asked.Project), http.StatusBadGateway)
 		return
 	}
 	net, _, err := s.netNow(ctx, asked.Project, now)
