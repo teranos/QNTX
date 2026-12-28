@@ -89,6 +89,12 @@ func (s *QNTXServer) serveDeclaredNamespaces(cfg *appcfg.Config) error {
 				return errors.Wrapf(err, "%s, which am.toml names, was not created", want.name)
 			}
 			s.logger.Infow("namespace created, as am.toml says", "namespace", want.name, "by", owner)
+		} else if held[i].Unread != nil {
+			// 「[Opus 5.6] What storage it has is not known here, so it is given none, and the」
+			// 「[Opus 5.6] node starts: it is this one that is closed.」
+			s.logger.Errorw("what a namespace am.toml names is was not read, so it is left as it stands",
+				"namespace", name, "error", held[i].Unread)
+			continue
 		} else if d := held[i].Definition; d != nil && d.Record.Kind != storage.RecordNone && d.Record.Kind != "" {
 			if d.Record.Kind != want.record {
 				s.logger.Warnw("am.toml gives a namespace storage it already has other storage for, which stands",

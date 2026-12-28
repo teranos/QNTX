@@ -169,17 +169,20 @@ impl NamespaceStore {
         Ok(found)
     }
 
-    /// Every `ns.toml` under `base`, as it was found and what it holds.
-    fn contents(&self, base: &str) -> Result<Vec<(String, String, String)>> {
+    /// 「[Opus 5.6] Every `ns.toml` under `base`, as it was found and what it holds, or why」
+    /// 「[Opus 5.6] it was not fetched.」
+    fn contents(&self, base: &str) -> Result<Vec<(String, String, Result<String>)>> {
         let mut found = Vec::new();
         for path in self.paths(base)? {
             let Some(name) = definition_of(base, &path) else {
                 continue;
             };
-            let Some(bytes) = self.objects.get(Object::NamespaceDefinition, &path)? else {
-                continue;
+            let content = match self.objects.get(Object::NamespaceDefinition, &path) {
+                Ok(Some(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+                Ok(None) => continue,
+                Err(e) => Err(e),
             };
-            found.push((name, path, String::from_utf8_lossy(&bytes).into_owned()));
+            found.push((name, path, content));
         }
         Ok(found)
     }
@@ -191,7 +194,7 @@ impl NamespaceStore {
         Ok(self
             .contents(base)?
             .into_iter()
-            .map(|(name, path, content)| (name, parse(&path, &content)))
+            .map(|(name, path, content)| (name, content.and_then(|held| parse(&path, &held))))
             .collect())
     }
 
@@ -833,6 +836,27 @@ mod tests {
             let why = found[0].unread.as_deref().expect("why it did not read");
             assert!(why.contains("lake/ns.toml"), "{why}");
             assert!(why.contains("clay"), "{why}");
+            assert_eq!(found[1].definition, Some(defined()));
+            assert_eq!(found[1].unread, None);
+        }
+
+        // 「[Opus 5.6] A file that is there and cannot be fetched closes its own namespace too.」
+        #[cfg(unix)]
+        #[test]
+        fn a_neighbour_whose_file_cannot_be_fetched_is_listed_beside_the_others() {
+            use std::os::unix::fs::PermissionsExt;
+
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            store.create("lake", &defined()).expect("create");
+            let shut = std::fs::Permissions::from_mode(0o000);
+            std::fs::set_permissions(dir.path().join("lake/ns.toml"), shut).expect("shut");
+
+            let found = store.list().expect("list");
+            assert_eq!(found.len(), 2);
+            assert_eq!((&found[0].name[..], &found[0].definition), ("lake", &None));
+            let why = found[0].unread.as_deref().expect("why it was not fetched");
+            assert!(why.contains("lake/ns.toml"), "{why}");
             assert_eq!(found[1].definition, Some(defined()));
             assert_eq!(found[1].unread, None);
         }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	appcfg "github.com/teranos/QNTX/internal/config"
+	errors "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] amTomlNamespaces is a namespace store that keeps what it was told, so a second」
@@ -60,6 +61,23 @@ func TestANamespaceAmTomlNamesIsCreatedWithItsRecord(t *testing.T) {
 	assert.Equal(t, "https://chaos.example/@root", made.Definition.Owner)
 	assert.True(t, made.Definition.Enabled)
 	assert.Equal(t, storage.RecordParquet, made.Definition.Record.Kind)
+}
+
+// 「[Opus 5.6] One whose ns.toml did not read is left as it stands, and the node starts」
+// 「[Opus 5.6] with the others am.toml names.」
+func TestANamespaceAmTomlNamesWhoseFileDidNotReadIsLeftAsItStands(t *testing.T) {
+	known := &amTomlNamespaces{held: []storage.Namespace{{Name: "lake", Unread: errors.New("lake/ns.toml does not read as a namespace definition")}}}
+	s := namespaceServer(t, known)
+	require.NoError(t, s.serveDeclaredNamespaces(declaringConfig(
+		appcfg.NamespaceConfig{Name: "lake", Record: "parquet"},
+		appcfg.NamespaceConfig{Name: "pond", Record: "parquet"},
+	)))
+
+	require.Len(t, known.held, 2)
+	assert.Nil(t, known.held[0].Definition)
+	assert.Equal(t, "pond", known.held[1].Name)
+	assert.Equal(t, 1, known.created)
+	assert.Equal(t, 1, known.given, "a namespace nobody could read was given storage")
 }
 
 // 「[Opus 5.5] The next start finds it held and makes nothing again.」
