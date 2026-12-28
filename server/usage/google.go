@@ -201,6 +201,9 @@ type Cloud struct {
 	Projects []CloudProject `json:"projects"`
 	Rate     *Rate          `json:"rate,omitempty"`
 	Why      string         `json:"why,omitempty"`
+	// 「[Fable 5.2] Credit is what the cloud gave to spend, while it stands; Free is what it did not charge for.」
+	Credit *Credit `json:"credit,omitempty"`
+	Free   *Free   `json:"free,omitempty"`
 }
 
 type CloudProject struct {
