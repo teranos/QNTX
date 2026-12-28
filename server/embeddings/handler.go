@@ -49,8 +49,8 @@ type Handler struct {
 	Service  Service
 	ATSStore ats.AttestationStore
 	// "a namespace remembers by meaning, in Qdrant."
-	// In is the embeddings and attestations of the namespace a request is
-	// asked in. Nil is a node with one namespace: Store and ATSStore.
+	// 「[Fable 5.2] In is the embeddings and attestations of the namespace a request is」
+	// 「[Fable 5.2] asked in. Nil is a node with one namespace: Store and ATSStore.」
 	In          func(r *http.Request) (*storage.EmbeddingStore, ats.AttestationStore, error)
 	Logger      *zap.SugaredLogger
 	CallReduce  ReduceFunc  // optional: for projection via reduce plugin
@@ -66,8 +66,8 @@ func (h *Handler) readDB() *sql.DB {
 	return h.DB
 }
 
-// in is the embeddings and attestations a request reads: those of the
-// namespace it is asked in.
+// 「[Fable 5.2] in is the embeddings and attestations a request reads: those of the」
+// 「[Fable 5.2] namespace it is asked in.」
 func (h *Handler) in(r *http.Request) (*storage.EmbeddingStore, ats.AttestationStore, error) {
 	if h.In == nil {
 		return h.Store, h.ATSStore, nil
@@ -81,7 +81,7 @@ func (h *Handler) getAttestationByID(id string) (*types.As, error) {
 	return h.AttestationIn(h.ATSStore, id)
 }
 
-// AttestationIn retrieves a single attestation from the store given.
+// 「[Fable 5.2] AttestationIn retrieves a single attestation from the store given.」
 func (h *Handler) AttestationIn(held ats.AttestationStore, id string) (*types.As, error) {
 	type singleGetter interface {
 		GetAttestation(id string) (*types.As, error)
