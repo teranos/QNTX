@@ -15,6 +15,7 @@ import (
 
 	"github.com/teranos/QNTX/internal/apns"
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -636,6 +637,51 @@ func TestThePeriodCountsEveryProjectOfTheOrganization(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1211, took)
 	assert.Equal(t, 1, asked)
+}
+
+// 「[Opus 5.6] Spans are a quota of their own beside the errors: neither is read for the other. Sentry refusing them as it does」
+// 「[Opus 5.6] once they are used up is said while it does, and not what it refused before the 11th.」
+func TestTheSpansAreCountedBesideTheErrors(t *testing.T) {
+	now := time.Date(2026, 12, 28, 12, 10, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return now })
+	refusedAt, reason, asked := time.Date(2026, 12, 27, 20, 0, 0, 0, time.UTC), "span_usage_exceeded", []string{}
+	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
+		dataset, _ := arguments["dataset"].(string)
+		every, _ := arguments["interval"].(string)
+		asked = append(asked, dataset+" "+every)
+		_, named := arguments["projectSlug"]
+		assert.False(t, named, "no project is named")
+		at, count := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), map[string]int{"errors": 1200, "spans": 3_300_000}[dataset]
+		if every == "1h" {
+			at, count = time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC), map[string]int{"errors": 40, "spans": 140_000}[dataset]
+		}
+		return json.Marshal(map[string]any{
+			"acceptedEvents": []any{map[string]any{"outcome": "accepted", "start": at.UnixMilli(), "count": count}},
+			"droppedEvents":  []any{map[string]any{"outcome": "rate_limited", "reason": reason, "start": refusedAt.UnixMilli(), "count": 9}},
+		})
+	}
+	read := func(of string) usage.SentryQuota {
+		quota, err := usageSentry{s}.All(context.Background(), of, now)
+		require.NoError(t, err)
+		return quota
+	}
+	assert.Equal(t, usage.SentryQuota{Took: 3_300_000, Of: 5_000_000, PerDay: 140_000}, read(usage.SentrySpans))
+	assert.Equal(t, usage.SentryQuota{Took: 1200, Of: 2000, PerDay: 40}, read(usage.SentryErrors))
+	read(usage.SentrySpans)
+	assert.Equal(t, []string{"spans 1d", "spans 1h", "errors 1d", "errors 1h"}, asked, "what Sentry said stands for a while")
+
+	now = now.Add(time.Hour)
+	refusedAt = now.Add(-time.Hour).Truncate(time.Hour)
+	assert.True(t, read(usage.SentrySpans).Refused, "it refuses them now")
+	now, reason = now.Add(time.Hour), "key_quota"
+	refusedAt = now.Truncate(time.Hour)
+	assert.False(t, read(usage.SentrySpans).Refused, "a limit of a key is not the quota")
+
+	now, refusedAt, reason = time.Date(2027, 1, 11, 0, 10, 0, 0, time.UTC), time.Date(2027, 1, 10, 23, 0, 0, 0, time.UTC), "span_usage_exceeded"
+	assert.False(t, read(usage.SentrySpans).Refused, "it is whole again")
+
+	_, err := usageSentry{s}.All(context.Background(), "replays", now)
+	require.Error(t, err)
 }
 
 // "The 132 isn't accounted for in the island"

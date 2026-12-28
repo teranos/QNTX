@@ -59,13 +59,26 @@ func azureTook(days map[time.Time]float64, now time.Time) Each {
 }
 
 // 「[Opus 5.6] azureInto puts what Azure cost so far beside what ROOT said it may.」
-func (s *Usage) azureInto(ctx context.Context, azure *Cloud, days map[time.Time]float64, now time.Time) error {
+// "its coming our of the 200E allowance they give you for a month"
+// 「[Opus 5.6] What the credit paid is said with the credit, and of nothing else.」
+func (s *Usage) azureInto(ctx context.Context, azure *Cloud, days, paid map[time.Time]float64, now time.Time) error {
 	rate, err := s.rateSaid(ctx, "Azure", "")
 	if err != nil {
 		return err
 	}
-	rate.Took = azureTook(days, now)
-	azure.Cost, azure.Limit, azure.PerDay = rate.Took.Month, rate.Of.Month, days[Began(Day, now).AddDate(0, 0, -1)]
+	billed := make(map[time.Time]float64, len(days))
+	for day, dollars := range days {
+		billed[day] = dollars - paid[day]
+	}
+	yesterday := Began(Day, now).AddDate(0, 0, -1)
+	rate.Took = azureTook(billed, now)
+	azure.Cost, azure.Limit, azure.PerDay = rate.Took.Month, rate.Of.Month, billed[yesterday]
+	if azure.Credit != nil {
+		// 「[Opus 5.6] A new one: the one azure came with is what the node keeps between two readings.」
+		credit := *azure.Credit
+		credit.Paid, credit.PerDay = azureTook(paid, now), paid[yesterday]
+		azure.Credit = &credit
+	}
 	azure.Until = usageNextMonth(now).Format(time.RFC3339)
 	azure.Rate = &rate
 	return nil

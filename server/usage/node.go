@@ -65,8 +65,23 @@ type Sentry interface {
 	Took(ctx context.Context, now time.Time) (int, error)
 	Day(ctx context.Context, project string, now time.Time) (SentryDay, error)
 	Hours(ctx context.Context, project string, now time.Time) ([usageHoursDrawn]int, error)
+	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans.」
+	All(ctx context.Context, of string, now time.Time) (SentryQuota, error)
 	// 「[Opus 5.6] RaisedBy is what one press raises a project's day by.」
 	RaisedBy() int
+}
+
+// 「[Opus 5.6] What All is asked of, as Sentry calls it.」
+const (
+	SentryErrors = "errors"
+	SentrySpans  = "spans"
+)
+
+// 「[Opus 5.6] SentryQuota is what every project took of a quota in its period, and in the last 24 hours. Refused is that」
+// 「[Opus 5.6] Sentry takes no more now, whatever it counted.」
+type SentryQuota struct {
+	Took, Of, PerDay int
+	Refused          bool
 }
 
 // 「[Opus 5.6] SentryDay is one project's day.」
@@ -92,8 +107,8 @@ type Usage struct {
 
 	cloudsMu sync.Mutex
 	clouds   map[string]Cloud
-	// 「[Opus 5.6] azureDays is what each day at Azure was billed, in dollars.」
-	azureDays map[time.Time]float64
+	// 「[Opus 5.6] azureDays is what each day at Azure was charged, in dollars, and azurePaid what of it a credit paid.」
+	azureDays, azurePaid map[time.Time]float64
 	// 「[Fable 5.2] azurePriced is what Azure listed for a meter, and when it was asked.」
 	azurePriced map[azureFreeOf]azurePriced
 	// 「[Opus 5.6] awsAt is when AWS last counted what the budget says.」
@@ -109,6 +124,9 @@ type Usage struct {
 	cloudflare *Cloudflare
 	// 「[Opus 5.6] cloudflareToken is WatchCloudflare's alone.」
 	cloudflareToken string
+
+	// 「[Opus 5.6] widgetMu is held while a max is pressed on the widget, so that two presses are two steps.」
+	widgetMu sync.Mutex
 
 	netMu sync.Mutex
 	// 「[Opus 5.6] netClosing is held while a project is closed or opened, so that a press and a reading do not cross.」

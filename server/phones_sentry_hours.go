@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -37,36 +38,39 @@ type projectSending struct {
 	PerHour float64
 }
 
-// 「[Fable 5.2] hoursRead is what Sentry said a project took each hour, and when it was asked.」
-type hoursRead struct {
-	at    time.Time
-	hours [sentryHoursDrawn]int
+// 「[Opus 5.6] sentryAsked is what Sentry is asked the count of: its errors or its spans, of one project or of every one.」
+type sentryAsked struct{ dataset, project string }
+
+// 「[Opus 5.6] sentryCount is what Sentry counted from start on, for as long as it was asked to count in one.」
+type sentryCount struct {
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason"`
+	Start   int64  `json:"start"`
+	Count   int    `json:"count"`
 }
 
-// 「[Fable 5.2] sentryHours is how many errors Sentry accepted of project in each of the last hours, the last」
-// 「[Fable 5.2] the hour now is in. Asked again once what it said is sentryTookFor old, or of another hour.」
-func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.Time) ([sentryHoursDrawn]int, error) {
-	now = now.UTC()
-	first := now.Truncate(time.Hour).Add(-(sentryHoursDrawn - 1) * time.Hour)
-	s.sentryTookMu.Lock()
-	read, asked := s.sentryHoursRead[project]
-	s.sentryTookMu.Unlock()
-	if asked && read.at.Truncate(time.Hour).Equal(now.Truncate(time.Hour)) && now.Sub(read.at) < sentryTookFor {
-		return read.hours, nil
-	}
+// 「[Opus 5.6] overQuota is an event Sentry refused as its quota is used up. It says so of spans as span_usage_exceeded.」
+func (c sentryCount) overQuota() bool {
+	return c.Outcome == "rate_limited" && strings.HasSuffix(c.Reason, "usage_exceeded") && c.Count > 0
+}
+
+// 「[Opus 5.6] sentryCounted is what Sentry accepted and what it dropped since from, by every, which is 1h or 1d.」
+func (s *QNTXServer) sentryCounted(ctx context.Context, of sentryAsked, every string, from, now time.Time) (accepted, dropped []sentryCount, err error) {
 	call := s.sentryCall
 	if call == nil {
 		if _, _, err := s.grantOf(reportSentryServer); err != nil {
-			return read.hours, err
+			return nil, nil, err
 		}
 		call = s.sentryToolCall
 	}
 	arguments := map[string]any{
-		"dataset": "errors", "interval": "1h",
-		"start": first.Format(time.RFC3339), "end": now.Format(time.RFC3339),
+		"dataset": of.dataset, "interval": every,
+		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
 	}
-	if project != everySentryProject {
-		arguments["projectSlug"] = s.sentryIDOf(project)
+	whose := "every project"
+	if of.project != everySentryProject {
+		whose = of.project
+		arguments["projectSlug"] = s.sentryIDOf(of.project)
 	}
 	if s.sentryConfig.Organization != "" {
 		arguments["organizationSlug"] = s.sentryConfig.Organization
@@ -76,31 +80,69 @@ func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.T
 	}
 	said, err := call(ctx, "find_dropped_events", arguments)
 	if err != nil {
-		return read.hours, errors.Wrapf(err, "Sentry was not asked what %s took each hour", project)
+		return nil, nil, errors.Wrapf(err, "Sentry was not asked what %s of %s it took since %s", of.dataset, whose, from.Format(time.RFC3339))
 	}
 	var answer struct {
-		Accepted []struct {
-			Start int64 `json:"start"`
-			Count int   `json:"count"`
-		} `json:"acceptedEvents"`
+		Accepted []sentryCount `json:"acceptedEvents"`
+		Dropped  []sentryCount `json:"droppedEvents"`
 	}
 	if err := json.Unmarshal(said, &answer); err != nil {
-		return read.hours, errors.Wrapf(err, "what Sentry said %s took each hour does not read: %.300s", project, said)
+		return nil, nil, errors.Wrapf(err, "what Sentry said it took of the %s of %s does not read: %s", of.dataset, whose, said)
 	}
-	var hours [sentryHoursDrawn]int
-	for _, bucket := range answer.Accepted {
+	return answer.Accepted, answer.Dropped, nil
+}
+
+// 「[Fable 5.2] hoursRead is what Sentry said a project took each hour, and when it was asked.」
+type hoursRead struct {
+	at    time.Time
+	hours [sentryHoursDrawn]int
+	// 「[Opus 5.6] refused is that Sentry refused some of it in this hour or the one before, its quota used up.」
+	refused bool
+}
+
+// 「[Fable 5.2] sentryHours is how many errors Sentry accepted of project in each of the last hours, the last」
+// 「[Fable 5.2] the hour now is in.」
+func (s *QNTXServer) sentryHours(ctx context.Context, project string, now time.Time) ([sentryHoursDrawn]int, error) {
+	read, err := s.sentryHoursOf(ctx, sentryAsked{usage.SentryErrors, project}, now)
+	return read.hours, err
+}
+
+// 「[Fable 5.2] Asked again once what it said is sentryTookFor old, or of another hour.」
+func (s *QNTXServer) sentryHoursOf(ctx context.Context, of sentryAsked, now time.Time) (hoursRead, error) {
+	now = now.UTC()
+	first := now.Truncate(time.Hour).Add(-(sentryHoursDrawn - 1) * time.Hour)
+	s.sentryTookMu.Lock()
+	read, asked := s.sentryHoursRead[of]
+	s.sentryTookMu.Unlock()
+	if asked && read.at.Truncate(time.Hour).Equal(now.Truncate(time.Hour)) && now.Sub(read.at) < sentryTookFor {
+		return read, nil
+	}
+	accepted, dropped, err := s.sentryCounted(ctx, of, "1h", first, now)
+	if err != nil {
+		return read, err
+	}
+	read = hoursRead{at: now}
+	for _, bucket := range accepted {
 		hour := int(time.UnixMilli(bucket.Start).Sub(first) / time.Hour)
 		if hour >= 0 && hour < sentryHoursDrawn {
-			hours[hour] += bucket.Count
+			read.hours[hour] += bucket.Count
 		}
 	}
+	// 「[Opus 5.6] What was refused before the quota was whole again says nothing of the one that stands.」
+	latest := now.Truncate(time.Hour).Add(-time.Hour)
+	if from, _ := sentryPeriod(now); from.After(latest) {
+		latest = from
+	}
+	read.refused = slices.ContainsFunc(dropped, func(one sentryCount) bool {
+		return one.overQuota() && !time.UnixMilli(one.Start).Before(latest)
+	})
 	s.sentryTookMu.Lock()
 	if s.sentryHoursRead == nil {
-		s.sentryHoursRead = map[string]hoursRead{}
+		s.sentryHoursRead = map[sentryAsked]hoursRead{}
 	}
-	s.sentryHoursRead[project] = hoursRead{at: now, hours: hours}
+	s.sentryHoursRead[of] = read
 	s.sentryTookMu.Unlock()
-	return hours, nil
+	return read, nil
 }
 
 // "Nowhere do I see how many days we have until we run out"
@@ -125,65 +167,32 @@ type periodRead struct {
 	took int
 }
 
-// 「[Fable 5.2] sentryPeriodTook is how many errors Sentry accepted of project since its quota period began, as」
-// 「[Fable 5.2] Sentry says it. Asked again once what it said is sentryTookFor old.」
-func (s *QNTXServer) sentryPeriodTook(ctx context.Context, project string, now time.Time) (int, error) {
+// 「[Fable 5.2] sentryPeriodTook is how many Sentry accepted since its quota period began, as Sentry says it. Asked」
+// 「[Fable 5.2] again once what it said is sentryTookFor old.」
+func (s *QNTXServer) sentryPeriodTook(ctx context.Context, of sentryAsked, now time.Time) (int, error) {
 	now = now.UTC()
 	from, _ := sentryPeriod(now)
 	s.sentryTookMu.Lock()
-	read, asked := s.sentryPeriodRead[project]
+	read, asked := s.sentryPeriodRead[of]
 	s.sentryTookMu.Unlock()
 	if asked && !read.at.Before(from) && now.Sub(read.at) < sentryTookFor {
 		return read.took, nil
 	}
-	call := s.sentryCall
-	if call == nil {
-		if _, _, err := s.grantOf(reportSentryServer); err != nil {
-			return 0, err
-		}
-		call = s.sentryToolCall
-	}
-	of := project
-	if project == everySentryProject {
-		of = "every project"
-	}
-	arguments := map[string]any{
-		"dataset": "errors", "interval": "1d",
-		"start": from.Format(time.RFC3339), "end": now.Format(time.RFC3339),
-	}
-	if project != everySentryProject {
-		arguments["projectSlug"] = s.sentryIDOf(project)
-	}
-	if s.sentryConfig.Organization != "" {
-		arguments["organizationSlug"] = s.sentryConfig.Organization
-	}
-	if s.sentryConfig.API != "" {
-		arguments["regionUrl"] = s.sentryConfig.API
-	}
-	said, err := call(ctx, "find_dropped_events", arguments)
+	accepted, _, err := s.sentryCounted(ctx, of, "1d", from, now)
 	if err != nil {
-		return 0, errors.Wrapf(err, "Sentry was not asked what %s took this quota period", of)
-	}
-	var answer struct {
-		Accepted []struct {
-			Start int64 `json:"start"`
-			Count int   `json:"count"`
-		} `json:"acceptedEvents"`
-	}
-	if err := json.Unmarshal(said, &answer); err != nil {
-		return 0, errors.Wrapf(err, "what Sentry said %s took this quota period does not read: %.300s", of, said)
+		return 0, err
 	}
 	took := 0
-	for _, bucket := range answer.Accepted {
+	for _, bucket := range accepted {
 		if !time.UnixMilli(bucket.Start).Before(from) {
 			took += bucket.Count
 		}
 	}
 	s.sentryTookMu.Lock()
 	if s.sentryPeriodRead == nil {
-		s.sentryPeriodRead = map[string]periodRead{}
+		s.sentryPeriodRead = map[sentryAsked]periodRead{}
 	}
-	s.sentryPeriodRead[project] = periodRead{at: now, took: took}
+	s.sentryPeriodRead[of] = periodRead{at: now, took: took}
 	s.sentryTookMu.Unlock()
 	return took, nil
 }
@@ -196,17 +205,17 @@ const everySentryProject = ""
 // 「[Fable 5.2] On 14 December 2026 Sentry said 1211 of the organization and 1172 of qntx-go, qntx-app and」
 // 「[Fable 5.2] qntx-island together.」
 func (s *QNTXServer) sentryTookThisPeriod(ctx context.Context, now time.Time) (int, error) {
-	return s.sentryPeriodTook(ctx, everySentryProject, now)
+	return s.sentryPeriodTook(ctx, sentryAsked{usage.SentryErrors, everySentryProject}, now)
 }
 
-// 「[Fable 5.2] sentryPeriodAskedAt is when Sentry was asked what the period took, of the project asked longest」
+// 「[Fable 5.2] sentryPeriodAskedAt is when Sentry was asked what errors the period took, of the project asked longest」
 // 「[Fable 5.2] ago: what the node sent since is in none of what Sentry said. now where nothing was asked.」
 func (s *QNTXServer) sentryPeriodAskedAt(now time.Time) time.Time {
 	s.sentryTookMu.Lock()
 	defer s.sentryTookMu.Unlock()
 	asked := now.UTC()
-	for _, read := range s.sentryPeriodRead {
-		if read.at.Before(asked) {
+	for of, read := range s.sentryPeriodRead {
+		if of.dataset == usage.SentryErrors && read.at.Before(asked) {
 			asked = read.at
 		}
 	}

@@ -6,8 +6,10 @@ package usage
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -32,6 +34,59 @@ type Credit struct {
 	Of   float64 `json:"of"`
 	Left float64 `json:"left"`
 	Ends string  `json:"ends"`
+	// 「[Opus 5.6] Paid is what it paid of the day, week and month now is in, and PerDay of the last whole day.」
+	Paid   Each    `json:"paid"`
+	PerDay float64 `json:"per_day"`
+}
+
+// 「[Opus 5.6] azureLot is one amount Azure gave: how much, and the days it pays.」
+type azureLot struct {
+	of          float64
+	began, ends time.Time
+}
+
+// "its coming our of the 200E allowance they give you for a month"
+// 「[Opus 5.6] azureLotsSince is every lot that says who paid what since a day: those that paid then, and those that paid beside」
+// 「[Opus 5.6] one of them before, for what the one paid the other did not.」
+func azureLotsSince(lots []azureLot, since time.Time) []azureLot {
+	for {
+		began := since
+		var kept []azureLot
+		for _, lot := range lots {
+			if lot.ends.After(since) {
+				kept = append(kept, lot)
+				if lot.began.Before(began) {
+					began = lot.began
+				}
+			}
+		}
+		if !began.Before(since) {
+			return kept
+		}
+		since = began
+	}
+}
+
+// 「[Opus 5.6] azurePaid is what of each day's charges the lots paid: each pays from the day it began until it is used up or」
+// 「[Opus 5.6] ends, the one that ends first before the others. days begin no later than the first lot.」
+func azurePaid(days map[time.Time]float64, lots []azureLot) map[time.Time]float64 {
+	lots = slices.Clone(lots)
+	slices.SortFunc(lots, func(a, b azureLot) int { return a.ends.Compare(b.ends) })
+	paid := map[time.Time]float64{}
+	for _, day := range slices.SortedFunc(maps.Keys(days), time.Time.Compare) {
+		for i := range lots {
+			lot := &lots[i]
+			if day.Before(lot.began.UTC().Truncate(24*time.Hour)) || !day.Before(lot.ends) {
+				continue
+			}
+			pays := min(days[day]-paid[day], lot.of)
+			if pays > 0 {
+				lot.of -= pays
+				paid[day] += pays
+			}
+		}
+	}
+	return paid
 }
 
 // "Free services until 27 Dec  NN $"
@@ -62,21 +117,22 @@ func (a azureAmount) dollars(of string) (float64, error) {
 }
 
 // 「[Fable 5.2] azureCredit is the credit of the billing profile that pays the subscription, and when it began; none where none stands.」
-func azureCredit(ask func(string, any) error, subscription string, now time.Time) (*Credit, time.Time, error) {
+// 「[Opus 5.6] The lots are those of azureLotsSince, one that ended by now among them.」
+func azureCredit(ask func(string, any) error, subscription string, since, now time.Time) (*Credit, time.Time, []azureLot, error) {
 	var billed struct {
 		Properties struct {
 			Profile string `json:"billingProfileId"`
 		} `json:"properties"`
 	}
 	if err := ask(subscription+"/providers/Microsoft.Billing/billingProperty/default?api-version="+azureBillingAPI, &billed); err != nil {
-		return nil, time.Time{}, errors.Wrap(err, "who pays the subscription was not read")
+		return nil, time.Time{}, nil, errors.Wrap(err, "who pays the subscription was not read")
 	}
 	profile := billed.Properties.Profile
 	if profile == "" {
-		return nil, time.Time{}, nil
+		return nil, time.Time{}, nil, nil
 	}
 	if !strings.HasPrefix(profile, "/providers/Microsoft.Billing/") {
-		return nil, time.Time{}, errors.Newf("Azure names the billing profile %s, which is no path of its own", profile)
+		return nil, time.Time{}, nil, errors.Newf("Azure names the billing profile %s, which is no path of its own", profile)
 	}
 	at := azureManagement + profile + "/providers/Microsoft.Consumption/"
 	var lots struct {
@@ -89,18 +145,20 @@ func azureCredit(ask func(string, any) error, subscription string, now time.Time
 		} `json:"value"`
 	}
 	if err := ask(at+"lots?api-version="+azureConsumptionAPI, &lots); err != nil {
-		return nil, time.Time{}, errors.Wrap(err, "the credit Azure gave was not read")
+		return nil, time.Time{}, nil, errors.Wrap(err, "the credit Azure gave was not read")
 	}
 	credit, began := Credit{}, time.Time{}
 	var ends time.Time
+	var paying []azureLot
 	for _, lot := range lots.Value {
 		one := lot.Properties
-		if !one.Ends.After(now) {
-			continue
-		}
 		given, err := one.Original.dollars("a credit")
 		if err != nil {
-			return nil, time.Time{}, err
+			return nil, time.Time{}, nil, err
+		}
+		paying = append(paying, azureLot{of: given, began: one.Began, ends: one.Ends})
+		if !one.Ends.After(now) {
+			continue
 		}
 		credit.Of += given
 		if began.IsZero() || one.Began.Before(began) {
@@ -110,8 +168,9 @@ func azureCredit(ask func(string, any) error, subscription string, now time.Time
 			ends = one.Ends
 		}
 	}
+	paying = azureLotsSince(paying, since)
 	if ends.IsZero() {
-		return nil, time.Time{}, nil
+		return nil, time.Time{}, paying, nil
 	}
 	var balance struct {
 		Properties struct {
@@ -121,14 +180,14 @@ func azureCredit(ask func(string, any) error, subscription string, now time.Time
 		} `json:"properties"`
 	}
 	if err := ask(at+"credits/balanceSummary?api-version="+azureConsumptionAPI, &balance); err != nil {
-		return nil, time.Time{}, errors.Wrap(err, "what is left of the credit was not read")
+		return nil, time.Time{}, nil, errors.Wrap(err, "what is left of the credit was not read")
 	}
 	left, err := balance.Properties.Summary.Estimated.dollars("what is left of the credit")
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, time.Time{}, nil, err
 	}
 	credit.Left, credit.Ends = left, ends.UTC().Format(time.RFC3339)
-	return &credit, began.UTC(), nil
+	return &credit, began.UTC(), paying, nil
 }
 
 // 「[Fable 5.2] azureFreeOf is one thing Azure counted and did not charge: the meter it would be on when paid, and where.」

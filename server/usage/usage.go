@@ -775,7 +775,7 @@ func (s *Usage) usageMonthMax(w http.ResponseWriter, r *http.Request, owner stri
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
-	if err := s.sayMonthMax(ctx, gh, owner, int64(dollars)); err != nil {
+	if err := s.sayMonthMax(ctx, gh, owner, func(int64) int64 { return int64(dollars) }); err != nil {
 		s.node.Whole(w, http.StatusBadGateway, layer.Make(errors.What{
 			Severity: errors.Warn, Context: errors.Context{Surface: "usage", Region: "github"}, Title: "The month's max was not changed", Why: err.Error(),
 		}))
