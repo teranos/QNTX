@@ -1,13 +1,13 @@
 //go:build cgo && rustazuresql
 
-// Package azuresqlcgo provides a CGO wrapper for the Rust ats-azuresql storage
-// backend. Peer of postgrescgo.
+// 「[Opus 5.6] Package azuresqlcgo provides a CGO wrapper for the Rust ats-azuresql storage」
+// 「[Opus 5.6] backend. Peer of postgrescgo.」
 //
 // "so these are QNTX namespaces"
 //
-// Build requirements:
-//   - cargo build --release -p ats-azuresql --features ffi --lib
-//   - CGO enabled, and the `rustazuresql` build tag
+// 「[Opus 5.6] Build requirements:」
+//   「[Opus 5.6] - cargo build --release -p ats-azuresql --features ffi --lib」
+//   「[Opus 5.6] - CGO enabled, and the `rustazuresql` build tag」
 package azuresqlcgo
 
 /*
@@ -39,13 +39,13 @@ import (
 // 「[Fable 5.2] crate made it; an answer that is no Error is this side's finding, kept whole.」
 var here = errors.From("ats/storage/azuresqlcgo")
 
-// LogsIn answers the Entra token a call logs in with. It is asked before every
-// call, since a token ends and a store does not.
+// 「[Opus 5.6] LogsIn answers the Entra token a call logs in with. It is asked before every」
+// 「[Opus 5.6] call, since a token ends and a store does not.」
 type LogsIn func(ctx context.Context) (string, error)
 
-// AzureSQLStore wraps the Rust-owned Azure SQL attestation store of one
-// namespace. It holds no connection: each call connects and leaves. One mutex
-// serializes every call.
+// 「[Opus 5.6] AzureSQLStore wraps the Rust-owned Azure SQL attestation store of one」
+// 「[Opus 5.6] namespace. It holds no connection: each call connects and leaves. One mutex」
+// 「[Opus 5.6] serializes every call.」
 type AzureSQLStore struct {
 	ptr       unsafe.Pointer // *C.AzureSqlStore
 	namespace string
@@ -54,15 +54,15 @@ type AzureSQLStore struct {
 	closed    bool
 }
 
-// failed reads the error slot of a result that said success=false, which the
-// crate always writes; the caller still frees the struct.
+// 「[Opus 5.6] failed reads the error slot of a result that said success=false, which the」
+// 「[Opus 5.6] crate always writes; the caller still frees the struct.」
 func failed(said *C.char, format string, args ...any) error {
 	return errors.Wrapf(here.Receive("ats-azuresql", C.GoString(said)), format, args...)
 }
 
-// NewAzureSQLStore is a store at the database an ADO.NET connection string
-// names. It reaches nothing: the first call that needs the database connects,
-// and applies the migrations. A nil logsIn logs in as the connection string says.
+// 「[Opus 5.6] NewAzureSQLStore is a store at the database an ADO.NET connection string」
+// 「[Opus 5.6] names. It reaches nothing: the first call that needs the database connects,」
+// 「[Opus 5.6] and applies the migrations. A nil logsIn logs in as the connection string says.」
 func NewAzureSQLStore(connection, namespace string, logsIn LogsIn) (*AzureSQLStore, error) {
 	cConnection := C.CString(connection)
 	defer C.free(unsafe.Pointer(cConnection))
@@ -72,14 +72,14 @@ func NewAzureSQLStore(connection, namespace string, logsIn LogsIn) (*AzureSQLSto
 	result := C.azuresql_storage_new(cConnection, cNamespace)
 	defer C.azuresql_open_result_free(result)
 	if !result.success {
-		// The connection string is not repeated: it can carry a password.
+		// 「[Opus 5.6] The connection string is not repeated: it can carry a password.」
 		return nil, failed(result.error_msg, "failed to open the azure sql store for %s", namespace)
 	}
 	return &AzureSQLStore{ptr: unsafe.Pointer(result.store), namespace: namespace, logsIn: logsIn}, nil
 }
 
-// logIn hands the crate the token its next connection is made with. The caller
-// holds mu.
+// 「[Opus 5.6] logIn hands the crate the token its next connection is made with. The caller」
+// 「[Opus 5.6] holds mu.」
 func (s *AzureSQLStore) logIn() error {
 	if s.logsIn == nil {
 		return nil
@@ -100,7 +100,7 @@ func (s *AzureSQLStore) logIn() error {
 	return nil
 }
 
-// Close frees the Rust store and its connection. Safe to call more than once.
+// 「[Opus 5.6] Close frees the Rust store and its connection. Safe to call more than once.」
 func (s *AzureSQLStore) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -112,7 +112,7 @@ func (s *AzureSQLStore) Close() error {
 	return nil
 }
 
-// CreateAttestation stores an attestation.
+// 「[Opus 5.6] CreateAttestation stores an attestation.」
 func (s *AzureSQLStore) CreateAttestation(as *types.As) error {
 	body, err := toRustJSON(as)
 	if err != nil {
@@ -134,8 +134,8 @@ func (s *AzureSQLStore) CreateAttestation(as *types.As) error {
 	return nil
 }
 
-// GetAttestation retrieves an attestation by ID: nil and an error saying so
-// when none is held.
+// 「[Opus 5.6] GetAttestation retrieves an attestation by ID: nil and an error saying so」
+// 「[Opus 5.6] when none is held.」
 func (s *AzureSQLStore) GetAttestation(id string) (*types.As, error) {
 	cID := C.CString(id)
 	defer C.free(unsafe.Pointer(cID))
@@ -160,8 +160,8 @@ func (s *AzureSQLStore) GetAttestation(id string) (*types.As, error) {
 	return as, nil
 }
 
-// AttestationExists reports whether the attestation is held. A failure to ask
-// answers false, as the interface has nowhere else to put it.
+// 「[Opus 5.6] AttestationExists reports whether the attestation is held. A failure to ask」
+// 「[Opus 5.6] answers false, as the interface has nowhere else to put it.」
 func (s *AzureSQLStore) AttestationExists(id string) bool {
 	cID := C.CString(id)
 	defer C.free(unsafe.Pointer(cID))
@@ -176,7 +176,7 @@ func (s *AzureSQLStore) AttestationExists(id string) bool {
 	return bool(result.success) && bool(result.found)
 }
 
-// CountAttestations returns how many attestations the namespace holds.
+// 「[Opus 5.6] CountAttestations returns how many attestations the namespace holds.」
 func (s *AzureSQLStore) CountAttestations() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -191,20 +191,20 @@ func (s *AzureSQLStore) CountAttestations() (int, error) {
 	return int(result.count), nil
 }
 
-// millis is an instant as it crosses: milliseconds since 1970.
+// 「[Opus 5.6] millis is an instant as it crosses: milliseconds since 1970.」
 type millis time.Time
 
 func (m millis) MarshalJSON() ([]byte, error) {
 	return json.Marshal(time.Time(m).UnixMilli())
 }
 
-// GetAttestations retrieves attestations matching the filter, newest first.
+// 「[Opus 5.6] GetAttestations retrieves attestations matching the filter, newest first.」
 //
-// The crate reads a field it is given as a constraint, an empty list matching
-// nothing, and a field left out as none. An empty list in an AttestationFilter
-// is how every backend is asked for no constraint on that field, so it is left
-// out here: that meaning is AttestationFilter's, and it stays in these tags.
-// The limit always crosses, and 0 is no rows.
+// 「[Opus 5.6] The crate reads a field it is given as a constraint, an empty list matching」
+// 「[Opus 5.6] nothing, and a field left out as none. An empty list in an AttestationFilter」
+// 「[Opus 5.6] is how every backend is asked for no constraint on that field, so it is left」
+// 「[Opus 5.6] out here: that meaning is AttestationFilter's, and it stays in these tags.」
+// 「[Opus 5.6] The limit always crosses, and 0 is no rows.」
 func (s *AzureSQLStore) GetAttestations(filter ats.AttestationFilter) ([]*types.As, error) {
 	rustFilter := struct {
 		Subjects   []string `json:"subjects,omitempty"`
@@ -259,9 +259,9 @@ func (s *AzureSQLStore) GetAttestations(filter ats.AttestationFilter) ([]*types.
 	return fromRustArray(C.GoString(result.attestation_json))
 }
 
-// WriteFile writes a batch the landing file sent, in one transaction, and
-// answers the rows of the batch the record now holds. storage.SendOut names
-// the method for the parquet record, whose batch is a file.
+// 「[Opus 5.6] WriteFile writes a batch the landing file sent, in one transaction, and」
+// 「[Opus 5.6] answers the rows of the batch the record now holds. storage.SendOut names」
+// 「[Opus 5.6] the method for the parquet record, whose batch is a file.」
 func (s *AzureSQLStore) WriteFile(attestations []*types.As) (int, error) {
 	raws := make([]json.RawMessage, 0, len(attestations))
 	for _, as := range attestations {
