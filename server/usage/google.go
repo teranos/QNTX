@@ -87,7 +87,7 @@ func (g *Google) month(now time.Time) (*Cloud, error) {
 		return said, err
 	}
 	if !reported {
-		said.Why = cmp.Or(g.Why, "Google has not reported what this month costs yet")
+		said.Why, said.unsure = cmp.Or(g.Why, "Google has not reported what this month costs yet"), true
 	}
 	said.Cost, said.PerDay, said.Until = month.cost, month.perDay, month.until.Format(time.RFC3339)
 	said.Rate = &Rate{Of: g.Max.Of, Took: month.took, Last: g.Max.Last}
@@ -204,6 +204,10 @@ type Cloud struct {
 	// 「[Fable 5.2] Credit is what the cloud gave to spend, while it stands; Free is what it did not charge for.」
 	Credit *Credit `json:"credit,omitempty"`
 	Free   *Free   `json:"free,omitempty"`
+	// 「[Opus 5.6] unsure is that Why is said of the amounts: they are those of an earlier reading, or not all there.」
+	unsure bool
+	// 「[Opus 5.6] unsureDays is that Why is said of the days alone: the month is as it was read now.」
+	unsureDays bool
 }
 
 type CloudProject struct {
