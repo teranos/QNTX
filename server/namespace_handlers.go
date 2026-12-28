@@ -118,9 +118,13 @@ func (s *QNTXServer) namespacesList(ctx context.Context, _ sigil.Sent) (any, *pr
 }
 
 // namespaceMessage is a namespace as it is answered. One nobody wrote a
-// ns.toml for has no definition, and none is said.
+// ns.toml for has no definition, and none is said; one whose ns.toml did not
+// read says why.
 func namespaceMessage(ns storage.Namespace) *protocol.Namespace {
 	answered := &protocol.Namespace{Name: ns.Name, Kinds: ns.Kinds}
+	if ns.Unread != nil {
+		answered.Unread = ns.Unread.Error()
+	}
 	if definition := ns.Definition; definition != nil {
 		answered.Definition = &protocol.NamespaceDefinition{
 			Owner:     definition.Owner,

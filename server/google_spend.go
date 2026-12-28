@@ -493,6 +493,11 @@ func (s *QNTXServer) googleKeysToConnect(connect, project string) (map[string]st
 		if ns.Name == auth.NamespaceSystem || (ns.Definition != nil && !ns.Definition.Enabled) {
 			continue
 		}
+		// One whose ns.toml did not read holds no key anybody can read. What is
+		// wrong with it is in the list of namespaces.
+		if ns.Unread != nil {
+			continue
+		}
 		// 「[Opus 5.5] An item made whose key was not kept is offered again: pressed, it finishes in its own project.」
 		if made[ns.Name] {
 			kept, err := s.googleKeyKept(ns.Name)
