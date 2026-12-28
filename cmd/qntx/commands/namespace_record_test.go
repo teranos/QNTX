@@ -59,8 +59,8 @@ func TestARecordOfAKindNobodyNamedIsRefused(t *testing.T) {
 
 // "a namespace remembers by meaning, in Qdrant."
 //
-// The embeddings of a namespace are rows in its own file: what is embedded in
-// one namespace is not there in another.
+// 「[Fable 5.2] The embeddings of a namespace are rows in its own file: what is embedded in」
+// 「[Fable 5.2] one namespace is not there in another.」
 func TestTheEmbeddingsOfANamespaceAreKeptInItsOwnFile(t *testing.T) {
 	h := openedParquetNode(t)
 	pond, err := h.OpenNamespace("pond", storage.NamespaceRecord{Kind: storage.RecordSQLite})
