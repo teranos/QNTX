@@ -153,8 +153,8 @@ func TestTheNodeThatKeepsTheVaultAnswersNotesToo(t *testing.T) {
 // "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
 //
 // 「the copy on disk is a month old」: a note am.toml names is read from the
-// vault at every turn, as the node itself, so what was written in it last is
-// what the Node Agent is told; a note not read is said, not passed over.
+// 「[Opus 5.5] vault at every turn, as the node itself, so what was written in it last is」
+// 「[Opus 5.5] what the Node Agent is told; a note not read is said, not passed over.」
 func TestTheNodeAgentIsToldWhatItsNoteSaysNow(t *testing.T) {
 	says := "Answer in Dutch."
 	asked := []*url.URL{}
@@ -194,7 +194,7 @@ func TestTheNodeAgentIsToldWhatItsNoteSaysNow(t *testing.T) {
 	assert.Equal(t, url.Values{"path": {"sbvh-nl/q.sbvh.nl/NODE-AGENT.md"}}, asked[0].Query())
 }
 
-// A note named where no vault is read is said, not passed over.
+// 「[Opus 5.5] A note named where no vault is read is said, not passed over.」
 func TestANoteNamedWithNoVaultIsSaid(t *testing.T) {
 	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "sbvh-nl/q.sbvh.nl/NODE-AGENT.md"}
 	told := agent.isSaidToBe()
