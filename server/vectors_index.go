@@ -7,18 +7,22 @@ import (
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage"
+	"github.com/teranos/QNTX/internal/slug"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	errors "github.com/teranos/sacred-error"
 )
 
-// routedIndex is where the embedding store keeps and finds its vectors:
-// vector search, a service a plugin provides (ADR-016), through the router the
-// provider registered with. One index per model (ADR-019), made the first time
-// a vector of that model is kept.
+// routedIndex is where the embedding store of one namespace keeps and finds
+// its vectors: vector search, a service a plugin provides (ADR-016), through
+// the router the provider registered with. One index per namespace and model
+// (ADR-026, ADR-019), made the first time a vector of that model is kept.
 type routedIndex struct {
-	s    *QNTXServer
-	made sync.Map // made indexes, by provider generation and name
+	s *QNTXServer
+	// "a namespace remembers by meaning, in Qdrant."
+	// namespace is the one whose vectors these are; its indexes are named for it.
+	namespace string
+	made      sync.Map // made indexes, by provider generation and name
 	// generation counts the providers registered: an index made for one is
 	// not made for the next, even when a call to the first ends after.
 	generation atomic.Uint64
@@ -51,8 +55,11 @@ type madeKey struct {
 // indexCallTimeout bounds one call to the vector search provider.
 const indexCallTimeout = 30 * time.Second
 
-// embeddingsIndex is the index a model's embeddings are kept in.
-func embeddingsIndex(model string) string { return "embeddings." + model }
+// embeddingsIndex is the index a namespace keeps a model's embeddings in,
+// named by the namespace's slug so that no other namespace finds them there.
+func embeddingsIndex(namespace, model string) string {
+	return "embeddings." + slug.Of(namespace) + "." + model
+}
 
 func (r *routedIndex) Keep(model string, dimensions int, id string, vector []float32) error {
 	router, token, refused := r.vectorRouter()
@@ -61,7 +68,7 @@ func (r *routedIndex) Keep(model string, dimensions int, id string, vector []flo
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), indexCallTimeout)
 	defer cancel()
-	index := embeddingsIndex(model)
+	index := embeddingsIndex(r.namespace, model)
 	made := madeKey{generation: r.generation.Load(), index: index}
 	if _, done := r.made.Load(made); !done {
 		if _, err := router.CreateIndex(ctx, &protocol.CreateIndexRequest{AuthToken: token, Name: index, Dimensions: int32(dimensions)}); err != nil {
@@ -83,8 +90,8 @@ func (r *routedIndex) Forget(model string, ids []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), indexCallTimeout)
 	defer cancel()
-	if _, err := router.DeleteVectors(ctx, &protocol.DeleteVectorsRequest{AuthToken: token, Index: embeddingsIndex(model), Ids: ids}); err != nil {
-		return errors.Wrapf(err, "%d vectors were not taken out of %s", len(ids), embeddingsIndex(model))
+	if _, err := router.DeleteVectors(ctx, &protocol.DeleteVectorsRequest{AuthToken: token, Index: embeddingsIndex(r.namespace, model), Ids: ids}); err != nil {
+		return errors.Wrapf(err, "%d vectors were not taken out of %s", len(ids), embeddingsIndex(r.namespace, model))
 	}
 	return nil
 }
@@ -107,9 +114,9 @@ func (r *routedIndex) Nearest(model string, query []float32, limit int) ([]stora
 		}
 		model = info.GetName()
 	}
-	answered, err := router.Search(ctx, &protocol.VectorSearchRequest{AuthToken: token, Index: embeddingsIndex(model), QueryVector: query, TopK: int32(limit)})
+	answered, err := router.Search(ctx, &protocol.VectorSearchRequest{AuthToken: token, Index: embeddingsIndex(r.namespace, model), QueryVector: query, TopK: int32(limit)})
 	if err != nil {
-		return nil, errors.Wrapf(err, "%s was not searched", embeddingsIndex(model))
+		return nil, errors.Wrapf(err, "%s was not searched", embeddingsIndex(r.namespace, model))
 	}
 	hits := make([]storage.VectorHit, 0, len(answered.GetResults()))
 	for _, hit := range answered.GetResults() {
@@ -122,19 +129,8 @@ func (r *routedIndex) Nearest(model string, query []float32, limit int) ([]stora
 // embedding store kept while none was, or before it had an index, is offered
 // to it, off the caller's time.
 func (s *QNTXServer) VectorSearchProvided() {
-	if s.vectorIndex != nil {
-		s.vectorIndex.providerChanged()
+	for _, here := range s.allMemories() {
+		here.index.providerChanged()
+		s.indexKeptIn(here)
 	}
-	if s.embeddingStore == nil {
-		return
-	}
-	store := s.embeddingStore
-	go func() {
-		kept, err := store.IndexKept()
-		if err != nil {
-			s.logger.Errorw("Kept embeddings were not all indexed by the vector search provider", "indexed", kept, "error", err)
-			return
-		}
-		s.logger.Infow("Kept embeddings indexed by the vector search provider", "indexed", kept)
-	}()
 }

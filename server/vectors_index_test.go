@@ -64,7 +64,7 @@ func (p *freshProvider) Search(context.Context, *protocol.VectorSearchRequest, .
 // again before vectors are added to it.
 func TestAReplacementProviderIsAskedToMakeTheIndexAgain(t *testing.T) {
 	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
-	index := &routedIndex{router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
+	index := &routedIndex{namespace: "default", router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
 		return router, "token", nil
 	}}
 
@@ -75,8 +75,8 @@ func TestAReplacementProviderIsAskedToMakeTheIndexAgain(t *testing.T) {
 	second := &freshProvider{made: map[string]bool{}}
 	router.SetService(second)
 	index.providerChanged()
-	require.NoError(t, index.Keep("m", 2, "a", []float32{1, 0}), "the new provider is asked to make embeddings.m")
-	assert.True(t, second.made["embeddings.m"])
+	require.NoError(t, index.Keep("m", 2, "a", []float32{1, 0}), "the new provider is asked to make embeddings.default.m")
+	assert.True(t, second.made["embeddings.default.m"])
 }
 
 // replacedMidCall is a provider replaced while its CreateIndex is answering.
@@ -94,7 +94,7 @@ func (p *replacedMidCall) CreateIndex(ctx context.Context, in *protocol.CreateIn
 // registered, is not taken as made for the new one.
 func TestAnIndexMadeByAProviderReplacedMidCallIsMadeAgain(t *testing.T) {
 	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
-	index := &routedIndex{router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
+	index := &routedIndex{namespace: "default", router: func() (*services.VectorSearchServer, string, *protocol.Refusal) {
 		return router, "token", nil
 	}}
 	second := &freshProvider{made: map[string]bool{}}
@@ -105,8 +105,8 @@ func TestAnIndexMadeByAProviderReplacedMidCallIsMadeAgain(t *testing.T) {
 	router.SetService(first)
 
 	_ = index.Keep("m", 2, "a", []float32{1, 0})
-	require.NoError(t, index.Keep("m", 2, "b", []float32{0, 1}), "the new provider is asked to make embeddings.m")
-	assert.True(t, second.made["embeddings.m"])
+	require.NoError(t, index.Keep("m", 2, "b", []float32{0, 1}), "the new provider is asked to make embeddings.default.m")
+	assert.True(t, second.made["embeddings.default.m"])
 }
 
 // What an index holds is answered through the router by the ids asked about,

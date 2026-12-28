@@ -9,7 +9,6 @@ import (
 	appcfg "github.com/teranos/QNTX/internal/config"
 	grpcplugin "github.com/teranos/QNTX/plugin/grpc"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
-	"github.com/teranos/QNTX/server/auth"
 	serverembeddings "github.com/teranos/QNTX/server/embeddings"
 	errors "github.com/teranos/sacred-error"
 )
@@ -25,7 +24,6 @@ func (s *QNTXServer) SetupEmbeddingService() {
 func (s *QNTXServer) SetupPluginEmbeddingService(client protocol.EmbeddingServiceClient) {
 	svc := serverembeddings.NewPluginEmbeddingServiceFromClient(client, s.logger.Named("plugin-embeddings"))
 
-	embStore := s.embeddingStore
 	s.embeddingService = svc
 
 	// The router plugins and sigils reach embedding through: it is handed the
@@ -42,27 +40,13 @@ func (s *QNTXServer) SetupPluginEmbeddingService(client protocol.EmbeddingServic
 		s.embeddingsHandler.ClusterFunc = svc.ClusterHDBSCAN
 	}
 
-	// Derive model names from configured ONNX paths
-	modelNames := serverembeddings.ModelNamesFromPaths(appcfg.GetStringSlice("cyrnel.models"))
-
-	observer := serverembeddings.NewEmbeddingObserver(
-		svc,
-		embStore,
-		s.held.ServedUniverse().Rich(),
-		s.logger.Named("auto-embed"),
-		float32(appcfg.GetFloat64("embeddings.cluster_threshold")),
-		s.projectToCanvas,
-		modelNames,
-	)
-
-	if s.watcherEngine != nil {
-		observer.SetOnEmbedded(s.watcherEngine.OnAttestationEmbedded)
+	// "a namespace remembers by meaning, in Qdrant."
+	// What is attested in a namespace is embedded into that namespace: each
+	// one that has started gets its own observer, and one that starts later
+	// gets its own as it does (rememberIn).
+	for _, here := range s.allMemories() {
+		s.embedIn(here)
 	}
-
-	// One embedding store, so one universe: the default. An attestation in
-	// another namespace is not embedded here rather than embedded into this.
-	storage.RegisterObserver(auth.NamespaceDefault(), observer)
-	s.embeddingClusterInvalidator = observer.InvalidateClusterCache
 
 	s.logger.Infow("Plugin embedding service initialized")
 }
