@@ -113,8 +113,8 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 	return s.notesOfPeer(caller.Context(), admitted, name, asked)
 }
 
-// nodesNote is what a note of the vault says, read as the node itself, at
-// ROOT: what the node tells its Node Agent, when am.toml names a note.
+// 「[Opus 5.5] nodesNote is what a note of the vault says, read as the node itself, at」
+// 「[Opus 5.5] ROOT: what the node tells its Node Agent, when am.toml names a note.」
 func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error) {
 	admitted := auth.Admitted(auth.LevelRoot)
 	admitted.Identity = s.nodeActor()
@@ -142,8 +142,8 @@ func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error)
 	return *read.Text, nil
 }
 
-// notesOfPeer is what the vault's sigil of that name answers on the node that
-// keeps it, asked as admitted.
+// 「[Opus 5.5] notesOfPeer is what the vault's sigil of that name answers on the node that」
+// 「[Opus 5.5] keeps it, asked as admitted.」
 func (s *QNTXServer) notesOfPeer(ctx context.Context, admitted auth.Admission, name string, asked map[string]string) (any, *protocol.Refusal) {
 	peer, served := s.groundsPeer()
 	if !served {
