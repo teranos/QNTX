@@ -48,8 +48,8 @@ pub enum Record {
 pub struct Namespace {
     pub name: String,
     pub definition: Option<Definition>,
-    /// Why its `ns.toml` did not read, as an error leaves this crate. One with
-    /// a reason here has a definition nobody knows, which is not having none.
+    /// 「[Opus 5.6] Why its `ns.toml` did not read, as an error leaves this crate. One with」
+    /// 「[Opus 5.6] a reason here has a definition nobody knows, which is not having none.」
     pub unread: Option<String>,
     pub kinds: Vec<String>,
 }
@@ -179,9 +179,9 @@ impl NamespaceStore {
         Ok(found)
     }
 
-    /// Every namespace that has an `ns.toml`, and what each one says or why it
-    /// did not read. A node reads files a newer one wrote, and a kind of
-    /// storage it does not know closes that namespace and none beside it.
+    /// 「[Opus 5.6] Every namespace that has an `ns.toml`, and what each one says or why it」
+    /// 「[Opus 5.6] did not read. A node reads files a newer one wrote, and a kind of」
+    /// 「[Opus 5.6] storage it does not know closes that namespace and none beside it.」
     fn definitions(&self, base: &str) -> Result<Vec<(String, Result<Definition>)>> {
         Ok(self
             .contents(base)?
@@ -758,8 +758,8 @@ mod tests {
             store.create("playground", &defined()).expect("create");
         }
 
-        // One namespace of a kind this build does not know kept every other
-        // one from being opened.
+        // 「[Opus 5.6] One namespace of a kind this build does not know kept every other」
+        // 「[Opus 5.6] one from being opened.」
         #[test]
         fn a_neighbour_of_a_kind_nobody_knows_is_listed_beside_the_others() {
             let (dir, store) = park();
