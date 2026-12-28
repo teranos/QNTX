@@ -225,3 +225,22 @@ func TestANodeThatNamesNoControlsGivesNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, sand)
 }
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] A pbt lands beside others under a name that is not its own. What the sand is built from says」
+// 「[Opus 5.6] whose each is, by what its name begins with there (ground tools/stamp.d whose).」
+func TestASandSaysWhoseEachPbtIs(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	home := t.TempDir()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	require.NoError(t, builder.BuildAgent(context.Background(), home, doorOfOne))
+
+	origins := func(work string) string {
+		said, err := os.ReadFile(filepath.Join(node.builds, work, "ground", "controls", "local", ".origins"))
+		require.NoError(t, err)
+		return string(said)
+	}
+	assert.Equal(t, "grove- sbvh-nl/grove\nnode- abcd-nl/q\n", origins("comet-agent-"+filepath.Base(home)))
+	assert.Equal(t, "node- abcd-nl/q\n", origins("comet-agents-controls"))
+}

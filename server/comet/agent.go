@@ -45,7 +45,7 @@ func AgentSand(home, url string) (map[string]string, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
 		}
-		sand["grove-"+filepath.Base(path)] = string(pbt)
+		sand[ofGrove+filepath.Base(path)] = string(pbt)
 	}
 	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
 	if len(sand) > 1 {
@@ -153,7 +153,11 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, "agent:"+filepath.Base(home))
+	whose := map[string]string{ofGrove: "sbvh-nl/grove"}
+	if b.named() {
+		whose[ofNode] = b.controlsRepo()
+	}
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, whose, "agent:"+filepath.Base(home))
 	if err != nil {
 		return err
 	}

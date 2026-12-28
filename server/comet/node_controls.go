@@ -69,13 +69,16 @@ func controlsIn(dir string) (map[string]string, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "the control %s was not read", path)
 		}
-		sand["node-"+filepath.Base(path)] = string(pbt)
+		sand[ofNode+filepath.Base(path)] = string(pbt)
 	}
 	return sand, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] named is whether the node names a repository of controls for its agents.」
 func (b Builder) named() bool { return b.Controls.Repo != "" }
+
+// 「[Opus 5.6] controlsRepo is that repository, as owner/repo.」
+func (b Builder) controlsRepo() string { return b.Controls.Owner + "/" + b.Controls.Repo }
 
 // 「[Opus 5.6, Fable 5.2] takingControls is held by the one taking of controls that goes, and controlsHeld while the ones kept」
 // 「[Opus 5.6, Fable 5.2] are read or swapped.」
@@ -258,7 +261,7 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agents' controls in", work)
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, "agents:"+b.Controls.Owner+"/"+b.Controls.Repo)
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, map[string]string{ofNode: b.controlsRepo()}, "agents:"+b.controlsRepo())
 	if err != nil {
 		return err
 	}

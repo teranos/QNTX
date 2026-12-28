@@ -623,3 +623,18 @@ func TestAnEnginesGroundOfAnotherABIKeepsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "a comet", string(held))
 }
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] A comet carries the pbt of the machine it is for, and says they are that machine's.」
+func TestACometSaysWhichPbtAreTheMachines(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	node := builtNode{builds: t.TempDir(), abi: "7"}
+	_, err := Builder{Node: node, NixBin: "/nix/bin"}.Build(context.Background(), Name{Owner: "abcd-nl", Repo: "grove", Platform: "x86_64-linux", Machine: "abcd-nl/l"})
+	require.NoError(t, err)
+	local := filepath.Join(node.builds, "comet-abcd-nl-grove", "ground", "controls", "local")
+	assert.FileExists(t, filepath.Join(local, "machine-qntx.pbt"))
+	said, err := os.ReadFile(filepath.Join(local, ".origins"))
+	require.NoError(t, err)
+	assert.Equal(t, "machine- abcd-nl/l\n", string(said))
+}
