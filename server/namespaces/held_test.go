@@ -23,7 +23,7 @@ type heldNamespaces struct {
 	// says is what a namespace's ns.toml says about being in service. A name
 	// absent from here has no ns.toml, which is a namespace nobody switched.
 	says map[string]bool
-	// unread is why a namespace's ns.toml did not read.
+	// 「[Opus 5.6] unread is why a namespace's ns.toml did not read.」
 	unread map[string]error
 }
 
@@ -296,9 +296,9 @@ func TestADisabledNamespaceIsNotServed(t *testing.T) {
 	assert.Empty(t, opener.asked, "a disabled namespace was opened before it was refused")
 }
 
-// A namespace whose ns.toml this build cannot read is closed, and says why. The
-// ones beside it are served: they were not, and one namespace of a kind a build
-// did not know kept all of them shut.
+// 「[Opus 5.6] A namespace whose ns.toml this build cannot read is closed, and says why. The」
+// 「[Opus 5.6] ones beside it are served: they were not, and one namespace of a kind a build」
+// 「[Opus 5.6] did not know kept all of them shut.」
 func TestANamespaceWhoseFileDidNotReadClosesNoOther(t *testing.T) {
 	opener := &openedNamespaces{}
 	why := errors.New("lake/ns.toml does not read as a namespace definition")
