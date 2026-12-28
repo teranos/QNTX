@@ -39,8 +39,8 @@ pub enum Record {
     /// Postgres, at the connection string `url` names: an ssm:// or env:
     /// reference, never the password itself.
     Postgres { url: String },
-    /// Azure SQL, at the database `url` names, as
-    /// `<server>.database.windows.net/<database>`. It carries no secret.
+    /// 「[Opus 5.6] Azure SQL, at the database `url` names, as」
+    /// 「[Opus 5.6] `<server>.database.windows.net/<database>`. It carries no secret.」
     AzureSql { url: String },
 }
 
