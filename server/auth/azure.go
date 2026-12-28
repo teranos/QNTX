@@ -6,8 +6,8 @@ package auth
 // 「[Opus 5.6] in it. The client has no secret: it trusts this node's issuer, and the node」
 // 「[Opus 5.6] says who it is with an identity token of its own.」
 //
-// https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
-// https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust
+// 「[Opus 5.6] https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow」
+// 「[Opus 5.6] https://learn.microsoft.com/en-us/entra/workload-id/workload-identity-federation-create-trust」
 
 import (
 	"context"

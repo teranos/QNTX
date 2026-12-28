@@ -10,9 +10,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// publishedKey is the public key a provider publishes under one kid. Fetched
-// at every exchange: a login is rare, and a provider rotates keys on its own
-// schedule.
+// 「[Opus 5.6] publishedKey is the public key a provider publishes under one kid. Fetched」
+// 「[Opus 5.6] at every exchange: a login is rare, and a provider rotates keys on its own」
+// 「[Opus 5.6] schedule.」
 func publishedKey(ctx context.Context, whose, keysURL, kid string) (*rsa.PublicKey, error) {
 	if kid == "" {
 		return nil, errors.New("the identity token names no key id")
