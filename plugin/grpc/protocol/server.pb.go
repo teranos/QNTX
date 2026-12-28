@@ -3747,8 +3747,8 @@ type Namespace struct {
 	Definition *NamespaceDefinition `protobuf:"bytes,2,opt,name=definition,proto3" json:"definition,omitempty"`
 	// The kinds it holds: attestations, watchers, schedules, tokens.
 	Kinds []string `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	// Why its ns.toml did not read, for one that has one this node cannot: its
-	// definition is not known here, and it is not opened.
+	// 「[Opus 5.6] Why its ns.toml did not read, for one that has one this node cannot: its」
+	// 「[Opus 5.6] definition is not known here, and it is not opened.」
 	Unread        string `protobuf:"bytes,4,opt,name=unread,proto3" json:"unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
