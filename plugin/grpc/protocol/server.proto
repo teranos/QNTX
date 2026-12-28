@@ -608,8 +608,8 @@ message Namespace {
   NamespaceDefinition definition = 2;
   // The kinds it holds: attestations, watchers, schedules, tokens.
   repeated string kinds = 3;
-  // Why its ns.toml did not read, for one that has one this node cannot: its
-  // definition is not known here, and it is not opened.
+  // 「[Opus 5.6] Why its ns.toml did not read, for one that has one this node cannot: its」
+  // 「[Opus 5.6] definition is not known here, and it is not opened.」
   string unread = 4;
 }
 
