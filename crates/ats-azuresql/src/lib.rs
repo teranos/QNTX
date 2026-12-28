@@ -181,7 +181,7 @@ impl AzureSqlStore {
                     }
                     return Ok(client);
                 }
-                Err(e) if e.code() == Some(NOT_AVAILABLE) && started.elapsed() < WAKES_WITHIN => {
+                Err(e) if waking(&e) && started.elapsed() < WAKES_WITHIN => {
                     tokio::time::sleep(ASKED_EVERY).await;
                 }
                 Err(source) => {
@@ -344,6 +344,18 @@ fn block_on<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
 
 /// One login. Azure may answer it with the host that holds the database, which
 /// is asked instead.
+/// 「[Opus 5.6] Whether a login that failed met a database that is waking. Azure says it answers 40613; on」
+/// 「[Opus 5.6] 2026-12-28 it took the connection and answered nothing for 15 seconds, and had resumed when asked again.」
+fn waking(e: &tiberius::error::Error) -> bool {
+    matches!(
+        e,
+        tiberius::error::Error::Io {
+            kind: std::io::ErrorKind::TimedOut,
+            ..
+        }
+    ) || e.code() == Some(NOT_AVAILABLE)
+}
+
 async fn log_in(config: &Config) -> tiberius::Result<Connection> {
     match dial(config).await {
         Err(tiberius::error::Error::Routing { host, port }) => {

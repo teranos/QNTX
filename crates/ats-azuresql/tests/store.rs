@@ -4,6 +4,7 @@
 //! test that passes without a database says nothing.
 
 use std::collections::HashMap;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ats::attestation::Attestation;
@@ -199,4 +200,39 @@ fn no_session_is_held_between_calls() {
         held = store.other_sessions().unwrap();
     }
     assert_eq!(held, 0);
+}
+
+/// A door before the SQL Server that takes the first connection and answers it
+/// nothing, as a database that is waking did, and lets the ones after through.
+fn silent_at_first() -> String {
+    let (server, rest) = url()
+        .split_once(';')
+        .map(|(server, rest)| (server.to_string(), rest.to_string()))
+        .unwrap();
+    let there = server.split_once(':').unwrap().1.replace(',', ":");
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = door.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let _unanswered = door.accept().unwrap();
+        for came in door.incoming() {
+            let (from, to) = (came.unwrap(), TcpStream::connect(&there).unwrap());
+            for (mut a, mut b) in [
+                (from.try_clone().unwrap(), to.try_clone().unwrap()),
+                (to, from),
+            ] {
+                std::thread::spawn(move || {
+                    let _ended = std::io::copy(&mut a, &mut b);
+                    let _closed = b.shutdown(Shutdown::Write);
+                });
+            }
+        }
+    });
+    format!("Server=tcp:127.0.0.1,{port};{rest}")
+}
+
+#[test]
+fn a_database_that_is_silent_while_it_wakes_is_asked_again() {
+    let mut store = AzureSqlStore::open(&silent_at_first(), &namespace()).unwrap();
+    store.put(attestation("AS-1", "ALICE", 1000)).unwrap();
+    assert_eq!(store.count().unwrap(), 1);
 }
