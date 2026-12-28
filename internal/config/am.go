@@ -501,6 +501,16 @@ type ProviderConfig struct {
 	Google OAuthClientConfig `mapstructure:"google"` // Registered at console.cloud.google.com
 	Apple  AppleClientConfig `mapstructure:"apple"`  // Registered at developer.apple.com: a Services ID with Sign in with Apple enabled, and a Sign in with Apple key
 	GitHub GitHubAppConfig   `mapstructure:"github"` // Registered at github.com/settings/apps
+	Azure  AzureClientConfig `mapstructure:"azure"`  // Registered at entra.microsoft.com, under App registrations
+}
+
+// 「[Opus 5.6] AzureClientConfig is an app registration that trusts this node's issuer, and」
+// 「[Opus 5.6] the one tenant whose accounts it signs in. No secret is kept. The tenant is its」
+// 「[Opus 5.6] GUID and never common: that one admits every tenant there is, and whoever runs a」
+// 「[Opus 5.6] tenant says what the accounts in it are called.」
+type AzureClientConfig struct {
+	ClientID string `mapstructure:"client_id"` // The Application (client) ID
+	TenantID string `mapstructure:"tenant_id"` // The Directory (tenant) ID
 }
 
 // GitHubAppConfig is the GitHub App: the OAuth client its ceremony spends, and
