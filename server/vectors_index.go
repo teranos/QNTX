@@ -13,14 +13,14 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// routedIndex is where the embedding store of one namespace keeps and finds
-// its vectors: vector search, a service a plugin provides (ADR-016), through
-// the router the provider registered with. One index per namespace and model
-// (ADR-026, ADR-019), made the first time a vector of that model is kept.
+// 「[Fable 5.2] routedIndex is where the embedding store of one namespace keeps and finds」
+// 「[Fable 5.2] its vectors: vector search, a service a plugin provides (ADR-016), through」
+// 「[Fable 5.2] the router the provider registered with. One index per namespace and model」
+// 「[Fable 5.2] (ADR-026, ADR-019), made the first time a vector of that model is kept.」
 type routedIndex struct {
 	s *QNTXServer
 	// "a namespace remembers by meaning, in Qdrant."
-	// namespace is the one whose vectors these are; its indexes are named for it.
+	// 「[Fable 5.2] namespace is the one whose vectors these are; its indexes are named for it.」
 	namespace string
 	made      sync.Map // made indexes, by provider generation and name
 	// generation counts the providers registered: an index made for one is
@@ -55,8 +55,8 @@ type madeKey struct {
 // indexCallTimeout bounds one call to the vector search provider.
 const indexCallTimeout = 30 * time.Second
 
-// embeddingsIndex is the index a namespace keeps a model's embeddings in,
-// named by the namespace's slug so that no other namespace finds them there.
+// 「[Fable 5.2] embeddingsIndex is the index a namespace keeps a model's embeddings in,」
+// 「[Fable 5.2] named by the namespace's slug so that no other namespace finds them there.」
 func embeddingsIndex(namespace, model string) string {
 	return "embeddings." + slug.Of(namespace) + "." + model
 }
