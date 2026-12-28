@@ -1,14 +1,14 @@
-//! Azure SQL storage backend for QNTX attestations.
+//! 「[Opus 5.6] Azure SQL storage backend for QNTX attestations.」
 //!
 //! "so these are QNTX namespaces"
 //!
-//! A free database is awake while a session is open and pauses 15 minutes after
-//! the last one, and what it is awake for is what its month is spent on. So a
-//! store holds no connection: each call connects, does its work and leaves, and
-//! opening a store reaches nothing.
+//! 「[Opus 5.6] A free database is awake while a session is open and pauses 15 minutes after」
+//! 「[Opus 5.6] the last one, and what it is awake for is what its month is spent on. So a」
+//! 「[Opus 5.6] store holds no connection: each call connects, does its work and leaves, and」
+//! 「[Opus 5.6] opening a store reaches nothing.」
 //! <https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-overview>
 //!
-//! A namespace is a schema, as in ats-postgres.
+//! 「[Opus 5.6] A namespace is a schema, as in ats-postgres.」
 
 pub mod error;
 pub mod migrate;
@@ -34,29 +34,29 @@ use crate::error::{AzureSqlError, Result};
 type StoreResult<T> = std::result::Result<T, StoreError>;
 pub(crate) type Connection = Client<Compat<TcpStream>>;
 
-/// Every column of an attestation, in the order rows are read.
+/// 「[Opus 5.6] Every column of an attestation, in the order rows are read.」
 const COLUMNS: &str = "id, subjects, predicates, contexts, actors, timestamp, source, attributes, created_at, signature, signer_did";
 
-/// The most UTF-16 units the id column holds.
+/// 「[Opus 5.6] The most UTF-16 units the id column holds.」
 const MAX_ID: usize = 256;
 
-/// What Azure answers a login to a paused database with, while it wakes it.
+/// 「[Opus 5.6] What Azure answers a login to a paused database with, while it wakes it.」
 /// <https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-auto-pause-resume>
 const NOT_AVAILABLE: u32 = 40613;
-/// How long a paused database is waited for, and how often it is asked. Azure
-/// says about a minute, and a node that stops waits this long for its last send.
+/// 「[Opus 5.6] How long a paused database is waited for, and how often it is asked. Azure」
+/// 「[Opus 5.6] says about a minute, and a node that stops waits this long for its last send.」
 const WAKES_WITHIN: Duration = Duration::from_secs(90);
 const ASKED_EVERY: Duration = Duration::from_secs(5);
 
-/// How long one statement may take: a batch of 5000 rows is one.
+/// 「[Opus 5.6] How long one statement may take: a batch of 5000 rows is one.」
 const STATEMENT: Duration = Duration::from_secs(300);
 
-/// SQL Server's numbers for a row whose key is already held.
+/// 「[Opus 5.6] SQL Server's numbers for a row whose key is already held.」
 const HELD_ALREADY: [u32; 2] = [2627, 2601];
 
-/// What a filter query asks for. A field left out does not constrain the
-/// query; a field given constrains it, an empty list to nothing. The limit is
-/// always given: 0 is no rows.
+/// 「[Opus 5.6] What a filter query asks for. A field left out does not constrain the」
+/// 「[Opus 5.6] query; a field given constrains it, an empty list to nothing. The limit is」
+/// 「[Opus 5.6] always given: 0 is no rows.」
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QueryFilter {
@@ -70,10 +70,10 @@ pub struct QueryFilter {
     pub limit: u32,
 }
 
-/// The schema a namespace's tables live in, quoted. A namespace is held to
-/// lowercase letters, digits, `-` and `_`, so the quoting has nothing to escape.
+/// 「[Opus 5.6] The schema a namespace's tables live in, quoted. A namespace is held to」
+/// 「[Opus 5.6] lowercase letters, digits, `-` and `_`, so the quoting has nothing to escape.」
 pub fn schema(namespace: &str) -> Result<String> {
-    // A SQL Server identifier is 1 to 128 characters.
+    // 「[Opus 5.6] A SQL Server identifier is 1 to 128 characters.」
     let fits = (1..=128).contains(&namespace.len())
         && namespace
             .bytes()
@@ -86,16 +86,16 @@ pub fn schema(namespace: &str) -> Result<String> {
     Ok(format!("[{namespace}]"))
 }
 
-/// What a session of this namespace says it is, in sys.dm_exec_sessions.
+/// 「[Opus 5.6] What a session of this namespace says it is, in sys.dm_exec_sessions.」
 fn program(schema: &str) -> String {
     format!("qntx {schema}")
 }
 
-/// One namespace's attestations in Azure SQL.
+/// 「[Opus 5.6] One namespace's attestations in Azure SQL.」
 pub struct AzureSqlStore {
     config: Config,
-    /// The Entra token the next login is made with. None logs in as the
-    /// connection string says.
+    /// 「[Opus 5.6] The Entra token the next login is made with. None logs in as the」
+    /// 「[Opus 5.6] connection string says.」
     token: Mutex<Option<String>>,
     schema: String,
     table: String,
@@ -107,9 +107,9 @@ fn backend(e: AzureSqlError) -> StoreError {
 }
 
 impl AzureSqlStore {
-    /// A store at the database an ADO.NET connection string names. It reaches
-    /// nothing: the first call that needs the database connects to it, and
-    /// applies the migrations.
+    /// 「[Opus 5.6] A store at the database an ADO.NET connection string names. It reaches」
+    /// 「[Opus 5.6] nothing: the first call that needs the database connects to it, and」
+    /// 「[Opus 5.6] applies the migrations.」
     pub fn open(connection: &str, namespace: &str) -> Result<Self> {
         let mut config = Config::from_ado_string(connection)
             .map_err(|source| AzureSqlError::BadConnection { source })?;
@@ -125,7 +125,7 @@ impl AzureSqlStore {
         })
     }
 
-    /// Log in with this Entra token from here on.
+    /// 「[Opus 5.6] Log in with this Entra token from here on.」
     pub fn log_in_with(&self, token: &str) -> Result<()> {
         *self.token()? = Some(token.to_string());
         Ok(())
@@ -138,8 +138,8 @@ impl AzureSqlStore {
         }
     }
 
-    /// Connect, do the work, and leave: the session is closed before this
-    /// returns, whatever the work answered.
+    /// 「[Opus 5.6] Connect, do the work, and leave: the session is closed before this」
+    /// 「[Opus 5.6] returns, whatever the work answered.」
     fn session<T, W>(&self, work: W) -> StoreResult<T>
     where
         W: AsyncFnOnce(&mut Connection) -> Result<T>,
@@ -162,7 +162,7 @@ impl AzureSqlStore {
         block_on(run).map_err(backend)
     }
 
-    /// Log in, waiting for a database that is paused to wake.
+    /// 「[Opus 5.6] Log in, waiting for a database that is paused to wake.」
     async fn connect(&self) -> Result<Connection> {
         let mut config = self.config.clone();
         if let Some(token) = self.token()?.as_deref() {
@@ -194,7 +194,7 @@ impl AzureSqlStore {
         }
     }
 
-    /// Attestations matching the filter, newest first.
+    /// 「[Opus 5.6] Attestations matching the filter, newest first.」
     pub fn query(&self, filter: &QueryFilter) -> StoreResult<Vec<Attestation>> {
         let mut conds: Vec<String> = Vec::new();
         let mut binds: Vec<Box<dyn ToSql>> = Vec::new();
@@ -228,8 +228,8 @@ impl AzureSqlStore {
             conds.push(format!("timestamp <= @P{}", binds.len()));
         }
 
-        // TOP refuses nothing a u32 holds, and is a bigint. limit is one serde
-        // already read, so it is inline safely.
+        // 「[Opus 5.6] TOP refuses nothing a u32 holds, and is a bigint. limit is one serde」
+        // 「[Opus 5.6] already read, so it is inline safely.」
         let mut sql = format!(
             "SELECT TOP ({}) {COLUMNS} FROM {} WHERE 1 = 1",
             filter.limit, self.table
@@ -251,10 +251,10 @@ impl AzureSqlStore {
         })
     }
 
-    /// Write a batch the landing file sent, as one statement, so all of it is
-    /// held or none. A row the record already holds is one a send cut short
-    /// already wrote, so it is left as it is. The count is the rows of the batch
-    /// the record now holds.
+    /// 「[Opus 5.6] Write a batch the landing file sent, as one statement, so all of it is」
+    /// 「[Opus 5.6] held or none. A row the record already holds is one a send cut short」
+    /// 「[Opus 5.6] already wrote, so it is left as it is. The count is the rows of the batch」
+    /// 「[Opus 5.6] the record now holds.」
     pub fn write_batch(&self, attestations: &[Attestation]) -> StoreResult<usize> {
         let rows = attestations
             .iter()
@@ -275,14 +275,14 @@ impl AzureSqlStore {
         Ok(attestations.len())
     }
 
-    /// The tables the migrations leave standing in the namespace.
+    /// 「[Opus 5.6] The tables the migrations leave standing in the namespace.」
     pub fn tables(&self) -> StoreResult<Vec<String>> {
         let sql = "SELECT t.name FROM sys.tables t WHERE QUOTENAME(SCHEMA_NAME(t.schema_id)) = @P1 ORDER BY t.name";
         self.session(async |client| strings(client, sql, &[&self.schema]).await)
     }
 
-    /// How many sessions of this namespace the database holds besides the one
-    /// asking. An open session is what keeps a free database awake.
+    /// 「[Opus 5.6] How many sessions of this namespace the database holds besides the one」
+    /// 「[Opus 5.6] asking. An open session is what keeps a free database awake.」
     pub fn other_sessions(&self) -> StoreResult<usize> {
         let sql = "SELECT CAST(session_id AS NVARCHAR(12)) FROM sys.dm_exec_sessions WHERE program_name = @P1 AND session_id <> @@SPID";
         let held =
@@ -290,7 +290,7 @@ impl AzureSqlStore {
         Ok(held.len())
     }
 
-    /// Run a statement on one row's columns, and answer how many rows it reached.
+    /// 「[Opus 5.6] Run a statement on one row's columns, and answer how many rows it reached.」
     fn on_row(&self, sql: String, a: &Attestation) -> std::result::Result<u64, Failed> {
         let row = Written::of(a)?;
         let params: [&dyn ToSql; 11] = [
@@ -322,7 +322,7 @@ impl AzureSqlStore {
     }
 }
 
-/// Why a statement on one row did not reach it.
+/// 「[Opus 5.6] Why a statement on one row did not reach it.」
 enum Failed {
     HeldAlready,
     Store(StoreError),
@@ -342,8 +342,8 @@ fn block_on<T>(work: impl Future<Output = Result<T>>) -> Result<T> {
         .block_on(work)
 }
 
-/// One login. Azure may answer it with the host that holds the database, which
-/// is asked instead.
+/// 「[Opus 5.6] One login. Azure may answer it with the host that holds the database, which」
+/// 「[Opus 5.6] is asked instead.」
 /// 「[Opus 5.6] Whether a login that failed met a database that is waking. Azure says it answers 40613; on」
 /// 「[Opus 5.6] 2026-12-28 it took the connection and answered nothing for 15 seconds, and had resumed when asked again.」
 fn waking(e: &tiberius::error::Error) -> bool {
@@ -378,7 +378,7 @@ fn json<T: Serialize>(value: &T) -> StoreResult<String> {
     serde_json::to_string(value).map_err(|e| backend(AzureSqlError::Serde(e)))
 }
 
-/// The columns of an attestation that are JSON.
+/// 「[Opus 5.6] The columns of an attestation that are JSON.」
 struct Written {
     subjects: String,
     predicates: String,
@@ -402,7 +402,7 @@ impl Written {
     }
 }
 
-/// One row of a batch, as OPENJSON reads it.
+/// 「[Opus 5.6] One row of a batch, as OPENJSON reads it.」
 #[derive(Serialize)]
 struct Sent<'a> {
     id: &'a str,
@@ -414,7 +414,7 @@ struct Sent<'a> {
     source: &'a str,
     attributes: String,
     created_at: i64,
-    /// Hexadecimal, which CONVERT reads with style 2.
+    /// 「[Opus 5.6] Hexadecimal, which CONVERT reads with style 2.」
     signature: Option<String>,
     signer_did: Option<&'a str>,
 }
@@ -441,7 +441,7 @@ impl<'a> Sent<'a> {
     }
 }
 
-/// The value at a column that is never null.
+/// 「[Opus 5.6] The value at a column that is never null.」
 fn held<'a, T: tiberius::FromSql<'a>>(row: &'a Row, column: usize) -> Result<T> {
     row.try_get(column)?
         .ok_or(AzureSqlError::MissingColumn { column })
@@ -469,7 +469,7 @@ fn row_to_attestation(row: &Row) -> Result<Attestation> {
     })
 }
 
-/// The first column of every row, as strings.
+/// 「[Opus 5.6] The first column of every row, as strings.」
 async fn strings(client: &mut Connection, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<String>> {
     let rows = client.query(sql, params).await?.into_first_result().await?;
     rows.iter()
@@ -506,7 +506,7 @@ impl AttestationStore for AzureSqlStore {
 
     fn delete(&mut self, id: &str) -> StoreResult<bool> {
         let sql = format!("DELETE FROM {} WHERE id = @P1", self.table);
-        // id is the primary key, so a delete removes one row or none.
+        // 「[Opus 5.6] id is the primary key, so a delete removes one row or none.」
         self.session(async |client| Ok(client.execute(sql.as_str(), &[&id]).await?.total() == 1))
     }
 
@@ -517,7 +517,7 @@ impl AttestationStore for AzureSqlStore {
             self.table
         );
         match self.on_row(sql, &attestation) {
-            // id is the primary key, so an update reaches one row or none.
+            // 「[Opus 5.6] id is the primary key, so an update reaches one row or none.」
             Ok(1) => Ok(()),
             Ok(_) => Err(StoreError::NotFound(attestation.id)),
             Err(Failed::HeldAlready) => Err(StoreError::AlreadyExists(attestation.id)),
