@@ -41,6 +41,13 @@ func TestAnAzureSQLNamespaceSendsAndTakesIn(t *testing.T) {
 	require.NoError(t, first.landings[name].CreateAttestation(said("AS-sent")))
 	first.CloseNamespace(name)
 
+	// Its record was empty when it first opened, and it is held whole all the
+	// same: its second open reaches nobody.
+	const nowhere = "Server=tcp:127.0.0.1,1;Database=none"
+	_, err = first.sendsTo(name, azureSQLRecordAt(t, nowhere, name))
+	require.NoError(t, err, "a namespace that began empty asked its record again")
+	first.CloseNamespace(name)
+
 	second := openedParquetNode(t)
 	_, err = second.sendsTo(name, azureSQLRecordAt(t, connection, name))
 	require.NoError(t, err)
@@ -49,7 +56,6 @@ func TestAnAzureSQLNamespaceSendsAndTakesIn(t *testing.T) {
 	// Held whole, so it opens on a record nobody can reach, and what it takes
 	// then waits in the landing file for one that answers.
 	second.CloseNamespace(name)
-	const nowhere = "Server=tcp:127.0.0.1,1;Database=none"
 	_, err = second.sendsTo(name, azureSQLRecordAt(t, nowhere, name))
 	require.NoError(t, err, "a paused record kept its namespace from opening")
 	require.NoError(t, second.landings[name].CreateAttestation(said("AS-waited")))
