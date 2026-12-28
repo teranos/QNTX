@@ -232,8 +232,8 @@ func usageAWS(ctx context.Context, of am.UsageAWSConfig, now time.Time) (Cloud, 
 }
 
 // "i know i wont be paying a dime to Azure"
-// 「[Opus 5.6] usageAzure is what Azure bills the subscription. While its spending limit is on Azure takes only the」
-// 「[Opus 5.6] free credit and bills nothing; once it is off, it is what each day's charges come to, in dollars.」
+// 「[Fable 5.2] usageAzure is what Azure says of the subscription: each day's charges in dollars, whoever pays them, the credit they」
+// 「[Fable 5.2] come out of while one stands, each resource group's part, and what was free. What is not read of the last three is said in Why.」
 func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time.Time) (Cloud, map[time.Time]float64, error) {
 	token, err := s.azureToken(ctx, of)
 	if err != nil {
@@ -249,21 +249,32 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 		return usageAsk(req, out)
 	}
 	var subscription struct {
-		Name     string `json:"displayName"`
-		Policies struct {
-			SpendingLimit string `json:"spendingLimit"`
-		} `json:"subscriptionPolicies"`
+		Name string `json:"displayName"`
 	}
 	if err := ask(at+"?api-version=2022-12-01", &subscription); err != nil {
 		return Cloud{}, nil, errors.Wrapf(err, "the subscription %s was not read", of.Subscription)
 	}
 	said := Cloud{Name: subscription.Name, Until: usageNextMonth(now).Format(time.RFC3339), Currency: "USD"}
-	days := map[time.Time]float64{}
-	if subscription.Policies.SpendingLimit == "On" {
-		return said, days, nil
+	var why []string
+	notRead := func(err error, what string) {
+		s.logger.Named("usage").Errorw(what, "error", err)
+		why = append(why, err.Error())
 	}
-	next := at + "/providers/Microsoft.Consumption/usageDetails?api-version=2023-05-01&startDate=" +
-		azureSince(now).Format(time.DateOnly) + "&endDate=" + now.UTC().Format(time.DateOnly)
+	// 「[Fable 5.2] A group's part is counted since the credit began, and since the month began where no credit stands.」
+	since, parts := azureSince(now), Began(Month, now)
+	credit, began, err := azureCredit(ask, at, now)
+	if err != nil {
+		notRead(err, "The credit at Azure was not read for the Usage element")
+	}
+	if credit != nil {
+		said.Credit, parts = credit, began
+		if began.Before(since) {
+			since = began
+		}
+	}
+	var charges []azureCharge
+	next := at + "/providers/Microsoft.Consumption/usageDetails?api-version=" + azureConsumptionAPI + "&startDate=" +
+		since.Format(time.DateOnly) + "&endDate=" + now.UTC().Format(time.DateOnly)
 	for next != "" {
 		var page struct {
 			Value []struct {
@@ -275,17 +286,31 @@ func (s *Usage) usageAzure(ctx context.Context, of am.UsageAzureConfig, now time
 			return Cloud{}, nil, errors.Wrapf(err, "the charges of %s were not read", of.Subscription)
 		}
 		for _, one := range page.Value {
-			dollars, err := one.Properties.dollars()
-			if err != nil {
-				return Cloud{}, nil, err
-			}
-			days[one.Properties.Date.UTC().Truncate(24*time.Hour)] += dollars
+			charges = append(charges, one.Properties)
 		}
 		next = page.Next
 		if next != "" && !strings.HasPrefix(next, azureManagement+"/") {
 			return Cloud{}, nil, errors.Newf("Azure's next page of charges is at %s, which is not Azure's", next)
 		}
 	}
+	days := map[time.Time]float64{}
+	for _, one := range charges {
+		dollars, err := one.dollars()
+		if err != nil {
+			return Cloud{}, nil, err
+		}
+		days[one.Date.UTC().Truncate(24*time.Hour)] += dollars
+	}
+	projects, free, last, err := azureParts(charges, parts, now)
+	if err != nil {
+		return Cloud{}, nil, err
+	}
+	said.Projects = projects
+	said.Free, err = s.azureFreeWorth(ctx, free, last, now)
+	if err != nil {
+		notRead(err, "What was free at Azure was not priced for the Usage element")
+	}
+	said.Why = strings.Join(why, "; ")
 	return said, days, nil
 }
 
