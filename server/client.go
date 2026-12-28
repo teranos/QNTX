@@ -577,8 +577,8 @@ func (c *Client) searchSemantic(query string) ([]storage.RichSearchMatch, error)
 		return nil, errors.Wrapf(err, "semantic embedding serialization failed for query %q", query)
 	}
 
-	// The embeddings of the namespace this connection is in, as its rich
-	// fields are: "a namespace remembers by meaning, in Qdrant."
+	// 「[Fable 5.2] The embeddings of the namespace this connection is in, as its rich」
+	// 「[Fable 5.2] fields are: "a namespace remembers by meaning, in Qdrant."」
 	u, err := c.universe()
 	if err != nil {
 		return nil, errors.Wrapf(err, "semantic search for %q reaches no namespace", query)
