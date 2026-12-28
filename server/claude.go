@@ -46,12 +46,12 @@ type rootAgent struct {
 	// (agent_door.go). Empty on a node with no gate to open one at.
 	door string
 	home string
-	// instructions is what the node tells its Node Agent (am.toml,
-	// [agent.root] instructions): a file by its absolute path, or a note in
-	// the vault by its place in it. Empty when it names none.
+	// 「[Opus 5.5] instructions is what the node tells its Node Agent (am.toml,」
+	// 「[Opus 5.5] [agent.root] instructions): a file by its absolute path, or a note in」
+	// 「[Opus 5.5] the vault by its place in it. Empty when it names none.」
 	instructions string
-	// readNote reads a note of the vault as the node itself. Nil on a node
-	// that was given no way to.
+	// 「[Opus 5.5] readNote reads a note of the vault as the node itself. Nil on a node」
+	// 「[Opus 5.5] that was given no way to.」
 	readNote func(ctx context.Context, note string) (string, error)
 	// sessions is its session in each harness, by the harness's name.
 	sessions   map[string]*inHarness
@@ -221,12 +221,12 @@ func (a *rootAgent) isSaidToBe() string {
 // "we dont know what other people want to use QNTX for"
 // "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
 //
-// instructed is what the node's own file or note tells its Node Agent, read
-// at every turn so that what was written there last is what it is told. What
+// 「[Opus 5.5] instructed is what the node's own file or note tells its Node Agent, read」
+// 「[Opus 5.5] at every turn so that what was written there last is what it is told. What」
 // cannot be read is said to the agent, to say to whoever it answers.
 //
 // 「the copy on disk is a month old」: a note is read from the vault itself,
-// never from a copy of it.
+// 「[Opus 5.5] never from a copy of it.」
 func (a *rootAgent) instructed() string {
 	if a.instructions == "" {
 		return ""
@@ -238,7 +238,7 @@ func (a *rootAgent) instructed() string {
 	return "\n\n" + governance.Together("\n\n", governance.Say("node-agent-instructions", "file", a.instructions), strings.TrimSpace(says))
 }
 
-// instructionsSay is what the file, or the note, says now.
+// 「[Opus 5.5] instructionsSay is what the file, or the note, says now.」
 func (a *rootAgent) instructionsSay() (string, error) {
 	if filepath.IsAbs(a.instructions) {
 		says, err := os.ReadFile(a.instructions)
