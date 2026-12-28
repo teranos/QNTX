@@ -24,7 +24,7 @@ func cloudflareStandingIn(t *testing.T, answer *string) *[]string {
 			Variables map[string]string `json:"variables"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		*asked = append(*asked, r.Header.Get("Authorization")+" "+body.Variables["account"]+" "+body.Variables["month"]+" "+body.Variables["hours"]+" "+body.Variables["minutes"])
+		*asked = append(*asked, r.Header.Get("Authorization")+" "+body.Variables["account"]+" "+body.Variables["month"]+" "+body.Variables["minutes"])
 		_, _ = w.Write([]byte(*answer))
 	}))
 	at := cloudflareGraphQL
@@ -40,17 +40,13 @@ func rowsRead(at string, n int) string {
 // 「[Opus 5.6] theClimb is what Cloudflare counted of 2026-12-26 by noon: a usual day until 11:00, and from then on an alarm」
 // 「[Opus 5.6] an hour that read every row there was.」
 func theClimb() string {
-	var days, hours, last []string
+	var days, last []string
 	for i, n := range []int{138_684, 131_293, 148_596, 150_449, 136_390, 132_891, 145_106} {
 		days = append(days, rowsRead(fmt.Sprintf("2026-12-%d", 19+i), n))
 	}
 	days = append(days, rowsRead("2026-12-26", 364_234))
-	for hour := range 11 {
-		hours = append(hours, rowsRead(fmt.Sprintf("2026-12-26T%02d:00:00Z", hour), 13_228))
-	}
-	hours = append(hours, rowsRead("2026-12-26T11:00:00Z", 218_720))
 	last = append(last, rowsRead("2026-12-26T10:55:00Z", 9_000_000), rowsRead("2026-12-26T11:15:00Z", 212_420), rowsRead("2026-12-26T11:55:00Z", 6_300))
-	return `{"data":{"viewer":{"accounts":[{"rowDays":[` + strings.Join(days, ",") + `],"rowHours":[` + strings.Join(hours, ",") + `],"rowLast":[` + strings.Join(last, ",") + `],
+	return `{"data":{"viewer":{"accounts":[{"rowDays":[` + strings.Join(days, ",") + `],"rowLast":[` + strings.Join(last, ",") + `],
 		"askDays":[{"dimensions":{"at":"2026-12-26","namespaceId":"n-1","objectId":"o-1","name":"garden","scriptName":"garden"},"sum":{"requests":3000}},
 			{"dimensions":{"at":"2026-12-23","namespaceId":"n-2","objectId":"o-2","name":"shed","scriptName":"shed"},"sum":{"requests":5}}],
 		"runDays":[{"dimensions":{"at":"2026-12-26","scriptName":"garden"},"sum":{"requests":3482}},{"dimensions":{"at":"2026-12-26","scriptName":"shed"},"sum":{"requests":2958}},{"dimensions":{"at":"2026-12-26","scriptName":"path"},"sum":{"requests":10}}],
@@ -78,7 +74,7 @@ func TestALimitSaysWhatAWholeDayTakesAnHourIntoTheClimb(t *testing.T) {
 	asked := cloudflareStandingIn(t, &answer)
 	s := onANode(t, nil)
 	s.readCloudflare(t.Context(), aGarden, at("2026-12-26T12:00:00Z"))
-	require.Equal(t, []string{"Bearer let-in a-1 2026-11-26 2026-12-25T13:00:00Z 2026-12-26T11:00:00Z"}, *asked)
+	require.Equal(t, []string{"Bearer let-in a-1 2026-11-26 2026-12-26T11:00:00Z"}, *asked)
 
 	said := s.cloudflareNow()
 	assert.Empty(t, said.Why)
@@ -102,8 +98,7 @@ func TestALimitSaysWhatAWholeDayTakesAnHourIntoTheClimb(t *testing.T) {
 		its[one.Name] = one
 	}
 	assert.InDelta(t, 364_234, its["Rows read"].Took, 0.1)
-	assert.InDelta(t, 13_228, its["Rows read"].Hours[21], 0.1)
-	assert.InDelta(t, 218_720, its["Rows read"].Hours[22], 0.1, "the hour before the one now is in")
+	assert.InDelta(t, 5_249_280, *its["Rows read"].Rate, 0.1)
 	assert.InDelta(t, 3_482, its["Requests"].Took, 0.1, "its Worker's")
 	assert.InDelta(t, 22.4, its["Stored"].Took, 0.01, "its namespace's")
 	require.Len(t, shed.Limits, 1)

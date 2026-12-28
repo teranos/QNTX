@@ -38,16 +38,13 @@ const (
 	cloudflare1027    = "Past the limit Cloudflare answers 1027 in place of a Worker until 00:00 UTC."
 )
 
-const cloudflareAsks = `query ($account: string!, $month: Date!, $hours: Time!, $minutes: Time!) {
+const cloudflareAsks = `query ($account: string!, $month: Date!, $minutes: Time!) {
   viewer { accounts(filter: {accountTag: $account}) {
     rowDays: durableObjectsPeriodicGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
-    rowHours: durableObjectsPeriodicGroups(limit: 5000, filter: {datetime_geq: $hours}) { dimensions { at: datetimeHour namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
     rowLast: durableObjectsPeriodicGroups(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeFiveMinutes namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
     askDays: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId objectId name scriptName } sum { requests } }
-    askHours: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {datetime_geq: $hours}) { dimensions { at: datetimeHour namespaceId objectId name scriptName } sum { requests } }
     askLast: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeFiveMinutes namespaceId objectId name scriptName } sum { requests } }
     runDays: workersInvocationsAdaptive(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date scriptName } sum { requests } }
-    runHours: workersInvocationsAdaptive(limit: 5000, filter: {datetime_geq: $hours}) { dimensions { at: datetimeHour scriptName } sum { requests } }
     runLast: workersInvocationsAdaptive(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeMinute scriptName status } sum { requests } }
     stored: durableObjectsSqlStorageGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId } max { storedBytes } }
   } }
@@ -77,26 +74,23 @@ type cloudflareRow struct {
 	at time.Time
 }
 
-// 「[Opus 5.6] cloudflareCounts is what Cloudflare counted, by day, by hour, and in the last hour.」
+// 「[Opus 5.6] cloudflareCounts is what Cloudflare counted, by day and in the last hour.」
 type cloudflareCounts struct {
-	RowDays  []cloudflareRow `json:"rowDays"`
-	RowHours []cloudflareRow `json:"rowHours"`
-	RowLast  []cloudflareRow `json:"rowLast"`
-	AskDays  []cloudflareRow `json:"askDays"`
-	AskHours []cloudflareRow `json:"askHours"`
-	AskLast  []cloudflareRow `json:"askLast"`
-	RunDays  []cloudflareRow `json:"runDays"`
-	RunHours []cloudflareRow `json:"runHours"`
-	RunLast  []cloudflareRow `json:"runLast"`
-	Stored   []cloudflareRow `json:"stored"`
+	RowDays []cloudflareRow `json:"rowDays"`
+	RowLast []cloudflareRow `json:"rowLast"`
+	AskDays []cloudflareRow `json:"askDays"`
+	AskLast []cloudflareRow `json:"askLast"`
+	RunDays []cloudflareRow `json:"runDays"`
+	RunLast []cloudflareRow `json:"runLast"`
+	Stored  []cloudflareRow `json:"stored"`
 }
 
-type cloudflareBy struct{ days, hours, last []cloudflareRow }
+type cloudflareBy struct{ days, last []cloudflareRow }
 
-func (c *cloudflareCounts) rows() cloudflareBy { return cloudflareBy{c.RowDays, c.RowHours, c.RowLast} }
-func (c *cloudflareCounts) runs() cloudflareBy { return cloudflareBy{c.RunDays, c.RunHours, c.RunLast} }
+func (c *cloudflareCounts) rows() cloudflareBy { return cloudflareBy{c.RowDays, c.RowLast} }
+func (c *cloudflareCounts) runs() cloudflareBy { return cloudflareBy{c.RunDays, c.RunLast} }
 func (c *cloudflareCounts) asks() cloudflareBy {
-	return cloudflareBy{slices.Concat(c.AskDays, c.RowDays), slices.Concat(c.AskHours, c.RowHours), slices.Concat(c.AskLast, c.RowLast)}
+	return cloudflareBy{slices.Concat(c.AskDays, c.RowDays), slices.Concat(c.AskLast, c.RowLast)}
 }
 
 // 「[Opus 5.6] cloudflareLimits is the free plan's, a day: developers.cloudflare.com/durable-objects/platform/pricing and」
@@ -142,11 +136,9 @@ type CloudflareObject struct {
 }
 
 type CloudflareTook struct {
-	Name   string                    `json:"name"`
-	Took   float64                   `json:"took"`
-	Rate   *float64                  `json:"rate,omitempty"`
-	Before *float64                  `json:"before,omitempty"`
-	Hours  *[usageHoursDrawn]float64 `json:"hours,omitempty"`
+	Name string   `json:"name"`
+	Took float64  `json:"took"`
+	Rate *float64 `json:"rate,omitempty"`
 }
 
 // 「[Opus 5.6] CloudflareDown is a Worker whose every request failed, and since when.」
@@ -223,7 +215,6 @@ func askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Ti
 	asked, err := json.Marshal(map[string]any{"query": cloudflareAsks, "variables": map[string]string{
 		"account": of.Account,
 		"month":   day.AddDate(0, 0, -cloudflareMonth).Format(time.DateOnly),
-		"hours":   now.UTC().Truncate(time.Hour).Add(-(usageHoursDrawn - 1) * time.Hour).Format(time.RFC3339),
 		"minutes": cloudflareLastHour(now).Format(time.RFC3339),
 	}})
 	if err != nil {
@@ -271,7 +262,6 @@ func cloudflareLastHour(now time.Time) time.Time {
 type cloudflareSum struct {
 	took, rate float64
 	before     [cloudflareDays]float64
-	hours      [usageHoursDrawn]float64
 }
 
 // 「[Opus 5.6] usual is the middle one of the days before.」
@@ -307,13 +297,6 @@ func cloudflareOf(counts *cloudflareCounts, now time.Time) (Cloudflare, error) {
 				}
 			}
 		}
-		for _, r := range from.hours {
-			if hour := hourOf(r.at, now); hour >= 0 {
-				for _, sum := range both(r) {
-					sum.hours[hour] += limit.took(r)
-				}
-			}
-		}
 		for _, r := range from.last {
 			if !r.at.Before(last) && r.at.Before(last.Add(time.Hour)) {
 				for _, sum := range both(r) {
@@ -323,10 +306,10 @@ func cloudflareOf(counts *cloudflareCounts, now time.Time) (Cloudflare, error) {
 		}
 		said.Limits = append(said.Limits, CloudflareLimit{Name: limit.name, Took: all.took, Of: limit.of, Unit: limit.unit, Rate: &all.rate, Before: all.usual(), Then: limit.then})
 		for thing, sum := range each {
-			if sum.took == 0 && sum.rate == 0 && sum.hours == [usageHoursDrawn]float64{} {
+			if sum.took == 0 && sum.rate == 0 {
 				continue
 			}
-			thing.limits = append(thing.limits, CloudflareTook{Name: limit.name, Took: sum.took, Rate: &sum.rate, Before: sum.usual(), Hours: &sum.hours})
+			thing.limits = append(thing.limits, CloudflareTook{Name: limit.name, Took: sum.took, Rate: &sum.rate})
 			share[thing] = max(share[thing], sum.took/limit.of, sum.rate/limit.of)
 		}
 	}
@@ -389,8 +372,8 @@ func (c *cloudflareThings) of(r cloudflareRow) *cloudflareThing {
 
 func cloudflareThingsOf(counts *cloudflareCounts) (*cloudflareThings, error) {
 	things := &cloudflareThings{by: map[string]*cloudflareThing{}}
-	parts := []*[]cloudflareRow{&counts.AskDays, &counts.AskHours, &counts.AskLast, &counts.RowDays, &counts.RowHours, &counts.RowLast,
-		&counts.RunDays, &counts.RunHours, &counts.RunLast, &counts.Stored}
+	parts := []*[]cloudflareRow{&counts.AskDays, &counts.AskLast, &counts.RowDays, &counts.RowLast,
+		&counts.RunDays, &counts.RunLast, &counts.Stored}
 	worker := map[string]string{}
 	for _, rows := range parts {
 		if len(*rows) >= cloudflareMost {
