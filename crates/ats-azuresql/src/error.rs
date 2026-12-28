@@ -1,54 +1,54 @@
-//! Error type for the Azure SQL storage backend.
+//! 「[Opus 5.6] Error type for the Azure SQL storage backend.」
 
 // "ERRORS ARE SACRED, WE NEVER DROP, SUPRESS, TRUNCATE, OR ADD LIES TO THEM"
 
-// No variant holds a sentence and the type has no Display, so collapsing an
-// error into text does not compile. The library's own error rides whole.
+// 「[Opus 5.6] No variant holds a sentence and the type has no Display, so collapsing an」
+// 「[Opus 5.6] error into text does not compile. The library's own error rides whole.」
 
 pub type Result<T> = std::result::Result<T, AzureSqlError>;
 
-/// No `Display`: the one way out is `sacred`, typed to typed.
+/// 「[Opus 5.6] No `Display`: the one way out is `sacred`, typed to typed.」
 #[derive(Debug)]
 pub enum AzureSqlError {
-    /// The server refused a statement, or the connection broke off under it.
+    /// 「[Opus 5.6] The server refused a statement, or the connection broke off under it.」
     Sql(tiberius::error::Error),
     Serde(serde_json::Error),
-    /// The connection string did not parse.
+    /// 「[Opus 5.6] The connection string did not parse.」
     BadConnection {
         source: tiberius::error::Error,
     },
-    /// The database was not reached, or refused the login, after this long.
+    /// 「[Opus 5.6] The database was not reached, or refused the login, after this long.」
     Connect {
         waited: std::time::Duration,
         source: tiberius::error::Error,
     },
-    /// The runtime a call waits on did not start.
+    /// 「[Opus 5.6] The runtime a call waits on did not start.」
     Runtime {
         source: std::io::Error,
     },
-    /// A call panicked holding the login's token.
+    /// 「[Opus 5.6] A call panicked holding the login's token.」
     Poisoned,
-    /// A row came back without a value its column always has.
+    /// 「[Opus 5.6] A row came back without a value its column always has.」
     MissingColumn {
         column: usize,
     },
-    /// An id longer than the key it is held under.
+    /// 「[Opus 5.6] An id longer than the key it is held under.」
     LongId {
         id: String,
     },
-    /// The store trait's own error, crossing the FFI.
+    /// 「[Opus 5.6] The store trait's own error, crossing the FFI.」
     Store(ats::storage::StoreError),
-    /// A namespace names the schema its tables live in, so it is held to what
-    /// a schema name may be without quoting tricks.
+    /// 「[Opus 5.6] A namespace names the schema its tables live in, so it is held to what」
+    /// 「[Opus 5.6] a schema name may be without quoting tricks.」
     BadNamespace {
         value: String,
     },
-    /// A migration did not apply.
+    /// 「[Opus 5.6] A migration did not apply.」
     Migrate {
         version: String,
         source: tiberius::error::Error,
     },
-    /// An argument handed over the FFI was not a string.
+    /// 「[Opus 5.6] An argument handed over the FFI was not a string.」
     BadArgument {
         call: &'static str,
         argument: &'static str,
@@ -68,7 +68,7 @@ impl From<serde_json::Error> for AzureSqlError {
     }
 }
 
-/// The surface every error from this crate names.
+/// 「[Opus 5.6] The surface every error from this crate names.」
 pub const SURFACE: &str = "ats-azuresql";
 
 static HERE: sacred_error::Origin = sacred_error::Origin::new(SURFACE, qntx_ffi_common::store::now);
@@ -129,7 +129,7 @@ impl AzureSqlError {
         }
     }
 
-    /// The library's own words, kept apart from the title.
+    /// 「[Opus 5.6] The library's own words, kept apart from the title.」
     fn why(&self) -> String {
         match self {
             AzureSqlError::Sql(e)
@@ -164,8 +164,8 @@ impl AzureSqlError {
         }
     }
 
-    /// The one typed value this crosses every layer as. `ffi_call` names the
-    /// C function it left through, and is None inside the crate.
+    /// 「[Opus 5.6] The one typed value this crosses every layer as. `ffi_call` names the」
+    /// 「[Opus 5.6] C function it left through, and is None inside the crate.」
     pub fn sacred(self, ffi_call: Option<&str>) -> sacred_error::Error {
         let mut what = sacred_error::What::new(
             sacred_error::Severity::Error,
@@ -184,9 +184,9 @@ impl AzureSqlError {
         HERE.make(what)
     }
 
-    /// The sacred value as the bytes that cross the FFI.
-    /// An error that does not serialize crosses as a JSON string saying so,
-    /// with its title, which the Go side keeps whole as unshaped.
+    /// 「[Opus 5.6] The sacred value as the bytes that cross the FFI.」
+    /// 「[Opus 5.6] An error that does not serialize crosses as a JSON string saying so,」
+    /// 「[Opus 5.6] with its title, which the Go side keeps whole as unshaped.」
     pub fn sacred_json(self, ffi_call: Option<&str>) -> String {
         let sacred = self.sacred(ffi_call);
         match serde_json::to_string(&sacred) {
