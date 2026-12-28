@@ -167,7 +167,7 @@ impl NamespaceStore {
         Ok(found)
     }
 
-    /// Every `ns.toml` under `base`, as it was found and what it holds, or why
+    /// 「[Opus 5.6] Every `ns.toml` under `base`, as it was found and what it holds, or why」
     /// 「[Opus 5.6] it was not fetched.」
     fn contents(&self, base: &str) -> Result<Vec<(String, String, Result<String>)>> {
         let mut found = Vec::new();
