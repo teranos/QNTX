@@ -1,9 +1,9 @@
-//! C-compatible FFI for the Azure SQL attestation store.
+//! 「[Opus 5.6] C-compatible FFI for the Azure SQL attestation store.」
 //!
-//! Same result types and ownership rules as `ats-duckdb/src/ffi.rs`: the
-//! store is allocated on the Rust heap and freed with `azuresql_storage_free`;
-//! strings in result structs belong to the caller and are freed with the
-//! matching `*_result_free`.
+//! 「[Opus 5.6] Same result types and ownership rules as `ats-duckdb/src/ffi.rs`: the」
+//! 「[Opus 5.6] store is allocated on the Rust heap and freed with `azuresql_storage_free`;」
+//! 「[Opus 5.6] strings in result structs belong to the caller and are freed with the」
+//! 「[Opus 5.6] matching `*_result_free`.」
 
 use std::os::raw::c_char;
 use std::ptr;
@@ -17,7 +17,7 @@ use crate::{AzureSqlStore, QueryFilter};
 
 const MAX_ID_LENGTH: usize = 256;
 const MAX_JSON_LENGTH: usize = 1_000_000;
-/// The largest batch `azuresql_storage_write_batch` takes.
+/// 「[Opus 5.6] The largest batch `azuresql_storage_write_batch` takes.」
 const MAX_BATCH_JSON_LENGTH: usize = 256_000_000;
 
 #[repr(C)]
@@ -33,7 +33,7 @@ pub struct AttestationResultC {
     pub attestation_json: *mut c_char,
 }
 
-/// An opened store, or why it did not open.
+/// 「[Opus 5.6] An opened store, or why it did not open.」
 #[repr(C)]
 pub struct OpenResultC {
     pub success: bool,
@@ -41,7 +41,7 @@ pub struct OpenResultC {
     pub store: *mut AzureSqlStore,
 }
 
-/// Whether an attestation is held, and for a get, the attestation.
+/// 「[Opus 5.6] Whether an attestation is held, and for a get, the attestation.」
 #[repr(C)]
 pub struct FoundResultC {
     pub success: bool,
@@ -135,8 +135,8 @@ fn counted(count: usize) -> CountResultC {
     }
 }
 
-/// What an error is when it leaves through the FFI: the sacred shape, as the
-/// bytes of its JSON, naming the call it left through.
+/// 「[Opus 5.6] What an error is when it leaves through the FFI: the sacred shape, as the」
+/// 「[Opus 5.6] bytes of its JSON, naming the call it left through.」
 trait Crosses {
     fn crosses(self, call: &str) -> String;
 }
@@ -153,8 +153,8 @@ impl Crosses for serde_json::Error {
     }
 }
 
-/// A `Backend` already carries the sacred shape as its string; the trait's
-/// own variants are built into one.
+/// 「[Opus 5.6] A `Backend` already carries the sacred shape as its string; the trait's」
+/// 「[Opus 5.6] own variants are built into one.」
 impl Crosses for StoreError {
     fn crosses(self, call: &str) -> String {
         if let StoreError::Backend(json) = &self {
@@ -166,8 +166,8 @@ impl Crosses for StoreError {
     }
 }
 
-/// A C string argument as a `&str`, or the typed refusal naming which
-/// argument of which call was not one.
+/// 「[Opus 5.6] A C string argument as a `&str`, or the typed refusal naming which」
+/// 「[Opus 5.6] argument of which call was not one.」
 unsafe fn argument<'a>(
     call: &'static str,
     name: &'static str,
@@ -180,9 +180,9 @@ unsafe fn argument<'a>(
     })
 }
 
-/// A store at the database an ADO.NET connection string names, reaching nothing
-/// yet. The store, or why it did not open; the result is freed with
-/// `azuresql_open_result_free`, which leaves the store.
+/// 「[Opus 5.6] A store at the database an ADO.NET connection string names, reaching nothing」
+/// 「[Opus 5.6] yet. The store, or why it did not open; the result is freed with」
+/// 「[Opus 5.6] `azuresql_open_result_free`, which leaves the store.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_new(
@@ -212,7 +212,7 @@ pub extern "C" fn azuresql_storage_new(
     })
 }
 
-/// The Entra token every login from here on is made with.
+/// 「[Opus 5.6] The Entra token every login from here on is made with.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_log_in_with(
@@ -275,7 +275,7 @@ pub extern "C" fn azuresql_storage_put(
     })
 }
 
-/// Whether an attestation is held under `id`, and when it is, the attestation.
+/// 「[Opus 5.6] Whether an attestation is held under `id`, and when it is, the attestation.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_get(
@@ -317,7 +317,7 @@ pub extern "C" fn azuresql_storage_get(
     })
 }
 
-/// Whether an attestation is held under `id`.
+/// 「[Opus 5.6] Whether an attestation is held under `id`.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_exists(
@@ -359,8 +359,8 @@ pub extern "C" fn azuresql_storage_count(store: *const AzureSqlStore) -> CountRe
     })
 }
 
-/// Attestations matching a JSON filter, as a JSON array, newest first. Same
-/// shapes as `duckdb_storage_query`.
+/// 「[Opus 5.6] Attestations matching a JSON filter, as a JSON array, newest first. Same」
+/// 「[Opus 5.6] shapes as `duckdb_storage_query`.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_query(
@@ -398,8 +398,8 @@ pub extern "C" fn azuresql_storage_query(
     })
 }
 
-/// Write a JSON array of attestations the landing file sent, in one
-/// transaction. The count is the rows of the batch the record now holds.
+/// 「[Opus 5.6] Write a JSON array of attestations the landing file sent, in one」
+/// 「[Opus 5.6] transaction. The count is the rows of the batch the record now holds.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn azuresql_storage_write_batch(
