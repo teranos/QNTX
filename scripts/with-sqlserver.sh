@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run a command against a SQL Server of its own, in a container, with
-# QNTX_AZURESQL naming it, and remove it when the command ends. Azure SQL is the
-# same engine, and has no server to download.
+# 「[Opus 5.6] Run a command against a SQL Server of its own, in a container, with」
+# 「[Opus 5.6] QNTX_AZURESQL naming it, and remove it when the command ends. Azure SQL is the」
+# 「[Opus 5.6] same engine, and has no server to download.」
 #
-#   scripts/with-sqlserver.sh go test ./...
+#   「[Opus 5.6] scripts/with-sqlserver.sh go test ./...」
 set -euo pipefail
 
 if [ $# -lt 1 ]; then

@@ -1,7 +1,7 @@
-// Package entra trades the node's own identity token for one Azure takes. No
-// secret is kept: the managed identity trusts this node's issuer.
+// 「[Opus 5.6] Package entra trades the node's own identity token for one Azure takes. No」
+// 「[Opus 5.6] secret is kept: the managed identity trusts this node's issuer.」
 //
-// https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust
+// 「[Opus 5.6] https://learn.microsoft.com/entra/workload-id/workload-identity-federation-create-trust」
 package entra
 
 import (
@@ -16,16 +16,16 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// Login is where Azure trades tokens.
+// 「[Opus 5.6] Login is where Azure trades tokens.」
 const Login = "https://login.microsoftonline.com"
 
-// audience is who the node's identity token is for when Azure trades it.
+// 「[Opus 5.6] audience is who the node's identity token is for when Azure trades it.」
 const audience = "api://AzureADTokenExchange"
 
-// Proves is the node saying who it is to an audience.
+// 「[Opus 5.6] Proves is the node saying who it is to an audience.」
 type Proves func(audience string) (string, error)
 
-// Token is what Azure gave, and until when it is taken.
+// 「[Opus 5.6] Token is what Azure gave, and until when it is taken.」
 type Token struct {
 	Value string
 	Until time.Time
@@ -33,7 +33,7 @@ type Token struct {
 
 var calls = &http.Client{Timeout: 20 * time.Second}
 
-// Trade asks login for a token of scope, as the managed identity client of tenant.
+// 「[Opus 5.6] Trade asks login for a token of scope, as the managed identity client of tenant.」
 func Trade(ctx context.Context, login, tenant, client, scope string, proves Proves) (Token, error) {
 	assertion, err := proves(audience)
 	if err != nil {
