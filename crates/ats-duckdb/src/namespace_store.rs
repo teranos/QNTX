@@ -39,6 +39,8 @@ pub enum Record {
     /// Postgres, at the connection string `url` names: an ssm:// or env:
     /// reference, never the password itself.
     Postgres { url: String },
+    /// Firestore, in the default database of the Google project named.
+    Firestore { project: String },
 }
 
 /// A namespace as found at a location: its name, what its `ns.toml` says when
@@ -408,6 +410,10 @@ fn render(definition: &Definition) -> Result<String> {
             plain_enough("record.url", url)?;
             format!("kind = \"postgres\"\nurl = \"{url}\"")
         }
+        Record::Firestore { project } => {
+            plain_enough("record.project", project)?;
+            format!("kind = \"firestore\"\nproject = \"{project}\"")
+        }
     };
     Ok(format!(
         "owner = \"{}\"\nenabled = {}\ncreated_at = \"{}\"\n\n[record]\n{record}",
@@ -597,6 +603,24 @@ mod tests {
             assert!(wrote.ends_with(
                 "[record]\nkind = \"postgres\"\nurl = \"ssm:///q/pond/postgres-url\"\n"
             ));
+            let found = store
+                .definition("pond")
+                .expect("definition")
+                .expect("defined");
+            assert_eq!(found.record, record);
+        }
+
+        #[test]
+        fn firestore_names_its_project_and_reads_back() {
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            let record = Record::Firestore {
+                project: "pond-506807".to_string(),
+            };
+            store.set_record("pond", record.clone()).expect("give");
+
+            let wrote = std::fs::read_to_string(dir.path().join("pond/ns.toml")).expect("read");
+            assert!(wrote.ends_with("[record]\nkind = \"firestore\"\nproject = \"pond-506807\"\n"));
             let found = store
                 .definition("pond")
                 .expect("definition")

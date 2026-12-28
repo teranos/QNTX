@@ -30,7 +30,7 @@ func (s *QNTXServer) theUsage() *usage.Usage {
 				}
 				return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
 			},
-			GoogleToken: s.usageGoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
+			GoogleToken: s.GoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
 			DID:    func() string { return s.nodeDID.DID },
 			Method: requireMethod,
 			Failed: func(w http.ResponseWriter, err error, context string, status int) {
@@ -116,8 +116,8 @@ func (s *QNTXServer) usageGoogle() (*usage.Google, error) {
 	return read, nil
 }
 
-// 「[Opus 5.6] usageGoogleToken is the node let in at Google as its own service account.」
-func (s *QNTXServer) usageGoogleToken(ctx context.Context) (string, error) {
+// 「[Opus 5.6] GoogleToken is the node let in at Google as its own service account.」
+func (s *QNTXServer) GoogleToken(ctx context.Context) (string, error) {
 	kept, held, err := s.googleLine()
 	if err != nil {
 		return "", err

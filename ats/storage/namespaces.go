@@ -20,6 +20,9 @@ type NamespaceRecord struct {
 	// URL is Postgres's connection string as an ssm:// or env: reference,
 	// never the password itself. Only a postgres record carries one.
 	URL string `json:"url,omitempty"`
+	// Project is the Google project whose default database keeps a firestore
+	// record. Only a firestore record carries one.
+	Project string `json:"project,omitempty"`
 }
 
 // RecordKind is what a namespace's SQLite file sends to.
@@ -35,6 +38,10 @@ const (
 	RecordParquet RecordKind = "parquet"
 	// RecordPostgres is Postgres, at the connection string URL names.
 	RecordPostgres RecordKind = "postgres"
+	// "so we want a Firestore Namespace, store and retrieved as attestations"
+	//
+	// RecordFirestore is Firestore, in the project Project names.
+	RecordFirestore RecordKind = "firestore"
 )
 
 // Namespace is one namespace at a storage location. Definition is nil for the

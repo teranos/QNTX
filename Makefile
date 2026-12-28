@@ -1,4 +1,4 @@
-.PHONY: cli web-css test test-suite test-parquet test-postgres test-coverage test-verbose clean server dev install proto rust-sqlite ats wasm-tarballs parity says openapi quickdev publish-crates libacp
+.PHONY: cli web-css test test-suite test-parquet test-postgres test-firestore test-coverage test-verbose clean server dev install proto rust-sqlite ats wasm-tarballs parity says openapi quickdev publish-crates libacp
 
 # The frontend is teranos/QNTX-Web. web/ here is the CSS QNTX itself reads (web/README.md).
 QNTX_WEB ?= ../QNTX-Web
@@ -124,6 +124,16 @@ test-postgres: rust-sqlite ## Run postgres backend tests against the pinned Supa
 	@cargo build --release -p ats-postgres --features ffi --lib
 	@scripts/with-postgres.sh result-postgres/bin cargo test -p ats-postgres
 	@scripts/with-postgres.sh result-postgres/bin nix develop .#default --command env LD_LIBRARY_PATH=$(CURDIR)/target/release DYLD_LIBRARY_PATH=$(CURDIR)/target/release go test -tags "rustsqlite,qntxwasm,rustduckdb,rustpostgres" -short ./ats/storage/postgrescgo/... ./cmd/qntx/commands/ ./cmd/parity/
+
+# The firestore backend runs against Google's own emulator, one of its own per
+# run (scripts/with-firestore.sh).
+test-firestore: rust-sqlite ## Run firestore backend tests against Google's emulator (requires Nix)
+	@command -v nix >/dev/null 2>&1 || { echo "  ⊘ nix not found — firestore backend tests skipped"; exit 0; }
+	@nix build .#firestore-emulator --out-link result-firestore
+	@nix develop .#default --command cargo build --release -p ats-duckdb --features ffi --lib
+	@cargo build --release -p ats-firestore --features ffi --lib
+	@scripts/with-firestore.sh result-firestore/bin cargo test -p ats-firestore --features ffi
+	@scripts/with-firestore.sh result-firestore/bin nix develop .#default --command env LD_LIBRARY_PATH=$(CURDIR)/target/release DYLD_LIBRARY_PATH=$(CURDIR)/target/release go test -tags "rustsqlite,qntxwasm,rustduckdb,rustfirestore" -short ./ats/storage/firestorecgo/... ./cmd/qntx/commands/
 
 test-coverage: ## Run Go tests with coverage
 	@echo "Running Go tests with coverage..."

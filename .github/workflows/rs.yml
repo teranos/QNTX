@@ -86,6 +86,43 @@
         }
       ]
     },
+    "ats-firestore": {
+      "name": "Firestore Backend",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "name": "Checkout repository",
+          "uses": "actions/checkout@v5"
+        },
+        {
+          "name": "Install Nix",
+          "uses": "cachix/install-nix-action@v26",
+          "with": {
+            "extra_nix_config": "experimental-features = nix-command flakes\n"
+          }
+        },
+        {
+          "name": "Setup Cachix",
+          "uses": "cachix/cachix-action@v14",
+          "with": {
+            "authToken": "${{ secrets.CACHIX_AUTH_TOKEN }}",
+            "name": "qntx"
+          }
+        },
+        {
+          "name": "Build FFI static libs and Google's emulator via Nix",
+          "run": "nix build .#ats-ffi --print-build-logs --out-link result-ffi\nnix build .#firestore-emulator --print-build-logs --out-link result-firestore\nmkdir -p target/release\ncp result-ffi/lib/libats_firestore.* result-ffi/lib/libats_duckdb.* result-ffi/lib/libats_sqlite.* target/release/\n"
+        },
+        {
+          "name": "Test ats-firestore",
+          "run": "scripts/with-firestore.sh result-firestore/bin nix develop --command cargo test --package ats-firestore --features ffi --no-fail-fast"
+        },
+        {
+          "name": "Test the Go side",
+          "run": "scripts/with-firestore.sh result-firestore/bin nix develop --command bash -c 'export LD_LIBRARY_PATH=\"$PWD/target/release:${LD_LIBRARY_PATH:-}\" && go test -tags rustduckdb,rustfirestore -v -timeout 5m ./ats/storage/firestorecgo/... ./cmd/qntx/commands/'\n"
+        }
+      ]
+    },
     "ats-postgres": {
       "name": "Postgres Backend",
       "runs-on": "ubuntu-latest",
@@ -152,7 +189,7 @@
         },
         {
           "name": "Test Rust libraries",
-          "run": "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-etcd --exclude qntx-reduce-plugin"
+          "run": "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-etcd --exclude ats-firestore --exclude qntx-reduce-plugin"
         },
         {
           "name": "Build release with FFI",
@@ -219,6 +256,7 @@
         "crates/ats-duckdb/Cargo.toml",
         "crates/ats-postgres/Cargo.toml",
         "crates/ats-etcd/Cargo.toml",
+        "crates/ats-firestore/Cargo.toml",
         "crates/ats-wasm/Cargo.toml",
         "ats/storage/duckdbcgo/**",
         "cmd/qntx/commands/database_parquet.go",
@@ -231,6 +269,10 @@
         "internal/db/postgres/migrations/**",
         "cmd/parity/**",
         "scripts/with-postgres.sh",
+        "ats/storage/firestorecgo/**",
+        "cmd/qntx/commands/namespace_firestore.go",
+        "cmd/qntx/commands/namespace_firestore_test.go",
+        "scripts/with-firestore.sh",
         "scripts/with-etcd.sh",
         "scripts/with-etcd.test.sh",
         "ats/storage/etcdcgo/**",

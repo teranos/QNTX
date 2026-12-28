@@ -3683,11 +3683,14 @@ func (x *NamespaceDefinition) GetRecord() *NamespaceRecord {
 // Mirrors storage.NamespaceRecord.
 type NamespaceRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// none, sqlite, parquet or postgres. A namespace begins with none.
+	// none, sqlite, parquet, postgres or firestore. A namespace begins with none.
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Postgres's connection string as an ssm:// or env: reference, never the
 	// password itself. Only a postgres record carries one.
-	Url           string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	Url string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
+	// The Google project whose default database keeps a firestore record. Only a
+	// firestore record carries one.
+	Project       string `protobuf:"bytes,3,opt,name=project,proto3" json:"project,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3732,6 +3735,13 @@ func (x *NamespaceRecord) GetKind() string {
 func (x *NamespaceRecord) GetUrl() string {
 	if x != nil {
 		return x.Url
+	}
+	return ""
+}
+
+func (x *NamespaceRecord) GetProject() string {
+	if x != nil {
+		return x.Project
 	}
 	return ""
 }
@@ -4503,10 +4513,11 @@ const file_plugin_grpc_protocol_server_proto_rawDesc = "" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\x1d\n" +
 	"\n" +
 	"created_at\x18\x03 \x01(\tR\tcreatedAt\x121\n" +
-	"\x06record\x18\x04 \x01(\v2\x19.protocol.NamespaceRecordR\x06record\"7\n" +
+	"\x06record\x18\x04 \x01(\v2\x19.protocol.NamespaceRecordR\x06record\"Q\n" +
 	"\x0fNamespaceRecord\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"t\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\x12\x18\n" +
+	"\aproject\x18\x03 \x01(\tR\aproject\"t\n" +
 	"\tNamespace\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12=\n" +
 	"\n" +

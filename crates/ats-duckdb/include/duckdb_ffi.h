@@ -304,8 +304,9 @@ StorageResultC duckdb_namespaces_set_enabled(const NamespaceStore *store, const 
                                              bool enabled);
 
 /** Give name its storage: record_json is {"kind": "none" | "sqlite" | "parquet"}
- *  or {"kind": "postgres", "url": "<ssm:// or env: reference>"}. Given once,
- *  from none; owner, enabled and created_at are kept. */
+ *  or {"kind": "postgres", "url": "<ssm:// or env: reference>"} or
+ *  {"kind": "firestore", "project": "<Google project>"}. Given once, from none;
+ *  owner, enabled and created_at are kept. */
 StorageResultC duckdb_namespaces_set_record(const NamespaceStore *store, const char *name,
                                             const char *record_json);
 

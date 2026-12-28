@@ -48,9 +48,10 @@ func (s *QNTXServer) namespacesSignum() sigil.Signum {
 					Takes: []*protocol.Param{
 						name,
 						{Name: "kind", Required: true, Says: governance.Say("namespaces-store-kind"), OneOf: []string{
-							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres),
+							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres), string(storage.RecordFirestore),
 						}},
 						{Name: "url", Says: governance.Say("namespaces-store-url")},
+						{Name: "project", Says: governance.Say("namespaces-store-project")},
 					},
 					Answer: "protocol.NamespaceActedOn",
 					Http:   &protocol.Endpoint{Method: http.MethodPost, Path: "/api/namespaces/{name}/store"},
@@ -126,7 +127,7 @@ func namespaceMessage(ns storage.Namespace) *protocol.Namespace {
 			Owner:     definition.Owner,
 			Enabled:   definition.Enabled,
 			CreatedAt: definition.CreatedAt,
-			Record:    &protocol.NamespaceRecord{Kind: string(definition.Record.Kind), Url: definition.Record.URL},
+			Record:    &protocol.NamespaceRecord{Kind: string(definition.Record.Kind), Url: definition.Record.URL, Project: definition.Record.Project},
 		}
 	}
 	return answered
@@ -190,13 +191,17 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 	name := sent["name"]
 	kind := storage.RecordKind(sent["kind"])
 	url, named := sent["url"]
+	if named && kind != storage.RecordPostgres {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-postgres-record-names-a-url", "kind", string(kind))}
+	}
+	project, named := sent["project"]
+	if named && kind != storage.RecordFirestore {
+		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "project", Says: governance.Say("only-a-firestore-record-names-a-project", "kind", string(kind))}
+	}
 
 	given := storage.NamespaceRecord{Kind: kind}
 	switch kind {
 	case storage.RecordSQLite, storage.RecordParquet:
-		if named {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-postgres-record-names-a-url", "kind", string(kind))}
-		}
 	case storage.RecordPostgres:
 		if !strings.HasPrefix(url, secretref.SchemeSSM) && !strings.HasPrefix(url, secretref.SchemeEnv) {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url",
@@ -206,6 +211,11 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: err.Error()}
 		}
 		given.URL = url
+	case storage.RecordFirestore:
+		if project == "" {
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "project", Says: governance.Say("a-firestore-record-names-its-project")}
+		}
+		given.Project = project
 	case storage.RecordNone:
 		// OneOf refuses it before this is asked: a namespace begins with none,
 		// and giving it none gives it nothing.

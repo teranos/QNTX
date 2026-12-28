@@ -220,6 +220,9 @@ type parquetHandles struct {
 	// postgresCA is the certificate a postgres record is verified against,
 	// this node's own: a path on one machine is not written in a namespace.
 	postgresCA string
+	// google lets the node in at Google, for a firestore record. The server
+	// says how, once there is one.
+	google func(context.Context) (string, error)
 	// dbPath is the operational db; each namespace's landing file sits beside it.
 	dbPath string
 	// operational is where the tables that are not attestations still live
@@ -548,8 +551,31 @@ func (h *parquetHandles) OpenNamespace(name string, kept storage.NamespaceRecord
 			return nil, err
 		}
 		return h.sendsTo(name, pg)
+	case storage.RecordFirestore:
+		fs, err := openFirestoreRecord(kept.Project, name, h.letInAtGoogle)
+		if err != nil {
+			return nil, err
+		}
+		return h.sendsTo(name, fs)
 	}
 	return nil, errors.Newf("%s names a record of kind %q, which this node does not know", name, kept.Kind)
+}
+
+// SetGoogle takes how the node is let in at Google.
+func (h *parquetHandles) SetGoogle(token func(context.Context) (string, error)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.google = token
+}
+
+func (h *parquetHandles) letInAtGoogle(ctx context.Context) (string, error) {
+	h.mu.Lock()
+	google := h.google
+	h.mu.Unlock()
+	if google == nil {
+		return "", errors.New("the node is still starting, and is not let in at Google yet")
+	}
+	return google(ctx)
 }
 
 // sendsTo opens a namespace whose landing file sends to r every sendInterval.

@@ -395,6 +395,8 @@ func TestANamespaceIsGivenTheStorageAskedFor(t *testing.T) {
 		{sigil.Sent{"name": "pond", "kind": "parquet"}, storage.NamespaceRecord{Kind: storage.RecordParquet}},
 		{sigil.Sent{"name": "pond", "kind": "postgres", "url": "ssm:///q/pond/postgres-url"},
 			storage.NamespaceRecord{Kind: storage.RecordPostgres, URL: "ssm:///q/pond/postgres-url"}},
+		{sigil.Sent{"name": "pond", "kind": "firestore", "project": "pond-506807"},
+			storage.NamespaceRecord{Kind: storage.RecordFirestore, Project: "pond-506807"}},
 	} {
 		fake := &fakeNamespaces{}
 		s := namespaceServer(t, fake)
@@ -462,14 +464,32 @@ func TestAPostgresRecordNamesItsURLByReference(t *testing.T) {
 }
 
 func TestOnlyPostgresNamesAURL(t *testing.T) {
-	fake := &fakeNamespaces{}
-	s := namespaceServer(t, fake)
+	for _, sent := range []sigil.Sent{
+		{"name": "pond", "kind": "parquet", "url": "env:QNTX_POSTGRES_URL"},
+		{"name": "pond", "kind": "firestore", "project": "pond-506807", "url": "env:QNTX_POSTGRES_URL"},
+	} {
+		s := namespaceServer(t, &fakeNamespaces{})
+		if _, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store", sent); refusal.GetParam() != "url" {
+			t.Errorf("%v: refusal = %v, want one naming url", sent, refusal)
+		}
+	}
+}
 
-	_, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store",
-		sigil.Sent{"name": "pond", "kind": "parquet", "url": "env:QNTX_POSTGRES_URL"})
-
-	if refusal.GetParam() != "url" {
-		t.Errorf("refusal = %v, want one naming url", refusal)
+func TestFirestoreNamesAProjectAndNothingElseDoes(t *testing.T) {
+	for _, sent := range []sigil.Sent{
+		{"name": "pond", "kind": "firestore"},
+		{"name": "pond", "kind": "firestore", "project": ""},
+		{"name": "pond", "kind": "parquet", "project": "pond-506807"},
+		{"name": "pond", "kind": "postgres", "url": "env:QNTX_POSTGRES_URL", "project": "pond-506807"},
+	} {
+		fake := &fakeNamespaces{}
+		s := namespaceServer(t, fake)
+		if _, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store", sent); refusal.GetParam() != "project" {
+			t.Errorf("%v: refusal = %v, want one naming project", sent, refusal)
+		}
+		if fake.given != "" {
+			t.Errorf("%v reached the store", sent)
+		}
 	}
 }
 

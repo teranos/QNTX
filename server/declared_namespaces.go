@@ -40,7 +40,7 @@ func declaredNamespacesOf(cfg *appcfg.Config) ([]declaredNamespace, error) {
 		}
 		record := storage.RecordKind(strings.TrimSpace(line.Record))
 		if record != storage.RecordParquet && record != storage.RecordSQLite {
-			return nil, errors.Newf("storage.parquet.namespaces gives %s the record %q; am.toml gives parquet or sqlite, and a postgres record is given at /api/namespaces/{name}/store", name, line.Record)
+			return nil, errors.Newf("storage.parquet.namespaces gives %s the record %q; am.toml gives parquet or sqlite, and a postgres or firestore record is given at /api/namespaces/{name}/store", name, line.Record)
 		}
 		declared = append(declared, declaredNamespace{name: name, record: record})
 	}
