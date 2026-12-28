@@ -51,7 +51,7 @@ type netMinute struct {
 type netRead struct {
 	ways map[string][]netMinute
 	why  string
-	// 「[Opus 5.6] closed is that nothing goes out of it, and notHeld why that is not as it should be.」
+	// 「[Opus 5.6] closed is that its machines are stopped for it, and notHeld why that is not as it should be.」
 	closed  bool
 	notHeld string
 }
@@ -68,7 +68,7 @@ type NetOut struct {
 	Cap    int64 `json:"cap"`
 	PerDay int64 `json:"per_day"`
 	Full   bool  `json:"full"`
-	// 「[Opus 5.6] Closed is that Google lets nothing out of it now.」
+	// 「[Opus 5.6] Closed is that its machines are stopped for it.」
 	Closed bool `json:"closed"`
 }
 
@@ -236,7 +236,7 @@ func (s *Usage) tellOfNet(ctx context.Context, project string, now time.Time) er
 		return nil
 	}
 	mb := func(bytes int64) string { return fmt.Sprintf("%.0f MB", float64(bytes)/1e6) }
-	stands := "Google lets nothing out of it until you raise it, or until midnight UTC."
+	stands := "Its machines are stopped until you raise it, or until midnight UTC."
 	if !net.Out.Closed {
 		stands = "It is NOT stopped: " + net.Why
 	}

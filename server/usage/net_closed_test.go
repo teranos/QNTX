@@ -1,9 +1,9 @@
 package usage
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,57 +13,84 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 「[Opus 5.6] standingRules is what stands in garden-123456's networks as the test goes on. One of them is a person's.」
-var standingRules struct {
+// 「[Opus 5.6] standing is what garden-123456's machines are as the test goes on: two that go, and one a person stopped.」
+var standing struct {
 	sync.Mutex
-	rules   []netRule
-	refuses bool
+	machines []netMachine
+	refuses  bool
 }
 
-func rulesNow() []string {
-	standingRules.Lock()
-	defer standingRules.Unlock()
-	var names []string
-	for _, one := range standingRules.rules {
-		names = append(names, one.Name)
+func machinesNow() string {
+	standing.Lock()
+	defer standing.Unlock()
+	var said []string
+	for _, one := range standing.machines {
+		is := one.Name + " " + one.Status
+		if one.stoppedHere() {
+			is += " here"
+		}
+		said = append(said, is)
 	}
-	slices.Sort(names)
-	return names
+	return strings.Join(said, ", ")
 }
 
-// 「[Opus 5.6] computeStandingIn keeps rules as Google Compute Engine does, for a project of two networks.」
+// 「[Opus 5.6] computeStandingIn has machines as Google Compute Engine does: what is asked has begun at the next look, and is done at the one after.」
 func computeStandingIn(t *testing.T) http.Handler {
 	t.Helper()
-	standingRules.Lock()
-	defer standingRules.Unlock()
-	standingRules.rules, standingRules.refuses = []netRule{{Name: "ssh-through-iap", Direction: "INGRESS"}}, false
+	standing.Lock()
+	defer standing.Unlock()
+	standing.refuses, standing.machines = false, []netMachine{
+		{Name: "g", Zone: "https://compute/zones/us-east1-b", Status: "RUNNING", Labels: map[string]string{"of": "pond"}},
+		{Name: "h", Zone: "https://compute/zones/us-east1-c", Status: "RUNNING"},
+		{Name: "shed", Zone: "https://compute/zones/us-east1-c", Status: "TERMINATED"},
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		standingRules.Lock()
-		defer standingRules.Unlock()
-		of := strings.TrimPrefix(r.URL.Path, "/compute/v1/projects/garden-123456/global/")
-		switch {
-		case of == "networks":
-			said := `{"items":[{"id":"11","selfLink":"net/g"}],"nextPageToken":"more"}`
+		standing.Lock()
+		defer standing.Unlock()
+		of := strings.TrimPrefix(r.URL.Path, "/compute/v1/projects/garden-123456/")
+		if of == "aggregated/instances" {
+			zone, next := "us-east1-b", "more"
 			if r.URL.Query().Get("pageToken") == "more" {
-				said = `{"items":[{"id":"22","selfLink":"net/dgn"}]}`
+				zone, next = "us-east1-c", ""
 			}
-			_, _ = w.Write([]byte(said))
-		case r.Method != http.MethodGet && standingRules.refuses:
-			http.Error(w, "Required 'compute.firewalls.create' permission", http.StatusForbidden)
-		case of == "firewalls" && r.Method == http.MethodPost:
-			var one netRule
-			if err := json.NewDecoder(r.Body).Decode(&one); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
+			var there []netMachine
+			for _, one := range standing.machines {
+				if strings.HasSuffix(one.Zone, zone) {
+					there = append(there, one)
+				}
 			}
-			standingRules.rules = append(standingRules.rules, one)
-			_, _ = w.Write([]byte(`{"kind":"compute#operation"}`))
-		case r.Method == http.MethodDelete:
-			standingRules.rules = slices.DeleteFunc(standingRules.rules, func(one netRule) bool { return "firewalls/"+one.Name == of })
-			_, _ = w.Write([]byte(`{"kind":"compute#operation"}`))
-		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{"items": standingRules.rules})
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": map[string]any{"zones/" + zone: map[string]any{"instances": there}}, "nextPageToken": next})
+			for i := range standing.machines {
+				if one := &standing.machines[i]; strings.HasSuffix(one.Zone, zone) {
+					one.Status = cmp.Or(map[string]string{"STOPPING": "TERMINATED", "STAGING": "RUNNING"}[one.Status], one.Status)
+				}
+			}
+			return
 		}
+		if standing.refuses {
+			http.Error(w, "Required 'compute.instances.stop' permission", http.StatusForbidden)
+			return
+		}
+		for i := range standing.machines {
+			one := &standing.machines[i]
+			at := "zones/" + one.Zone[strings.LastIndex(one.Zone, "/")+1:] + "/instances/" + one.Name + "/"
+			switch of {
+			case at + "stop":
+				one.Status = "STOPPING"
+			case at + "start":
+				one.Status = "STAGING"
+			case at + "setLabels":
+				var said struct {
+					Labels map[string]string `json:"labels"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&said); err != nil {
+					http.Error(w, err.Error(), http.StatusBadRequest)
+					return
+				}
+				one.Labels = said.Labels
+			}
+		}
+		_, _ = w.Write([]byte(`{"kind":"compute#operation"}`))
 	})
 }
 
@@ -74,45 +101,41 @@ func TestAProjectThatSentItsDayIsClosedAtGoogleAndOpensWhenRaised(t *testing.T) 
 	garden := []string{"garden-123456"}
 	s.readNet(t.Context(), garden, now)
 
-	require.Equal(t, []string{"qntx-usage-11-v4", "qntx-usage-11-v6", "qntx-usage-22-v4", "qntx-usage-22-v6", "ssh-through-iap"}, rulesNow())
-	standingRules.Lock()
-	for _, one := range standingRules.rules[1:] {
-		assert.Equal(t, "EGRESS", one.Direction)
-		assert.Equal(t, 0, one.Priority, "a rule before it would let something out")
-		assert.Equal(t, []netRuleAll{{Protocol: "all"}}, one.Denied)
-	}
-	standingRules.Unlock()
+	require.Equal(t, "g TERMINATED here, h TERMINATED here, shed TERMINATED", machinesNow())
 	net, _, err := s.netNow(t.Context(), garden[0], now)
 	require.NoError(t, err)
 	assert.True(t, net.Out.Closed)
 	require.Len(t, *mails, 1)
-	assert.Contains(t, (*mails)[0], "Google lets nothing out of it")
+	assert.Contains(t, (*mails)[0], "Its machines are stopped")
 
 	code, said := pressNet(s, `{"project":"garden-123456","more":true}`)
 	require.Equal(t, http.StatusOK, code, said)
 	require.NoError(t, json.Unmarshal([]byte(said), &net))
 	assert.False(t, net.Out.Closed)
-	assert.Equal(t, []string{"ssh-through-iap"}, rulesNow(), "raised, it is open, and a person's rule stays")
+	assert.Equal(t, "g RUNNING, h RUNNING, shed TERMINATED", machinesNow(), "raised, they go, and the one a person stopped does not")
+	standing.Lock()
+	assert.Equal(t, map[string]string{"of": "pond"}, standing.machines[0].Labels, "a person's own label stays")
+	standing.Unlock()
 
 	code, said = pressNet(s, `{"project":"garden-123456","per_day":1000000}`)
 	require.Equal(t, http.StatusOK, code, said)
-	assert.Len(t, rulesNow(), 5, "said lower than what went out, it closes at the press")
+	assert.Equal(t, "g TERMINATED here, h TERMINATED here, shed TERMINATED", machinesNow(), "said lower than what went out, it closes at the press")
 	s.readNet(t.Context(), garden, now.Add(24*time.Hour))
-	assert.Equal(t, []string{"ssh-through-iap"}, rulesNow(), "another day, it is open")
+	assert.Equal(t, "g RUNNING, h RUNNING, shed TERMINATED", machinesNow(), "another day, they go")
 }
 
 // 「[Opus 5.6] A limit that did not close says so in the mail, in Usage and at the press.」
 func TestAProjectGoogleDoesNotCloseIsSaidNotToBeStopped(t *testing.T) {
 	netStandingIn(t, map[string]map[string]int64{netOut: {"2026-12-26T11:59:00Z": 40_000_000}})
-	standingRules.Lock()
-	standingRules.refuses = true
-	standingRules.Unlock()
+	standing.Lock()
+	standing.refuses = true
+	standing.Unlock()
 	s, now, mails := aNet(t)
 	s.readNet(t.Context(), []string{"garden-123456"}, now)
 	net, _, err := s.netNow(t.Context(), "garden-123456", now)
 	require.NoError(t, err)
 	assert.False(t, net.Out.Closed)
-	assert.Contains(t, net.Why, "compute.firewalls.create")
+	assert.Contains(t, net.Why, "compute.instances.stop")
 	require.Len(t, *mails, 1)
 	assert.Contains(t, (*mails)[0], "It is NOT stopped")
 
