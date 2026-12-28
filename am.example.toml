@@ -61,6 +61,10 @@ backup_interval_seconds = 3600
 # [storage.postgres]
 # ca = "supabase-ca.crt"
 
+# 「[Opus 5.6] ── Firestore records ───────────────────────────────────────────」
+# 「[Opus 5.6] A namespace given Firestore names its Google project in its own ns.toml, and」
+# 「[Opus 5.6] nothing of it is said here (ADR-063).」
+
 # ════════════════════════════════════════════════════════════════
 # Sentry
 # Where the logs and the numbers go when nobody is at the machine.

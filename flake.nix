@@ -133,7 +133,7 @@
         ]);
         craneWasm = (crane.mkLib pkgs).overrideToolchain rustWasmToolchain;
 
-        # The four FFI libraries in one build: the dependencies they share
+        # The FFI libraries in one build: the dependencies they share
         # are compiled once, with their features unified once, and the
         # artifacts carry over from one Cargo.lock to the next crate change.
         ffiArgs = {
@@ -141,7 +141,7 @@
           version = rustVersion;
           src = rustSrc;
           inherit cargoVendorDir;
-          cargoExtraArgs = "--locked --lib -p ats-sqlite -p ats-duckdb -p ats-postgres -p ats-azuresql -p ats-etcd --features ats-sqlite/ffi,ats-duckdb/ffi,ats-postgres/ffi,ats-azuresql/ffi,ats-etcd/ffi";
+          cargoExtraArgs = "--locked --lib -p ats-sqlite -p ats-duckdb -p ats-postgres -p ats-azuresql -p ats-etcd -p ats-firestore --features ats-sqlite/ffi,ats-duckdb/ffi,ats-postgres/ffi,ats-azuresql/ffi,ats-etcd/ffi,ats-firestore/ffi";
           # libduckdb as server/parity pins it, matching the bindings — dynamic link, no
           # source compile. ats-postgres speaks the wire protocol itself: no libpq.
           buildInputs = [ duckdbPinned ];
@@ -161,11 +161,13 @@
             cp target/release/libats_postgres.a target/release/libats_postgres${so} $out/lib/
             cp target/release/libats_azuresql.a target/release/libats_azuresql${so} $out/lib/
             cp target/release/libats_etcd.a target/release/libats_etcd${so} $out/lib/
+            cp target/release/libats_firestore.a target/release/libats_firestore${so} $out/lib/
             cp crates/ats-sqlite/include/storage_ffi.h $out/include/
             cp crates/ats-duckdb/include/duckdb_ffi.h $out/include/
             cp crates/ats-postgres/include/postgres_ffi.h $out/include/
             cp crates/ats-azuresql/include/azuresql_ffi.h $out/include/
             cp crates/ats-etcd/include/etcd_ffi.h $out/include/
+            cp crates/ats-firestore/include/firestore_ffi.h $out/include/
           '';
         });
 
@@ -203,6 +205,7 @@
           cp ${ats-ffi}/lib/libats_postgres.a target/release/
           cp ${ats-ffi}/lib/libats_azuresql.a target/release/
           cp ${ats-ffi}/lib/libats_etcd.a target/release/
+          cp ${ats-ffi}/lib/libats_firestore.a target/release/
         '';
 
         # Pre-commit hooks configuration
@@ -339,7 +342,8 @@
           # 「[Opus 5.5] libacp: an ACP harness runs through libACP (internal/acp).」
           # rustetcd: the etcd window and the collected keys (ats-etcd + etcdcgo),
           # each off until am.toml names an [etcd] endpoint.
-          tags = [ "rustsqlite" "qntxwasm" "rustduckdb" "rustpostgres" "rustazuresql" "libacp" "rustetcd" ];
+          # rustfirestore: a namespace kept in Firestore (ats-firestore + firestorecgo).
+          tags = [ "rustsqlite" "qntxwasm" "rustduckdb" "rustpostgres" "rustazuresql" "libacp" "rustetcd" "rustfirestore" ];
 
           ldflags = [
             "-X 'github.com/teranos/QNTX/internal/version.BuildTime=nix-build'"
@@ -507,6 +511,15 @@
 
           # 「[Opus 5.5] The etcd ats-etcd is tested against, server/parity/etcd_<version>_<rev>.」
           etcd = pkgs.etcd;
+
+          # Google's own Firestore emulator, which ats-firestore is tested against,
+          # with the Java it runs on. Google's script around the jar leaves the Java
+          # running when it is stopped itself, so the jar is started here.
+          firestore-emulator = pkgs.writeShellScriptBin "firestore-emulator" ''
+            exec ${pkgs.jre_headless}/bin/java -Duser.language=en \
+              -cp ${pkgs.google-cloud-sdk.components.cloud-firestore-emulator}/google-cloud-sdk/platform/cloud-firestore-emulator/cloud-firestore-emulator.jar \
+              com.google.cloud.datastore.emulator.firestore.CloudFirestore "$@"
+          '';
         } // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
 
           qntx-image = QNTXImage;
