@@ -137,8 +137,8 @@ func TestAnIndexSaysWhichIdsItHoldsAndAtWhatRevision(t *testing.T) {
 
 // "a namespace remembers by meaning, in Qdrant."
 //
-// The vectors of a namespace are kept in an index named for it, so what one
-// namespace keeps is not among what another finds.
+// 「[Fable 5.2] The vectors of a namespace are kept in an index named for it, so what one」
+// 「[Fable 5.2] namespace keeps is not among what another finds.」
 func TestANamespaceKeepsItsVectorsInAnIndexNamedForIt(t *testing.T) {
 	router := services.NewVectorSearchServer("token", zap.NewNop().Sugar())
 	provider := &freshProvider{made: map[string]bool{}}
