@@ -173,8 +173,9 @@ fn deletes(document: &Document) -> Result<Vec<Value>> {
 
 impl FirestoreStore {
     /// The namespace's attestations in the default database of `project`, let
-    /// in by `token`. The indexes no query here uses are switched off, once
-    /// for the project.
+    /// in by `token`. At Google the indexes no query here uses are switched
+    /// off, once for the project. Anywhere else is Google's emulator, which
+    /// keeps no indexes and answers 404 to a question about them.
     pub fn open(at: &str, project: &str, namespace: &str, token: &str) -> Result<Self> {
         // "example.com:project" is how an old project of a domain is called.
         let called = !project.is_empty()
@@ -201,7 +202,9 @@ impl FirestoreStore {
             namespace: format!("{database}/documents/namespaces/{}", named(namespace)),
             database,
         };
-        store.index_only_time()?;
+        if store.at == GOOGLE {
+            store.index_only_time()?;
+        }
         Ok(store)
     }
 
