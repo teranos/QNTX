@@ -170,6 +170,13 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	srv.SetSpansFile(spans)
 
+	// A record at Azure is logged in to as the node itself.
+	if proving, ok := rustStore.(interface {
+		SetIdentityToken(func(audience string) (string, error))
+	}); ok {
+		proving.SetIdentityToken(srv.IdentityToken)
+	}
+
 	// A namespace created after boot is reached by opening its store on the
 	// first request that names it, rather than by restarting the node.
 	if no, ok := rustStore.(server.NamespaceOpener); ok {
