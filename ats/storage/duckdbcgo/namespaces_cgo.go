@@ -77,9 +77,19 @@ func (s *NamespaceStore) List() ([]storage.Namespace, error) {
 		return nil, failed(result.error_msg, "failed to list namespaces")
 	}
 
-	var found []storage.Namespace
-	if err := readBack([]byte(C.GoString(result.namespaces_json)), &found); err != nil {
+	var listed []struct {
+		storage.Namespace
+		Unread *string `json:"unread"`
+	}
+	if err := readBack([]byte(C.GoString(result.namespaces_json)), &listed); err != nil {
 		return nil, errors.Wrap(err, "failed to parse the namespace list")
+	}
+	found := make([]storage.Namespace, 0, len(listed))
+	for _, one := range listed {
+		if one.Unread != nil {
+			one.Namespace.Unread = here.Receive("ats-duckdb", *one.Unread)
+		}
+		found = append(found, one.Namespace)
 	}
 	return found, nil
 }

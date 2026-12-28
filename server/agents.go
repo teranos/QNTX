@@ -506,6 +506,9 @@ func (s *QNTXServer) mayHandle(admitted auth.Admission, namespace, what string) 
 	if err != nil {
 		return &protocol.Refusal{Why: sigil.NotFound, Param: "namespace", Says: err.Error()}
 	}
+	if found.Unread != nil {
+		return &protocol.Refusal{Why: sigil.Failed, Says: errors.Wrapf(found.Unread, "failed to read who owns %s", namespace).Error()}
+	}
 	if found.Definition != nil && found.Definition.Owner != "" && found.Definition.Owner == admitted.Identity {
 		return nil
 	}
