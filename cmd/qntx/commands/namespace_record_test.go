@@ -70,7 +70,7 @@ func TestTheEmbeddingsOfANamespaceAreKeptInItsOwnFile(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { h.CloseNamespace("reef") })
 
-	err = pond.Embeddings().Save(&storage.EmbeddingModel{SourceType: "attestation", SourceID: "AS-said",
+	err = pond.Embeddings().Save(&storage.EmbeddingModel{ID: "EM-said", SourceType: "attestation", SourceID: "AS-said",
 		Text: "said in pond", Embedding: []byte{0, 0, 128, 63, 0, 0, 0, 0}, Model: "m", Dimensions: 2})
 	var notIndexed storage.NotIndexed
 	require.True(t, errors.As(err, &notIndexed), "saving with no vector index answered %v", err)
