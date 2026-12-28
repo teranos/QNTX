@@ -1,0 +1,35 @@
+[package]
+name = "ats-firestore"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Firestore storage backend for QNTX attestations"
+
+[lints]
+workspace = true
+
+[dependencies]
+qntx-proto.workspace = true
+ats.workspace = true
+qntx-ffi-common = { path = "../qntx-ffi-common" }
+sacred-error.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# The client ats-dev pushes with, on the TLS this workspace already builds.
+# gzip: Firestore answers in JSON, and packs it when it is asked to.
+ureq = { version = "=3.4.2", default-features = false, features = ["rustls", "gzip"] }
+base64 = "=0.22.1"
+percent-encoding = "2.3"
+
+[dev-dependencies]
+# storage::conformance, the check this backend runs on itself
+ats = { workspace = true, features = ["conformance"] }
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = []
+ffi = []

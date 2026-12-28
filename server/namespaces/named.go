@@ -48,7 +48,7 @@ type Disabled struct{ Asked string }
 func (e Disabled) Error() string { return e.Asked + " is disabled" }
 
 // NoStorage is a namespace that has not been given storage. It exists, owned
-// and listed, and holds nothing until it is given SQLite, Parquet or Postgres.
+// and listed, and holds nothing until it is given SQLite, Parquet, Postgres or Firestore.
 type NoStorage struct{ Asked string }
 
 func (e NoStorage) Error() string { return e.Asked + " has no storage yet" }

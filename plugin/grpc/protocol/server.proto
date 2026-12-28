@@ -591,11 +591,14 @@ message NamespaceDefinition {
 // NamespaceRecord is a namespace's storage, as its ns.toml's [record] says.
 // Mirrors storage.NamespaceRecord.
 message NamespaceRecord {
-  // none, sqlite, parquet, postgres or azuresql. A namespace begins with none.
+  // none, sqlite, parquet, postgres, azuresql or firestore. A namespace begins with none.
   string kind = 1;
   // Postgres's connection string as an ssm:// or env: reference, never the
   // password itself. For azuresql, <server>.database.windows.net/<database>.
   string url = 2;
+  // The Google project whose default database keeps a firestore record. Only a
+  // firestore record carries one.
+  string project = 3;
 }
 
 // Namespace is one namespace at a storage location, and what namespaces
