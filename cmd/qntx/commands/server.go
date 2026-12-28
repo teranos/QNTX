@@ -189,7 +189,7 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	if g, ok := rustStore.(interface {
 		SetGoogle(token func(context.Context) (string, error))
 	}); ok {
-		g.SetGoogle(srv.GoogleToken)
+		g.SetGoogle(srv.GoogleRecordToken)
 	}
 
 	// Wire Rust-side WAL checkpointer (closes read conns, checkpoints, reopens)
