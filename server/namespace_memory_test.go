@@ -21,8 +21,8 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// oneVector is an embedding provider that answers every text with one vector
-// of the model m.
+// 「[Fable 5.2] oneVector is an embedding provider that answers every text with one vector」
+// 「[Fable 5.2] of the model m.」
 type oneVector struct{}
 
 func (oneVector) GenerateEmbedding(string, string) (*serverembeddings.EmbeddingResult, error) {
@@ -57,7 +57,7 @@ func (oneVector) ComputeSimilarity(_, _ []float32) (float32, error) { return 1, 
 
 func (oneVector) Close() error { return nil }
 
-// namespaceOn is a namespace whose rows are all in the database given.
+// 「[Fable 5.2] namespaceOn is a namespace whose rows are all in the database given.」
 func namespaceOn(t *testing.T, name string, db *sql.DB) *namespaces.Universe {
 	t.Helper()
 	u, err := namespaces.NewUniverse(name, namespaces.Made{
@@ -80,8 +80,8 @@ func namespaceOn(t *testing.T, name string, db *sql.DB) *namespaces.Universe {
 
 // "a namespace remembers by meaning, in Qdrant."
 //
-// What is attested in a namespace is embedded into that namespace and into no
-// other, and a namespace started again embeds it once.
+// 「[Fable 5.2] What is attested in a namespace is embedded into that namespace and into no」
+// 「[Fable 5.2] other, and a namespace started again embeds it once.」
 func TestWhatIsAttestedInANamespaceIsEmbeddedIntoIt(t *testing.T) {
 	t.Cleanup(storage.ClearObservers)
 	s := &QNTXServer{
