@@ -266,6 +266,63 @@ func TestEveryListedRouteReachesOneUser(t *testing.T) {
 	assert.True(t, u.Reaches("did:key:zTimsOwnKey"), "a key of their own is a route too")
 }
 
+// "and i could have my azure as another root identity"
+//
+// 「[Opus 5.6] An Azure account signed in at q before it was listed and was registered at the door.」
+// 「[Opus 5.6] Listed, it was ROOT by level and reached the registration, not the ROOT User.」
+func registeredThenListed(t *testing.T) (*Handler, *memUsers, string) {
+	t.Helper()
+	const account = "azure:tenant:object"
+	h, store := handlerWithUsers(t)
+	store.held = []User{
+		{ID: "US-DOOR", Level: LevelPublicRegistration, Namespace: "default",
+			Accounts: []UserAccount{{CanonicalID: account}}},
+		{ID: "US-ROOT", Level: LevelRoot,
+			Accounts: []UserAccount{{Provider: "google", CanonicalID: "google:1"}}},
+	}
+	h.SetIdentities([]string{"google:1", account}, nil)
+	return h, store, account
+}
+
+func TestAnAccountRegisteredAtADoorAndThenListedJoinsROOT(t *testing.T) {
+	h, store, account := registeredThenListed(t)
+
+	u, err := h.joinUser(account, accountBinding("azure", account, "tim"), "did:key:zBrowser")
+
+	require.NoError(t, err)
+	assert.Equal(t, "US-ROOT", u.ID)
+	require.Len(t, store.held, 2, "nobody new is made")
+	reached, found, err := store.ByRoute(account)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "US-ROOT", reached.ID)
+	assert.True(t, reached.HoldsKey("did:key:zBrowser"))
+	assert.Contains(t, h.routesOf(account), "google:1", "ROOT's devices answer for the account")
+
+	again, err := h.joinUser(account, accountBinding("azure", account, "tim"), "did:key:zBrowser")
+	require.NoError(t, err)
+	assert.Len(t, again.Accounts, 2, "the account is written once")
+}
+
+func TestAnAccountRegisteredAtADoorJoinsROOTByThePrimarysWord(t *testing.T) {
+	h, _, account := registeredThenListed(t)
+
+	u, err := h.userFromThePrimary(account)
+
+	require.NoError(t, err)
+	assert.Equal(t, "US-ROOT", u.ID)
+}
+
+func TestAnAccountRegisteredAtADoorAndNotListedStaysAtTheDoor(t *testing.T) {
+	h, _, account := registeredThenListed(t)
+	h.SetIdentities([]string{"google:1"}, nil)
+
+	u, err := h.userFromThePrimary(account)
+
+	require.NoError(t, err)
+	assert.Equal(t, "US-DOOR", u.ID)
+}
+
 // Nothing is keyed by provider, so a second account at the same one is a second
 // account rather than a replacement. Two instances, one person.
 func TestTwoAccountsAtTheSameProviderBothLand(t *testing.T) {
