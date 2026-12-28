@@ -32,8 +32,8 @@ func cloudsStandingIn(t *testing.T, answers map[string]string) *[]*http.Request 
 		}
 		_, _ = w.Write([]byte(strings.ReplaceAll(answer, "HERE", "http://"+r.Host)))
 	}))
-	budgets, login, management, signs := awsBudgets, azureLogin, azureManagement, awsSigns
-	awsBudgets, azureLogin, azureManagement = served.URL, served.URL, served.URL
+	budgets, login, management, signs, prices := awsBudgets, azureLogin, azureManagement, awsSigns, azurePrices
+	awsBudgets, azureLogin, azureManagement, azurePrices = served.URL, served.URL, served.URL, served.URL
 	awsSigns = func(context.Context) (aws.CredentialsProvider, error) {
 		return aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
 			return aws.Credentials{AccessKeyID: "the-host", SecretAccessKey: "x"}, nil
@@ -41,7 +41,7 @@ func cloudsStandingIn(t *testing.T, answers map[string]string) *[]*http.Request 
 	}
 	t.Cleanup(func() {
 		served.Close()
-		awsBudgets, azureLogin, azureManagement, awsSigns = budgets, login, management, signs
+		awsBudgets, azureLogin, azureManagement, awsSigns, azurePrices = budgets, login, management, signs, prices
 	})
 	return asked
 }
@@ -80,16 +80,20 @@ func TestAMonthNotReadSaysWhyAndKeepsWhatItSaid(t *testing.T) {
 }
 
 // "i know i wont be paying a dime to Azure"
-func TestAzureWithItsSpendingLimitOnBillsNothing(t *testing.T) {
-	asked := cloudsStandingIn(t, map[string]string{"token": `{"access_token":"traded"}`, "sub-1": `{"displayName":"the subscription","subscriptionPolicies":{"spendingLimit":"On"}}`})
+// 「[Fable 5.2] A spending limit that is on keeps nothing from being asked: who pays the subscription, and its charges, are asked too.」
+func TestAzureWithItsSpendingLimitOnIsAskedItsChargesToo(t *testing.T) {
+	asked := cloudsStandingIn(t, map[string]string{"token": `{"access_token":"traded"}`, "sub-1": `{"displayName":"the subscription","subscriptionPolicies":{"spendingLimit":"On"}}`,
+		"default": `{"properties":{}}`, "usageDetails": `{"value":[]}`})
 	s := onANode(t, nil)
 	of := am.UsageConfig{Azure: am.UsageAzureConfig{Tenant: "t-1", Client: "c-1", Subscription: "sub-1"}}
 	s.readUsageClouds(context.Background(), of, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
 	assert.Equal(t, Cloud{Name: "the subscription", Until: "2027-01-01T00:00:00Z", Currency: "USD", Projects: []CloudProject{}}, s.clouds["Azure"])
-	require.Len(t, *asked, 2)
+	require.Len(t, *asked, 4)
 	assert.Equal(t, "c-1", (*asked)[0].Form.Get("client_id"))
 	assert.NotEmpty(t, (*asked)[0].Form.Get("client_assertion"))
 	assert.Equal(t, "Bearer traded", (*asked)[1].Header.Get("Authorization"))
+	assert.Contains(t, (*asked)[2].URL.Path, "/providers/Microsoft.Billing/billingProperty/default")
+	assert.Contains(t, (*asked)[3].URL.Path, "/providers/Microsoft.Consumption/usageDetails")
 }
 
 // 「[Opus 5.6] A node that names no cloud says an empty list of them, which the element draws as nothing.」

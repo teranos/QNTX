@@ -16,6 +16,13 @@ type azureCharge struct {
 	InUSD    *float64 `json:"costInUSD"`
 	Cost     float64  `json:"cost"`
 	Currency string   `json:"billingCurrency"`
+	// 「[Fable 5.2] Where it was charged, and what was counted: on which meter of which product, in which region, how much, per what.」
+	Group    string  `json:"resourceGroup"`
+	Meter    string  `json:"meterName"`
+	Product  string  `json:"meterSubCategory"`
+	Location string  `json:"resourceLocation"`
+	Quantity float64 `json:"quantity"`
+	Unit     string  `json:"unitOfMeasure"`
 }
 
 func (c azureCharge) dollars() (float64, error) {
