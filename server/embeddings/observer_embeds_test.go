@@ -13,8 +13,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// oneVector is an embedding provider that answers every text with one vector
-// of the model m, and keeps what it was asked.
+// 「[Fable 5.2] oneVector is an embedding provider that answers every text with one vector」
+// 「[Fable 5.2] of the model m, and keeps what it was asked.」
 type oneVector struct{ asked []string }
 
 func (p *oneVector) GenerateEmbedding(text, _ string) (*EmbeddingResult, error) {
@@ -46,8 +46,8 @@ func (p *oneVector) GetModelInfo(string) (*ModelInfo, error) {
 
 // "a namespace remembers by meaning, in Qdrant."
 //
-// An attestation nothing was embedded for yet is embedded when it is made, and
-// one that already was is not embedded twice.
+// 「[Fable 5.2] An attestation nothing was embedded for yet is embedded when it is made, and」
+// 「[Fable 5.2] one that already was is not embedded twice.」
 func TestAnAttestationNotEmbeddedYetIsEmbeddedWhenItIsMade(t *testing.T) {
 	db := qntxtest.CreateTestDB(t)
 	store := storage.NewEmbeddingStore(db, zap.NewNop())
