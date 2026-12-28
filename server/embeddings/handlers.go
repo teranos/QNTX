@@ -214,7 +214,7 @@ func (h *Handler) HandleEmbeddingBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// What is embedded on demand is embedded into the namespace asked in.
+	// 「[Fable 5.2] What is embedded on demand is embedded into the namespace asked in.」
 	store, attested, err := h.in(r)
 	if err != nil {
 		h.Logger.Errorw("Batch embedding reaches no namespace", "error", err)
