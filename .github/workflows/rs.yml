@@ -36,8 +36,8 @@
           "run": "mkdir -p target/release\ncp result-duckdb/lib/libats_duckdb.* target/release/\ncp result-sqlite/lib/libats_sqlite.* target/release/\n"
         },
         {
-          "name": "Test ats-duckdb against AttestationStore's contract",
-          "run": "nix develop --command cargo test --package ats-duckdb --test conformance"
+          "name": "Test ats-duckdb, and against AttestationStore's contract",
+          "run": "nix develop --command cargo test --package ats-duckdb --lib --test conformance"
         },
         {
           "name": "Run Go CGO smoke test + performance floor",
