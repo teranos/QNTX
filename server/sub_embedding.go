@@ -14,7 +14,7 @@ func (embeddingSubsystem) Init(s *QNTXServer) error {
 	served := s.held.ServedUniverse()
 	s.embeddingStore = served.Embeddings()
 	// Its vectors are kept and found by vector search, a service a plugin
-	// provides, in an index named for the namespace; the rows stay in the store.
+	// 「[Fable 5.2] provides, in an index named for the namespace; the rows stay in the store.」
 	if err := s.rememberIn(served); err != nil {
 		return err
 	}
