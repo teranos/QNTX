@@ -373,9 +373,18 @@ type MailConfig struct {
 
 // 「[Opus 5.6] UsageConfig is whose cost the Usage element says beside Google's, which ROOT connects by a press.」
 type UsageConfig struct {
-	AWS    UsageAWSConfig    `mapstructure:"aws"`
-	Azure  UsageAzureConfig  `mapstructure:"azure"`
-	Google UsageGoogleConfig `mapstructure:"google"`
+	AWS        UsageAWSConfig        `mapstructure:"aws"`
+	Azure      UsageAzureConfig      `mapstructure:"azure"`
+	Google     UsageGoogleConfig     `mapstructure:"google"`
+	Cloudflare UsageCloudflareConfig `mapstructure:"cloudflare"`
+}
+
+// "and i wish Cloudflare has a usage section in QNTX Usage, becaseu this isnt working for me"
+// 「[Opus 5.6] UsageCloudflareConfig is the account at Cloudflare, on its free plan, whose limits Usage shows. The token may」
+// 「[Opus 5.6] Account Analytics: Read, and nothing else. No account named, Cloudflare is not in Usage.」
+type UsageCloudflareConfig struct {
+	Account  string `mapstructure:"account"`
+	TokenRef string `mapstructure:"token"` // ssm:// or env: reference — a literal is rejected
 }
 
 // 「[Opus 5.6] UsageGoogleConfig is each project at Google whose traffic Usage shows. The node's service account may」
