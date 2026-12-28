@@ -14,6 +14,7 @@ import (
 	elementstorage "github.com/teranos/QNTX/element/storage"
 	"github.com/teranos/QNTX/pulse/schedule"
 	"github.com/teranos/QNTX/server/auth"
+	errors "github.com/teranos/sacred-error"
 )
 
 // heldNamespaces is a backend's namespace list, and nothing else.
@@ -22,12 +23,14 @@ type heldNamespaces struct {
 	// says is what a namespace's ns.toml says about being in service. A name
 	// absent from here has no ns.toml, which is a namespace nobody switched.
 	says map[string]bool
+	// 「[Opus 5.6] unread is why a namespace's ns.toml did not read.」
+	unread map[string]error
 }
 
 func (h *heldNamespaces) List() ([]storage.Namespace, error) {
 	var out []storage.Namespace
 	for _, name := range h.names {
-		found := storage.Namespace{Name: name}
+		found := storage.Namespace{Name: name, Unread: h.unread[name]}
 		if enabled, said := h.says[name]; said {
 			found.Definition = &storage.NamespaceDefinition{Enabled: enabled}
 		}
@@ -291,6 +294,26 @@ func TestADisabledNamespaceIsNotServed(t *testing.T) {
 	require.Error(t, err, "a disabled namespace was served")
 	assert.Equal(t, Disabled{Asked: "pond"}, err)
 	assert.Empty(t, opener.asked, "a disabled namespace was opened before it was refused")
+}
+
+// 「[Opus 5.6] A namespace whose ns.toml this build cannot read is closed, and says why. The」
+// 「[Opus 5.6] ones beside it are served: they were not, and one namespace of a kind a build」
+// 「[Opus 5.6] did not know kept all of them shut.」
+func TestANamespaceWhoseFileDidNotReadClosesNoOther(t *testing.T) {
+	opener := &openedNamespaces{}
+	why := errors.New("lake/ns.toml does not read as a namespace definition")
+	held := servingWhat(&heldNamespaces{
+		names:  []string{"lake", "pond"},
+		says:   map[string]bool{"pond": true},
+		unread: map[string]error{"lake": why},
+	}, opener)
+
+	_, err := held.Read("lake")
+	require.ErrorIs(t, err, why)
+	assert.Empty(t, opener.asked, "a namespace nobody could read the kind of was opened")
+
+	_, err = held.Read("pond")
+	require.NoError(t, err)
 }
 
 // The ones that predate ns.toml are real and nobody switched them off, so a

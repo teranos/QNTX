@@ -105,8 +105,15 @@ type Usage struct {
 	// 「[Fable 5.2] awsSet is that a max was set at AWS, and AWS did not say a cost since that is no lower than the one that stood.」
 	awsSet bool
 
+	// 「[Opus 5.6] cloudflare is what Cloudflare last said, behind cloudsMu too.」
+	cloudflare *Cloudflare
+	// 「[Opus 5.6] cloudflareToken is WatchCloudflare's alone.」
+	cloudflareToken string
+
 	netMu sync.Mutex
-	net   map[string]netRead
+	// 「[Opus 5.6] netClosing is held while a project is closed or opened, so that a press and a reading do not cross.」
+	netClosing sync.Mutex
+	net        map[string]netRead
 }
 
 // 「[Opus 5.6] New is the usage of node.」

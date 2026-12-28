@@ -49,6 +49,9 @@ const (
 type Namespace struct {
 	Name       string               `json:"name"`
 	Definition *NamespaceDefinition `json:"definition"`
+	// 「[Opus 5.6] Unread is why its ns.toml did not read. Such a namespace is defined, and」
+	// 「[Opus 5.6] by whom and as what is not known here: it is listed, and not opened.」
+	Unread error `json:"-"`
 	// Kinds is what it holds: attestations, watchers, schedules, tokens.
 	Kinds []string `json:"kinds"`
 }
