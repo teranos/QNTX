@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -101,7 +102,7 @@ func (b Builder) buildIn(ctx context.Context, n Name, work string) (string, erro
 	if n.GroundRev != "" {
 		ground.Branch = n.GroundRev
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, of)
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, map[string]string{ofMachine: n.Machine}, of)
 	if err != nil {
 		return "", errors.Wrapf(err, "the comet of %s did not build", n.Base())
 	}
@@ -147,7 +148,7 @@ func machineSand(machine, named string) (map[string]string, error) {
 		if err != nil {
 			return nil, errors.Wrapf(err, "the control %s of %s was not read", path, named)
 		}
-		sand["machine-"+filepath.Base(path)] = string(pbt)
+		sand[ofMachine+filepath.Base(path)] = string(pbt)
 	}
 	return sand, nil
 }
@@ -179,11 +180,33 @@ func (b Builder) unpack(ctx context.Context, source Source, work, dir string) (s
 // prepare unpacks ground's branch in work with sand beside its own controls, and answers where, and
 // the environment its steps run in. of names what the sand was built from, for its version.
 func (b Builder) prepare(ctx context.Context, work string, sand map[string]string, of string) (string, []string, error) {
-	return b.prepareFrom(ctx, Ground, work, sand, of)
+	return b.prepareFrom(ctx, Ground, work, sand, nil, of)
+}
+
+// 「[Opus 5.6] What the name of each pbt begins with in ground's controls/local, by whose it is: one of the」
+// 「[Opus 5.6] machine a comet is for, of the agent's grove checkout, of the repository of the node's controls.」
+const (
+	ofMachine = "machine-"
+	ofGrove   = "grove-"
+	ofNode    = "node-"
+)
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] origins is whose, as ground reads it beside the pbt (ground tools/stamp.d whose): a line is what」
+// 「[Opus 5.6] the names begin with, a space, and owner/repo.」
+func origins(whose map[string]string) string {
+	lines := make([]string, 0, len(whose))
+	for begins, repo := range whose {
+		lines = append(lines, begins+" "+repo+"\n")
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "")
 }
 
 // prepareFrom is prepare with ground's sources from ground, a branch or a revision.
-func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand map[string]string, of string) (string, []string, error) {
+// 「[Opus 5.6] whose is the repository the pbt of sand are of, by what their names begin with.」
+func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand, whose map[string]string, of string) (string, []string, error) {
 	src := filepath.Join(work, "ground")
 	groundRev, err := b.unpack(ctx, ground, work, src)
 	if err != nil {
@@ -199,6 +222,11 @@ func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sa
 	for name, pbt := range sand {
 		if err := os.WriteFile(filepath.Join(local, name), []byte(pbt), 0o644); err != nil {
 			return "", nil, errors.Wrapf(err, "failed to write the comet's %s in %s", name, local)
+		}
+	}
+	if len(whose) > 0 {
+		if err := os.WriteFile(filepath.Join(local, ".origins"), []byte(origins(whose)), 0o644); err != nil {
+			return "", nil, errors.Wrapf(err, "failed to write whose each pbt of the comet is in %s", local)
 		}
 	}
 	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {

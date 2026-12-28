@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
@@ -22,15 +22,9 @@ func (s *QNTXServer) theUsage() *usage.Usage {
 		s.usage = usage.New(usage.Node{
 			Context: s.ctx, Logger: s.logger, DB: s.nodeDB,
 			StoreFor: s.storeFor, GitHub: s.usageGitHub, Sentry: usageSentry{s}, Google: s.usageGoogle,
-			Logins: func(now time.Time) (any, error) { return s.yearLogins(now) },
-			IdentityToken: func(audience string) (string, error) {
-				i, err := s.theIssuer()
-				if err != nil {
-					return "", err
-				}
-				return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
-			},
-			GoogleToken: s.GoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
+			Logins:        func(now time.Time) (any, error) { return s.yearLogins(now) },
+			IdentityToken: s.nodeIdentityToken,
+			GoogleToken:   s.GoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
 			DID:    func() string { return s.nodeDID.DID },
 			Method: requireMethod,
 			Failed: func(w http.ResponseWriter, err error, context string, status int) {
@@ -154,6 +148,32 @@ func (u usageSentry) RaisedBy() int                             { return sentryR
 
 func (u usageSentry) Took(ctx context.Context, now time.Time) (int, error) {
 	return u.s.sentryTookThisPeriod(ctx, now)
+}
+
+// 「[Opus 5.6] sentrySpansPerMonth is the most spans Sentry takes in one period on this plan: https://sentry.io/pricing, read on」
+// 「[Opus 5.6] 28 December 2026.」
+const sentrySpansPerMonth = 5_000_000
+
+func (u usageSentry) All(ctx context.Context, of string, now time.Time) (usage.SentryQuota, error) {
+	most := map[string]int{usage.SentryErrors: logger.SentryPerMonth, usage.SentrySpans: sentrySpansPerMonth}
+	quota := usage.SentryQuota{Of: most[of]}
+	if quota.Of == 0 {
+		return quota, errors.Newf("the node knows no quota of %q at Sentry", of)
+	}
+	every := sentryAsked{dataset: of, project: everySentryProject}
+	var err error
+	if quota.Took, err = u.s.sentryPeriodTook(ctx, every, now); err != nil {
+		return quota, err
+	}
+	last, err := u.s.sentryHoursOf(ctx, every, now)
+	if err != nil {
+		return quota, err
+	}
+	for _, one := range last.hours {
+		quota.PerDay += one
+	}
+	quota.Refused = last.refused
+	return quota, nil
 }
 
 func (u usageSentry) Day(ctx context.Context, project string, now time.Time) (usage.SentryDay, error) {

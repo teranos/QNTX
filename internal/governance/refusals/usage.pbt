@@ -1,4 +1,9 @@
 control {
+  name: "the-press-was-kept-and-google-does-not"
+  msg: "the press was kept, and ${project} at Google is not as it says"
+}
+
+control {
   name: "the-press-was-kept-and-what-stands"
   msg: "the press was kept, and what stands now was not read"
 }
@@ -91,6 +96,16 @@ control {
 control {
   name: "a-max-is-an-amount-a-day-a-week"
   msg: "A max is an amount in dollars, a day, a week or a month"
+}
+
+control {
+  name: "a-press-on-the-widget-names-a-row"
+  msg: "A press on the widget names a row and a step of 1 or -1"
+}
+
+control {
+  name: "that-is-no-time-zone"
+  msg: "${zone} is no time zone"
 }
 
 control {

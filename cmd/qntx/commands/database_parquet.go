@@ -673,7 +673,7 @@ func (h *parquetHandles) universe(name string, landing *landed, watchers *duckdb
 		Watchers:    duckdbcgo.NewWatchers(watchers),
 		Schedules:   schedule.NewStore(h.operational),
 		Canvas:      elementstorage.NewCanvasStore(landing.db),
-		Embeddings:  storage.NewEmbeddingStore(h.operational, logger.Logger.Desugar()),
+		Embeddings:  storage.NewEmbeddingStore(landing.db, logger.Logger.Desugar()),
 		Rich:        storage.NewRichStore(h.operational, nil, logger.Logger),
 		Executions:  schedule.NewExecutionStore(h.operational),
 		Prompts:     prompt.NewPromptStore(h.operational, store),
@@ -1023,6 +1023,7 @@ func (h *parquetHandles) Universes(dflt ats.AttestationStore) (*namespaces.Held,
 	// "system namespace should have no canvas"
 	made.Store = h.system
 	made.Canvas = nil
+	made.Embeddings = storage.NewEmbeddingStore(systemLanding.db, logger.Logger.Desugar())
 	made.Aliases = storage.NewAliasStore(systemLanding.db)
 	made.Queries = systemLanding.queries()
 	made.Sqlite = systemLanding.db

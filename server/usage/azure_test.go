@@ -108,9 +108,12 @@ func TestACreditAtAzureIsReadWithEachGroupsPartAndWhatWasFree(t *testing.T) {
 
 	said := s.cloudsNow(t.Context(), now)["Azure"]
 	assert.Empty(t, said.Why)
-	assert.Equal(t, &Credit{Of: 200, Left: 161.5, Ends: "2026-12-25T23:23:22Z"}, said.Credit)
+	assert.Equal(t, &Credit{Of: 200, Left: 161.5, Ends: "2026-12-25T23:23:22Z", Paid: Each{Week: 8.5, Month: 8.5}, PerDay: 8.5}, said.Credit)
 	assert.Equal(t, []CloudProject{{Name: "genome", Cost: 38, PerDay: 8}, {Name: "z", Cost: 0.5, PerDay: 0.5}}, said.Projects, "since the credit began, Z and z as one")
-	assert.Equal(t, Each{Day: 0, Week: 8.5, Month: 8.5}, said.Rate.Took, "the charges are read while the spending limit is on")
+	assert.Equal(t, Each{}, said.Rate.Took, "the credit paid them all")
+	assert.Zero(t, said.Cost)
+	assert.Zero(t, said.PerDay)
+	assert.Zero(t, s.clouds["Azure"].Credit.Paid, "what the node keeps is as Azure said it")
 	assert.Equal(t, "2026-11-25", chargesAsked(t, *asked).URL.Query().Get("startDate"), "from the day the credit began")
 
 	require.NotNil(t, said.Free)
@@ -126,6 +129,50 @@ func TestACreditAtAzureIsReadWithEachGroupsPartAndWhatWasFree(t *testing.T) {
 	for _, one := range (*asked)[before:] {
 		assert.NotContains(t, one.URL.Path, "/api/retail/prices", "a price stands for a day")
 	}
+}
+
+// "its coming our of the 200E allowance they give you for a month"
+func TestOnlyWhatTheCreditDidNotPayCountsTowardsTheMax(t *testing.T) {
+	day := func(said string) time.Time { return at(said + "T00:00:00Z") }
+	days := map[time.Time]float64{day("2026-12-20"): 3, day("2026-12-21"): 30, day("2026-12-22"): 8, day("2026-12-25"): 1, day("2026-12-26"): 2}
+	lot := azureLot{of: 200, began: at("2026-12-21T23:23:22Z"), ends: at("2026-12-25T23:23:22Z")}
+
+	assert.Equal(t, map[time.Time]float64{day("2026-12-21"): 30, day("2026-12-22"): 8, day("2026-12-25"): 1}, azurePaid(days, []azureLot{lot}),
+		"from the day it began to the day it ended")
+	lot.of = 32
+	assert.Equal(t, map[time.Time]float64{day("2026-12-21"): 30, day("2026-12-22"): 2}, azurePaid(days, []azureLot{lot}), "until it is used up")
+	later := azureLot{of: 5, began: at("2026-12-22T00:00:00Z"), ends: at("2027-01-22T00:00:00Z")}
+	assert.Equal(t, map[time.Time]float64{day("2026-12-21"): 30, day("2026-12-22"): 7}, azurePaid(days, []azureLot{later, lot}), "and then the next one")
+	assert.Empty(t, azurePaid(days, nil))
+}
+
+func TestWhatACreditPaidBeforeItEndedTheNextOneDidNot(t *testing.T) {
+	day := func(said string) time.Time { return at(said + "T00:00:00Z") }
+	ended := azureLot{of: 100, began: day("2026-11-01"), ends: day("2026-12-01")}
+	stands := azureLot{of: 100, began: day("2026-11-15"), ends: day("2027-01-01")}
+	longGone := azureLot{of: 100, began: day("2026-09-01"), ends: day("2026-10-01")}
+
+	lots := azureLotsSince([]azureLot{longGone, ended, stands}, day("2026-12-01"))
+	assert.Equal(t, []azureLot{ended, stands}, lots)
+	assert.Equal(t, 100.0, azurePaid(map[time.Time]float64{day("2026-11-20"): 100, day("2026-12-01"): 100}, lots)[day("2026-12-01")])
+	assert.Empty(t, azureLotsSince([]azureLot{longGone, ended}, day("2026-12-01")))
+}
+
+func TestACreditThatEndedThisMonthPaidItsDaysAllTheSame(t *testing.T) {
+	answers := azureSaying("Off")
+	answers["default"], answers["usageDetails"] = orchardPays, `{"value":[
+		{"properties":{"date":"2026-12-24T00:00:00Z","costInUSD":6,"resourceGroup":"genome"}},
+		{"properties":{"date":"2026-12-26T00:00:00Z","costInUSD":1.5,"resourceGroup":"genome"}}]}`
+	answers["lots"] = orchardCredit
+	cloudsStandingIn(t, answers)
+	s := onANode(t, nil)
+	now := at("2026-12-26T12:00:00Z")
+	s.readUsageClouds(t.Context(), orchard, now)
+
+	said := s.cloudsNow(t.Context(), now)["Azure"]
+	assert.Empty(t, said.Why)
+	assert.Nil(t, said.Credit, "it stands no more")
+	assert.Equal(t, Each{Day: 1.5, Week: 1.5, Month: 1.5}, said.Rate.Took)
 }
 
 func TestACreditAzureDoesNotSayLeavesTheChargesReadAndSaysWhy(t *testing.T) {

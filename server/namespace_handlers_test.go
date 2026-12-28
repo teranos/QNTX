@@ -40,6 +40,16 @@ func (f *fakeNamespaces) List() ([]storage.Namespace, error) {
 	return []storage.Namespace{{Name: "default"}}, f.err
 }
 
+func TestANamespaceWhoseFileDidNotReadSaysWhy(t *testing.T) {
+	said := namespaceMessage(storage.Namespace{Name: "lake", Unread: errors.New("lake/ns.toml does not read as a namespace definition")})
+	if !strings.Contains(said.GetUnread(), "lake/ns.toml") || said.GetDefinition() != nil {
+		t.Errorf("the answer = %v, want why its file did not read and no definition", said)
+	}
+	if said := namespaceMessage(storage.Namespace{Name: "pond"}); said.GetUnread() != "" {
+		t.Errorf("a namespace with nothing wrong says %q", said.GetUnread())
+	}
+}
+
 func (f *fakeNamespaces) Create(name string, definition storage.NamespaceDefinition) error {
 	f.created = name
 	f.defined = definition

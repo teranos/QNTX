@@ -138,8 +138,8 @@ type QNTXServer struct {
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
 	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
-	sentryHoursRead  map[string]hoursRead
-	sentryPeriodRead map[string]periodRead
+	sentryHoursRead  map[sentryAsked]hoursRead
+	sentryPeriodRead map[sentryAsked]periodRead
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
@@ -264,6 +264,10 @@ type QNTXServer struct {
 	// default's is watcherEngine; every other namespace's is made as it starts.
 	engines   map[string]*watcher.Engine
 	enginesMu sync.Mutex
+	// "a namespace remembers by meaning, in Qdrant."
+	// 「[Fable 5.2] The memory of each namespace that has started, by name.」
+	memories   map[string]*memory
+	memoriesMu sync.Mutex
 	// 「[Opus 5.5] The standing observer each namespace registered as it started, so the one」
 	// 「[Opus 5.5] that stops is the one that is taken off.」
 	standingIn   map[string]*standingObserver

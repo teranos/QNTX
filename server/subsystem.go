@@ -92,6 +92,8 @@ var namespaceSubsystems = []struct {
 	// took a day to find.
 	{sub: standingSubsystem{}, policy: SubsystemFatal},
 	{sub: watcherEngineSubsystem{}, policy: SubsystemWarn},
+	// 「[Fable 5.2] After its watchers: what is embedded here is matched by them.」
+	{sub: memorySubsystem{}, policy: SubsystemWarn},
 	// Fatal: a node told its names are kept in etcd and unable to keep them there is wrong.
 	{sub: etcdNamedSubsystem{}, policy: SubsystemFatal},
 }

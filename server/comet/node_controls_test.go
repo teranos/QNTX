@@ -225,3 +225,79 @@ func TestANodeThatNamesNoControlsGivesNone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, sand)
 }
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] A pbt lands beside others under a name that is not its own. What the sand is built from says」
+// 「[Opus 5.6] whose each is, by what its name begins with there (ground tools/stamp.d whose).」
+func TestASandSaysWhoseEachPbtIs(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	home := t.TempDir()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	require.NoError(t, builder.BuildAgent(context.Background(), home, doorOfOne))
+
+	origins := func(work string) string {
+		said, err := os.ReadFile(filepath.Join(node.builds, work, "ground", "controls", "local", ".origins"))
+		require.NoError(t, err)
+		return string(said)
+	}
+	assert.Equal(t, "grove- sbvh-nl/grove\nnode- abcd-nl/q\n", origins("comet-agent-"+filepath.Base(home)))
+	assert.Equal(t, "node- abcd-nl/q\n", origins("comet-agents-controls"))
+}
+
+// 「[Opus 5.6] A node told of another repository whose controls do not come keeps the ones it has, and they」
+// 「[Opus 5.6] are still the first one's: a sand never says a pbt is of a repository it did not come from.」
+func TestControlsKeptWhenAnotherRepositoryDoesNotComeAreStillTheFirsts(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	ctx := context.Background()
+	home := t.TempDir()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	require.NoError(t, builder.TakeControls(ctx))
+
+	builder.Controls = Source{Owner: "abcd-nl", Repo: "other"}
+	node.source, node.gitHub = builder.Controls, errors.New("GitHub answered 503")
+	require.Error(t, builder.TakeControls(ctx))
+	require.NoError(t, builder.BuildAgent(ctx, home, doorOfOne))
+
+	for work, want := range map[string]string{
+		"comet-agents-controls":              "node- abcd-nl/q\n",
+		"comet-agent-" + filepath.Base(home): "grove- sbvh-nl/grove\nnode- abcd-nl/q\n",
+	} {
+		said, err := os.ReadFile(filepath.Join(node.builds, work, "ground", "controls", "local", ".origins"))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(said), work)
+	}
+}
+
+// 「[Opus 5.6] Whose the controls are is the node's to say. What a repository puts among them says nothing of it,」
+// 「[Opus 5.6] and a node that cannot read it still holds its agents to the sand that stands.」
+func TestWhoseTheControlsAreIsTheNodesToSay(t *testing.T) {
+	_, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	ctx := context.Background()
+	home := t.TempDir()
+	require.NoError(t, builder.TakeControls(ctx))
+	require.NoError(t, builder.BuildAgent(ctx, home, doorOfOne))
+	dir, err := nodeControlsDir()
+	require.NoError(t, err)
+
+	inside, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, inside, 1, "nothing but what the repository holds is among its controls")
+
+	require.NoError(t, os.Remove(takenFrom(dir)))
+	_, whose, err := nodeControlsWhose()
+	require.NoError(t, err)
+	assert.Empty(t, whose, "controls the node kept no repository of are nobody's")
+
+	require.NoError(t, os.Mkdir(takenFrom(dir), 0o755))
+	_, _, err = nodeControlsWhose()
+	require.Error(t, err)
+	require.NoError(t, builder.NodeSandStands(home))
+	_, err = builder.TurnSand(home)
+	require.NoError(t, err)
+
+	require.NoError(t, builder.TakeControls(ctx))
+	_, whose, err = nodeControlsWhose()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{ofNode: "abcd-nl/q"}, whose)
+}

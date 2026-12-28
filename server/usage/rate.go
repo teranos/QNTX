@@ -59,6 +59,11 @@ func Began(per string, now time.Time) time.Time {
 // 「[Opus 5.6] says as refused.」
 type SetsRate func(ctx context.Context, project, per string, amount float64) (refused string, err error)
 
+// 「[Opus 5.6] setsRate is what keeps a max at cloud; nil is that the node keeps none there.」
+func (s *Usage) setsRate(cloud string) SetsRate {
+	return map[string]SetsRate{"Google": s.node.GoogleRate, "Azure": s.azureRate, "AWS": s.awsRate}[cloud]
+}
+
 // 「[Opus 5.6] HandleRate is a press on a max: POST {"cloud", "project", "per", "amount"}, amount in dollars, 0 taking it」
 // 「[Opus 5.6] off, and no project being who is billed. No line names this path, so ROOT alone reaches it.」
 func (s *Usage) HandleRate(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +80,7 @@ func (s *Usage) HandleRate(w http.ResponseWriter, r *http.Request) {
 		s.usageRefused(w, governance.Say("a-max-is-an-amount-a-day-a-week"), cmp.Or(err, errors.New("it said another")))
 		return
 	}
-	sets := map[string]SetsRate{"Google": s.node.GoogleRate, "Azure": s.azureRate, "AWS": s.awsRate}[asked.Cloud]
+	sets := s.setsRate(asked.Cloud)
 	if sets == nil {
 		s.usageRefused(w, governance.Say("the-node-keeps-no-max-at", "cloud", asked.Cloud), "nothing here sets one there")
 		return

@@ -821,6 +821,7 @@
   "protocol.Namespace.definition": "Its owner, that it is switched on, and when it was made. Null for one nobody wrote a ns.toml for: it is real, so it is listed.",
   "protocol.Namespace.kinds": "The kinds it holds: attestations, watchers, schedules, tokens.",
   "protocol.Namespace.name": "The namespace.",
+  "protocol.Namespace.unread": "「[Opus 5.6] Why its ns.toml did not read, for one that has one this node cannot: its」 「[Opus 5.6] definition is not known here, and it is not opened.」",
   "protocol.NamespaceActedOn": "NamespaceActedOn is what namespaces disable, enable, store, delete and nuke answer.",
   "protocol.NamespaceActedOn.name": "The namespace acted on.",
   "protocol.NamespaceAgentAm": "NamespaceAgentAm is what agents am and agents set answer: the namespace's agent, who opted the namespace into it, and who it is in a Coding Agent Harness.",
