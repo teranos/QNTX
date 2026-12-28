@@ -20,8 +20,13 @@ func cloudflareStandingIn(t *testing.T, answer *string) *[]string {
 	t.Helper()
 	asked := &[]string{}
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/accounts/a-1" {
-			_, _ = w.Write([]byte(`{"success":true,"result":{"id":"a-1","name":"Pond"}}`))
+		if r.URL.Path == "/accounts" {
+			_, _ = w.Write([]byte(`{"success":true,"result":[{"id":"a-0","name":"Creek"},{"id":"a-1","name":"Pond"}]}`))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/accounts/") {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":9109,"message":"Unauthorized to access requested resource"}]}`))
 			return
 		}
 		var body struct {
