@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +24,7 @@ func cloudflareStandingIn(t *testing.T, answer *string) *[]string {
 			Variables map[string]string `json:"variables"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		*asked = append(*asked, r.Header.Get("Authorization")+" "+body.Variables["account"]+" "+body.Variables["week"]+" "+body.Variables["hours"]+" "+body.Variables["minutes"])
+		*asked = append(*asked, r.Header.Get("Authorization")+" "+body.Variables["account"]+" "+body.Variables["month"]+" "+body.Variables["hours"]+" "+body.Variables["minutes"])
 		_, _ = w.Write([]byte(*answer))
 	}))
 	at := cloudflareGraphQL
@@ -35,7 +34,7 @@ func cloudflareStandingIn(t *testing.T, answer *string) *[]string {
 }
 
 func rowsRead(at string, n int) string {
-	return fmt.Sprintf(`{"dimensions":{"at":%q,"namespaceId":"n-1"},"sum":{"rowsRead":%d}}`, at, n)
+	return fmt.Sprintf(`{"dimensions":{"at":%q,"namespaceId":"n-1","objectId":"o-1","name":"garden"},"sum":{"rowsRead":%d}}`, at, n)
 }
 
 // 「[Opus 5.6] theClimb is what Cloudflare counted of 2026-12-26 by noon: a usual day until 11:00, and from then on an alarm」
@@ -52,8 +51,9 @@ func theClimb() string {
 	hours = append(hours, rowsRead("2026-12-26T11:00:00Z", 218_720))
 	last = append(last, rowsRead("2026-12-26T10:55:00Z", 9_000_000), rowsRead("2026-12-26T11:15:00Z", 212_420), rowsRead("2026-12-26T11:55:00Z", 6_300))
 	return `{"data":{"viewer":{"accounts":[{"rowDays":[` + strings.Join(days, ",") + `],"rowHours":[` + strings.Join(hours, ",") + `],"rowLast":[` + strings.Join(last, ",") + `],
-		"askDays":[{"dimensions":{"at":"2026-12-26","namespaceId":"n-1","scriptName":"garden"},"sum":{"requests":3000}}],
-		"runDays":[{"dimensions":{"at":"2026-12-26","scriptName":"garden"},"sum":{"requests":3482}},{"dimensions":{"at":"2026-12-26","scriptName":"shed"},"sum":{"requests":2958}}],
+		"askDays":[{"dimensions":{"at":"2026-12-26","namespaceId":"n-1","objectId":"o-1","name":"garden","scriptName":"garden"},"sum":{"requests":3000}},
+			{"dimensions":{"at":"2026-12-23","namespaceId":"n-2","objectId":"o-2","name":"shed","scriptName":"shed"},"sum":{"requests":5}}],
+		"runDays":[{"dimensions":{"at":"2026-12-26","scriptName":"garden"},"sum":{"requests":3482}},{"dimensions":{"at":"2026-12-26","scriptName":"shed"},"sum":{"requests":2958}},{"dimensions":{"at":"2026-12-26","scriptName":"path"},"sum":{"requests":10}}],
 		"stored":[{"dimensions":{"at":"2026-12-25","namespaceId":"n-1"},"max":{"storedBytes":21000000}},{"dimensions":{"at":"2026-12-26","namespaceId":"n-1"},"max":{"storedBytes":22400000}}]}]}},"errors":null}`
 }
 
@@ -78,7 +78,7 @@ func TestALimitSaysWhatAWholeDayTakesAnHourIntoTheClimb(t *testing.T) {
 	asked := cloudflareStandingIn(t, &answer)
 	s := onANode(t, nil)
 	s.readCloudflare(t.Context(), aGarden, at("2026-12-26T12:00:00Z"))
-	require.Equal(t, []string{"Bearer let-in a-1 2026-12-19 2026-12-25T13:00:00Z 2026-12-26T11:00:00Z"}, *asked)
+	require.Equal(t, []string{"Bearer let-in a-1 2026-11-26 2026-12-25T13:00:00Z 2026-12-26T11:00:00Z"}, *asked)
 
 	said := s.cloudflareNow()
 	assert.Empty(t, said.Why)
@@ -87,17 +87,46 @@ func TestALimitSaysWhatAWholeDayTakesAnHourIntoTheClimb(t *testing.T) {
 	assert.InDelta(t, 364_234, read.Took, 0.1)
 	assert.InDelta(t, 5_249_280, *read.Rate, 0.1, "more than the 5,000,000 of a day, at 7% of today")
 	assert.InDelta(t, 138_684, *read.Before, 0.1)
-	require.Len(t, read.Workers, 1)
-	assert.Equal(t, "garden", read.Workers[0].Name)
-	assert.InDelta(t, 13_228, read.Workers[0].Hours[21], 0.1)
-	assert.InDelta(t, 218_720, read.Workers[0].Hours[22], 0.1, "the hour before the one now is in")
-
-	requests := limitNamed(t, said, "Requests")
-	assert.InDelta(t, 6_440, requests.Took, 0.1)
-	assert.Equal(t, []string{"garden", "shed"}, []string{requests.Workers[0].Name, requests.Workers[1].Name})
+	assert.InDelta(t, 6_450, limitNamed(t, said, "Requests").Took, 0.1)
 	stored := limitNamed(t, said, "Stored")
 	assert.InDelta(t, 22.4, stored.Took, 0.01)
 	assert.Nil(t, stored.Rate)
+
+	// "i would want to know per object"
+	require.Len(t, said.Objects, 3)
+	garden, shed, path := said.Objects[0], said.Objects[1], said.Objects[2]
+	assert.Equal(t, []string{"garden", "shed", "path"}, []string{garden.Name, shed.Name, path.Name}, "a Worker without an object is there by itself")
+	assert.Equal(t, []string{"", "2026-12-23", ""}, []string{garden.Last, shed.Last, path.Last})
+	its := map[string]CloudflareTook{}
+	for _, one := range garden.Limits {
+		its[one.Name] = one
+	}
+	assert.InDelta(t, 364_234, its["Rows read"].Took, 0.1)
+	assert.InDelta(t, 13_228, its["Rows read"].Hours[21], 0.1)
+	assert.InDelta(t, 218_720, its["Rows read"].Hours[22], 0.1, "the hour before the one now is in")
+	assert.InDelta(t, 3_482, its["Requests"].Took, 0.1, "its Worker's")
+	assert.InDelta(t, 22.4, its["Stored"].Took, 0.01, "its namespace's")
+	require.Len(t, shed.Limits, 1)
+	assert.InDelta(t, 2_958, shed.Limits[0].Took, 0.1)
+}
+
+// 「[Opus 5.6] Two objects of one Worker: each is there by its name, and what is said of the Worker alone is with neither.」
+func TestTwoObjectsOfOneWorkerAreEachThere(t *testing.T) {
+	t.Setenv("CLOUDFLARE_USAGE_TOKEN", "let-in")
+	object := func(id, name string, n int) string {
+		return fmt.Sprintf(`{"dimensions":{"at":"2026-12-26","namespaceId":"n-1","objectId":%q,"name":%q,"scriptName":"garden"},"sum":{"requests":%d}}`, id, name, n)
+	}
+	answer := `{"data":{"viewer":{"accounts":[{"askDays":[` + object("o-1", "north", 40) + `,` + object("o-2", "south", 900) + `],
+		"runDays":[{"dimensions":{"at":"2026-12-26","scriptName":"garden"},"sum":{"requests":7}}]}]}}}`
+	cloudflareStandingIn(t, &answer)
+	s := onANode(t, nil)
+	s.readCloudflare(t.Context(), aGarden, at("2026-12-26T12:00:00Z"))
+	said := map[string]float64{}
+	for _, one := range s.cloudflareNow().Objects {
+		require.Len(t, one.Limits, 1)
+		said[one.Name+" "+one.Limits[0].Name] = one.Limits[0].Took
+	}
+	assert.Equal(t, map[string]float64{"north DO requests": 40, "south DO requests": 900, "garden Requests": 7}, said)
 }
 
 // 「[Opus 5.6] A Worker that has an answer in its last minutes is not down, and one that failed for a minute is not yet.」
@@ -121,7 +150,7 @@ func TestROOTIsToldOnceADayOfALimitTodayDoesNotFitIn(t *testing.T) {
 	t.Setenv("CLOUDFLARE_USAGE_TOKEN", "let-in")
 	took := func(day string, today, lastHour int) string {
 		return `{"data":{"viewer":{"accounts":[{"rowDays":[` + rowsRead(day, today) + `],"rowLast":[` + rowsRead(day+"T00:30:00Z", lastHour) + `],
-			"askDays":[{"dimensions":{"at":"` + day + `","namespaceId":"n-1","scriptName":"garden"},"sum":{"requests":1}}]}]}}}`
+			"askDays":[{"dimensions":{"at":"` + day + `","namespaceId":"n-1","objectId":"o-1","name":"garden","scriptName":"garden"},"sum":{"requests":1}}]}]}}}`
 	}
 	answer := took("2026-12-27", 212_799, 212_799)
 	cloudflareStandingIn(t, &answer)
