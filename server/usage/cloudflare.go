@@ -271,24 +271,28 @@ func (s *Usage) askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, 
 	return said, nil
 }
 
+// 「[Opus 5.6] cloudflareName is by the list of accounts: a token for Account Analytics alone is refused at /accounts/<id>.」
 func cloudflareName(ctx context.Context, account, token string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudflareAPI+"/accounts/"+account, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudflareAPI+"/accounts?per_page=50", nil)
 	if err != nil {
 		return "", errors.Wrapf(err, "the node could not ask %s for the account's name", cloudflareAPI)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	var answered struct {
-		Result struct {
+		Result []struct {
+			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"result"`
 	}
 	if err := usageAsk(req, &answered); err != nil {
 		return "", errors.Wrap(err, "the account's name was not read at Cloudflare")
 	}
-	if answered.Result.Name == "" {
-		return "", errors.New("Cloudflare says no name for the account")
+	for _, one := range answered.Result {
+		if one.ID == account && one.Name != "" {
+			return one.Name, nil
+		}
 	}
-	return answered.Result.Name, nil
+	return "", errors.New("Cloudflare says no name for the account")
 }
 
 // 「[Opus 5.6] cloudflareLastHour is when the last hour Cloudflare has counted whole began: it counts five minutes at a time.」
