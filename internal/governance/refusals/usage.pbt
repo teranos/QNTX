@@ -99,6 +99,16 @@ control {
 }
 
 control {
+  name: "a-press-on-the-widget-names-a-row"
+  msg: "A press on the widget names a row and a step of 1 or -1"
+}
+
+control {
+  name: "that-is-no-time-zone"
+  msg: "${zone} is no time zone"
+}
+
+control {
   name: "the-node-keeps-no-max-at"
   msg: "The node keeps no max at ${cloud} yet"
 }
