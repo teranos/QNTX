@@ -103,6 +103,9 @@ type Usage struct {
 	// 「[Fable 5.2] awsSet is that a max was set at AWS, and AWS did not say a cost since that is no lower than the one that stood.」
 	awsSet bool
 
+	// 「[Opus 5.6] cloudflare is what Cloudflare last said, behind cloudsMu too.」
+	cloudflare *Cloudflare
+
 	netMu sync.Mutex
 	net   map[string]netRead
 }
