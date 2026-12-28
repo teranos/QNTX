@@ -22,7 +22,7 @@ import (
 )
 
 // 「[Opus 5.6] Where Cloudflare says what it counted. A var so a test points it at a stand-in.」
-var cloudflareGraphQL = "https://api.cloudflare.com/client/v4/graphql"
+var cloudflareAPI = "https://api.cloudflare.com/client/v4"
 
 const (
 	cloudflareEvery = 5 * time.Minute
@@ -35,16 +35,16 @@ const (
 
 	cloudflareNoStart = "At the limit no Durable Object starts until the reset at 00:00 UTC."
 	cloudflareFails   = "Past the limit Durable Objects may answer with an error until 00:00 UTC."
-	cloudflare1027    = "Past the limit Cloudflare answers 1027 in place of a Worker until 00:00 UTC."
 )
 
-const cloudflareAsks = `query ($account: string!, $month: Date!, $minutes: Time!) {
+const cloudflareAsks = `query ($account: string!, $month: Date!, $hours: Time!, $minutes: Time!) {
   viewer { accounts(filter: {accountTag: $account}) {
     rowDays: durableObjectsPeriodicGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
+    rowHours: durableObjectsPeriodicGroups(limit: 5000, filter: {datetime_geq: $hours}) { dimensions { at: datetimeHour namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
     rowLast: durableObjectsPeriodicGroups(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeFiveMinutes namespaceId objectId name } sum { rowsRead rowsWritten duration inboundWebsocketMsgCount } }
     askDays: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId objectId name scriptName } sum { requests } }
+    askHours: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {datetime_geq: $hours}) { dimensions { at: datetimeHour namespaceId objectId name scriptName } sum { requests } }
     askLast: durableObjectsInvocationsAdaptiveGroups(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeFiveMinutes namespaceId objectId name scriptName } sum { requests } }
-    runDays: workersInvocationsAdaptive(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date scriptName } sum { requests } }
     runLast: workersInvocationsAdaptive(limit: 5000, filter: {datetime_geq: $minutes}) { dimensions { at: datetimeMinute scriptName status } sum { requests } }
     stored: durableObjectsSqlStorageGroups(limit: 5000, filter: {date_geq: $month}) { dimensions { at: date namespaceId } max { storedBytes } }
   } }
@@ -74,23 +74,23 @@ type cloudflareRow struct {
 	at time.Time
 }
 
-// 「[Opus 5.6] cloudflareCounts is what Cloudflare counted, by day and in the last hour.」
+// 「[Opus 5.6] cloudflareCounts is what Cloudflare counted, by day, by hour, and in the last hour.」
 type cloudflareCounts struct {
-	RowDays []cloudflareRow `json:"rowDays"`
-	RowLast []cloudflareRow `json:"rowLast"`
-	AskDays []cloudflareRow `json:"askDays"`
-	AskLast []cloudflareRow `json:"askLast"`
-	RunDays []cloudflareRow `json:"runDays"`
-	RunLast []cloudflareRow `json:"runLast"`
-	Stored  []cloudflareRow `json:"stored"`
+	RowDays  []cloudflareRow `json:"rowDays"`
+	RowHours []cloudflareRow `json:"rowHours"`
+	RowLast  []cloudflareRow `json:"rowLast"`
+	AskDays  []cloudflareRow `json:"askDays"`
+	AskHours []cloudflareRow `json:"askHours"`
+	AskLast  []cloudflareRow `json:"askLast"`
+	RunLast  []cloudflareRow `json:"runLast"`
+	Stored   []cloudflareRow `json:"stored"`
 }
 
-type cloudflareBy struct{ days, last []cloudflareRow }
+type cloudflareBy struct{ days, hours, last []cloudflareRow }
 
-func (c *cloudflareCounts) rows() cloudflareBy { return cloudflareBy{c.RowDays, c.RowLast} }
-func (c *cloudflareCounts) runs() cloudflareBy { return cloudflareBy{c.RunDays, c.RunLast} }
+func (c *cloudflareCounts) rows() cloudflareBy { return cloudflareBy{c.RowDays, c.RowHours, c.RowLast} }
 func (c *cloudflareCounts) asks() cloudflareBy {
-	return cloudflareBy{slices.Concat(c.AskDays, c.RowDays), slices.Concat(c.AskLast, c.RowLast)}
+	return cloudflareBy{slices.Concat(c.AskDays, c.RowDays), slices.Concat(c.AskHours, c.RowHours), slices.Concat(c.AskLast, c.RowLast)}
 }
 
 // 「[Opus 5.6] cloudflareLimits is the free plan's, a day: developers.cloudflare.com/durable-objects/platform/pricing and」
@@ -106,7 +106,6 @@ var cloudflareLimits = []struct {
 	{"Duration", "GB-s", cloudflareFails, 13_000, (*cloudflareCounts).rows, func(r cloudflareRow) float64 { return r.Sum.Duration }},
 	// 「[Opus 5.6] Twenty messages over a WebSocket are one request.」
 	{"DO requests", "", cloudflareFails, 100_000, (*cloudflareCounts).asks, func(r cloudflareRow) float64 { return r.Sum.Requests + r.Sum.Messages/20 }},
-	{"Requests", "", cloudflare1027, 100_000, (*cloudflareCounts).runs, func(r cloudflareRow) float64 { return r.Sum.Requests }},
 }
 
 // 「[Opus 5.6] cloudflareStores is what the free plan stores in all, in MB: 5 GB.」
@@ -127,8 +126,7 @@ type CloudflareLimit struct {
 
 // "i would want to know per object"
 // 「[Opus 5.6] CloudflareObject is one Durable Object by the name it has there, and what it took of each limit. Last is its last」
-// 「[Opus 5.6] day, where that is not today. The requests of a Worker are with its one object, and what a namespace stores too;」
-// 「[Opus 5.6] a Worker with no object, or with more than one, is there by itself.」
+// 「[Opus 5.6] day, where that is not today. What a namespace stores is with its one object; one with more objects is there by itself.」
 type CloudflareObject struct {
 	Name   string           `json:"name"`
 	Last   string           `json:"last,omitempty"`
@@ -136,9 +134,11 @@ type CloudflareObject struct {
 }
 
 type CloudflareTook struct {
-	Name string   `json:"name"`
-	Took float64  `json:"took"`
-	Rate *float64 `json:"rate,omitempty"`
+	Name   string                    `json:"name"`
+	Took   float64                   `json:"took"`
+	Rate   *float64                  `json:"rate,omitempty"`
+	Before *float64                  `json:"before,omitempty"`
+	Hours  *[usageHoursDrawn]float64 `json:"hours,omitempty"`
 }
 
 // 「[Opus 5.6] CloudflareDown is a Worker whose every request failed, and since when.」
@@ -147,7 +147,9 @@ type CloudflareDown struct {
 	Since  string `json:"since"`
 }
 
+// "make it make sense"
 type Cloudflare struct {
+	Name    string             `json:"name"`
 	Until   string             `json:"until"`
 	Limits  []CloudflareLimit  `json:"limits"`
 	Objects []CloudflareObject `json:"objects"`
@@ -182,7 +184,7 @@ func (s *Usage) readCloudflare(ctx context.Context, of am.UsageCloudflareConfig,
 		if s.cloudflare != nil && s.cloudflare.Until == until {
 			said = *s.cloudflare
 		} else {
-			said = Cloudflare{Until: until, Limits: []CloudflareLimit{}, Objects: []CloudflareObject{}}
+			said = Cloudflare{Name: of.Account, Until: until, Limits: []CloudflareLimit{}, Objects: []CloudflareObject{}}
 		}
 		said.Why = err.Error()
 	}
@@ -215,14 +217,15 @@ func askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Ti
 	asked, err := json.Marshal(map[string]any{"query": cloudflareAsks, "variables": map[string]string{
 		"account": of.Account,
 		"month":   day.AddDate(0, 0, -cloudflareMonth).Format(time.DateOnly),
+		"hours":   now.UTC().Truncate(time.Hour).Add(-(usageHoursDrawn - 1) * time.Hour).Format(time.RFC3339),
 		"minutes": cloudflareLastHour(now).Format(time.RFC3339),
 	}})
 	if err != nil {
 		return Cloudflare{}, errors.Wrap(err, "what the node asks Cloudflare did not encode")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cloudflareGraphQL, bytes.NewReader(asked))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cloudflareAPI+"/graphql", bytes.NewReader(asked))
 	if err != nil {
-		return Cloudflare{}, errors.Wrapf(err, "the node could not ask %s", cloudflareGraphQL)
+		return Cloudflare{}, errors.Wrapf(err, "the node could not ask %s", cloudflareAPI)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -250,7 +253,35 @@ func askCloudflare(ctx context.Context, of am.UsageCloudflareConfig, now time.Ti
 	if len(answered.Data.Viewer.Accounts) != 1 {
 		return Cloudflare{}, errors.Newf("Cloudflare says %d accounts by the id %s", len(answered.Data.Viewer.Accounts), of.Account)
 	}
-	return cloudflareOf(&answered.Data.Viewer.Accounts[0], now)
+	said, err := cloudflareOf(&answered.Data.Viewer.Accounts[0], now)
+	if err != nil {
+		return Cloudflare{}, err
+	}
+	// 「[Opus 5.6] What was counted stands without the name, by the account's id and with why.」
+	if said.Name, err = cloudflareName(ctx, of.Account, token); err != nil {
+		said.Name, said.Why = of.Account, err.Error()
+	}
+	return said, nil
+}
+
+func cloudflareName(ctx context.Context, account, token string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloudflareAPI+"/accounts/"+account, nil)
+	if err != nil {
+		return "", errors.Wrapf(err, "the node could not ask %s for the account's name", cloudflareAPI)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	var answered struct {
+		Result struct {
+			Name string `json:"name"`
+		} `json:"result"`
+	}
+	if err := usageAsk(req, &answered); err != nil {
+		return "", errors.Wrap(err, "the account's name was not read at Cloudflare")
+	}
+	if answered.Result.Name == "" {
+		return "", errors.New("Cloudflare says no name for the account")
+	}
+	return answered.Result.Name, nil
 }
 
 // 「[Opus 5.6] cloudflareLastHour is when the last hour Cloudflare has counted whole began: it counts five minutes at a time.」
@@ -262,6 +293,7 @@ func cloudflareLastHour(now time.Time) time.Time {
 type cloudflareSum struct {
 	took, rate float64
 	before     [cloudflareDays]float64
+	hours      [usageHoursDrawn]float64
 }
 
 // 「[Opus 5.6] usual is the middle one of the days before.」
@@ -297,6 +329,13 @@ func cloudflareOf(counts *cloudflareCounts, now time.Time) (Cloudflare, error) {
 				}
 			}
 		}
+		for _, r := range from.hours {
+			if hour := hourOf(r.at, now); hour >= 0 {
+				for _, sum := range both(r) {
+					sum.hours[hour] += limit.took(r)
+				}
+			}
+		}
 		for _, r := range from.last {
 			if !r.at.Before(last) && r.at.Before(last.Add(time.Hour)) {
 				for _, sum := range both(r) {
@@ -306,10 +345,10 @@ func cloudflareOf(counts *cloudflareCounts, now time.Time) (Cloudflare, error) {
 		}
 		said.Limits = append(said.Limits, CloudflareLimit{Name: limit.name, Took: all.took, Of: limit.of, Unit: limit.unit, Rate: &all.rate, Before: all.usual(), Then: limit.then})
 		for thing, sum := range each {
-			if sum.took == 0 && sum.rate == 0 {
+			if sum.took == 0 && sum.rate == 0 && sum.hours == [usageHoursDrawn]float64{} {
 				continue
 			}
-			thing.limits = append(thing.limits, CloudflareTook{Name: limit.name, Took: sum.took, Rate: &sum.rate})
+			thing.limits = append(thing.limits, CloudflareTook{Name: limit.name, Took: sum.took, Rate: &sum.rate, Before: sum.usual(), Hours: &sum.hours})
 			share[thing] = max(share[thing], sum.took/limit.of, sum.rate/limit.of)
 		}
 	}
@@ -348,7 +387,7 @@ func cloudflareOf(counts *cloudflareCounts, now time.Time) (Cloudflare, error) {
 	return said, nil
 }
 
-// 「[Opus 5.6] cloudflareThing is a Durable Object, or a Worker or a namespace that is not of one object.」
+// 「[Opus 5.6] cloudflareThing is a Durable Object, or a namespace that has more than one and says what they store together.」
 type cloudflareThing struct {
 	name, worker, namespace string
 	last                    time.Time
@@ -362,18 +401,13 @@ type cloudflareThings struct {
 
 func cloudflareKey(r cloudflareRow) string { return r.Of.Namespace + "/" + r.Of.Object + "/" }
 
-// 「[Opus 5.6] of is the object a row is about. A row that names none is with the one object of its Worker or namespace.」
-func (c *cloudflareThings) of(r cloudflareRow) *cloudflareThing {
-	if r.Of.Object != "" {
-		return c.by[cloudflareKey(r)]
-	}
-	return c.by[cloudflareKey(r)+r.Of.Worker]
-}
+// 「[Opus 5.6] of is the object a row is about. A row that names none is with the one object of its namespace.」
+func (c *cloudflareThings) of(r cloudflareRow) *cloudflareThing { return c.by[cloudflareKey(r)] }
 
 func cloudflareThingsOf(counts *cloudflareCounts) (*cloudflareThings, error) {
 	things := &cloudflareThings{by: map[string]*cloudflareThing{}}
-	parts := []*[]cloudflareRow{&counts.AskDays, &counts.AskLast, &counts.RowDays, &counts.RowLast,
-		&counts.RunDays, &counts.RunLast, &counts.Stored}
+	parts := []*[]cloudflareRow{&counts.AskDays, &counts.AskHours, &counts.AskLast, &counts.RowDays, &counts.RowHours, &counts.RowLast,
+		&counts.RunLast, &counts.Stored}
 	worker := map[string]string{}
 	for _, rows := range parts {
 		if len(*rows) >= cloudflareMost {
@@ -422,30 +456,24 @@ func cloudflareThingsOf(counts *cloudflareCounts) (*cloudflareThings, error) {
 		}
 	}
 	objects := slices.Clone(things.all)
-	for _, rows := range parts {
-		for _, r := range *rows {
-			if r.Of.Object != "" {
-				continue
-			}
-			key := cloudflareKey(r) + r.Of.Worker
-			if things.by[key] == nil {
-				var its []*cloudflareThing
-				for _, one := range objects {
-					if r.Of.Namespace != "" && one.namespace == r.Of.Namespace || r.Of.Namespace == "" && one.worker == r.Of.Worker {
-						its = append(its, one)
-					}
-				}
-				if len(its) == 1 {
-					things.by[key] = its[0]
-				} else {
-					one := &cloudflareThing{name: cmp.Or(r.Of.Worker, worker[r.Of.Namespace], r.Of.Namespace)}
-					things.by[key], things.all = one, append(things.all, one)
+	for _, r := range counts.Stored {
+		key := cloudflareKey(r)
+		if things.by[key] == nil {
+			var its []*cloudflareThing
+			for _, one := range objects {
+				if one.namespace == r.Of.Namespace {
+					its = append(its, one)
 				}
 			}
-			// 「[Opus 5.6] Being asked, and not being stored, is what makes a day an active one; and an object says its own.」
-			if one := things.by[key]; !slices.Contains(objects, one) && r.at.After(one.last) {
-				one.last = r.at
+			if len(its) == 1 {
+				things.by[key] = its[0]
+			} else {
+				one := &cloudflareThing{name: cmp.Or(worker[r.Of.Namespace], r.Of.Namespace), namespace: r.Of.Namespace}
+				things.by[key], things.all = one, append(things.all, one)
 			}
+		}
+		if one := things.by[key]; !slices.Contains(objects, one) && r.at.After(one.last) {
+			one.last = r.at
 		}
 	}
 	return things, nil
