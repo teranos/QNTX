@@ -264,6 +264,10 @@ type QNTXServer struct {
 	// default's is watcherEngine; every other namespace's is made as it starts.
 	engines   map[string]*watcher.Engine
 	enginesMu sync.Mutex
+	// "a namespace remembers by meaning, in Qdrant."
+	// 「[Fable 5.2] The memory of each namespace that has started, by name.」
+	memories   map[string]*memory
+	memoriesMu sync.Mutex
 	// 「[Opus 5.5] The standing observer each namespace registered as it started, so the one」
 	// 「[Opus 5.5] that stops is the one that is taken off.」
 	standingIn   map[string]*standingObserver
