@@ -84,6 +84,11 @@ control {
 }
 
 control {
+  name: "the-project-has-no-such-network"
+  msg: "${project} has no such network"
+}
+
+control {
   name: "the-press-on-net-out-was-not"
   msg: "the press on Net Out of ${project} was not kept"
 }
