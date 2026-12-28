@@ -15,9 +15,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// open is a store in a namespace no other test touches, on the SQL Server
-// QNTX_AZURESQL names. Unset is a failure: a test that passes without a
-// database says nothing.
+// 「[Opus 5.6] open is a store in a namespace no other test touches, on the SQL Server」
+// 「[Opus 5.6] QNTX_AZURESQL names. Unset is a failure: a test that passes without a」
+// 「[Opus 5.6] database says nothing.」
 func open(t *testing.T) *AzureSQLStore {
 	t.Helper()
 	url := os.Getenv("QNTX_AZURESQL")
@@ -72,8 +72,8 @@ func TestAnAttestationRoundTrips(t *testing.T) {
 	}
 }
 
-// TestTheRecordTakesWhatALandingFileSends: storage.SendOut and storage.TakeIn
-// reach the record through WriteFile and GetAttestations.
+// 「[Opus 5.6] TestTheRecordTakesWhatALandingFileSends: storage.SendOut and storage.TakeIn」
+// 「[Opus 5.6] reach the record through WriteFile and GetAttestations.」
 func TestTheRecordTakesWhatALandingFileSends(t *testing.T) {
 	store := open(t)
 	early, late := time.UnixMilli(1000), time.UnixMilli(2000)
@@ -99,7 +99,7 @@ func TestTheRecordTakesWhatALandingFileSends(t *testing.T) {
 	}
 }
 
-// A token is asked for before every call, and a call without one says why.
+// 「[Opus 5.6] A token is asked for before every call, and a call without one says why.」
 func TestEveryCallLogsIn(t *testing.T) {
 	asked := 0
 	store, err := NewAzureSQLStore("Server=tcp:127.0.0.1,1;Database=none", "nowhere", func(context.Context) (string, error) {
