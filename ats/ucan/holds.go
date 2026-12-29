@@ -1,0 +1,156 @@
+package ucan
+
+import (
+	"slices"
+
+	"github.com/ipfs/go-cid"
+	"github.com/ucan-wg/go-ucan/token/delegation"
+	"github.com/ucan-wg/go-ucan/token/invocation"
+
+	errors "github.com/teranos/sacred-error"
+)
+
+var (
+	// 「[Opus 5.6] ErrNoChain is a line whose by was not given what it gives.」
+	ErrNoChain = errors.New("no chain of lines begins with whom it is of")
+	// 「[Opus 5.6] ErrRevoked is a line taken back, itself or one it rests on.」
+	ErrRevoked = errors.New("it was taken back")
+	// 「[Opus 5.6] ErrNotNow is a line past its end or before its beginning, itself or one it rests on.」
+	ErrNotNow = errors.New("it does not hold at this time")
+	// 「[Opus 5.6] ErrTooMany is a line that rests on more lines than are looked through.」
+	ErrTooMany = errors.New("it rests on more lines than are looked through")
+)
+
+const (
+	// 「[Opus 5.6] Those who were given something can give it to each other in circles, so the search has an end.」
+	longestChain = 16
+	mostLooked   = 4096
+)
+
+// 「[Opus 5.6] Kept is every line kept, to ask which of them hold.」
+type Kept struct {
+	given []Line
+	ids   map[string]bool
+	// 「[Opus 5.6] revokedBy is who took a delegation back, by its CID.」
+	revokedBy map[string][]string
+}
+
+// 「[Opus 5.6] Keep is lines to ask of.」
+func Keep(lines []Line) Kept {
+	kept := Kept{ids: map[string]bool{}, revokedBy: map[string][]string{}}
+	for _, line := range lines {
+		kept.ids[line.ID] = true
+		if line.TakesBack() {
+			kept.revokedBy[line.Is] = append(kept.revokedBy[line.Is], line.By)
+			continue
+		}
+		kept.given = append(kept.given, line)
+	}
+	return kept
+}
+
+// 「[Opus 5.6] Has says whether the line of that CID is kept.」
+func (k Kept) Has(id string) bool { return k.ids[id] }
+
+// 「[Opus 5.6] Holds is nil when the line holds now: its by was given what it gives, by one who was, back to whom it is of.」
+//
+// 「[Opus 5.6] The first by gives only of itself. It is asked again each time, so an end or a revocation that comes」
+// 「[Opus 5.6] later counts by itself.」
+func (k Kept) Holds(line Line) error {
+	if line.TakesBack() {
+		return nil
+	}
+	if !line.given.IsValidNow() {
+		return errors.Wrapf(ErrNotNow, "%s", line.ID)
+	}
+	looked := 0
+	return k.from(line.Of).back([]Line{line}, &looked)
+}
+
+// 「[Opus 5.6] from is what is kept of one, and leads back to them.」
+//
+// 「[Opus 5.6] Anyone let in can bring lines by keys nobody gave anything. Those lead nowhere, and are not looked」
+// 「[Opus 5.6] through: a line that holds is found however many of them there are.」
+func (k Kept) from(of string) Kept {
+	led := map[string]bool{of: true}
+	left := slices.DeleteFunc(slices.Clone(k.given), func(line Line) bool { return line.Of != of })
+	found := Kept{revokedBy: k.revokedBy}
+	for more := true; more; {
+		more = false
+		left = slices.DeleteFunc(left, func(line Line) bool {
+			if !led[line.By] {
+				return false
+			}
+			led[line.Is], more = true, true
+			found.given = append(found.given, line)
+			return true
+		})
+	}
+	return found
+}
+
+// 「[Opus 5.6] back looks for a chain from the last line of path to whom it is of.」
+func (k Kept) back(path []Line, looked *int) error {
+	last := path[len(path)-1]
+	if last.By == last.Of {
+		return k.asked(path)
+	}
+	why := errors.Wrapf(ErrNoChain, "%s was not given %s of %s", last.By, last.What, last.Of)
+	for _, next := range k.given {
+		if next.Is != last.By || !next.given.Command().Covers(last.given.Command()) ||
+			slices.ContainsFunc(path, func(on Line) bool { return on.ID == next.ID }) {
+			continue
+		}
+		if *looked++; *looked > mostLooked || len(path) == longestChain {
+			return errors.Wrapf(ErrTooMany, "%s", path[0].ID)
+		}
+		if !next.given.IsValidNow() {
+			why = errors.Wrapf(ErrNotNow, "%s", next.ID)
+			continue
+		}
+		err := k.back(append(slices.Clone(path), next), looked)
+		if err == nil || errors.Is(err, ErrTooMany) {
+			return err
+		}
+		// 「[Opus 5.6] Taken back, or ended, says more than that a chain further on is not there.」
+		if !errors.Is(err, ErrNoChain) || errors.Is(why, ErrNoChain) {
+			why = err
+		}
+	}
+	return why
+}
+
+// 「[Opus 5.6] asked is what go-ucan says of a whole chain, once none of it was taken back by one who may: who gave that」
+// 「[Opus 5.6] line, or one it rests on.」
+func (k Kept) asked(chain []Line) error {
+	proofs := make([]cid.Cid, len(chain))
+	for i, line := range chain {
+		proofs[i] = line.cid
+		for _, who := range k.revokedBy[line.ID] {
+			if slices.ContainsFunc(chain[i:], func(on Line) bool { return on.By == who }) {
+				return errors.Wrapf(ErrRevoked, "%s, by %s", line.ID, who)
+			}
+		}
+	}
+	given := chain[0].given
+	asks, err := invocation.New(given.Audience(), given.Command(), given.Subject(), proofs)
+	if err != nil {
+		return errors.Wrapf(err, "%s was not asked of go-ucan", chain[0].ID)
+	}
+	if err := asks.ExecutionAllowed(loaded(chain)); err != nil {
+		return errors.WithSecondaryError(errors.Wrapf(ErrNoChain, "%s: %v", chain[0].ID, err), err)
+	}
+	return nil
+}
+
+// 「[Opus 5.6] loaded is a chain as go-ucan reads one.」
+type loaded []Line
+
+func (l loaded) GetDelegation(id cid.Cid) (*delegation.Token, error) {
+	for _, line := range l {
+		if line.cid.Equals(id) {
+			return line.given, nil
+		}
+	}
+	return nil, delegation.ErrDelegationNotFound
+}
