@@ -34,7 +34,9 @@ const (
 // 「[Opus 5.6] Kept is every line kept, to ask which of them hold.」
 type Kept struct {
 	given []Line
-	ids   map[string]bool
+	// 「[Opus 5.6] to is the lines that gave somebody something, by who was given it.」
+	to  map[string][]Line
+	ids map[string]bool
 	// 「[Opus 5.6] revokedBy is who took a delegation back, by its CID.」
 	revokedBy map[string][]string
 }
@@ -67,8 +69,7 @@ func (k Kept) Holds(line Line) error {
 	if !line.given.IsValidNow() {
 		return errors.Wrapf(ErrNotNow, "%s", line.ID)
 	}
-	looked := 0
-	return k.from(line.Of).back([]Line{line}, &looked)
+	return k.from(line.Of).back(line)
 }
 
 // 「[Opus 5.6] takes is nil when a line that takes one back does: by who gave that one, or one it rests on. Kept」
@@ -80,15 +81,15 @@ func (k Kept) takes(back Line) error {
 	}
 	named := k.given[at]
 	above, seen := []Line{named}, map[string]bool{named.ID: true}
-	led := k.from(named.Of).given
+	led := k.from(named.Of)
 	for len(above) > 0 {
 		line := above[0]
 		above = above[1:]
 		if line.By == back.By {
 			return nil
 		}
-		for _, next := range led {
-			if next.Is == line.By && !seen[next.ID] && next.given.Command().Covers(line.given.Command()) {
+		for _, next := range led.to[line.By] {
+			if !seen[next.ID] && next.given.Command().Covers(line.given.Command()) {
 				seen[next.ID] = true
 				above = append(above, next)
 			}
@@ -102,49 +103,72 @@ func (k Kept) takes(back Line) error {
 // 「[Opus 5.6] Anyone let in can bring lines by keys nobody gave anything. Those lead nowhere, and are not looked」
 // 「[Opus 5.6] through: a line that holds is found however many of them there are.」
 func (k Kept) from(of string) Kept {
-	led := map[string]bool{of: true}
-	left := slices.DeleteFunc(slices.Clone(k.given), func(line Line) bool { return line.Of != of })
-	found := Kept{revokedBy: k.revokedBy}
-	for more := true; more; {
-		more = false
-		left = slices.DeleteFunc(left, func(line Line) bool {
-			if !led[line.By] {
-				return false
-			}
-			led[line.Is], more = true, true
+	by := map[string][]Line{}
+	for _, line := range k.given {
+		if line.Of == of {
+			by[line.By] = append(by[line.By], line)
+		}
+	}
+	found := Kept{revokedBy: k.revokedBy, to: map[string][]Line{}}
+	led, next := map[string]bool{of: true}, []string{of}
+	for len(next) > 0 {
+		who := next[0]
+		next = next[1:]
+		for _, line := range by[who] {
 			found.given = append(found.given, line)
-			return true
-		})
+			found.to[line.Is] = append(found.to[line.Is], line)
+			if !led[line.Is] {
+				led[line.Is] = true
+				next = append(next, line.Is)
+			}
+		}
 	}
 	return found
 }
 
-// 「[Opus 5.6] back looks for a chain from the last line of path to whom it is of.」
-func (k Kept) back(path []Line, looked *int) error {
-	last := path[len(path)-1]
-	if last.By == last.Of {
-		return k.asked(path)
-	}
-	why := errors.Wrapf(ErrNoChain, "%s was not given %s of %s", last.By, last.What, last.Of)
-	for _, next := range k.given {
-		if next.Is != last.By || !next.given.Command().Covers(last.given.Command()) ||
-			slices.ContainsFunc(path, func(on Line) bool { return on.ID == next.ID }) {
-			continue
-		}
-		if *looked++; *looked > mostLooked || len(path) == longestChain {
-			return errors.Wrapf(ErrTooMany, "%s", path[0].ID)
-		}
-		if !next.given.IsValidNow() {
-			why = errors.Wrapf(ErrNotNow, "%s", next.ID)
-			continue
-		}
-		err := k.back(append(slices.Clone(path), next), looked)
-		if err == nil || errors.Is(err, ErrTooMany) {
-			return err
-		}
-		// 「[Opus 5.6] Taken back, or ended, says more than that a chain further on is not there.」
-		if !errors.Is(err, ErrNoChain) || errors.Is(why, ErrNoChain) {
+// 「[Opus 5.6] back looks for a chain from asked to whom it is of, the shortest first, so a long way round never」
+// 「[Opus 5.6] hides a short one that holds. Nil is one that does, and otherwise why the last one that said more」
+// 「[Opus 5.6] than that nobody gave it did not.」
+func (k Kept) back(asked Line) error {
+	var why error
+	because := func(err error) {
+		if why == nil || errors.Is(why, ErrNoChain) || !errors.Is(err, ErrNoChain) {
 			why = err
+		}
+	}
+	looked := 0
+	for paths := [][]Line{{asked}}; len(paths) > 0; paths = paths[1:] {
+		path := paths[0]
+		last := path[len(path)-1]
+		if last.By == last.Of {
+			err := k.asked(path)
+			if err == nil {
+				return nil
+			}
+			because(err)
+			continue
+		}
+		given := false
+		for _, next := range k.to[last.By] {
+			if !next.given.Command().Covers(last.given.Command()) ||
+				slices.ContainsFunc(path, func(on Line) bool { return on.ID == next.ID }) {
+				continue
+			}
+			given = true
+			if looked++; looked > mostLooked {
+				return errors.Wrapf(ErrTooMany, "%s", asked.ID)
+			}
+			switch {
+			case !next.given.IsValidNow():
+				because(errors.Wrapf(ErrNotNow, "%s", next.ID))
+			case len(path) == longestChain:
+				because(errors.Wrapf(ErrTooMany, "%s", asked.ID))
+			default:
+				paths = append(paths, append(slices.Clone(path), next))
+			}
+		}
+		if !given {
+			because(errors.Wrapf(ErrNoChain, "%s was not given %s of %s", last.By, last.What, last.Of))
 		}
 	}
 	return why
