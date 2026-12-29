@@ -201,7 +201,7 @@ func (s *QNTXServer) groundTheAgents() {
 	}
 }
 
-// groundPutLookedAt is how often the node looks whether mycelia put another ground.
+// 「[Opus 5.6] groundPutLookedAt is how often the node looks whether mycelia put another ground.」
 const groundPutLookedAt = time.Minute
 
 // "make sure T get's the latest ground"
