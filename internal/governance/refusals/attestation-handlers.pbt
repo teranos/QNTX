@@ -139,6 +139,11 @@ control {
 }
 
 control {
+  name: "a-ucan-is-brought-as-one"
+  msg: "the source ucan is of a line that came as a UCAN: send the UCAN itself, as ucan"
+}
+
+control {
   name: "a-ucan-is-brought-by-nobody"
   msg: "a UCAN is brought by somebody this node let in, and this request names nobody"
 }

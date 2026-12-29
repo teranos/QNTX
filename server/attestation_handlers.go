@@ -344,6 +344,7 @@ func (s *QNTXServer) handleCreateAttestation(w http.ResponseWriter, r *http.Requ
 		run = append(run, ready)
 	}
 	s.writeTogether(r, run)
+	s.answerWaiting(answered)
 
 	results := make([]result, 0, len(batch))
 	for _, one := range answered {
@@ -429,6 +430,8 @@ type answerWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
+	// 「[Opus 5.6] waits is a line that came as a UCAN: whether it holds is asked once the whole batch is written.」
+	waits *carriedAnswer
 }
 
 func (a *answerWriter) Header() http.Header { return a.header }
@@ -505,6 +508,10 @@ func (s *QNTXServer) readyAttestation(w http.ResponseWriter, r *http.Request, ra
 	}
 	if len(req.UCAN) > 0 {
 		return s.readyCarried(w, r, &req, times, entered)
+	}
+	if req.Source == ucan.Source {
+		writeError(w, http.StatusBadRequest, governance.Say("a-ucan-is-brought-as-one"))
+		return nil, false
 	}
 
 	// A signature is the writer's own, so the node signs nothing on its behalf

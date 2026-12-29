@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ipfs/go-cid"
 	did "github.com/ucan-wg/go-did-it"
@@ -21,6 +22,7 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/ats/ucan"
 	"github.com/teranos/QNTX/server/auth"
 )
 
@@ -188,6 +190,33 @@ func TestACarriedLineIsRefused(t *testing.T) {
 	}
 }
 
+// 「[Opus 5.6] Tim's token may write noted and nothing else, so it brings no line that says read: not as its own」
+// 「[Opus 5.6] line, and not under a word it may write.」
+func TestAUCANUnderAnotherWordCountsForNothing(t *testing.T) {
+	s, store := writingServer(t)
+	first, err := ucan.Read(agreed(t, "1-bob-by-robert"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := first.As(timsAccount, time.Now())
+	as.ID, as.Predicates = "AS-NOTED", []string{"noted"}
+	body, err := json.Marshal(map[string]any{"id": as.ID, "subjects": as.Subjects, "predicates": as.Predicates,
+		"contexts": as.Contexts, "source": as.Source, "attributes": as.Attributes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := postAs(s, tokenAdmission(), string(body)); rec.Code != http.StatusBadRequest {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	// 「[Opus 5.6] A plugin writes to the store itself, and not by that door.」
+	if err := store.CreateAttestation(as); err != nil {
+		t.Fatal(err)
+	}
+	if rec, said := broughtTo(t, s, personSession(), agreed(t, "2-alice-by-bob")); rec.Code != http.StatusCreated || said["holds"] != false {
+		t.Fatalf("%d %v", rec.Code, said)
+	}
+}
+
 // 「[Opus 5.6] A writer names the id of an ordinary line. One standing where a line that takes back belongs is said,」
 // 「[Opus 5.6] and not answered as that line being kept.」
 func TestAnIDTakenByAnotherLineIsSaid(t *testing.T) {
@@ -231,8 +260,10 @@ func TestAChainIsBroughtInOneBatch(t *testing.T) {
 	if len(said.Results) != 3 {
 		t.Fatalf("%s", rec.Body.String())
 	}
-	if last := said.Results[2]; last.Status != http.StatusCreated || last.Answer["holds"] != true {
-		t.Fatalf("%v", last)
+	for i, one := range said.Results {
+		if one.Status != http.StatusCreated || one.Answer["holds"] != true {
+			t.Errorf("%d of the batch: %v", i, one)
+		}
 	}
 	for _, name := range []string{"3-allister-by-alice", "2-alice-by-bob"} {
 		if _, again := broughtTo(t, s, personSession(), agreed(t, name)); again["holds"] != true {
