@@ -39,7 +39,7 @@ func init() { crypto.Register(ed25519.KeyType()) }
 
 const (
 	// 「[Opus 5.6] Source is the source of a line that came as a UCAN.」
-	Source = "ucan"
+	Source = types.SourceUCAN
 	// 「[Opus 5.6] Revokes is the predicate of a line that takes a delegation back.」
 	Revokes = "ucan/revoke"
 
