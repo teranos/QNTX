@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"context"
 	"github.com/teranos/QNTX/internal/sqlclose"
 	"os"
 	"os/exec"
