@@ -8,6 +8,7 @@ import (
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/server/namespaces"
+	errors "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] slowGardens is gardens whose namespaces take until opened is closed to open.」
@@ -44,7 +45,8 @@ func TestCIWatchSetupDoesNotWaitOnANamespaceOpening(t *testing.T) {
 	}
 }
 
-// 「[Opus 5.6] toldGardens says of each namespace it opens whether it knew by then who the node is.」
+// 「[Opus 5.6] toldGardens says of each namespace it is asked to open whether it knew by then who the node is. It opens」
+// 「[Opus 5.6] none: a whole node starts what it opens, and a stand-in has no database to start on.」
 type toldGardens struct {
 	gardens
 	told   atomic.Bool
@@ -53,9 +55,12 @@ type toldGardens struct {
 
 func (g *toldGardens) LogsInAs(namespaces.Node) { g.told.Store(true) }
 
-func (g *toldGardens) OpenNamespace(name string, record storage.NamespaceRecord) (*namespaces.Universe, error) {
-	g.opened <- g.told.Load()
-	return g.gardens.OpenNamespace(name, record)
+func (g *toldGardens) OpenNamespace(name string, _ storage.NamespaceRecord) (*namespaces.Universe, error) {
+	select {
+	case g.opened <- g.told.Load():
+	default:
+	}
+	return nil, errors.Newf("%s is not opened in this test", name)
 }
 
 // 「[Opus 5.6] After a restart, G doesn't pick up the CI runs it was following in firestore.」
@@ -65,9 +70,8 @@ func (g *toldGardens) OpenNamespace(name string, record storage.NamespaceRecord)
 // 「[Opus 5.6] that is let in there. So the opener knows the node before the first of them opens.」
 func TestTheNodeIsKnownBeforeItsBootOpensANamespace(t *testing.T) {
 	served, db := createTestStore(t)
-	kept, _ := createTestStore(t)
-	in := &toldGardens{gardens: gardens{store: map[string]*handed{"garden": {AttestationStore: kept}}, owner: map[string]string{}},
-		opened: make(chan bool, 16)}
+	in := &toldGardens{gardens: gardens{store: map[string]*handed{"garden": {AttestationStore: stubStore{}}}, owner: map[string]string{}},
+		opened: make(chan bool, 1)}
 	held := servingOne(db, served)
 	held.SetKnown(in)
 	held.SetOpener(in)
