@@ -91,7 +91,12 @@ func saysWhatARoleHolds(what string) bool {
 // 「[Opus 5.6] lines kept beside it. One that rests on a line nobody brought yet is kept, and holds once it is there.」
 func (s *QNTXServer) answerCarried(one *writing, code int, status string) {
 	line := one.carried
-	kept, err := s.carriedLines(one.store, line.Of)
+	// 「[Opus 5.6] A line that takes one back names it by its CID, and not whom that one is of.」
+	of := []string{line.Of}
+	if line.TakesBack() {
+		of = nil
+	}
+	kept, err := s.carriedLines(one.store, of)
 	if err != nil {
 		writeWrappedError(one.w, s.logger, err, governance.Say("a-ucan-was-not-read-back", "id", line.ID), http.StatusInternalServerError)
 		return
@@ -109,16 +114,20 @@ func (s *QNTXServer) answerCarried(one *writing, code int, status string) {
 	respond(one.w, s.logger, code, answer)
 }
 
-// 「[Opus 5.6] carriedLines is every line store keeps that came as a UCAN and is of one, and every one that takes a」
-// 「[Opus 5.6] line back, each read again from its bytes.」
-func (s *QNTXServer) carriedLines(store ats.AttestationStore, of string) (ucan.Kept, error) {
+// 「[Opus 5.6] carriedLines is every line store keeps that came as a UCAN and is of one named, or of anyone when」
+// 「[Opus 5.6] none is, and every one that takes a line back, each read again from its bytes.」
+func (s *QNTXServer) carriedLines(store ats.AttestationStore, of []string) (ucan.Kept, error) {
 	var lines []ucan.Line
-	for _, asked := range []ats.AttestationFilter{{Contexts: []string{of}}, {Predicates: []string{ucan.Revokes}}} {
+	filters := []ats.AttestationFilter{{Contexts: of}}
+	if len(of) > 0 {
+		filters = append(filters, ats.AttestationFilter{Predicates: []string{ucan.Revokes}})
+	}
+	for _, asked := range filters {
 		asked.Source, asked.Limit = ucan.Source, ats.EveryRow
 		asked.TimeStart, asked.TimeEnd = types.Unbounded(), types.Unbounded()
 		found, err := store.GetAttestations(asked)
 		if err != nil {
-			return ucan.Kept{}, errors.Wrapf(err, "the lines of %s that came as a UCAN were not read", of)
+			return ucan.Kept{}, errors.Wrapf(err, "the lines of %v that came as a UCAN were not read", of)
 		}
 		for _, as := range found {
 			line, carried, err := ucan.FromAs(as)

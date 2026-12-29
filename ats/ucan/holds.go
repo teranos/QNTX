@@ -15,6 +15,10 @@ var (
 	ErrNoChain = errors.New("no chain of lines begins with whom it is of")
 	// 「[Opus 5.6] ErrRevoked is a line taken back, itself or one it rests on.」
 	ErrRevoked = errors.New("it was taken back")
+	// 「[Opus 5.6] ErrNotTheirs is a line that takes back what its by did not give.」
+	ErrNotTheirs = errors.New("it is not theirs to take back")
+	// 「[Opus 5.6] ErrNothingToTake is a line that takes back one that is not kept.」
+	ErrNothingToTake = errors.New("the line it takes back is not here")
 	// 「[Opus 5.6] ErrNotNow is a line past its end or before its beginning, itself or one it rests on.」
 	ErrNotNow = errors.New("it does not hold at this time")
 	// 「[Opus 5.6] ErrTooMany is a line that rests on more lines than are looked through.」
@@ -58,13 +62,39 @@ func (k Kept) Has(id string) bool { return k.ids[id] }
 // 「[Opus 5.6] later counts by itself.」
 func (k Kept) Holds(line Line) error {
 	if line.TakesBack() {
-		return nil
+		return k.takes(line)
 	}
 	if !line.given.IsValidNow() {
 		return errors.Wrapf(ErrNotNow, "%s", line.ID)
 	}
 	looked := 0
 	return k.from(line.Of).back([]Line{line}, &looked)
+}
+
+// 「[Opus 5.6] takes is nil when a line that takes one back does: by who gave that one, or one it rests on. Kept」
+// 「[Opus 5.6] before the line it names, it says nothing yet, and counts once that one is there.」
+func (k Kept) takes(back Line) error {
+	at := slices.IndexFunc(k.given, func(line Line) bool { return line.ID == back.Is })
+	if at < 0 {
+		return errors.Wrapf(ErrNothingToTake, "%s", back.Is)
+	}
+	named := k.given[at]
+	above, seen := []Line{named}, map[string]bool{named.ID: true}
+	led := k.from(named.Of).given
+	for len(above) > 0 {
+		line := above[0]
+		above = above[1:]
+		if line.By == back.By {
+			return nil
+		}
+		for _, next := range led {
+			if next.Is == line.By && !seen[next.ID] && next.given.Command().Covers(line.given.Command()) {
+				seen[next.ID] = true
+				above = append(above, next)
+			}
+		}
+	}
+	return errors.Wrapf(ErrNotTheirs, "%s, by %s", back.Is, back.By)
 }
 
 // 「[Opus 5.6] from is what is kept of one, and leads back to them.」

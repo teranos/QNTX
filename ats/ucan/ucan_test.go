@@ -92,7 +92,7 @@ func TestTheAgreedLines(t *testing.T) {
 		t.Fatalf("the second line reads %s is %s of %s by %s", alice.Is, alice.What, alice.Of, alice.By)
 	}
 
-	all := Keep([]Line{allister, bob, alice, line("allister-by-mallory"), line("mallory-by-mallory")})
+	all := Keep([]Line{allister, bob, alice, line("allister-by-mallory")})
 	for name, kept := range map[string]Line{"BOB": bob, "ALICE": alice, "ALLISTER": allister} {
 		if err := all.Holds(kept); err != nil {
 			t.Errorf("%s may read ROBERT, and it does not hold: %v", name, err)
@@ -106,10 +106,8 @@ func TestTheAgreedLines(t *testing.T) {
 	}
 	// 「[Opus 5.6] These two begin with somebody who is not ROBERT and narrow to him by a policy.」
 	for _, name := range []string{"alice-by-bob-from-bob", "mallory-by-mallory"} {
-		if _, err := Read(file(t, name+".cbor")); err != nil && !errors.Is(err, ErrNotALine) {
+		if _, err := Read(file(t, name+".cbor")); !errors.Is(err, ErrNotALine) {
 			t.Errorf("%s: %v", name, err)
-		} else if err == nil && line(name).Of == bob.By {
-			t.Errorf("%s reaches ROBERT", name)
 		}
 	}
 }
@@ -127,6 +125,9 @@ func TestATakenBackLineNeverHoldsAgain(t *testing.T) {
 		if err := Keep([]Line{back, first, second}).Holds(second); !errors.Is(err, ErrRevoked) {
 			t.Errorf("%s: %v", name, err)
 		}
+		if err := Keep([]Line{back, first, second}).Holds(back); err != nil {
+			t.Errorf("%s, it says it takes nothing back: %v", name, err)
+		}
 	}
 	for name, back := range map[string]Line{
 		"by a stranger":         mallory.takesBack(t, second),
@@ -135,6 +136,9 @@ func TestATakenBackLineNeverHoldsAgain(t *testing.T) {
 	} {
 		if err := Keep([]Line{back, first, second}).Holds(second); err != nil {
 			t.Errorf("taken back %s: %v", name, err)
+		}
+		if err := Keep([]Line{back, first, second}).Holds(back); !errors.Is(err, ErrNotTheirs) && !errors.Is(err, ErrNothingToTake) {
+			t.Errorf("taken back %s, it says it does: %v", name, err)
 		}
 	}
 }

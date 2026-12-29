@@ -15,8 +15,13 @@ import (
 
 func TestALineEnds(t *testing.T) {
 	robert, bob, alice := someone(t), someone(t), someone(t)
-	ended := read(t, robert.says(t, bob, "read", robert, delegation.WithExpiration(time.Now().Add(-time.Hour))))
+	// 「[Opus 5.6] go-ucan makes none that has ended already, and an end is said in whole seconds.」
+	ended := read(t, robert.says(t, bob, "read", robert, delegation.WithExpiration(time.Now().Add(2*time.Second))))
 	second := read(t, bob.says(t, alice, "read", robert))
+	if err := Keep([]Line{ended, second}).Holds(second); err != nil {
+		t.Errorf("before its end: %v", err)
+	}
+	time.Sleep(2100 * time.Millisecond)
 	if !ended.Ended(time.Now()) {
 		t.Error("a line past its end has not ended")
 	}

@@ -148,7 +148,10 @@ func TestWhatIsTakenBackHoldsNoMore(t *testing.T) {
 		t.Fatalf("%v", said)
 	}
 	// 「[Opus 5.6] Tim's token may write noted and nothing else. Taking back needs no word.」
-	if rec, back := broughtTo(t, s, tokenAdmission(), noah.takesBack(t, said["id"].(string))); rec.Code != http.StatusCreated {
+	if rec, back := broughtTo(t, s, personSession(), newPair(t).takesBack(t, said["id"].(string))); back["holds"] != false {
+		t.Fatalf("a stranger took it back: %d %v", rec.Code, back)
+	}
+	if rec, back := broughtTo(t, s, tokenAdmission(), noah.takesBack(t, said["id"].(string))); rec.Code != http.StatusCreated || back["holds"] != true {
 		t.Fatalf("%d %v", rec.Code, back)
 	}
 	if rec, again := broughtTo(t, s, personSession(), given); again["holds"] != false {
