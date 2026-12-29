@@ -171,25 +171,10 @@ func runServer(cmd *cobra.Command, args []string) (err error) {
 	}
 	srv.SetSpansFile(spans)
 
-	// 「[Opus 5.6] A record at Azure is logged in to as the node itself.」
-	if proving, ok := rustStore.(interface {
-		SetIdentityToken(func(audience string) (string, error))
-	}); ok {
-		proving.SetIdentityToken(srv.IdentityToken)
-	}
-
 	// A namespace created after boot is reached by opening its store on the
 	// first request that names it, rather than by restarting the node.
 	if no, ok := rustStore.(server.NamespaceOpener); ok {
 		srv.SetNamespaceOpener(no)
-	}
-
-	// A namespace whose record is at Google opens as the node, which only the
-	// server can be let in as.
-	if g, ok := rustStore.(interface {
-		SetGoogle(token func(context.Context) (string, error))
-	}); ok {
-		g.SetGoogle(srv.GoogleRecordToken)
 	}
 
 	// Wire Rust-side WAL checkpointer (closes read conns, checkpoints, reopens)

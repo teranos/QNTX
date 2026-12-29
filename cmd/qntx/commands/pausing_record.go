@@ -4,6 +4,7 @@ package commands
 
 import (
 	"github.com/teranos/QNTX/internal/entra"
+	"github.com/teranos/QNTX/server/namespaces"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -19,6 +20,12 @@ func (h *parquetHandles) SetIdentityToken(proves func(audience string) (string, 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.proves = proves
+}
+
+// 「[Opus 5.6] LogsInAs is who the node is to a record it logs in to, at Azure and at Google.」
+func (h *parquetHandles) LogsInAs(node namespaces.Node) {
+	h.SetIdentityToken(node.IdentityToken)
+	h.SetGoogle(node.GoogleRecordToken)
 }
 
 func (h *parquetHandles) identityToken() entra.Proves {

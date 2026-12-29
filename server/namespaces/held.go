@@ -182,6 +182,27 @@ func (h *Held) SetOpener(opener Opener) {
 	h.opener = opener
 }
 
+// 「[Opus 5.6] Node is the node as its records log in: what it says of itself, and how it is let in at Google.」
+type Node interface {
+	IdentityToken(audience string) (string, error)
+	GoogleRecordToken(ctx context.Context) (string, error)
+}
+
+// 「[Opus 5.6] LogsIn is an opener with records the node logs in to.」
+type LogsIn interface {
+	LogsInAs(node Node)
+}
+
+// 「[Opus 5.6] SetNode tells the opener who the node is, before anything opens a namespace.」
+func (h *Held) SetNode(node Node) {
+	h.mu.Lock()
+	opener := h.opener
+	h.mu.Unlock()
+	if in, ok := opener.(LogsIn); ok {
+		in.LogsInAs(node)
+	}
+}
+
 // SetStarting names what a namespace runs when it starts. It is called once
 // per namespace, as the namespace is opened, and never while the lock is held:
 // what a namespace starts may reach back for the namespace that is starting.
