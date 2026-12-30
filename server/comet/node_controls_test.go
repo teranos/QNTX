@@ -20,6 +20,7 @@ type controlsNode struct {
 	gitHub   error
 	broken   bool
 	sands    int
+	folder   string
 }
 
 func (n *controlsNode) Latest(_ context.Context, source Source) (string, error) {
@@ -35,11 +36,11 @@ func (n *controlsNode) Run(ctx context.Context, dir string, env []string, name s
 		if filepath.Base(into) != "node" {
 			return nil
 		}
-		if err := os.MkdirAll(filepath.Join(into, "controls"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(into, n.folder, "controls"), 0o755); err != nil {
 			return err
 		}
 		for file, pbt := range n.controls {
-			if err := os.WriteFile(filepath.Join(into, "controls", file), []byte(pbt), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(into, n.folder, "controls", file), []byte(pbt), 0o644); err != nil {
 				return err
 			}
 		}
@@ -115,6 +116,28 @@ func TestTheNodesPbtReachesEveryAgentInOneSand(t *testing.T) {
 		pbt, err := builder.Pbt(home, sand)
 		require.NoError(t, err)
 		assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, pbt)
+	}
+}
+
+// 「[Opus 5.6] The controls of a node may stand in a folder of a repository. One that is not in it is said, and」
+// 「[Opus 5.6] the controls taken before stay.」
+func TestTheControlsStandInAFolder(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	node.folder = "machines/t"
+	builder.Controls.Folder = "machines/t"
+	node.source = builder.Controls
+	ctx := context.Background()
+	require.NoError(t, builder.TakeControls(ctx))
+	taken, _, err := nodeControls()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, taken)
+
+	for _, wrong := range []string{"machines/x", "../t"} {
+		builder.Controls.Folder = wrong
+		require.ErrorContains(t, builder.TakeControls(ctx), wrong)
+		taken, _, err = nodeControls()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, taken)
 	}
 }
 

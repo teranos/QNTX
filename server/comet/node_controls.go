@@ -149,7 +149,17 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	if _, err := b.unpack(ctx, b.Controls, work, checkout); err != nil {
 		return errors.Wrapf(err, "the controls of %s were not taken", b.Controls)
 	}
-	taken := filepath.Join(checkout, "controls")
+	folder := checkout
+	if b.Controls.Folder != "" {
+		if !filepath.IsLocal(b.Controls.Folder) {
+			return errors.Newf("the controls of %s were not taken: %s is not a folder in it", b.Controls, b.Controls.Folder)
+		}
+		folder = filepath.Join(checkout, b.Controls.Folder)
+		if _, err := os.Stat(folder); err != nil {
+			return errors.Wrapf(err, "the controls of %s were not taken: it has no folder %s", b.Controls, b.Controls.Folder)
+		}
+	}
+	taken := filepath.Join(folder, "controls")
 	if err := os.MkdirAll(taken, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", taken)
 	}

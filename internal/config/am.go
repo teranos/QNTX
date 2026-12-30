@@ -81,7 +81,8 @@ type AgentConfig struct {
 	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
 	//
 	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
-	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none.」
+	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none. As」
+	// 「[Opus 5.6] owner/repo/folder it is the controls/ in that folder.」
 	Controls string `mapstructure:"controls"`
 }
 
