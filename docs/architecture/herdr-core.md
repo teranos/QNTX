@@ -49,6 +49,6 @@
 
 ## Where it went wrong
 
-- [[2026-12-06 Incident — q down]], [q-down](https://github.com/sbvh-nl/q.sbvh.nl/blob/master/q-down.md), [[2026-12-14 Incident — q down]]: the agents' sessions in `qntx-herdr-core` held q's CPU and memory.
+- [[2026-12-06 Incident — q down]], [[q-down]], [[2026-12-14 Incident — q down]]: the agents' sessions in `qntx-herdr-core` held q's CPU and memory.
 - [[Mycelia owns what runs]] section h says Mycelia deploys herdr-core on every machine; this note says QNTX owns it.
 
