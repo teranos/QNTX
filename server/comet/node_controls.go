@@ -61,7 +61,7 @@ func nodeControlsNow() (sand map[string]string, taken bool, err error) {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return map[string]string{}, false, nil
 	}
-	sand, err = controlsIn(dir)
+	sand, err = controlsOf(dir, ofNode, nodeNamed)
 	return sand, true, err
 }
 
@@ -86,26 +86,6 @@ func nodeControlsWhose() (sand, whose map[string]string, err error) {
 		return nil, nil, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
 	}
 	return sand, map[string]string{ofNode: string(from)}, nil
-}
-
-// 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
-func controlsIn(dir string) (map[string]string, error) {
-	found, err := filepath.Glob(filepath.Join(dir, "*.pbt"))
-	if err != nil {
-		return nil, errors.Wrapf(err, "the controls in %s were not listed", dir)
-	}
-	sand := map[string]string{}
-	for _, path := range found {
-		if filepath.Base(path) == nodeNamed {
-			continue
-		}
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s was not read", path)
-		}
-		sand[ofNode+filepath.Base(path)] = string(pbt)
-	}
-	return sand, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] named is whether the node names a repository of controls for its agents.」
@@ -242,8 +222,8 @@ func (b Builder) nodeSandStands(commit string) error {
 }
 
 // 「[Opus 5.6] keepOrigins keeps whose each pbt of a sand is beside it, as the sand itself says it.」
-func keepOrigins(held string, whose map[string]string) error {
-	return errors.Wrapf(os.WriteFile(held+".origins", []byte(origins(whose)), 0o644), "whose the pbt of the sand at %s is was not written beside it", held)
+func keepOrigins(held string, sand, whose map[string]string) error {
+	return errors.Wrapf(os.WriteFile(held+".origins", []byte(origins(sand, whose)), 0o644), "whose the pbt of the sand at %s is was not written beside it", held)
 }
 
 // 「[Opus 5.6] keptOf is whether the sand at held names the repositories its pbt is of now. The same pbt taken from」
@@ -258,7 +238,7 @@ func keptOf(held string, whose map[string]string) error {
 		return errors.Wrapf(err, "whose the pbt of the sand at %s is was not kept beside it", held)
 	}
 	named := strings.Split(string(kept), "\n")
-	for _, now := range strings.Split(strings.TrimSpace(origins(whose)), "\n") {
+	for _, now := range strings.Split(strings.TrimSpace(origins(nil, whose)), "\n") {
 		if !slices.Contains(named, now) {
 			return errors.Newf("the sand at %s names %q, and its pbt is of %q now", held, strings.TrimSpace(string(kept)), now)
 		}
@@ -295,7 +275,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 		return err
 	}
 	digest := controlsDigest(sand)
-	of := commit + " " + digest + " " + origins(whose)
+	of := commit + " " + digest + " " + origins(sand, whose)
 	if nodeSandFailed.of == of && nodeSandFailed.tries >= agentBuildTries {
 		return nodeSandFailed.err
 	}
@@ -358,7 +338,7 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 	if err := keepPbt(held, sand); err != nil {
 		return err
 	}
-	if err := keepOrigins(held, whose); err != nil {
+	if err := keepOrigins(held, sand, whose); err != nil {
 		return err
 	}
 	if err := os.WriteFile(held+".controls", []byte(digest), 0o644); err != nil {
