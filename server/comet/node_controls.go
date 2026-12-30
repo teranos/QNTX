@@ -59,7 +59,7 @@ func nodeControlsNow() (sand map[string]string, taken bool, err error) {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return map[string]string{}, false, nil
 	}
-	sand, err = controlsIn(dir)
+	sand, err = controlsOf(dir, ofNode, nodeNamed)
 	return sand, true, err
 }
 
@@ -84,26 +84,6 @@ func nodeControlsWhose() (sand, whose map[string]string, err error) {
 		return nil, nil, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
 	}
 	return sand, map[string]string{ofNode: string(from)}, nil
-}
-
-// 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
-func controlsIn(dir string) (map[string]string, error) {
-	found, err := filepath.Glob(filepath.Join(dir, "*.pbt"))
-	if err != nil {
-		return nil, errors.Wrapf(err, "the controls in %s were not listed", dir)
-	}
-	sand := map[string]string{}
-	for _, path := range found {
-		if filepath.Base(path) == nodeNamed {
-			continue
-		}
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s was not read", path)
-		}
-		sand[ofNode+filepath.Base(path)] = string(pbt)
-	}
-	return sand, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] named is whether the node names a repository of controls for its agents.」

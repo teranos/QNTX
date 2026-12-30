@@ -31,7 +31,7 @@ func AgentDeclaration(work, url string) string {
 // work/<owner>/<repo> (AgentTrust): what a grove ritual needs stands there (ADR-050, Not done).
 func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-nl", "grove") }
 
-// AgentSand is the agent's sand besides ground's own controls: its declaration, and each pbt of its
+// 「[Opus 5.6] AgentSand is the agent's sand besides ground's own controls: its declaration, and the controls of its」
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
 func AgentSand(home, url string) (map[string]string, error) {
 	sand, _, err := agentSand(home, url, func() (map[string]string, map[string]string, error) {
@@ -45,17 +45,12 @@ func AgentSand(home, url string) (map[string]string, error) {
 // 「[Opus 5.6] what their names begin with.」
 func agentSand(home, url string, node func() (sand, whose map[string]string, err error)) (sand, whose map[string]string, err error) {
 	sand = map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
-	controls := filepath.Join(AgentGrove(home), "controls")
-	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
+	grove, err := controlsOf(filepath.Join(AgentGrove(home), "controls"), ofGrove, "")
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "the controls of the agent's grove checkout in %s were not listed", controls)
+		return nil, nil, errors.Wrap(err, "the controls of the agent's grove checkout were not gathered")
 	}
-	for _, path := range found {
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
-		}
-		sand[ofGrove+filepath.Base(path)] = string(pbt)
+	for name, text := range grove {
+		sand[name] = text
 	}
 	whose = map[string]string{ofGrove: "sbvh-nl/grove"}
 	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
