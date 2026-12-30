@@ -31,7 +31,7 @@ func AgentDeclaration(work, url string) string {
 // work/<owner>/<repo> (AgentTrust): what a grove ritual needs stands there (ADR-050, Not done).
 func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-nl", "grove") }
 
-// AgentSand is the agent's sand besides ground's own controls: its declaration, and the controls of its
+// 「[Opus 5.6] AgentSand is the agent's sand besides ground's own controls: its declaration, and the controls of its」
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
 func AgentSand(home, url string) (map[string]string, error) {
 	sand, _, err := agentSand(home, url, func() (map[string]string, map[string]string, error) {
