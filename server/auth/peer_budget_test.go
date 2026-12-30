@@ -114,3 +114,35 @@ func TestAPeerAskingForItsLinesOnTimeIsNeverRefused(t *testing.T) {
 		require.Zero(t, budget.spend("did:key:one", now.Add(time.Duration(i)*LinesEvery)))
 	}
 }
+
+// 「[Opus 5.6] A peer told to come back later does, signed anew, and is answered.」
+func TestAPeerToldToAskLaterAsksAgain(t *testing.T) {
+	var signed []string
+	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		signed = append(signed, r.PostFormValue("client_assertion"))
+		if len(signed) == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+	}))
+	t.Cleanup(primary.Close)
+	peer := handlerWithDoors(t)
+	peer.nodeKey, _ = otherNode(t)
+	require.NoError(t, peer.SetPrimary(primary.URL))
+	get, _, throughThePrimary := peer.GitHubThroughThePrimary()
+	require.True(t, throughThePrimary)
+
+	body, err := get(context.Background(), askedOfGitHub)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"workflow_runs":[]}`, string(body))
+	require.Len(t, signed, 2)
+	assert.NotEqual(t, signed[0], signed[1], "an assertion is spent once")
+
+	leaving, leave := context.WithCancel(context.Background())
+	leave()
+	signed = nil
+	_, err = get(leaving, askedOfGitHub)
+	require.Error(t, err, "a node that is stopping waits on nobody")
+}
