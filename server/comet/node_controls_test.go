@@ -141,6 +141,27 @@ func TestTheControlsStandInAFolder(t *testing.T) {
 	}
 }
 
+// 「[Opus 5.6] A sand says whose each pbt in it is. The same pbt taken from another repository is built again,」
+// 「[Opus 5.6] or it goes on naming the one it came from before.」
+func TestTheSamePbtOfAnotherRepositoryIsBuiltAgain(t *testing.T) {
+	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
+	home, ctx := t.TempDir(), context.Background()
+	groveCheckout(t, home, map[string]string{"grove.pbt": willow})
+	require.NoError(t, builder.TakeControls(ctx))
+	require.NoError(t, builder.BuildAgent(ctx, home, doorOfOne))
+	require.NoError(t, builder.NodeSandStands(home))
+	require.NoError(t, SandStands(home, doorOfOne))
+
+	builder.Controls = Source{Owner: "abcd-nl", Repo: "all", Folder: "machines/q"}
+	node.source, node.folder = builder.Controls, builder.Controls.Folder
+	require.NoError(t, builder.TakeControls(ctx))
+	require.Error(t, builder.NodeSandStands(home))
+	require.Error(t, SandStands(home, doorOfOne))
+	require.NoError(t, builder.BuildAgent(ctx, home, doorOfOne))
+	require.NoError(t, builder.NodeSandStands(home))
+	require.NoError(t, SandStands(home, doorOfOne))
+}
+
 // 「[Opus 5.6] A merge that changes, adds or removes pbt is taken, and the sand built again from it.」
 func TestAChangedPbtIsBuiltAgain(t *testing.T) {
 	node, builder := aNodeWithControls(t, map[string]string{"rules.pbt": rulesPbt})
