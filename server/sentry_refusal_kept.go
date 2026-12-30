@@ -53,7 +53,7 @@ func (s *QNTXServer) keepSentryRefusal() {
 		return true
 	})
 	if _, known := logger.SentryRefuses(time.Now()); !known && logger.SentryRunning() {
-		s.wg.Go("errors.sentry.asked", func() { s.askSentry(s.ctx, func(made errors.Error) bool { return errors.Shown(made, nil) }) })
+		s.wg.Go("errors.sentry.asked", func() { s.askSentry(s.ctx, shownBy) })
 	}
 }
 
@@ -61,20 +61,22 @@ func (s *QNTXServer) keepSentryRefusal() {
 // 「[Opus 5.5] askSentry sends Sentry the latest error the node kept, at error or panic, when the node knows no」
 // 「[Opus 5.5] refusal: Sentry's answer to it says at once whether it refuses (internal/logger/sentry_refused.go),」
 // 「[Opus 5.5] and that is kept. A real error, counted against the month as the ladder counts what it sends.」
-func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error) bool) {
+func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error, errors.Sender) bool) {
 	if s.nodeDB == nil {
 		return
 	}
-	rows, err := s.nodeDB.QueryContext(ctx, `SELECT key, error FROM errors_kept ORDER BY last_seen DESC`)
+	rows, err := s.nodeDB.QueryContext(ctx,
+		`SELECT key, error, sender_environment, sender_release, sender_server_name FROM errors_kept ORDER BY last_seen DESC`)
 	if err != nil {
 		s.logger.Named("errors").Warnw("Sentry was not asked whether it refuses: errors_kept was not read", "error", err)
 		return
 	}
 	var key string
 	var latest errors.Error
+	var by errors.Sender
 	for rows.Next() {
 		var said string
-		if rows.Scan(&key, &said) != nil {
+		if rows.Scan(&key, &said, &by.Environment, &by.Release, &by.ServerName) != nil {
 			continue
 		}
 		var made errors.Error
@@ -103,7 +105,7 @@ func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error) bool
 			return
 		}
 	}
-	if !send(latest) {
+	if !send(latest, by) {
 		return
 	}
 	// 「[Opus 5.5] CodeRabbit on #2015: the send is counted against its source's project; a row offered earlier that」
