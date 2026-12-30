@@ -115,6 +115,9 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 		h.writeError(w, r, http.StatusBadRequest, governance.Say("this-node-asks-for-a-peer-and", "peers-git-hub-api", peersGitHubAPI), nil)
 		return "", false
 	}
+	if !h.withinBudget(w, r, &h.githubAsks, asker) {
+		return "", false
+	}
 	return target, true
 }
 
