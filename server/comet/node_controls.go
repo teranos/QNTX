@@ -131,15 +131,9 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	if _, err := b.unpack(ctx, b.Controls, work, checkout); err != nil {
 		return errors.Wrapf(err, "the controls of %s were not taken", b.Controls)
 	}
-	folder := checkout
-	if b.Controls.Folder != "" {
-		if !filepath.IsLocal(b.Controls.Folder) {
-			return errors.Newf("the controls of %s were not taken: %s is not a folder in it", b.Controls, b.Controls.Folder)
-		}
-		folder = filepath.Join(checkout, b.Controls.Folder)
-		if _, err := os.Stat(folder); err != nil {
-			return errors.Wrapf(err, "the controls of %s were not taken: it has no folder %s", b.Controls, b.Controls.Folder)
-		}
+	folder, err := within(checkout, b.Controls.Folder)
+	if err != nil {
+		return errors.Wrapf(err, "the controls of %s were not taken: it has no folder %q", b.Controls, b.Controls.Folder)
 	}
 	taken := filepath.Join(folder, "controls")
 	if err := os.MkdirAll(taken, 0o755); err != nil {
@@ -162,6 +156,22 @@ func (b Builder) TakeControls(ctx context.Context) error {
 		return errors.Wrapf(err, "the controls of %s were not kept at %s", b.Controls, kept)
 	}
 	return errors.Wrapf(os.WriteFile(takenFrom(kept), []byte(b.controlsRepo()), 0o644), "that the controls in %s are of %s was not written beside them", kept, b.Controls)
+}
+
+// 「[Opus 5.6] within is folder in dir with its links followed, and refused where they lead out of dir.」
+func within(dir, folder string) (string, error) {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", errors.Wrapf(err, "%s was not followed", dir)
+	}
+	stands, err := filepath.EvalSymlinks(filepath.Join(root, folder))
+	if err != nil {
+		return "", errors.Wrapf(err, "%s in %s was not followed", folder, dir)
+	}
+	if in, err := filepath.Rel(root, stands); err != nil || !filepath.IsLocal(in) {
+		return "", errors.Newf("%s leads to %s, out of %s", folder, stands, dir)
+	}
+	return stands, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] standsOn is the commit of the ground the agent in home runs; an agent whose ground says none has none built.」

@@ -21,6 +21,7 @@ type controlsNode struct {
 	broken   bool
 	sands    int
 	folder   string
+	links    map[string]string
 }
 
 func (n *controlsNode) Latest(_ context.Context, source Source) (string, error) {
@@ -41,6 +42,11 @@ func (n *controlsNode) Run(ctx context.Context, dir string, env []string, name s
 		}
 		for file, pbt := range n.controls {
 			if err := os.WriteFile(filepath.Join(into, n.folder, "controls", file), []byte(pbt), 0o644); err != nil {
+				return err
+			}
+		}
+		for link, to := range n.links {
+			if err := os.Symlink(to, filepath.Join(into, link)); err != nil {
 				return err
 			}
 		}
@@ -132,13 +138,20 @@ func TestTheControlsStandInAFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, taken)
 
-	for _, wrong := range []string{"machines/x", "../t"} {
+	// 「[Opus 5.6] A link in the repository leads to nothing outside of it.」
+	outside := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(outside, "controls"), 0o755))
+	node.links = map[string]string{"machines/out": outside, "machines/u": "t"}
+	for _, wrong := range []string{"machines/x", "../t", "machines/out"} {
 		builder.Controls.Folder = wrong
 		require.ErrorContains(t, builder.TakeControls(ctx), wrong)
 		taken, _, err = nodeControls()
 		require.NoError(t, err)
 		assert.Equal(t, map[string]string{"node-rules.pbt": rulesPbt}, taken)
 	}
+	require.DirExists(t, filepath.Join(outside, "controls"))
+	builder.Controls.Folder = "machines/u"
+	require.NoError(t, builder.TakeControls(ctx))
 }
 
 // 「[Opus 5.6] A sand says whose each pbt in it is. The same pbt taken from another repository is built again,」
