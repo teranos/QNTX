@@ -78,8 +78,9 @@ func (s *QNTXServer) agentsControls() comet.Source {
 	if s.deps == nil || s.deps.cfg == nil {
 		return comet.Source{}
 	}
-	owner, repo, _ := strings.Cut(s.deps.cfg.Agent.Controls, "/")
-	return comet.Source{Owner: owner, Repo: repo}
+	owner, in, _ := strings.Cut(s.deps.cfg.Agent.Controls, "/")
+	repo, folder, _ := strings.Cut(in, "/")
+	return comet.Source{Owner: owner, Repo: repo, Folder: folder}
 }
 
 // 「[Opus 5.6] agentsSands is where those controls are kept built: beside the agents' Claude Code, root's and」

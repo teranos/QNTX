@@ -146,7 +146,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 		if keptBy(held) != home {
 			return b.keepPut(home, on)
 		}
-		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".pbt", held + ".agent"} {
+		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".origins", held + ".pbt", held + ".agent"} {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return errors.Wrapf(err, "the sand kept for the agent's rituals at %s was not removed when none were left", path)
 			}
@@ -174,6 +174,9 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	if err := os.WriteFile(held+".controls", []byte(controlsDigest(sand)), 0o644); err != nil {
 		return errors.Wrapf(err, "what the sand at %s was built from was not written beside it", held)
+	}
+	if err := keepOrigins(held, sand, whose); err != nil {
+		return err
 	}
 	if err := keepPbt(held, sand); err != nil {
 		return err
@@ -242,7 +245,11 @@ func SandStands(home, url string) error {
 	if err != nil || string(built) != controlsDigest(sand) {
 		return errors.Newf("the controls of the agent's grove checkout changed since the sand at %s was built", held)
 	}
-	return nil
+	_, whose, err := agentSand(home, url, nodeControlsWhose)
+	if err != nil {
+		return nil // 「[Opus 5.6] Whose they are does not read: what stands is held (keptOf).」
+	}
+	return keptOf(held, whose)
 }
 
 // Building is whether the agent in home has a ground build going.
