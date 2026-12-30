@@ -154,7 +154,7 @@ func controlsOf(dir, begins, except string) (map[string]string, error) {
 	return sand, nil
 }
 
-// machineSand is the controls in the machine repository's controls/, by the name each lands under in
+// 「[Opus 5.6] machineSand is the controls in the machine repository's controls/, by the name each lands under in」
 // ground's controls/local: a machine's controls are the ones that stay on it. Its qntx.pbt names
 // the node the comet reports to and lands from, so a machine without one is no machine.
 func machineSand(machine, named string) (map[string]string, error) {
