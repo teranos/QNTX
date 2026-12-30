@@ -152,6 +152,9 @@ type Handler struct {
 	// How this primary asks GitHub for a peer (github_for_peers.go).
 	githubForPeers         GitHubGet
 	githubLocationForPeers GitHubLocate
+	// 「[Opus 5.6] What each peer may still ask of GitHub, and of the lines (peer_budget.go).」
+	githubAsks peerBudget
+	lineAsks   peerBudget
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
 	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
