@@ -24,11 +24,11 @@ func TestAPeersNameIsHeardFromTheCardItsKeySigned(t *testing.T) {
 	at, err := url.Parse(peer.URL)
 	require.NoError(t, err)
 
-	name, err := peerSaysName(context.Background(), http.DefaultClient, auth.Client{DID: srv.nodeDID.DID, Label: "q", Origin: at})
+	said, err := peerSays(context.Background(), http.DefaultClient, auth.Client{DID: srv.nodeDID.DID, Label: "q", Origin: at})
 	require.NoError(t, err)
-	assert.Equal(t, "QNTX", name)
+	assert.Equal(t, "QNTX", said.name)
 
-	_, err = peerSaysName(context.Background(), http.DefaultClient,
+	_, err = peerSays(context.Background(), http.DefaultClient,
 		auth.Client{DID: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", Label: "q", Origin: at})
 	assert.Error(t, err, "a card signed by another key was read as this peer's")
 }

@@ -211,7 +211,9 @@ func (s *QNTXServer) groundsPeer() (auth.Client, bool) {
 // 「[Opus 5.6] when it serves that namespace itself and the caller may act in it, and else of the peer」
 // 「[Opus 5.6] that serves it.」
 func (s *QNTXServer) transcriptsOfGround(ctx context.Context, caller *http.Request) (func(sigil.Sent) (*protocol.Transcripts, *protocol.Refusal), bool) {
-	if peer, served := s.groundsPeer(); served {
+	if peer, served := s.peerThatKeeps(keepsTranscripts); served {
+		// It serves the ground namespace: its card says so, or nodes.peers does.
+		peer.Namespaces = []string{groundNamespace}
 		return func(sent sigil.Sent) (*protocol.Transcripts, *protocol.Refusal) {
 			return s.transcriptsOfPeer(caller, peer, sent)
 		}, true
