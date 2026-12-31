@@ -97,3 +97,38 @@ control {
   name: "the-memory-of-was-not-merged-into"
   msg: "the memory ${memory} of ${other} was not merged into ${store}: ${error}"
 }
+
+control {
+  name: "no-node-keeps-memory"
+  msg: "no node is said to keep memory: memory keep says the vault and the place in it, and the node that keeps that vault is found by it"
+}
+
+control {
+  name: "memory-is-kept-by-more-than-one"
+  msg: "${nodes} are each said to keep memory, and one node keeps it: memory keep says which vault"
+}
+
+control {
+  name: "memory-is-kept-by-no-peer"
+  msg: "memory is kept by ${did}, and this node knows no peer by that key"
+}
+
+control {
+  name: "a-node-did-not-answer-about-memory"
+  msg: "${peer} was asked about memory and did not answer: ${error}"
+}
+
+control {
+  name: "the-node-that-keeps-memory-says-it-does-not"
+  msg: "${peer} is said to keep memory, and says: ${says}"
+}
+
+control {
+  name: "a-node-answered-what-is-no-memory"
+  msg: "${peer} was asked about memory, and what it answered did not read: ${error}"
+}
+
+control {
+  name: "no-node-keeps-the-vault-named"
+  msg: "no node keeps a vault named ${name}: ${said}"
+}
