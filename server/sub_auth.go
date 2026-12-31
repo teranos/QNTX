@@ -384,7 +384,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	if len(s.deps.cfg.Laye.Namespaces) > 0 && s.personsLaye() == "" {
 		return errors.New("am.toml names the layes of namespaces ([laye.namespaces]) and none that collects what is said in every other: [laye] person, or origin")
 	}
-	// What laye releases for the Node Agent is its turn (laye_delivered.go).
+	// 「[Opus 5.6] What laye releases for the Node Agent is its turn (laye_delivered.go).」
 	if len(s.layesHandedTo()) > 0 {
 		authHandler.SetLayeDelivered(s.layeDelivered)
 		authHandler.SetLayeHandedTo(s.layesKeys)
