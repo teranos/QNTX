@@ -131,8 +131,8 @@ test-azuresql: rust-sqlite ## Run azure sql backend tests against a SQL Server i
 	@scripts/with-sqlserver.sh cargo test -p ats-azuresql
 	@scripts/with-sqlserver.sh nix develop .#default --command env LD_LIBRARY_PATH=$(CURDIR)/target/release DYLD_LIBRARY_PATH=$(CURDIR)/target/release go test -tags "rustsqlite,qntxwasm,rustduckdb,rustazuresql" -short ./ats/storage/azuresqlcgo/... ./cmd/qntx/commands/
 
-# The firestore backend runs against Google's own emulator, one of its own per
-# run (scripts/with-firestore.sh).
+# 「[Opus 5.6] The firestore backend runs against Google's own emulator, one of its own per」
+# 「[Opus 5.6] run (scripts/with-firestore.sh).」
 test-firestore: rust-sqlite ## Run firestore backend tests against Google's emulator (requires Nix)
 	@command -v nix >/dev/null 2>&1 || { echo "  ⊘ nix not found — firestore backend tests skipped"; exit 0; }
 	@nix build .#firestore-emulator --out-link result-firestore
