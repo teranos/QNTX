@@ -40,5 +40,5 @@ control {
 
 control {
   name: "herdr-everywhere-nodes"
-  msg: "This node first, then each of its peers, each as herdr here answers it."
+  msg: "This node first, then each of its peers, each as herdr here answers it. Of a peer, changed is when this node last heard it say on NATS that its agents changed, which it says as they change, with nothing of what: empty when it was not heard to since this node started."
 }

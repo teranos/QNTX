@@ -75,9 +75,13 @@ type coreHere struct {
 // 「[Opus 5.5] nodeAgents is what one node says runs in its cores. A node that was not」
 // 「[Opus 5.5] heard says so, with why, and is never an empty list.」
 type nodeAgents struct {
-	Node    string      `json:"node"`
-	Heard   bool        `json:"heard"`
-	Unheard string      `json:"unheard,omitempty"`
+	Node    string `json:"node"`
+	Heard   bool   `json:"heard"`
+	Unheard string `json:"unheard,omitempty"`
+	// Changed is when this node last heard a peer say on NATS that its
+	// agents changed (herdr_changed.go): empty for this node itself, and for
+	// a peer not heard to since this node started.
+	Changed string      `json:"changed,omitempty"`
 	Cores   []coreHere  `json:"cores"`
 	Agents  []agentHere `json:"agents"`
 }
@@ -284,7 +288,9 @@ func (s *QNTXServer) agentsEverywhere(ctx context.Context, admitted auth.Admissi
 	}
 	for _, peer := range s.authHandler.Peers() {
 		answer, asked := answered[peer.Label]
-		everywhere = append(everywhere, heardFrom(peer.Label, answer, asked))
+		heard := heardFrom(peer.Label, answer, asked)
+		heard.Changed = s.agentsChangedAt(peer.DID)
+		everywhere = append(everywhere, heard)
 	}
 	return everywhere
 }
