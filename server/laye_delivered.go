@@ -32,6 +32,11 @@ func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDeliv
 		}
 		tenant = elementTenantPrefix + element
 	}
+	// 「[Opus 5.6] Where its end is told, before it is a turn: a laye that cannot be told is why nothing is said yet.」
+	at, err := s.layeThatHanded(ctx, delivered.Laye)
+	if err != nil {
+		return "", errors.Wrapf(err, "what laye released for %s was not said to it", delivered.To)
+	}
 	as := auth.Admitted(auth.LevelRoot)
 	said := context.WithValue(auth.WithAdmission(ctx, as), deliversCollected{}, true)
 	client, _, refused := s.ownClient(said, tenant)
@@ -53,7 +58,7 @@ func (s *QNTXServer) layeDelivered(ctx context.Context, delivered auth.LayeDeliv
 	if task != "" && len(delivered.Tasks) > 0 {
 		following := context.WithoutCancel(said)
 		sacred.Go("how a released say's turn ended, told to laye", func() {
-			s.tellLayeHowItEnded(following, a2asdk.TaskID(task), delivered, tenant)
+			s.tellLayeHowItEnded(following, at, a2asdk.TaskID(task), delivered, tenant)
 		})
 	}
 	return task, nil
@@ -79,7 +84,7 @@ type layeTurned struct {
 // 「[Fable 5.2] tellLayeHowItEnded follows the Task the released says became to its end and」
 // 「[Fable 5.2] hands laye what the Node Agent answered. laye keeps it on each say's own Task,」
 // 「[Fable 5.2] so whoever said it asks after that one Task and is told what came of it.」
-func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID, delivered auth.LayeDelivered, tenant string) {
+func (s *QNTXServer) tellLayeHowItEnded(said context.Context, at string, task a2asdk.TaskID, delivered auth.LayeDelivered, tenant string) {
 	client, _, refused := s.ownClient(said, tenant)
 	if refused != nil {
 		s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", refused.GetSays())
@@ -117,7 +122,7 @@ func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID
 		// 「[Opus 5.5] The Tasks whoever said it holds here end with the answer too: one」
 		// 「[Opus 5.5] asks after the id it was given, at the node it said it to.」
 		s.endWhatWasSaid(turned, task, delivered.DID)
-		if err := s.handLaye(said, turnedPath, turned); err != nil {
+		if err := s.handLayeAt(said, at, turnedPath, turned); err != nil {
 			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
 			return
 		}

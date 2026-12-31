@@ -278,6 +278,13 @@ type LayeConfig struct {
 	// Origin is where laye answers. What a connector says to a session is
 	// handed there, and collected by laye. Empty, the node keeps it.
 	Origin string `mapstructure:"origin"`
+	// "yes, because I should be running on my laye, me being myself as my own operator with my own agents."
+	// 「[Opus 5.6] Person is where the laye of this node's own person answers: what is said to an agent here is」
+	// 「[Opus 5.6] collected there. Empty, the laye at origin collects it.」
+	Person string `mapstructure:"person"`
+	// "i see, first of all, that should be me, and second of all, LGI also should get one, but it should be it's own namespace"
+	// 「[Opus 5.6] Namespaces is the laye of each namespace that has its own, by where it answers.」
+	Namespaces map[string]string `mapstructure:"namespaces"`
 }
 
 // "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"
