@@ -20,22 +20,22 @@ import (
 
 // "but i dont want nodes to matter"
 //
-// Memory is kept by one node of the cluster, the one that keeps the vault. The
-// node people log in at says which in a line it signs, K is memory/keep of Q by
-// Q, and asks that node whatever it is asked about memory. The line is a UCAN,
-// so a node that is handed it can check it without asking who said it.
+// 「[Opus 5.6] Memory is kept by one node of the cluster, the one that keeps the vault. The」
+// 「[Opus 5.6] node people log in at says which in a line it signs, K is memory/keep of Q by」
+// 「[Opus 5.6] Q, and asks that node whatever it is asked about memory. The line is a UCAN,」
+// 「[Opus 5.6] so a node that is handed it can check it without asking who said it.」
 
-// memoryKeeping is what a node that keeps memory is, in the line that says so.
+// 「[Opus 5.6] memoryKeeping is what a node that keeps memory is, in the line that says so.」
 const memoryKeeping = "memory/keep"
 
-// How long the node that keeps memory is given, and the most of an answer read back.
+// 「[Opus 5.6] How long the node that keeps memory is given, and the most of an answer read back.」
 const (
 	memoryAskWithin = 20 * time.Second
 	memoryAskBytes  = 32 << 20
 )
 
-// memoryAsk is how one memory sigil is asked of the node that keeps memory: the
-// params its path names, in order, what the path ends in, and what it answers.
+// 「[Opus 5.6] memoryAsk is how one memory sigil is asked of the node that keeps memory: the」
+// 「[Opus 5.6] params its path names, in order, what the path ends in, and what it answers.」
 type memoryAsk struct {
 	takes  []string
 	then   string
@@ -46,8 +46,8 @@ type memoryAsk struct {
 func memoryAnswered() proto.Message   { return &protocol.Memory{} }
 func memoriesAnswered() proto.Message { return &protocol.Memories{} }
 
-// whereMemoryIs answers a memory sigil where memory is kept: here, or at the
-// peer that keeps it, asked as the caller.
+// 「[Opus 5.6] whereMemoryIs answers a memory sigil where memory is kept: here, or at the」
+// 「[Opus 5.6] peer that keeps it, asked as the caller.」
 func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answer {
 	return func(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 		peer, elsewhere, refused := s.memoryKeeper(ctx)
@@ -61,7 +61,7 @@ func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answe
 		for _, param := range ask.takes {
 			name := sent[param]
 			if !aNoteName(name) {
-				// Refused in the words it is refused in where memory is kept.
+				// 「[Opus 5.6] Refused in the words it is refused in where memory is kept.」
 				says := "a-memory-store-is-named-as-one"
 				if param == "memory" {
 					says = "a-memory-is-named-as-one-note"
@@ -76,8 +76,8 @@ func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answe
 			for name, value := range sent {
 				saying[name] = value
 			}
-			// Who writes is known here, where the agent has its name. There the
-			// request is the person's, and an agent's words would stand as theirs.
+			// 「[Opus 5.6] Who writes is known here, where the agent has its name. There the」
+			// 「[Opus 5.6] request is the person's, and an agent's words would stand as theirs.」
 			if _, writes := sent["text"]; writes {
 				text, refused := s.asItsWriterSaysIt(ctx, sent["text"])
 				if refused != nil {
@@ -93,8 +93,8 @@ func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answe
 		}
 		answer := ask.answer()
 		if refused := s.askMemoryAt(ctx, peer, path+ask.then, body, answer); refused != nil {
-			// A memory that is not there names the param it was asked by. This
-			// is the peer saying that it keeps none.
+			// 「[Opus 5.6] A memory that is not there names the param it was asked by. This」
+			// 「[Opus 5.6] is the peer saying that it keeps none.」
 			if refused.GetWhy() == sigil.NotFound && refused.GetParam() == "" {
 				refused.Says = governance.Say("the-node-that-keeps-memory-says-it-does-not", "peer", peer.Label, "says", refused.GetSays())
 			}
@@ -104,9 +104,9 @@ func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answe
 	}
 }
 
-// memoryKeeper is the peer that keeps memory, and whether one does rather than
-// this node. A request a primary carried here is answered here: it was sent to
-// the node that keeps memory, and is not sent on.
+// 「[Opus 5.6] memoryKeeper is the peer that keeps memory, and whether one does rather than」
+// 「[Opus 5.6] this node. A request a primary carried here is answered here: it was sent to」
+// 「[Opus 5.6] the node that keeps memory, and is not sent on.」
 func (s *QNTXServer) memoryKeeper(ctx context.Context) (auth.Client, bool, *protocol.Refusal) {
 	if s.nodeDID == nil || s.authHandler == nil || s.carriedHere(ctx) {
 		return auth.Client{}, false, nil
@@ -141,8 +141,8 @@ func (s *QNTXServer) memoryKeeper(ctx context.Context) (auth.Client, bool, *prot
 	return auth.Client{}, false, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("memory-is-kept-by-more-than-one", "nodes", strings.Join(nodes, " and "))}
 }
 
-// carriedHere is whether this request is one a primary carried to this node:
-// its signature names this node as the client (auth.carriedSignature).
+// 「[Opus 5.6] carriedHere is whether this request is one a primary carried to this node:」
+// 「[Opus 5.6] its signature names this node as the client (auth.carriedSignature).」
 func (s *QNTXServer) carriedHere(ctx context.Context) bool {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	return gated && admitted.ClientDID != "" && admitted.ClientDID == s.nodeDID.DID && admitted.TokenDID != s.nodeDID.DID
@@ -157,8 +157,8 @@ func (s *QNTXServer) peerByDID(did string) (auth.Client, bool) {
 	return auth.Client{}, false
 }
 
-// memoryKeepers is each line this node signed that says who keeps memory, and
-// holds now.
+// 「[Opus 5.6] memoryKeepers is each line this node signed that says who keeps memory, and」
+// 「[Opus 5.6] holds now.」
 func (s *QNTXServer) memoryKeepers() ([]ucan.Line, error) {
 	kept, err := s.carriedLines(s.held.ReadTheNodesOwnRecords(), s.nodeDID.DID)
 	if err != nil {
@@ -167,11 +167,11 @@ func (s *QNTXServer) memoryKeepers() ([]ucan.Line, error) {
 	return kept.GivenBy(s.nodeDID.DID, memoryKeeping), nil
 }
 
-// memoryIsKeptBy signs that the node of did keeps memory, and takes back that
-// any other does. No did is this node itself, which needs no line.
+// 「[Opus 5.6] memoryIsKeptBy signs that the node of did keeps memory, and takes back that」
+// 「[Opus 5.6] any other does. No did is this node itself, which needs no line.」
 //
-// The new line is written first: between the two writes memory is refused as
-// kept by two, and never answered as kept by none.
+// 「[Opus 5.6] The new line is written first: between the two writes memory is refused as」
+// 「[Opus 5.6] kept by two, and never answered as kept by none.」
 func (s *QNTXServer) memoryIsKeptBy(did string) error {
 	if s.nodeDID == nil {
 		return nil
@@ -209,9 +209,9 @@ func (s *QNTXServer) memoryIsKeptBy(did string) error {
 	return nil
 }
 
-// memoryKeptAtAPeer has memory kept in a vault this node does not keep: each
-// peer is asked to, the one that keeps memory now first, and the one that keeps
-// that vault does. notHere is how this node refused.
+// 「[Opus 5.6] memoryKeptAtAPeer has memory kept in a vault this node does not keep: each」
+// 「[Opus 5.6] peer is asked to, the one that keeps memory now first, and the one that keeps」
+// 「[Opus 5.6] that vault does. notHere is how this node refused.」
 func (s *QNTXServer) memoryKeptAtAPeer(ctx context.Context, name, place string, notHere *protocol.Refusal) (any, *protocol.Refusal) {
 	if s.nodeDID == nil || s.authHandler == nil || s.carriedHere(ctx) || len(s.authHandler.Peers()) == 0 {
 		return nil, notHere
@@ -249,8 +249,8 @@ func (s *QNTXServer) memoryKeptAtAPeer(ctx context.Context, name, place string, 
 		if err := s.memoryIsKeptBy(peer.DID); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		}
-		// What this node kept before is kept there now, and is in step with
-		// nothing here (memory_sync.go).
+		// 「[Opus 5.6] What this node kept before is kept there now, and is in step with」
+		// 「[Opus 5.6] nothing here (memory_sync.go).」
 		if vault, err := s.nodeRecords().MemoryVault(); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 		} else if vault.Memory != "" {
@@ -263,8 +263,8 @@ func (s *QNTXServer) memoryKeptAtAPeer(ctx context.Context, name, place string, 
 	return nil, &protocol.Refusal{Why: why, Param: "name", Says: governance.Say("no-node-keeps-the-vault-named", "name", name, "said", strings.Join(said, "; "))}
 }
 
-// askMemoryAt asks peer for path as the caller, into answer. What it refuses is
-// refused here in its own words.
+// 「[Opus 5.6] askMemoryAt asks peer for path as the caller, into answer. What it refuses is」
+// 「[Opus 5.6] refused here in its own words.」
 func (s *QNTXServer) askMemoryAt(ctx context.Context, peer auth.Client, path string, body []byte, answer proto.Message) *protocol.Refusal {
 	admitted, gated := auth.AdmissionFrom(ctx)
 	if !gated {
