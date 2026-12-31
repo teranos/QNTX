@@ -135,18 +135,18 @@ func (s *QNTXServer) memoryKept() (memoryVault, string, *protocol.Refusal) {
 	return vault, filepath.Join(vault.Path, filepath.FromSlash(vault.Memory)), nil
 }
 
-// memoryPlace is where in its vault a node keeps memory that nobody said a
-// place for.
+// 「[Opus 5.6] memoryPlace is where in its vault a node keeps memory that nobody said a」
+// 「[Opus 5.6] place for.」
 const memoryPlace = "Memory"
 
-// memoryOfItsVault is memory where nobody said memory keep: in the vault this
-// node keeps, whose copy is on the box, at the place the vault says or else at
-// memoryPlace. Of several vaults that say none, no one is picked.
+// 「[Opus 5.6] memoryOfItsVault is memory where nobody said memory keep: in the vault this」
+// 「[Opus 5.6] node keeps, whose copy is on the box, at the place the vault says or else at」
+// 「[Opus 5.6] memoryPlace. Of several vaults that say none, no one is picked.」
 func (s *QNTXServer) memoryOfItsVault() (memoryVault, *protocol.Refusal) {
 	none := &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-vault-backs-memory-on-this-node")}
 	vaults, refused := s.vaultsHere()
 	if refused != nil {
-		// What is not known here is not that there is none.
+		// 「[Opus 5.6] What is not known here is not that there is none.」
 		return memoryVault{}, &protocol.Refusal{Why: sigil.Failed, Says: refused.GetSays()}
 	}
 	var here []memoryVault
@@ -167,7 +167,7 @@ func (s *QNTXServer) memoryOfItsVault() (memoryVault, *protocol.Refusal) {
 	return memoryVault{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("memory-is-kept-in-one-of-its-vaults", "vaults", strings.Join(names, " and "))}
 }
 
-// vaultsHere is each vault this node keeps whose copy is on the box.
+// 「[Opus 5.6] vaultsHere is each vault this node keeps whose copy is on the box.」
 func (s *QNTXServer) vaultsHere() ([]*protocol.Vault, *protocol.Refusal) {
 	list, linked := s.linkedAnswer(vaultSignumName, "list")
 	if !linked {
@@ -180,7 +180,7 @@ func (s *QNTXServer) vaultsHere() ([]*protocol.Vault, *protocol.Refusal) {
 	return slices.DeleteFunc(slices.Clone(vaults), func(vault *protocol.Vault) bool { return vault.GetSetup() != "" }), nil
 }
 
-// vaultsOf is what a vault signum's list answers.
+// 「[Opus 5.6] vaultsOf is what a vault signum's list answers.」
 func vaultsOf(ctx context.Context, list sigil.Answer) ([]*protocol.Vault, *protocol.Refusal) {
 	got, refused := list(ctx, sigil.Sent{})
 	if refused != nil {
