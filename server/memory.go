@@ -335,8 +335,8 @@ func (s *QNTXServer) writtenBy(ctx context.Context) (string, bool, *protocol.Ref
 	return did, true, nil
 }
 
-// asItsWriterSaysIt is text as the memory holds it: an agent's in its own
-// quotation, a person's as they wrote it.
+// 「[Opus 5.6] asItsWriterSaysIt is text as the memory holds it: an agent's in its own」
+// 「[Opus 5.6] quotation, a person's as they wrote it.」
 func (s *QNTXServer) asItsWriterSaysIt(ctx context.Context, text string) (string, *protocol.Refusal) {
 	if strings.TrimSpace(text) == "" {
 		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("a-memory-says-something-and-this-said")}
