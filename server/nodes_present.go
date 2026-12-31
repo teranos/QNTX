@@ -88,7 +88,10 @@ func (p *presentDIDs) nodeOf(did string, now time.Time) (string, bool) {
 
 // 「[Opus 5.5] keepPresent holds this node present while it runs, and reads who else is,」
 // 「[Opus 5.5] every presenceEvery; when it stops, its presence goes with it.」
-func (s *QNTXServer) keepPresent(keeper presenceKeeper) {
+//
+// 「[Opus 5.6] What it answers is closed once etcd was first asked who is present.」
+func (s *QNTXServer) keepPresent(keeper presenceKeeper) <-chan struct{} {
+	asked := make(chan struct{})
 	cfg := s.deps.cfg
 	name, did := "", ""
 	if cfg != nil {
@@ -130,6 +133,7 @@ func (s *QNTXServer) keepPresent(keeper presenceKeeper) {
 	}
 	s.wg.Go("nodes.present", func() {
 		pass()
+		close(asked)
 		ticker := time.NewTicker(presenceEvery)
 		defer ticker.Stop()
 		for {
@@ -146,6 +150,7 @@ func (s *QNTXServer) keepPresent(keeper presenceKeeper) {
 			}
 		}
 	})
+	return asked
 }
 
 // 「[Opus 5.5] peerPresent says whether the peer of did holds its presence; known is false」
