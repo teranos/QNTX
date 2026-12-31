@@ -1,11 +1,11 @@
-//! Firestore storage backend for QNTX attestations.
+//! 「[Opus 5.6] Firestore storage backend for QNTX attestations.」
 //!
 //! "so we want a Firestore Namespace, store and retrieved as attestations"
 //!
-//! A namespace is a document of the project's default database, and its
-//! attestations are the documents under it:
-//! `namespaces/<name>/attestations/<id>`. The default database is the one
-//! Google gives a project for nothing.
+//! 「[Opus 5.6] A namespace is a document of the project's default database, and its」
+//! 「[Opus 5.6] attestations are the documents under it:」
+//! 「[Opus 5.6] `namespaces/<name>/attestations/<id>`. The default database is the one」
+//! 「[Opus 5.6] Google gives a project for nothing.」
 
 pub mod document;
 pub mod error;
@@ -28,28 +28,28 @@ use crate::error::{FirestoreError, Refusal, Result};
 
 type StoreResult<T> = std::result::Result<T, StoreError>;
 
-/// Where Firestore answers. The emulator answers elsewhere.
+/// 「[Opus 5.6] Where Firestore answers. The emulator answers elsewhere.」
 pub const GOOGLE: &str = "https://firestore.googleapis.com";
 
-/// The most documents one page reads. Each is paid for whether or not the
-/// filter keeps it.
+/// 「[Opus 5.6] The most documents one page reads. Each is paid for whether or not the」
+/// 「[Opus 5.6] filter keeps it.」
 const PAGE: usize = 500;
 
-/// The most writes, and bytes of them, one request carries. Google takes 500
-/// and 10 MiB.
+/// 「[Opus 5.6] The most writes, and bytes of them, one request carries. Google takes 500」
+/// 「[Opus 5.6] and 10 MiB.」
 const WRITES: usize = 500;
 const BYTES: usize = 9_000_000;
 
-/// How long one request may take: a page of large attestations over a slow
-/// line is minutes.
+/// 「[Opus 5.6] How long one request may take: a page of large attestations over a slow」
+/// 「[Opus 5.6] line is minutes.」
 const PATIENCE: Duration = Duration::from_secs(300);
 
-/// google.rpc.Code: what a write is answered with when its document is held.
+/// 「[Opus 5.6] google.rpc.Code: what a write is answered with when its document is held.」
 const ALREADY_EXISTS: i64 = 6;
 
-/// What a filter query asks for. A field left out does not constrain the
-/// query; a field given constrains it, an empty list to nothing. The limit is
-/// always given: 0 is no rows.
+/// 「[Opus 5.6] What a filter query asks for. A field left out does not constrain the」
+/// 「[Opus 5.6] query; a field given constrains it, an empty list to nothing. The limit is」
+/// 「[Opus 5.6] always given: 0 is no rows.」
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QueryFilter {
@@ -61,11 +61,11 @@ pub struct QueryFilter {
     pub time_start: Option<i64>,
     pub time_end: Option<i64>,
     pub limit: usize,
-    /// Where the page before this one stopped.
+    /// 「[Opus 5.6] Where the page before this one stopped.」
     pub after: Option<Read>,
 }
 
-/// The last document a page read, kept by the filter or not.
+/// 「[Opus 5.6] The last document a page read, kept by the filter or not.」
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Read {
@@ -73,7 +73,7 @@ pub struct Read {
     pub id: String,
 }
 
-/// Part of what a filter matches, newest first, and where the next part starts.
+/// 「[Opus 5.6] Part of what a filter matches, newest first, and where the next part starts.」
 #[derive(Debug)]
 pub struct Page {
     pub attestations: Vec<Attestation>,
@@ -90,8 +90,8 @@ impl QueryFilter {
         ]
     }
 
-    /// Whether an attestation is one this asks for. The time is Firestore's to
-    /// keep to; the rest is kept to here, because Firestore indexes none of it.
+    /// 「[Opus 5.6] Whether an attestation is one this asks for. The time is Firestore's to」
+    /// 「[Opus 5.6] keep to; the rest is kept to here, because Firestore indexes none of it.」
     fn keeps(&self, a: &Attestation) -> bool {
         let held = [&a.subjects, &a.predicates, &a.contexts, &a.actors];
         let shares = |(asked, held): (&Option<Vec<String>>, &Vec<String>)| match asked {
@@ -102,12 +102,12 @@ impl QueryFilter {
             && self.source.as_ref().is_none_or(|asked| *asked == a.source)
     }
 
-    /// Whether every document of its time is one it asks for.
+    /// 「[Opus 5.6] Whether every document of its time is one it asks for.」
     fn keeps_all(&self) -> bool {
         self.source.is_none() && self.lists().iter().all(|asked| asked.is_none())
     }
 
-    /// Whether no document is one it asks for.
+    /// 「[Opus 5.6] Whether no document is one it asks for.」
     fn keeps_none(&self) -> bool {
         self.limit == 0
             || self
@@ -117,14 +117,14 @@ impl QueryFilter {
     }
 }
 
-/// One namespace's attestations in Firestore.
+/// 「[Opus 5.6] One namespace's attestations in Firestore.」
 pub struct FirestoreStore {
     at: String,
     agent: ureq::Agent,
     token: Mutex<String>,
-    /// `projects/<project>/databases/(default)`
+    /// 「[Opus 5.6] `projects/<project>/databases/(default)`」
     database: String,
-    /// The document the namespace is.
+    /// 「[Opus 5.6] The document the namespace is.」
     namespace: String,
 }
 
@@ -140,12 +140,12 @@ fn read<T: DeserializeOwned>(asked: &str, body: String) -> Result<T> {
     })
 }
 
-/// A write that puts a document there, whatever was there.
+/// 「[Opus 5.6] A write that puts a document there, whatever was there.」
 fn write_of(name: &str, fields: &Fields) -> Value {
     json!({ "update": { "name": name, "fields": fields.map() } })
 }
 
-/// A write that is refused when the document is held.
+/// 「[Opus 5.6] A write that is refused when the document is held.」
 fn create_of(name: &str, fields: &Fields) -> Value {
     json!({
         "update": { "name": name, "fields": fields.map() },
@@ -157,12 +157,12 @@ fn piece_named(name: &str, n: usize) -> String {
     format!("{name}/pieces/{n}")
 }
 
-/// Attributes as the JSON they are, `{}` for none.
+/// 「[Opus 5.6] Attributes as the JSON they are, `{}` for none.」
 fn attributes_json(a: &Attestation) -> Result<String> {
     serde_json::to_string(&a.attributes).map_err(FirestoreError::Serde)
 }
 
-/// What deleting a document and its pieces is.
+/// 「[Opus 5.6] What deleting a document and its pieces is.」
 fn deletes(document: &Document) -> Result<Vec<Value>> {
     let pieces = (0..document.pieces()?).map(|n| piece_named(&document.name, n));
     Ok(std::iter::once(document.name.clone())
@@ -172,10 +172,10 @@ fn deletes(document: &Document) -> Result<Vec<Value>> {
 }
 
 impl FirestoreStore {
-    /// The namespace's attestations in the default database of `project`, let
-    /// in by `token`. At Google the indexes no query here uses are switched
-    /// off, once for the project. Anywhere else is Google's emulator, which
-    /// keeps no indexes and answers 404 to a question about them.
+    /// 「[Opus 5.6] The namespace's attestations in the default database of `project`, let」
+    /// 「[Opus 5.6] in by `token`. At Google the indexes no query here uses are switched」
+    /// 「[Opus 5.6] off, once for the project. Anywhere else is Google's emulator, which」
+    /// 「[Opus 5.6] keeps no indexes and answers 404 to a question about them.」
     pub fn open(at: &str, project: &str, namespace: &str, token: &str) -> Result<Self> {
         // "example.com:project" is how an old project of a domain is called.
         let called = !project.is_empty()
@@ -208,8 +208,8 @@ impl FirestoreStore {
         Ok(store)
     }
 
-    /// Takes the token the calls after this are let in by. Google's lasts an
-    /// hour, and a store is open for longer.
+    /// 「[Opus 5.6] Takes the token the calls after this are let in by. Google's lasts an」
+    /// 「[Opus 5.6] hour, and a store is open for longer.」
     pub fn let_in(&self, token: &str) -> Result<()> {
         match self.token.lock() {
             Ok(mut held) => {
@@ -220,14 +220,14 @@ impl FirestoreStore {
         }
     }
 
-    /// Asks Firestore, and answers what it said when it did what was asked.
+    /// 「[Opus 5.6] Asks Firestore, and answers what it said when it did what was asked.」
     fn ask(&self, method: &str, path: &str, body: &str) -> Result<String> {
         let asked = format!("{method} {path}");
         let bearer = match self.token.lock() {
             Ok(token) => format!("Bearer {token}"),
             Err(_poisoned) => return Err(FirestoreError::Poisoned),
         };
-        // The name of a document has % in it, which a URL would decode.
+        // 「[Opus 5.6] The name of a document has % in it, which a URL would decode.」
         let url = format!("{}/v1/{}", self.at, path.replace('%', "%25"));
         let answered = ureq::http::Request::builder()
             .method(method)
@@ -262,9 +262,9 @@ impl FirestoreStore {
         read(path, self.ask("POST", path, &body.to_string())?)
     }
 
-    /// Firestore indexes every field of its own accord and counts the indexes
-    /// as storage. Time is what a record is asked by, so what an attestation
-    /// says, and its pieces, are left out.
+    /// 「[Opus 5.6] Firestore indexes every field of its own accord and counts the indexes」
+    /// 「[Opus 5.6] as storage. Time is what a record is asked by, so what an attestation」
+    /// 「[Opus 5.6] says, and its pieces, are left out.」
     fn index_only_time(&self) -> Result<()> {
         for (group, field) in [("attestations", "attestation"), ("pieces", "text")] {
             let path = format!("{}/collectionGroups/{group}/fields/{field}", self.database);
@@ -286,7 +286,7 @@ impl FirestoreStore {
         format!("{}/attestations/{}", self.namespace, named(id))
     }
 
-    /// The documents of these names that are held, in no order.
+    /// 「[Opus 5.6] The documents of these names that are held, in no order.」
     fn held(&self, names: &[String]) -> Result<Vec<Document>> {
         #[derive(Deserialize)]
         struct Answer {
@@ -297,13 +297,13 @@ impl FirestoreStore {
         Ok(answers.into_iter().filter_map(|one| one.found).collect())
     }
 
-    /// The document of an attestation, and none for one that is not held.
+    /// 「[Opus 5.6] The document of an attestation, and none for one that is not held.」
     fn document(&self, id: &str) -> Result<Option<Document>> {
         Ok(self.held(&[self.name(id)])?.pop())
     }
 
-    /// Up to `limit` of the namespace's documents in the filter's time, newest
-    /// first, with only `select` of what they say when that is given.
+    /// 「[Opus 5.6] Up to `limit` of the namespace's documents in the filter's time, newest」
+    /// 「[Opus 5.6] first, with only `select` of what they say when that is given.」
     fn documents(
         &self,
         filter: &QueryFilter,
@@ -327,8 +327,8 @@ impl FirestoreStore {
             .map(|at| bound("GREATER_THAN_OR_EQUAL", at));
         let end = filter.time_end.map(|at| bound("LESS_THAN_OR_EQUAL", at));
         let bounds: Vec<Value> = start.into_iter().chain(end).collect();
-        // The name settles the order within one instant, so a page starts
-        // where the one before it stopped.
+        // 「[Opus 5.6] The name settles the order within one instant, so a page starts」
+        // 「[Opus 5.6] where the one before it stopped.」
         let newest =
             |field: &str| json!({ "field": { "fieldPath": field }, "direction": "DESCENDING" });
         let mut query = serde_json::Map::from_iter([
@@ -362,8 +362,8 @@ impl FirestoreStore {
         Ok(answers.into_iter().filter_map(|one| one.document).collect())
     }
 
-    /// Every document of the namespace, a page at a time, saying only its id
-    /// and how many pieces it is in.
+    /// 「[Opus 5.6] Every document of the namespace, a page at a time, saying only its id」
+    /// 「[Opus 5.6] and how many pieces it is in.」
     fn each_page(&self, mut with: impl FnMut(&[Document]) -> Result<()>) -> Result<()> {
         let select = ["timestamp", "attestation.id", "attestation.pieces"];
         let mut after = None;
@@ -382,8 +382,8 @@ impl FirestoreStore {
         }
     }
 
-    /// The attestation a document is, its attributes fetched when they are in
-    /// pieces.
+    /// 「[Opus 5.6] The attestation a document is, its attributes fetched when they are in」
+    /// 「[Opus 5.6] pieces.」
     fn attestation(&self, document: &Document) -> Result<Attestation> {
         let pieces = document.pieces()?;
         if pieces == 0 {
@@ -406,9 +406,9 @@ impl FirestoreStore {
         document.attestation(&attributes)
     }
 
-    /// Part of the attestations matching the filter, newest first. A filter on
-    /// anything but time reads every document of that time and keeps what
-    /// matches.
+    /// 「[Opus 5.6] Part of the attestations matching the filter, newest first. A filter on」
+    /// 「[Opus 5.6] anything but time reads every document of that time and keeps what」
+    /// 「[Opus 5.6] matches.」
     pub fn page(&self, filter: &QueryFilter) -> StoreResult<Page> {
         if filter.keeps_none() {
             return Ok(Page {
@@ -446,15 +446,15 @@ impl FirestoreStore {
         Ok(Page { attestations, next })
     }
 
-    /// Writes all of these or none.
+    /// 「[Opus 5.6] Writes all of these or none.」
     fn commit(&self, writes: &[Value]) -> Result<()> {
         let path = format!("{}/documents:commit", self.database);
         self.ask("POST", &path, &json!({ "writes": writes }).to_string())
             .map(|_written| ())
     }
 
-    /// Writes each of these on its own. One creating a document that is held
-    /// leaves it as it is, and that is no refusal.
+    /// 「[Opus 5.6] Writes each of these on its own. One creating a document that is held」
+    /// 「[Opus 5.6] leaves it as it is, and that is no refusal.」
     fn write_each(&self, writes: &[String], names: &[String]) -> Result<()> {
         #[derive(Deserialize)]
         struct Answer {
@@ -500,9 +500,9 @@ impl FirestoreStore {
         })
     }
 
-    /// Creates an attestation, and answers false for one that is held, which
-    /// stays as it is. Pieces go first: the document is what says they are all
-    /// there, so a create cut short leaves no attestation.
+    /// 「[Opus 5.6] Creates an attestation, and answers false for one that is held, which」
+    /// 「[Opus 5.6] stays as it is. Pieces go first: the document is what says they are all」
+    /// 「[Opus 5.6] there, so a create cut short leaves no attestation.」
     fn create(&self, a: &Attestation) -> Result<bool> {
         let name = self.name(&a.id);
         let json = attributes_json(a)?;
@@ -522,9 +522,9 @@ impl FirestoreStore {
         }
     }
 
-    /// Write a batch the landing file sent. A row the record already holds is
-    /// one a send cut short already wrote, so it is left as it is. The count
-    /// is the rows of the batch the record now holds.
+    /// 「[Opus 5.6] Write a batch the landing file sent. A row the record already holds is」
+    /// 「[Opus 5.6] one a send cut short already wrote, so it is left as it is. The count」
+    /// 「[Opus 5.6] is the rows of the batch the record now holds.」
     pub fn write_batch(&self, attestations: &[Attestation]) -> StoreResult<usize> {
         self.write_all(attestations).map_err(backend)?;
         Ok(attestations.len())
@@ -532,7 +532,7 @@ impl FirestoreStore {
 
     fn write_all(&self, attestations: &[Attestation]) -> Result<()> {
         let (mut writes, mut names, mut bytes) = (Vec::new(), Vec::new(), 0);
-        // One request names a document once.
+        // 「[Opus 5.6] One request names a document once.」
         let mut seen = HashSet::new();
         for a in attestations {
             if !seen.insert(&a.id) {
@@ -559,8 +559,8 @@ impl FirestoreStore {
         self.write_each(&writes, &names)
     }
 
-    /// Replaces an attestation and its pieces, and answers false for one that
-    /// is not held.
+    /// 「[Opus 5.6] Replaces an attestation and its pieces, and answers false for one that」
+    /// 「[Opus 5.6] is not held.」
     fn replace(&self, a: &Attestation) -> Result<bool> {
         let Some(was) = self.document(&a.id)? else {
             return Ok(false);
