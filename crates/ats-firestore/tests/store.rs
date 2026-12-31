@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! What the record asks of the store beyond the trait: pages, batches, and an
-//! attestation larger than a document.
+//! 「[Opus 5.6] What the record asks of the store beyond the trait: pages, batches, and an」
+//! 「[Opus 5.6] attestation larger than a document.」
 
 mod opened;
 
@@ -27,7 +27,7 @@ fn attestation(id: &str, subject: &str, timestamp: i64) -> Attestation {
     }
 }
 
-/// An attestation of `bytes` of attributes.
+/// 「[Opus 5.6] An attestation of `bytes` of attributes.」
 fn large(id: &str, bytes: usize) -> Attestation {
     Attestation {
         attributes: HashMap::from([("k".to_string(), serde_json::json!("€".repeat(bytes / 3)))]),
@@ -35,7 +35,7 @@ fn large(id: &str, bytes: usize) -> Attestation {
     }
 }
 
-/// A filter that constrains nothing, asking for every row.
+/// 「[Opus 5.6] A filter that constrains nothing, asking for every row.」
 fn every_row() -> QueryFilter {
     QueryFilter {
         limit: usize::MAX,
@@ -43,7 +43,7 @@ fn every_row() -> QueryFilter {
     }
 }
 
-/// Every page of a filter, and how many there were.
+/// 「[Opus 5.6] Every page of a filter, and how many there were.」
 fn all(store: &FirestoreStore, mut filter: QueryFilter) -> (Vec<Attestation>, usize) {
     let (mut found, mut pages) = (Vec::new(), 0);
     loop {
@@ -114,8 +114,8 @@ fn zero_means_zero_and_none_means_none() {
     assert!(ids(&store, nobody).is_empty());
 }
 
-/// Many share an instant, and one page does not hold them: none is read twice
-/// and none is passed over.
+/// 「[Opus 5.6] Many share an instant, and one page does not hold them: none is read twice」
+/// 「[Opus 5.6] and none is passed over.」
 #[test]
 fn pages_meet_within_one_instant() {
     let store = open(&namespace());
@@ -145,8 +145,8 @@ fn a_batch_sent_twice_is_held_once() {
     assert_eq!(store.get("AS-1").unwrap(), Some(batch[0].clone()));
 }
 
-/// One attestation Firestore would not take whole held up every one landed
-/// after it.
+/// 「[Opus 5.6] One attestation Firestore would not take whole held up every one landed」
+/// 「[Opus 5.6] after it.」
 #[test]
 fn an_attestation_larger_than_a_document_is_held_as_it_was() {
     let mut store = open(&namespace());
