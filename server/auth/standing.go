@@ -29,6 +29,12 @@ func StandingIn(admitted Admission, standing string) (string, bool) {
 		if standing != "" {
 			return standing, true
 		}
+		// "A TOKEN CAN ONLY BE ACTIVE IN ONE NAMESPACE AT A TIME"
+		// 「[Opus 5.5] A key no person stands behind has stepped nowhere, and acts in the first」
+		// 「[Opus 5.5] namespace it names, as a client is active in its first (handlers_tokens.go).」
+		if admitted.UserID == "" && len(admitted.Namespaces) > 0 {
+			return admitted.Namespaces[0], true
+		}
 		return NamespaceDefault(), true
 	}
 	if admitted.MayActIn(standing) {
