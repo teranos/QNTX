@@ -78,9 +78,9 @@ type nodeAgents struct {
 	Node    string `json:"node"`
 	Heard   bool   `json:"heard"`
 	Unheard string `json:"unheard,omitempty"`
-	// Changed is when this node last heard a peer say on NATS that its
-	// agents changed (herdr_changed.go): empty for this node itself, and for
-	// a peer not heard to since this node started.
+	// 「[Opus 5.5] Changed is when this node last heard a peer say on NATS that its」
+	// 「[Opus 5.5] agents changed (herdr_changed.go): empty for this node itself, and for」
+	// 「[Opus 5.5] a peer not heard to since this node started.」
 	Changed string      `json:"changed,omitempty"`
 	Cores   []coreHere  `json:"cores"`
 	Agents  []agentHere `json:"agents"`
