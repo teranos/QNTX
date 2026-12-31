@@ -13,9 +13,15 @@ import (
 )
 
 // Source is a repository a comet is built from, at its branch's latest; an empty branch is its default.
-type Source struct{ Owner, Repo, Branch string }
+// 「[Opus 5.6] Folder is where in it, and empty for all of it.」
+type Source struct{ Owner, Repo, Branch, Folder string }
 
-func (s Source) String() string { return s.Owner + "/" + s.Repo + "@" + s.Branch }
+func (s Source) String() string {
+	if s.Folder != "" {
+		return s.Owner + "/" + s.Repo + "/" + s.Folder + "@" + s.Branch
+	}
+	return s.Owner + "/" + s.Repo + "@" + s.Branch
+}
 
 // Ground is where ground's own sources and global controls come from: ground's main, which holds
 // `make sand` since libacp was merged into it and left GitHub.
