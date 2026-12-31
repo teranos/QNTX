@@ -142,7 +142,7 @@ func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
 	assert.Equal(t, "/am/statusline", got.path, "while nobody can say, the peer is asked")
 }
 
-// natsHeard is NATS as a node hears it: a GET of each path it was asked.
+// 「[Opus 5.6] natsHeard is NATS as a node hears it: a GET of each path it was asked.」
 type natsHeard struct{ paths []string }
 
 func (n *natsHeard) Ask(_ context.Context, _, path, _ string, _ int64) (overnats.Answer, error) {
@@ -150,8 +150,8 @@ func (n *natsHeard) Ask(_ context.Context, _, path, _ string, _ int64) (overnats
 	return overnats.Answer{Status: http.StatusOK, Body: []byte(`{}`)}, nil
 }
 
-// NATS carries a GET and no body. What is written at a peer goes over HTTP, and
-// is not answered as the GET of its path with nothing written.
+// 「[Opus 5.6] NATS carries a GET and no body. What is written at a peer goes over HTTP, and」
+// 「[Opus 5.6] is not answered as the GET of its path with nothing written.」
 func TestWhatIsWrittenAtAPeerDoesNotGoOverNATS(t *testing.T) {
 	_, did := otherNode(t)
 	primary, _, _ := authorizingHandler(t)
