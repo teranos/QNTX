@@ -1,6 +1,6 @@
 control {
   name: "no-vault-backs-memory-on-this-node"
-  msg: "no vault backs memory on this node: memory keep says the vault and the place in it"
+  msg: "no vault backs memory on this node: it keeps none, and memory is kept in the vault of the node that keeps one, at the place memory keep says"
 }
 
 control {
@@ -100,17 +100,12 @@ control {
 
 control {
   name: "no-node-keeps-memory"
-  msg: "no node is said to keep memory: memory keep says the vault and the place in it, and the node that keeps that vault is found by it"
+  msg: "no node says it keeps memory: the one that keeps a vault says so on its card, and of the peers of this node ${said}"
 }
 
 control {
   name: "memory-is-kept-by-more-than-one"
-  msg: "${nodes} are each said to keep memory, and one node keeps it: memory keep says which vault"
-}
-
-control {
-  name: "memory-is-kept-by-no-peer"
-  msg: "memory is kept by ${did}, and this node knows no peer by that key"
+  msg: "${nodes} each say they keep memory, and one node keeps it: none is picked"
 }
 
 control {
@@ -120,7 +115,7 @@ control {
 
 control {
   name: "the-node-that-keeps-memory-says-it-does-not"
-  msg: "${peer} is said to keep memory, and says: ${says}"
+  msg: "the card of ${peer} says it keeps memory, and asked for it, it says: ${says}"
 }
 
 control {
@@ -131,4 +126,9 @@ control {
 control {
   name: "no-node-keeps-the-vault-named"
   msg: "no node keeps a vault named ${name}: ${said}"
+}
+
+control {
+  name: "memory-is-kept-in-one-of-its-vaults"
+  msg: "this node keeps ${vaults}, and memory is kept in one: memory keep says which, and the place in it"
 }
