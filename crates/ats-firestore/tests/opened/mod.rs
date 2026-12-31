@@ -1,7 +1,7 @@
-//! The Firestore a test runs against: the emulator scripts/with-firestore.sh
-//! starts and names, or Google's own, when QNTX_FIRESTORE_PROJECT names a
-//! project and QNTX_FIRESTORE_TOKEN lets in to it. Neither fails rather than
-//! skips: a test that passes without a database says nothing.
+//! 「[Opus 5.6] The Firestore a test runs against: the emulator scripts/with-firestore.sh」
+//! 「[Opus 5.6] starts and names, or Google's own, when QNTX_FIRESTORE_PROJECT names a」
+//! 「[Opus 5.6] project and QNTX_FIRESTORE_TOKEN lets in to it. Neither fails rather than」
+//! 「[Opus 5.6] skips: a test that passes without a database says nothing.」
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -20,8 +20,8 @@ pub fn open(namespace: &str) -> FirestoreStore {
     FirestoreStore::open(GOOGLE, &project, namespace, &token).unwrap()
 }
 
-/// A namespace no other test touches, its name one a namespace may have and a
-/// document may not.
+/// 「[Opus 5.6] A namespace no other test touches, its name one a namespace may have and a」
+/// 「[Opus 5.6] document may not.」
 pub fn namespace() -> String {
     static N: AtomicUsize = AtomicUsize::new(0);
     let since = std::time::SystemTime::now()
