@@ -7,11 +7,11 @@ package server
 //
 // "1:OK, 2:OK, 3:OK, 4:AGREED_BUT_THIS_IS_BIGGER, 5:OK, 6:OK_BUT_NOT_YOURS"
 //
-// Every node says which agents run in its herdr cores, behind its own gate
-// (herdr here). One node shows them all (herdr everywhere): it asks each peer
-// for what that peer says of itself, as the person asking, over NATS where it
-// can, and the peer's gate decides. Nothing here reaches another machine's
-// core, and nothing here carries a word to an agent.
+// 「[Opus 5.5] Every node says which agents run in its herdr cores, behind its own gate」
+// 「[Opus 5.5] (herdr here). One node shows them all (herdr everywhere): it asks each peer」
+// 「[Opus 5.5] for what that peer says of itself, as the person asking, over NATS where it」
+// 「[Opus 5.5] can, and the peer's gate decides. Nothing here reaches another machine's」
+// 「[Opus 5.5] core, and nothing here carries a word to an agent.」
 
 import (
 	"context"
@@ -35,19 +35,19 @@ const (
 	herdrHerePath       = "/api/herdr/here"
 	herdrEverywherePath = "/api/herdr/everywhere"
 
-	// The cores a node keeps: root's holds the Node Agent, the agents' every
-	// other agent (herdr phase 3).
+	// 「[Opus 5.5] The cores a node keeps: root's holds the Node Agent, the agents' every」
+	// 「[Opus 5.5] other agent (herdr phase 3).」
 	coreOfRoot   = "root"
 	coreOfAgents = "agents"
 
-	// heardSaidMost is how much of what a peer answered instead is said again.
+	// 「[Opus 5.5] heardSaidMost is how much of what a peer answered instead is said again.」
 	heardSaidMost = 300
 )
 
-// agentHere is one agent's session in a core of a node.
+// 「[Opus 5.5] agentHere is one agent's session in a core of a node.」
 type agentHere struct {
-	// Who is the agent in words, and Namespace, Element and Model what its
-	// home says it is.
+	// 「[Opus 5.5] Who is the agent in words, and Namespace, Element and Model what its」
+	// 「[Opus 5.5] home says it is.」
 	Who       string `json:"who"`
 	Namespace string `json:"namespace,omitempty"`
 	Element   string `json:"element,omitempty"`
@@ -55,25 +55,25 @@ type agentHere struct {
 	Core      string `json:"core"`
 	Terminal  string `json:"terminal"`
 	Session   string `json:"session"`
-	// State is the terminal's: live or finished. Status is what herdr-core
-	// says of the program in it: idle, working, done, blocked or error.
+	// 「[Opus 5.5] State is the terminal's: live or finished. Status is what herdr-core」
+	// 「[Opus 5.5] says of the program in it: idle, working, done, blocked or error.」
 	State  string `json:"state"`
 	Status string `json:"status,omitempty"`
-	// Waits is what it waits on a person for, while it is blocked.
+	// 「[Opus 5.5] Waits is what it waits on a person for, while it is blocked.」
 	Waits string `json:"waits,omitempty"`
-	// Since is when herdr-core last said its status changed.
+	// 「[Opus 5.5] Since is when herdr-core last said its status changed.」
 	Since string `json:"since,omitempty"`
 }
 
-// coreHere is one core a node keeps, and whether it was heard.
+// 「[Opus 5.5] coreHere is one core a node keeps, and whether it was heard.」
 type coreHere struct {
 	Core    string `json:"core"`
 	Heard   bool   `json:"heard"`
 	Unheard string `json:"unheard,omitempty"`
 }
 
-// nodeAgents is what one node says runs in its cores. A node that was not
-// heard says so, with why, and is never an empty list.
+// 「[Opus 5.5] nodeAgents is what one node says runs in its cores. A node that was not」
+// 「[Opus 5.5] heard says so, with why, and is never an empty list.」
 type nodeAgents struct {
 	Node    string      `json:"node"`
 	Heard   bool        `json:"heard"`
@@ -131,8 +131,8 @@ func (s *QNTXServer) herdrEverywhere(ctx context.Context, _ sigil.Sent) (any, *p
 	return map[string]any{"nodes": s.agentsEverywhere(ctx, admitted)}, nil
 }
 
-// agentsHere is what this node says runs in its cores: each core it keeps,
-// heard or not, and each agent's session in those heard.
+// 「[Opus 5.5] agentsHere is what this node says runs in its cores: each core it keeps,」
+// 「[Opus 5.5] heard or not, and each agent's session in those heard.」
 func (s *QNTXServer) agentsHere(ctx context.Context) nodeAgents {
 	here := nodeAgents{Node: s.nodeNamed(), Heard: true, Cores: []coreHere{}, Agents: []agentHere{}}
 	homes := s.agentHomes()
@@ -152,16 +152,16 @@ func (s *QNTXServer) agentsHere(ctx context.Context) nodeAgents {
 	return here
 }
 
-// coreKept is a core this node keeps: one that serves, or why it is not heard.
+// 「[Opus 5.5] coreKept is a core this node keeps: one that serves, or why it is not heard.」
 type coreKept struct {
 	name    string
 	serving coreFeed
 	unheard string
 }
 
-// coresKept is each core this node keeps. Root's is kept where the node holds
-// herdr-core, the agents' where am.toml has the node keep one; one kept that
-// does not serve now is said, with why.
+// 「[Opus 5.5] coresKept is each core this node keeps. Root's is kept where the node holds」
+// 「[Opus 5.5] herdr-core, the agents' where am.toml has the node keep one; one kept that」
+// 「[Opus 5.5] does not serve now is said, with why.」
 func (s *QNTXServer) coresKept() []coreKept {
 	kept := []coreKept{}
 	has := map[string]bool{}
@@ -186,8 +186,8 @@ func (s *QNTXServer) coresKept() []coreKept {
 	return kept
 }
 
-// agentHomes is where this node keeps its agents, so a terminal's home
-// (claudecode.HomeLabel) says whose it is.
+// 「[Opus 5.5] agentHomes is where this node keeps its agents, so a terminal's home」
+// 「[Opus 5.5] (claudecode.HomeLabel) says whose it is.」
 type agentHomes struct {
 	node       string // the Node Agent's
 	elements   string // each element's agent under it, by its key
@@ -208,9 +208,9 @@ func (s *QNTXServer) agentHomes() agentHomes {
 	return homes
 }
 
-// of is the agent whose home is home. The Node Agent's is checked first, and
-// elements before namespaces: the Node Agent's home and the elements' stand
-// under where namespaces' agents are kept.
+// 「[Opus 5.5] of is the agent whose home is home. The Node Agent's is checked first, and」
+// 「[Opus 5.5] elements before namespaces: the Node Agent's home and the elements' stand」
+// 「[Opus 5.5] under where namespaces' agents are kept.」
 func (h agentHomes) of(home string) agentHere {
 	if home == "" {
 		return agentHere{Who: "an agent whose terminal names no home yet"}
@@ -233,7 +233,7 @@ func (h agentHomes) of(home string) agentHere {
 	return agentHere{Who: "an agent at " + home}
 }
 
-// homeUnder is what path is under dir, when it is.
+// 「[Opus 5.5] homeUnder is what path is under dir, when it is.」
 func homeUnder(dir, path string) (string, bool) {
 	if dir == "" {
 		return "", false
@@ -245,8 +245,8 @@ func homeUnder(dir, path string) (string, bool) {
 	return filepath.ToSlash(rest), true
 }
 
-// agentsIn is each agent's session among terminals of one core: a terminal
-// the node started for an agent keeps its session (claudecode.SessionLabel).
+// 「[Opus 5.5] agentsIn is each agent's session among terminals of one core: a terminal」
+// 「[Opus 5.5] the node started for an agent keeps its session (claudecode.SessionLabel).」
 func agentsIn(terminals []herdr.Terminal, core string, homes agentHomes) []agentHere {
 	agents := []agentHere{}
 	for _, t := range terminals {
@@ -270,9 +270,9 @@ func agentsIn(terminals []herdr.Terminal, core string, homes agentHomes) []agent
 	return agents
 }
 
-// agentsEverywhere is what this node says runs in its cores, and what each
-// peer says of its own, asked as the person admitted here. A peer that was
-// not heard is said, with why.
+// 「[Opus 5.5] agentsEverywhere is what this node says runs in its cores, and what each」
+// 「[Opus 5.5] peer says of its own, asked as the person admitted here. A peer that was」
+// 「[Opus 5.5] not heard is said, with why.」
 func (s *QNTXServer) agentsEverywhere(ctx context.Context, admitted auth.Admission) []nodeAgents {
 	everywhere := []nodeAgents{s.agentsHere(ctx)}
 	if s.authHandler == nil {
@@ -289,8 +289,8 @@ func (s *QNTXServer) agentsEverywhere(ctx context.Context, admitted auth.Admissi
 	return everywhere
 }
 
-// heardFrom is what the peer named name said of its cores, as this node names
-// it, or why it was not heard.
+// 「[Opus 5.5] heardFrom is what the peer named name said of its cores, as this node names」
+// 「[Opus 5.5] it, or why it was not heard.」
 func heardFrom(name string, answer auth.PeerAnswer, asked bool) nodeAgents {
 	unheard := nodeAgents{Node: name, Cores: []coreHere{}, Agents: []agentHere{}}
 	switch {
