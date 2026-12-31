@@ -36,7 +36,7 @@ const peerNameTimeout = 10 * time.Second
 // "that is the idea, that we continuiously test this out by having a node, (like R) keep leaving and joining."
 //
 // 「[Opus 5.6] Who is present is asked first (presenceAsked), so a node that is away when this」
-// 「[Opus 5.6] one starts is not called. One that joins is heard within presenceEvery.」
+// 「[Opus 5.6] one starts is not warned of. One that joins is heard within presenceEvery.」
 func (s *QNTXServer) hearPeerNames(heard *auth.Handler, presenceAsked <-chan struct{}) {
 	if presenceAsked != nil {
 		select {
@@ -61,8 +61,10 @@ func (s *QNTXServer) hearPeerNames(heard *auth.Handler, presenceAsked <-chan str
 	}
 }
 
-// 「[Opus 5.6] isAway is whether a peer left: etcd was asked, and it holds no presence.」
-func (s *QNTXServer) isAway(peer auth.Client) bool {
+// 「[Opus 5.6] holdsNoPresence is whether etcd was asked, and does not have peer. A node that」
+// 「[Opus 5.6] does not answer either is away. One may answer all the same: A, G and Z say nothing」
+// 「[Opus 5.6] in etcd, and were called away by q on 2026-12-31 while they were there.」
+func (s *QNTXServer) holdsNoPresence(peer auth.Client) bool {
 	present, known := s.peerPresent(peer.DID)
 	return known && !present
 }
@@ -73,7 +75,7 @@ func (s *QNTXServer) isAway(peer auth.Client) bool {
 // 「[Opus 5.6] presence before it answers is heard at the next pass, and is warned of when it does」
 // 「[Opus 5.6] not answer then either.」
 func (s *QNTXServer) heardWhoJoined(ctx context.Context, heard *auth.Handler) {
-	joined := s.cards.whoJoined(heard.Peers(), s.isAway)
+	joined := s.cards.whoJoined(heard.Peers(), s.holdsNoPresence)
 	if len(joined) == 0 {
 		return
 	}
@@ -90,11 +92,12 @@ func (s *QNTXServer) heardWhoJoined(ctx context.Context, heard *auth.Handler) {
 func (s *QNTXServer) heardPeerNames(ctx context.Context, heard *auth.Handler) {
 	failed := s.hearCards(ctx, heard)
 	for _, peer := range heard.Peers() {
-		// 「[Opus 5.6] A node that left was not called, and leaving is nothing to warn of.」
-		if s.isAway(peer) {
+		err := failed[peer.DID]
+		// 「[Opus 5.6] Leaving is nothing to warn of.」
+		if err != nil && s.holdsNoPresence(peer) {
 			continue
 		}
-		s.saidOfPeer(heard, peer, failed[peer.DID])
+		s.saidOfPeer(heard, peer, err)
 	}
 }
 
@@ -145,13 +148,13 @@ func (c *cardsHeard) keeps(did, what string) bool {
 	return slices.Contains(c.said[did].keeps, what)
 }
 
-// 「[Opus 5.6] whoJoined is each of peers that was away at a pass before, and is not now.」
-func (c *cardsHeard) whoJoined(peers []auth.Client, away func(auth.Client) bool) []auth.Client {
+// 「[Opus 5.6] whoJoined is each of peers that held no presence at a pass before, and does now.」
+func (c *cardsHeard) whoJoined(peers []auth.Client, absent func(auth.Client) bool) []auth.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var joined []auth.Client
 	for _, peer := range peers {
-		if away(peer) {
+		if absent(peer) {
 			if c.left == nil {
 				c.left = map[string]int{}
 			}
@@ -180,16 +183,17 @@ func (c *cardsHeard) joinedAndHeard(did string, heard bool) bool {
 
 // 「[Opus 5.6] unheard is each of peers whose card did not read at the last try, with why, and」
 // 「[Opus 5.6] each that is away, as that.」
-func (c *cardsHeard) unheard(peers []auth.Client, away func(auth.Client) bool) []string {
+func (c *cardsHeard) unheard(peers []auth.Client, absent func(auth.Client) bool) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var unheard []string
 	for _, peer := range peers {
-		if away(peer) {
+		err := c.failed[peer.DID]
+		switch {
+		case err == nil:
+		case absent(peer):
 			unheard = append(unheard, peer.Label+" is away")
-			continue
-		}
-		if err := c.failed[peer.DID]; err != nil {
+		default:
 			unheard = append(unheard, peer.Label+" ("+err.Error()+")")
 		}
 	}
@@ -198,15 +202,9 @@ func (c *cardsHeard) unheard(peers []auth.Client, away func(auth.Client) bool) [
 
 // 「[Opus 5.6] hearCards reads every peer's card at once, so one that is away holds up no」
 // 「[Opus 5.6] other, and answers why each that was not heard was not. What such a peer said」
-// 「[Opus 5.6] before stands. One that left is not asked.」
+// 「[Opus 5.6] before stands.」
 func (s *QNTXServer) hearCards(ctx context.Context, heard *auth.Handler) map[string]error {
-	var there []auth.Client
-	for _, peer := range heard.Peers() {
-		if !s.isAway(peer) {
-			there = append(there, peer)
-		}
-	}
-	failed := s.hearCardsOf(ctx, heard, there)
+	failed := s.hearCardsOf(ctx, heard, heard.Peers())
 	s.cards.mu.Lock()
 	defer s.cards.mu.Unlock()
 	s.cards.at = time.Now()
