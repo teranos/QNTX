@@ -162,14 +162,9 @@ func (s *QNTXServer) sayWhetherItHolds(said *carriedAnswer, kept ucan.Kept, err 
 	respond(w, s.logger, said.code, answer)
 }
 
-// 「[Opus 5.6] readsLines is what lines are read from: a store, or one that only reads.」
-type readsLines interface {
-	GetAttestations(filters ats.AttestationFilter) ([]*types.As, error)
-}
-
 // 「[Opus 5.6] carriedLines is every line store keeps that came as a UCAN and is of who, or of anyone when who is」
 // 「[Opus 5.6] nobody, and every one that takes a line back, each read again from its bytes.」
-func (s *QNTXServer) carriedLines(store readsLines, who string) (ucan.Kept, error) {
+func (s *QNTXServer) carriedLines(store ats.AttestationStore, who string) (ucan.Kept, error) {
 	var lines []ucan.Line
 	filters := []ats.AttestationFilter{{}}
 	if who != "" {

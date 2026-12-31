@@ -105,7 +105,11 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 	if caller == nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this asking carried no request"}
 	}
-	peer, served := s.groundsPeer()
+	peer, served := s.peerThatKeeps(keepsNotes)
+	if !served && s.authHandler != nil {
+		s.hearAgain(caller.Context())
+		peer, served = s.peerThatKeeps(keepsNotes)
+	}
 	if !served {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
 	}
@@ -119,7 +123,13 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 			query.Set(name, value)
 		}
 	}
-	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	path := vaultPath + name + "?" + query.Encode()
+	var answer auth.PeerAnswer
+	if peer.Serves(groundNamespace) {
+		answer = s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, path, noteAskWithin, noteAskBytes)
+	} else {
+		answer = s.authHandler.AskPeerFor(caller.Context(), admitted, peer, path, nil, noteAskWithin, noteAskBytes)
+	}
 	if answer.Err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
 	}

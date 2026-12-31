@@ -127,9 +127,70 @@ func (s *QNTXServer) memoryKept() (memoryVault, string, *protocol.Refusal) {
 		return memoryVault{}, "", &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	if vault.Memory == "" {
-		return memoryVault{}, "", &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-vault-backs-memory-on-this-node")}
+		var refused *protocol.Refusal
+		if vault, refused = s.memoryOfItsVault(); refused != nil {
+			return memoryVault{}, "", refused
+		}
 	}
 	return vault, filepath.Join(vault.Path, filepath.FromSlash(vault.Memory)), nil
+}
+
+// 「[Opus 5.6] memoryPlace is where in its vault a node keeps memory that nobody said a」
+// 「[Opus 5.6] place for.」
+const memoryPlace = "Memory"
+
+// 「[Opus 5.6] memoryOfItsVault is memory where nobody said memory keep: in the vault this」
+// 「[Opus 5.6] node keeps, whose copy is on the box, at the place the vault says or else at」
+// 「[Opus 5.6] memoryPlace. Of several vaults that say none, no one is picked.」
+func (s *QNTXServer) memoryOfItsVault() (memoryVault, *protocol.Refusal) {
+	none := &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-vault-backs-memory-on-this-node")}
+	vaults, refused := s.vaultsHere()
+	if refused != nil {
+		// 「[Opus 5.6] What is not known here is not that there is none.」
+		return memoryVault{}, &protocol.Refusal{Why: sigil.Failed, Says: refused.GetSays()}
+	}
+	var here []memoryVault
+	var names []string
+	for _, vault := range vaults {
+		if vault.GetMemory() != "" {
+			return memoryVault{Name: vault.GetName(), Path: vault.GetPath(), Memory: vault.GetMemory()}, nil
+		}
+		here = append(here, memoryVault{Name: vault.GetName(), Path: vault.GetPath(), Memory: memoryPlace})
+		names = append(names, vault.GetName())
+	}
+	switch len(here) {
+	case 0:
+		return memoryVault{}, none
+	case 1:
+		return here[0], nil
+	}
+	return memoryVault{}, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("memory-is-kept-in-one-of-its-vaults", "vaults", strings.Join(names, " and "))}
+}
+
+// 「[Opus 5.6] vaultsHere is each vault this node keeps whose copy is on the box.」
+func (s *QNTXServer) vaultsHere() ([]*protocol.Vault, *protocol.Refusal) {
+	list, linked := s.linkedAnswer(vaultSignumName, "list")
+	if !linked {
+		return nil, nil
+	}
+	vaults, refused := vaultsOf(s.ctx, list)
+	if refused != nil {
+		return nil, refused
+	}
+	return slices.DeleteFunc(slices.Clone(vaults), func(vault *protocol.Vault) bool { return vault.GetSetup() != "" }), nil
+}
+
+// 「[Opus 5.6] vaultsOf is what a vault signum's list answers.」
+func vaultsOf(ctx context.Context, list sigil.Answer) ([]*protocol.Vault, *protocol.Refusal) {
+	got, refused := list(ctx, sigil.Sent{})
+	if refused != nil {
+		return nil, refused
+	}
+	vaults, ok := got.(*protocol.Vaults)
+	if !ok {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("vault-list-answered-something-that-is-no")}
+	}
+	return vaults.GetVaults(), nil
 }
 
 // aNoteName is whether name is one note's or one folder's own name: no path,
@@ -233,9 +294,6 @@ func (s *QNTXServer) memoryKeep(ctx context.Context, sent sigil.Sent) (any, *pro
 	if err := s.nodeRecords().SetMemoryVault(actorOf(ctx), memoryVault{Name: name, Path: path, Memory: place}); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
-	if err := s.memoryIsKeptBy(""); err != nil {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
-	}
 	return s.memoryStores(ctx, sent)
 }
 
@@ -250,15 +308,11 @@ func (s *QNTXServer) vaultPathOf(ctx context.Context, name string) (string, *pro
 		if !answers {
 			break
 		}
-		got, refused := list(ctx, sigil.Sent{})
+		vaults, refused := vaultsOf(ctx, list)
 		if refused != nil {
 			return "", refused
 		}
-		vaults, ok := got.(*protocol.Vaults)
-		if !ok {
-			return "", &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("vault-list-answered-something-that-is-no")}
-		}
-		for _, vault := range vaults.GetVaults() {
+		for _, vault := range vaults {
 			if vault.GetName() == name {
 				return vault.GetPath(), nil
 			}
