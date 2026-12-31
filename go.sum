@@ -563,8 +563,8 @@ github.com/teranos/aws-cost-monitoring-service/awscost v0.0.0-20261226203444-6f7
 github.com/teranos/aws-cost-monitoring-service/awscost v0.0.0-20261226203444-6f72ab985121/go.mod h1:93EcoJWCOLNp6A6neubXo4Kpc0Hdjz7eKMbYLPmd6Hg=
 github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9 h1:jjWr/zUSqL7jP/RtstFHNDDr3vf2vpDlJI6Di+IyCww=
 github.com/teranos/ios-common/rns v0.0.0-20261221190515-6a851de6a8f9/go.mod h1:29W+EhzdBbn7+9+UhnJUXwBYzWYEaNLxJL625/eAKMk=
-github.com/teranos/sacred-error v0.0.0-20261212150404-87189f2d9ffc h1:xMOuXd3c3hAgKcXJV2N6IEGmaHaBKwLSadQ7OdNaXqw=
-github.com/teranos/sacred-error v0.0.0-20261212150404-87189f2d9ffc/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
+github.com/teranos/sacred-error v0.0.0-20261230190037-aa6246f44a99 h1:NR0WJtLLF438PbBPQUJesqt3nCMElBS0cy1RBf7D8tk=
+github.com/teranos/sacred-error v0.0.0-20261230190037-aa6246f44a99/go.mod h1:zYimbAEJMg8EcYmxGTbwMniD0PDQse0OWdwGh5UOiqU=
 github.com/tetratelabs/wazero v1.11.0 h1:+gKemEuKCTevU4d7ZTzlsvgd1uaToIDtlQlmNbwqYhA=
 github.com/tetratelabs/wazero v1.11.0/go.mod h1:eV28rsN8Q+xwjogd7f4/Pp4xFxO7uOGbLcD/LzB1wiU=
 github.com/tidwall/gjson v1.14.2/go.mod h1:/wbyibRr2FHMks5tjHJ5F8dMZh3AcwJEMf5vlfC0lxk=

@@ -57,6 +57,8 @@ type errorSeen struct {
 	// "With rows of most frequently firing errors"
 	// 「[Opus 5.5] days is count by the UTC day each was seen on, so a write that spans midnight splits it truly.」
 	days map[string]int
+	// 「[Claude] by is what the binary that sent it to ix/sentry last said of itself; zero for the node's own.」
+	by errors.Sender
 }
 
 // 「[Opus 5.5] errorLedger is what was seen since the last write.」
@@ -88,7 +90,10 @@ func sameError(made errors.Error, where string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (l *errorLedger) count(made errors.Error, where string) {
+func (l *errorLedger) count(made errors.Error, where string) { l.countBy(made, where, errors.Sender{}) }
+
+// 「[Claude] countBy counts an Error another binary sent, with what that binary says of itself.」
+func (l *errorLedger) countBy(made errors.Error, where string, by errors.Sender) {
 	key := sameError(made, where)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -104,7 +109,7 @@ func (l *errorLedger) count(made errors.Error, where string) {
 		l.seen[key] = seen
 		l.held[made.Source()]++
 	}
-	seen.made, seen.last = made, now
+	seen.made, seen.last, seen.by = made, now, by
 	seen.count++
 	if seen.days == nil {
 		seen.days = map[string]int{}
@@ -213,7 +218,7 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 	logger.KeepRefusal()
 	// "so everything goes to QNTX, we make nice errors to send to Sentry"
 	if logger.SentryRunning() {
-		s.offerToSentry(ctx, taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
+		s.offerToSentry(ctx, taken, shownBy)
 	}
 	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC()
 	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone.Format(keptTime)); err != nil {
@@ -238,12 +243,15 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 	}
 	defer tx.Rollback()
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO errors_kept (key, error, count, first_seen, last_seen)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO errors_kept (key, error, count, first_seen, last_seen, sender_environment, sender_release, sender_server_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET
-			error     = excluded.error,
-			count     = errors_kept.count + excluded.count,
-			last_seen = excluded.last_seen`)
+			error              = excluded.error,
+			count              = errors_kept.count + excluded.count,
+			last_seen          = excluded.last_seen,
+			sender_environment = excluded.sender_environment,
+			sender_release     = excluded.sender_release,
+			sender_server_name = excluded.sender_server_name`)
 	if err != nil {
 		return errors.Wrap(err, "failed to prepare the errors_kept upsert")
 	}
@@ -261,7 +269,8 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 			return errors.Wrapf(err, "error %s did not marshal", seen.made.ID())
 		}
 		if _, err := stmt.ExecContext(ctx, key, string(said), seen.count,
-			seen.first.UTC().Format(keptTime), seen.last.UTC().Format(keptTime)); err != nil {
+			seen.first.UTC().Format(keptTime), seen.last.UTC().Format(keptTime),
+			seen.by.Environment, seen.by.Release, seen.by.ServerName); err != nil {
 			return errors.Wrapf(err, "failed to write error %s to errors_kept", seen.made.ID())
 		}
 		for day, n := range seen.days {
