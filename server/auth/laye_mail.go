@@ -53,12 +53,14 @@ func (h *Handler) layeAsking(r *http.Request, now time.Time) error {
 	if h.laye == "" {
 		return errors.New("no laye is in front of this node (laye.did)")
 	}
-	return h.signedByLaye(r, now, h.laye)
+	return h.signedByLaye(r, now, h.laye, h.laye)
 }
 
 // 「[Fable 5.2] signedByLaye is whether a request is signed by the laye whose did:key is」
 // 「[Fable 5.2] laye, as itself, for this node, short-lived and presented once.」
-func (h *Handler) signedByLaye(r *http.Request, now time.Time, laye string) error {
+// 「[Opus 5.6] speaks is who it is signed for: itself, or the laye whose request the laye in front of this node」
+// 「[Opus 5.6] read and carries here.」
+func (h *Handler) signedByLaye(r *http.Request, now time.Time, laye, speaks string) error {
 	signed, ok := signedAssertion(r)
 	if !ok {
 		return errors.New("laye signs what it asks of this node")
@@ -75,7 +77,7 @@ func (h *Handler) signedByLaye(r *http.Request, now time.Time, laye string) erro
 	if _, err := jwt.ParseWithClaims(signed, &claims, func(*jwt.Token) (any, error) { return key, nil },
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
 		jwt.WithIssuer(laye),
-		jwt.WithSubject(laye),
+		jwt.WithSubject(speaks),
 		jwt.WithAudience(audience),
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(func() time.Time { return now }),

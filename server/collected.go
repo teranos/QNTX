@@ -469,7 +469,7 @@ func (s *QNTXServer) collectSaid(ctx context.Context, here collectedFor, said co
 // 「[Opus 5.5] collectedAtLaye is whether laye holds what is collected for this node: where am.toml」
 // 「[Opus 5.5] names a laye. What collects and what reads the collection both ask here.」
 func (s *QNTXServer) collectedAtLaye() bool {
-	return s.layeOrigin() != ""
+	return s.personsLaye() != ""
 }
 
 // 「[Opus 5.5] collectedForPath is where laye answers what waits for a person the node admitted,」
