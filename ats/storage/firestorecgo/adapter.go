@@ -10,10 +10,10 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// ffiAttestation is the JSON shape shared between Go and Rust at the FFI
-// boundary: qntx_proto::Attestation, with int64 timestamps in milliseconds.
-// Identical shape to ats/storage/duckdbcgo/adapter.go, kept per backend as
-// sqlitecgo and duckdbcgo each keep theirs.
+// 「[Opus 5.6] ffiAttestation is the JSON shape shared between Go and Rust at the FFI」
+// 「[Opus 5.6] boundary: qntx_proto::Attestation, with int64 timestamps in milliseconds.」
+// 「[Opus 5.6] Identical shape to ats/storage/duckdbcgo/adapter.go, kept per backend as」
+// 「[Opus 5.6] sqlitecgo and duckdbcgo each keep theirs.」
 type ffiAttestation struct {
 	ID         string         `json:"id,omitempty"`
 	Subjects   []string       `json:"subjects,omitempty"`
@@ -64,14 +64,14 @@ func fromRustJSON(jsonBytes []byte) (*types.As, error) {
 	}, nil
 }
 
-// part is a page as the crate answers it: next is nil on the last, and
-// otherwise what the filter names as after to be answered the one that follows.
+// 「[Opus 5.6] part is a page as the crate answers it: next is nil on the last, and」
+// 「[Opus 5.6] otherwise what the filter names as after to be answered the one that follows.」
 type part struct {
 	Attestations []json.RawMessage `json:"attestations"`
 	Next         json.RawMessage   `json:"next"`
 }
 
-// fromRustPart reads a page, and where the one after it starts.
+// 「[Opus 5.6] fromRustPart reads a page, and where the one after it starts.」
 func fromRustPart(body string) ([]*types.As, json.RawMessage, error) {
 	var page part
 	if err := json.Unmarshal([]byte(body), &page); err != nil {
