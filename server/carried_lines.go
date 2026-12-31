@@ -162,7 +162,7 @@ func (s *QNTXServer) sayWhetherItHolds(said *carriedAnswer, kept ucan.Kept, err 
 	respond(w, s.logger, said.code, answer)
 }
 
-// readsLines is what lines are read from: a store, or one that only reads.
+// 「[Opus 5.6] readsLines is what lines are read from: a store, or one that only reads.」
 type readsLines interface {
 	GetAttestations(filters ats.AttestationFilter) ([]*types.As, error)
 }
