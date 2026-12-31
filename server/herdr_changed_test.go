@@ -19,8 +19,8 @@ import (
 
 // "Phases 6 is really like the North Star here"
 //
-// The node's agents changed when what herdr here says of them changed, and
-// only then: a terminal that is no agent's session is not one of them.
+// 「[Opus 5.5] The node's agents changed when what herdr here says of them changed, and」
+// 「[Opus 5.5] only then: a terminal that is no agent's session is not one of them.」
 func TestTheAgentsChangeAsHerdrHereSaysThem(t *testing.T) {
 	working := []herdr.Terminal{
 		{Name: "a-shell", State: "live"},
@@ -45,8 +45,8 @@ func TestTheAgentsChangeAsHerdrHereSaysThem(t *testing.T) {
 	assert.Contains(t, lost, "not even its heartbeat")
 }
 
-// A peer heard to say its agents changed is said with when, and one not heard
-// to is said with nothing.
+// 「[Opus 5.5] A peer heard to say its agents changed is said with when, and one not heard」
+// 「[Opus 5.5] to is said with nothing.」
 func TestWhenAPeersAgentsChangedIsKept(t *testing.T) {
 	s := &QNTXServer{}
 	assert.Empty(t, s.agentsChangedAt("did:key:z6MkK"))
@@ -58,8 +58,8 @@ func TestWhenAPeersAgentsChangedIsKept(t *testing.T) {
 	assert.Empty(t, s.agentsChangedAt("did:key:z6MkL"), "each node is kept by its own did")
 }
 
-// What herdr everywhere says of a peer holds when this node last heard it say
-// its agents changed, whether or not it answered now; of this node, never.
+// 「[Opus 5.5] What herdr everywhere says of a peer holds when this node last heard it say」
+// 「[Opus 5.5] its agents changed, whether or not it answered now; of this node, never.」
 func TestEverywhereSaysWhenAPeersAgentsChanged(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -96,8 +96,8 @@ func TestEverywhereSaysWhenAPeersAgentsChanged(t *testing.T) {
 	}
 }
 
-// nodeWithK is a node with one peer, K, answered by answers: the node, how
-// ROOT asks it, and K's did.
+// 「[Opus 5.5] nodeWithK is a node with one peer, K, answered by answers: the node, how」
+// 「[Opus 5.5] ROOT asks it, and K's did.」
 func nodeWithK(t *testing.T, answers http.HandlerFunc) (*QNTXServer, func(path string) *httptest.ResponseRecorder, string) {
 	t.Helper()
 	k := httptest.NewServer(answers)
