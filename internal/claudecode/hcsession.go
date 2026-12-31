@@ -130,6 +130,13 @@ func (s Said) doors() string {
 // 「[Opus 5.6] the start of its hash, so a session goes on on the token its namespace holds now.」
 const SignInLabel = "qntx-sign-in"
 
+// "Phases 6 is really like the North Star here"
+//
+// HomeLabel is the label a session's terminal keeps of its agent's home
+// (Said.Home): which agent it is, as the node keeps them, so a node can say
+// whose each of its terminals is.
+const HomeLabel = "qntx-home"
+
 func (s Said) signIn() string {
 	if s.Token == "" {
 		return ""
@@ -283,7 +290,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 			}
 		}
 		run := map[string]any{"argv": command, "cwd": cwd, "env": environment, "name": name,
-			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, GovernedLabel: s.Governed, SignInLabel: s.signIn()}, "no_parent": true, "no_notify": true}
+			"labels": map[string]string{SessionLabel: s.Session, herdr.SentLabel: "0", DoorsLabel: doors, GovernedLabel: s.Governed, SignInLabel: s.signIn(), HomeLabel: s.Home}, "no_parent": true, "no_notify": true}
 		if err := core.Call(ctx, "terminal.run", run, nil); err != nil {
 			return false, err
 		}
@@ -316,7 +323,8 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	}
 	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
 	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
-	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10)}}
+	// A session started before HomeLabel was is given it with its next turn.
+	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10), HomeLabel: s.Home}}
 	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
 	}
