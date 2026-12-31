@@ -57,6 +57,9 @@ func (e NoInstallation) Error() string {
 	return "no installation of the App was found for " + e.Owner + "/" + e.Repo + ": " + e.Said
 }
 
+// 「[Opus 5.6] Is says it is errors.ErrNotFound, so who asks through the node tells it from an ask that broke.」
+func (e NoInstallation) Is(target error) bool { return target == errors.ErrNotFound }
+
 // InstallationToken is a token of the App's installation where owner/repo is,
 // narrowed to that repository. One minted before and still good is given again.
 func (s *GitHubServer) InstallationToken(ctx context.Context, owner, repo string) (InstallationToken, error) {

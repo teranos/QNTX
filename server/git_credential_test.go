@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/teranos/QNTX/internal/nodedid"
+	"github.com/teranos/QNTX/plugin/grpc/services"
+	errors "github.com/teranos/sacred-error"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,6 +77,30 @@ func TestARelaysRefusalOfAGitCredentialIsTheAskersError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 	assert.Contains(t, err.Error(), "the App is not installed on o/r")
+	assert.NotErrorIs(t, err, errors.ErrNotFound, "a 404 alone is not the App not being installed")
+}
+
+// 「[Opus 5.6] The App not installed where the repository is is errors.ErrNotFound through a relay too, with every」
+// 「[Opus 5.6] word the relay said.」
+func TestTheAppNotInstalledKeepsItsKindThroughARelay(t *testing.T) {
+	says := services.NoInstallation{Owner: "o", Repo: "r", Said: "GitHub GET /repos/o/r/installation answered 404: Not Found"}
+	q := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		assert.NoError(t, json.NewEncoder(w).Encode(map[string]string{"error": says.Error()}))
+	}))
+	defer q.Close()
+	s := githubKnowingServer(t)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	s.nodeDID = &nodedid.Handler{PrivateKey: key}
+	require.NoError(t, s.nodeRecords().SetRelay(rootAccount, GitHubRelay{URL: q.URL}))
+
+	_, err = linkedHost{s}.GitCredential(context.Background(), "o", "r")
+	require.ErrorIs(t, err, errors.ErrNotFound)
+	assert.Contains(t, err.Error(), says.Error())
+	assert.Contains(t, err.Error(), q.URL)
+	_, err = linkedHost{s}.GitCredential(context.Background(), "o", "another")
+	assert.NotErrorIs(t, err, errors.ErrNotFound, "what was said is of o/r")
 }
 
 // 「[Opus 5.5] A relay over plain HTTP elsewhere is handed nothing signed for a credential either.」
