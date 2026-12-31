@@ -62,20 +62,20 @@ func (s *QNTXServer) heardPeerNames(ctx context.Context, heard *auth.Handler) {
 	}
 }
 
-// saidOnCard is what a peer's signed card says that this node goes by: what it
-// is called, and what it keeps for its peers.
+// 「[Opus 5.6] saidOnCard is what a peer's signed card says that this node goes by: what it」
+// 「[Opus 5.6] is called, and what it keeps for its peers.」
 type saidOnCard struct {
 	name  string
 	keeps []string
 }
 
-// cardsHeard is what each peer's card said when it was last heard, by did:key,
-// and why the last try to hear one failed.
+// 「[Opus 5.6] cardsHeard is what each peer's card said when it was last heard, by did:key,」
+// 「[Opus 5.6] and why the last try to hear one failed.」
 type cardsHeard struct {
 	mu     sync.Mutex
 	said   map[string]saidOnCard
 	failed map[string]error
-	// again is held while the cards are heard anew, and at is when they last were.
+	// 「[Opus 5.6] again is held while the cards are heard anew, and at is when they last were.」
 	again sync.Mutex
 	at    time.Time
 }
@@ -92,7 +92,7 @@ func (c *cardsHeard) keeps(did, what string) bool {
 	return slices.Contains(c.said[did].keeps, what)
 }
 
-// unheard is each of peers whose card did not read at the last try, with why.
+// 「[Opus 5.6] unheard is each of peers whose card did not read at the last try, with why.」
 func (c *cardsHeard) unheard(peers []auth.Client) []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -105,9 +105,9 @@ func (c *cardsHeard) unheard(peers []auth.Client) []string {
 	return unheard
 }
 
-// hearCards reads every peer's card at once, so one that is away holds up no
-// other, and answers why each that was not heard was not. What such a peer said
-// before stands.
+// 「[Opus 5.6] hearCards reads every peer's card at once, so one that is away holds up no」
+// 「[Opus 5.6] other, and answers why each that was not heard was not. What such a peer said」
+// 「[Opus 5.6] before stands.」
 func (s *QNTXServer) hearCards(ctx context.Context, heard *auth.Handler) map[string]error {
 	client := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -136,16 +136,16 @@ func (s *QNTXServer) hearCards(ctx context.Context, heard *auth.Handler) map[str
 	return failed
 }
 
-// hearAgainAfter is how long after the cards were heard they are not heard anew
-// for somebody asking, and hearAgainWithin how long that one waits for them.
+// 「[Opus 5.6] hearAgainAfter is how long after the cards were heard they are not heard anew」
+// 「[Opus 5.6] for somebody asking, and hearAgainWithin how long that one waits for them.」
 const (
 	hearAgainAfter  = 30 * time.Second
 	hearAgainWithin = 3 * time.Second
 )
 
-// hearAgain hears the cards before peerNamesEvery is up, for somebody who asked
-// for what no card heard so far says: the peer that keeps it may have started
-// since. Whoever asks meanwhile waits for the one hearing.
+// 「[Opus 5.6] hearAgain hears the cards before peerNamesEvery is up, for somebody who asked」
+// 「[Opus 5.6] for what no card heard so far says: the peer that keeps it may have started」
+// 「[Opus 5.6] since. Whoever asks meanwhile waits for the one hearing.」
 func (s *QNTXServer) hearAgain(ctx context.Context) {
 	s.cards.again.Lock()
 	defer s.cards.again.Unlock()
@@ -155,14 +155,14 @@ func (s *QNTXServer) hearAgain(ctx context.Context) {
 	if heardLately {
 		return
 	}
-	// One who leaves does not have every card fail for whoever waits.
+	// 「[Opus 5.6] One who leaves does not have every card fail for whoever waits.」
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), hearAgainWithin)
 	defer cancel()
 	s.hearCards(ctx, s.authHandler)
 }
 
-// peerSays is what peer's public card says, once its signature is the peer's
-// own key.
+// 「[Opus 5.6] peerSays is what peer's public card says, once its signature is the peer's」
+// 「[Opus 5.6] own key.」
 func peerSays(ctx context.Context, client *http.Client, peer auth.Client) (saidOnCard, error) {
 	ctx, cancel := context.WithTimeout(ctx, peerNameTimeout)
 	defer cancel()
