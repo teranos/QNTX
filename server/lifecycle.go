@@ -139,6 +139,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	} else {
 		s.groundTheAgents()
 	}
+	s.keepGroundPut()
 	step("agents grounded")
 
 	// What this node can answer, and then what the table grants reach to. A

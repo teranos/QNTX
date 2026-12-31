@@ -187,6 +187,7 @@ func (g *gitHub) HandleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, governance.Say("the-workflow-run-is-not-readable-json", "error", err.Error()))
 			return
 		}
+		g.host.runHeard(run)
 		g.host.islandOfRun(run)
 		taking, err := g.host.buildsOfRun(run)
 		if err != nil {

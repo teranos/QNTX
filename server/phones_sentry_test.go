@@ -40,23 +40,18 @@ func TestSentryRefusingIsWornWholeOnTheIsland(t *testing.T) {
 
 	raw, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown, Failure: failure})
 	require.NoError(t, err)
+	// 「[Claude] The failure is read as an Error, in whichever shape it is said: in error.proto's the」
+	// 「[Claude] surface is its own member and the why is its chain.」
 	var state struct {
 		A2UI    []json.RawMessage `json:"a2ui"`
-		Failure struct {
-			Severity string `json:"severity"`
-			Title    string `json:"title"`
-			Why      string `json:"why"`
-			Context  struct {
-				Surface string `json:"surface"`
-			} `json:"context"`
-		} `json:"failure"`
+		Failure errors.Error      `json:"failure"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &state))
 	assert.NotEmpty(t, state.A2UI)
-	assert.Equal(t, "panic", state.Failure.Severity)
-	assert.Equal(t, "Sentry refuses this node's errors", state.Failure.Title)
-	assert.Contains(t, state.Failure.Why, "usage_exceeded for the organization")
-	assert.Equal(t, "sentry", state.Failure.Context.Surface)
+	assert.Equal(t, errors.Panic, state.Failure.Severity())
+	assert.Equal(t, "Sentry refuses this node's errors", state.Failure.Title())
+	assert.Contains(t, state.Failure.Why(), "usage_exceeded for the organization")
+	assert.Equal(t, "sentry", state.Failure.Context().Surface)
 
 	without, err := json.Marshal(islandShown{Waits: sentryWaits, Shown: shown})
 	require.NoError(t, err)
@@ -179,7 +174,7 @@ func TestANodeThatKnowsNoRefusalAsksSentryWithItsLatestError(t *testing.T) {
 	s.writeErrorsOnce(context.Background())
 
 	var asked []string
-	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
+	s.askSentry(context.Background(), func(made errors.Error, _ errors.Sender) bool { asked = append(asked, made.Title()); return true })
 	assert.Equal(t, []string{"a failure"}, asked, "the latest error at error or panic, not the latest warn")
 	ladder, err := s.ladder(context.Background(), time.Now())
 	require.NoError(t, err)
@@ -199,7 +194,7 @@ func TestSentryIsAskedWithTheLatestErrorBehindManyWarnings(t *testing.T) {
 	s.writeErrorsOnce(context.Background())
 
 	var asked []string
-	s.askSentry(context.Background(), func(made errors.Error) bool { asked = append(asked, made.Title()); return true })
+	s.askSentry(context.Background(), func(made errors.Error, _ errors.Sender) bool { asked = append(asked, made.Title()); return true })
 	assert.Equal(t, []string{"a failure"}, asked)
 }
 

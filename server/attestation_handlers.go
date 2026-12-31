@@ -19,6 +19,7 @@ import (
 	"github.com/teranos/QNTX/ats/signing"
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/ats/types"
+	"github.com/teranos/QNTX/ats/ucan"
 	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/internal/measure"
 	"github.com/teranos/QNTX/server/auth"
@@ -343,6 +344,7 @@ func (s *QNTXServer) handleCreateAttestation(w http.ResponseWriter, r *http.Requ
 		run = append(run, ready)
 	}
 	s.writeTogether(r, run)
+	s.answerWaiting(answered)
 
 	results := make([]result, 0, len(batch))
 	for _, one := range answered {
@@ -358,6 +360,7 @@ type writing struct {
 	kind    roleWrite
 	store   ats.AttestationStore
 	as      *types.As
+	carried *ucan.Line
 	times   writeTimes
 	entered time.Time
 }
@@ -387,7 +390,7 @@ func (s *QNTXServer) writeTogether(r *http.Request, run []*writing) {
 		if err == nil {
 			said = answers[i]
 		}
-		if !s.answerPut(one.w, said, &one.req) {
+		if !s.answerPut(one, said) {
 			continue
 		}
 		// Each was in the one write, and is said to have taken all of it.
@@ -399,7 +402,7 @@ func (s *QNTXServer) writeTogether(r *http.Request, run []*writing) {
 // writeReady writes one attestation made ready, and answers it.
 func (s *QNTXServer) writeReady(r *http.Request, one *writing) {
 	putAt := time.Now()
-	if !s.putAttestation(one.w, one.store, one.as, &one.req) {
+	if !s.putAttestation(one) {
 		return
 	}
 	one.times.put = time.Since(putAt)
@@ -427,6 +430,8 @@ type answerWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
+	// 「[Opus 5.6] waits is a line that came as a UCAN: whether it holds is asked once the whole batch is written.」
+	waits *carriedAnswer
 }
 
 func (a *answerWriter) Header() http.Header { return a.header }
@@ -456,6 +461,8 @@ type attestationRequest struct {
 	Attributes map[string]any `json:"attributes"`
 	Signature  []byte         `json:"signature"`
 	SignerDID  string         `json:"signer_did"`
+	// 「[Opus 5.6] UCAN is the sealed bytes of one, in place of every other field (carried_lines.go).」
+	UCAN []byte `json:"ucan"`
 }
 
 // roleWrite says which write a request is among the ones that are not any
@@ -497,6 +504,13 @@ func (s *QNTXServer) readyAttestation(w http.ResponseWriter, r *http.Request, ra
 	var req attestationRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		writeError(w, http.StatusBadRequest, governance.Say("invalid-request-body", "err", fmt.Sprintf("%v", err)))
+		return nil, false
+	}
+	if len(req.UCAN) > 0 {
+		return s.readyCarried(w, r, &req, times, entered)
+	}
+	if req.Source == ucan.Source {
+		writeError(w, http.StatusBadRequest, governance.Say("a-ucan-is-brought-as-one"))
 		return nil, false
 	}
 
@@ -554,7 +568,7 @@ func (s *QNTXServer) readyAttestation(w http.ResponseWriter, r *http.Request, ra
 // attestationWritten keeps the node up with what was written, counts it, and
 // answers it as created.
 func (s *QNTXServer) attestationWritten(r *http.Request, one *writing) {
-	req, times, as, kind, w, entered := &one.req, one.times, one.as, one.kind, one.w, one.entered
+	req, times, as, kind, entered := &one.req, one.times, one.as, one.kind, one.entered
 	times.rebuild = s.afterWrite(as, kind)
 
 	// One per attestation the node took in over the API. The node's own
@@ -569,7 +583,16 @@ func (s *QNTXServer) attestationWritten(r *http.Request, one *writing) {
 
 	s.logSlowWrite(r, req, times, tookHandler, took)
 
-	respond(w, s.logger, http.StatusCreated, map[string]string{"id": req.ID, "status": "created"})
+	s.answerWritten(one, http.StatusCreated, "created")
+}
+
+// 「[Opus 5.6] answerWritten answers an attestation that is there now, and whether one that came as a UCAN holds.」
+func (s *QNTXServer) answerWritten(one *writing, code int, status string) {
+	if one.carried != nil {
+		s.answerCarried(one, code, status)
+		return
+	}
+	respond(one.w, s.logger, code, map[string]string{"id": one.req.ID, "status": status})
 }
 
 // signerHoldsKey says whether the key a request is signed with is one the
@@ -825,7 +848,8 @@ func (s *QNTXServer) buildAttestation(w http.ResponseWriter, req *attestationReq
 
 // putAttestation stores as and answers on w for every outcome but the write
 // going well, which is the caller's to answer.
-func (s *QNTXServer) putAttestation(w http.ResponseWriter, store ats.AttestationStore, as *types.As, req *attestationRequest) bool {
+func (s *QNTXServer) putAttestation(one *writing) bool {
+	store, as := one.store, one.as
 	// Use high priority so POST jumps ahead of queued plugin writes.
 	var createErr error
 	type highPriorityCreator interface {
@@ -836,13 +860,14 @@ func (s *QNTXServer) putAttestation(w http.ResponseWriter, store ats.Attestation
 	} else {
 		createErr = store.CreateAttestation(as)
 	}
-	return s.answerPut(w, createErr, req)
+	return s.answerPut(one, createErr)
 }
 
 // answerPut answers a write the store answered with createErr, and says
 // whether it was written: what the store refuses, holds already or failed at
 // is answered on w.
-func (s *QNTXServer) answerPut(w http.ResponseWriter, createErr error, req *attestationRequest) bool {
+func (s *QNTXServer) answerPut(one *writing, createErr error) bool {
+	w, req := one.w, &one.req
 	// What the store takes is the store's to say, for this door and every
 	// other: an attestation it refuses is the writer's to fix.
 	if ats.Unwritable(createErr) {
@@ -852,7 +877,7 @@ func (s *QNTXServer) answerPut(w http.ResponseWriter, createErr error, req *atte
 	// The same answer the check above gives: the store held it before this write.
 	if ats.AlreadyExists(createErr) {
 		measure.Count(measure.AttestationsRepeated, 1)
-		respond(w, s.logger, http.StatusOK, map[string]string{"id": req.ID, "status": "exists"})
+		s.answerWritten(one, http.StatusOK, "exists")
 		return false
 	}
 	if err := createErr; err != nil {

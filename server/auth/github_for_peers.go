@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -115,6 +116,9 @@ func (h *Handler) peerAskingGitHub(w http.ResponseWriter, r *http.Request) (stri
 		h.writeError(w, r, http.StatusBadRequest, governance.Say("this-node-asks-for-a-peer-and", "peers-git-hub-api", peersGitHubAPI), nil)
 		return "", false
 	}
+	if !h.withinBudget(w, r, &h.githubAsks, asker) {
+		return "", false
+	}
 	return target, true
 }
 
@@ -151,37 +155,65 @@ func (h *Handler) locateGitHubOfThePrimary(ctx context.Context, target string) (
 }
 
 // askThePrimaryOfGitHub posts target to the primary's path, signing as this node.
+//
+// 「[Opus 5.6] A primary that says later (peer_budget.go) is asked again then, signed anew: a node that began」
+// 「[Opus 5.6] again reads every push of the last hours at once, and that is more than its budget.」
 func (h *Handler) askThePrimaryOfGitHub(ctx context.Context, path, target string) ([]byte, error) {
+	at := h.loginAt + path
+	for {
+		status, later, body, err := h.askThePrimaryOnce(ctx, at, target)
+		if err != nil {
+			return nil, err
+		}
+		switch status {
+		case http.StatusOK:
+			return body, nil
+		case http.StatusTooManyRequests:
+			t := time.NewTimer(later)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return nil, errors.Wrapf(ctx.Err(), "%s said to ask for %s later", at, target)
+			case <-t.C:
+			}
+		default:
+			return nil, errors.Newf("%s answered %d for %s: %s", at, status, target, body)
+		}
+	}
+}
+
+// 「[Opus 5.6] askThePrimaryOnce is one ask: the status, the body, and with a 429 how long to leave it.」
+func (h *Handler) askThePrimaryOnce(ctx context.Context, at, target string) (status int, later time.Duration, body []byte, err error) {
 	did, signed, err := h.asserted(h.loginAt, time.Now())
 	if err != nil {
-		return nil, err
+		return 0, 0, nil, err
 	}
 	form := url.Values{}
 	form.Set("client_id", did)
 	form.Set("client_assertion_type", clientAssertionType)
 	form.Set("client_assertion", signed)
 	form.Set("url", target)
-	at := h.loginAt + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, at, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, errors.Wrapf(err, "%s is not a request the primary answers", at)
+		return 0, 0, nil, errors.Wrapf(err, "%s is not a request the primary answers", at)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
 	if err != nil {
-		return nil, errors.Wrapf(err, "%s did not answer", at)
+		return 0, 0, nil, errors.Wrapf(err, "%s did not answer", at)
 	}
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if closeErr := resp.Body.Close(); closeErr != nil {
-		return nil, errors.Wrapf(closeErr, "the primary's answer at %s did not close", at)
+		return 0, 0, nil, errors.Wrapf(closeErr, "the primary's answer at %s did not close", at)
 	}
 	if readErr != nil {
-		return nil, errors.Wrapf(readErr, "the primary's answer at %s did not read", at)
+		return 0, 0, nil, errors.Wrapf(readErr, "the primary's answer at %s did not read", at)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, errors.Newf("%s answered %d for %s: %s", at, resp.StatusCode, target, body)
+	later = peerAsksEvery
+	if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {
+		later = time.Duration(seconds) * time.Second
 	}
-	return body, nil
+	return resp.StatusCode, later, body, nil
 }
 
 // asksGitHubForNobody is a node handed no way to GitHub: it answers a peer so.

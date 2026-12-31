@@ -69,6 +69,10 @@ func (h *Handler) handleLines(w http.ResponseWriter, r *http.Request) {
 		h.countLines(asked.GetID(), "refused")
 		return
 	}
+	if !h.withinBudget(w, r, &h.lineAsks, asker) {
+		h.countLines(asked.GetID(), "refused")
+		return
+	}
 	h.writeJSON(w, http.StatusOK, h.linesAbout(asker.Namespaces))
 	h.countLines(asked.GetID(), "served")
 }
