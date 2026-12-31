@@ -1,13 +1,13 @@
 //go:build cgo && rustfirestore
 
-// Package firestorecgo provides a CGO wrapper for the Rust ats-firestore storage
-// backend. Peer of sqlitecgo, duckdbcgo and postgrescgo.
+// 「[Opus 5.6] Package firestorecgo provides a CGO wrapper for the Rust ats-firestore storage」
+// 「[Opus 5.6] backend. Peer of sqlitecgo, duckdbcgo and postgrescgo.」
 //
 // "so we want a Firestore Namespace, store and retrieved as attestations"
 //
-// Build requirements:
-//   - cargo build --release -p ats-firestore --features ffi --lib
-//   - CGO enabled, and the `rustfirestore` build tag
+// 「[Opus 5.6] Build requirements:」
+//   「[Opus 5.6] - cargo build --release -p ats-firestore --features ffi --lib」
+//   「[Opus 5.6] - CGO enabled, and the `rustfirestore` build tag」
 package firestorecgo
 
 /*
@@ -38,24 +38,24 @@ import (
 // 「[Fable 5.2] crate made it; an answer that is no Error is this side's finding, kept whole.」
 var here = errors.From("ats/storage/firestorecgo")
 
-// Google is where Firestore answers. The emulator answers elsewhere.
+// 「[Opus 5.6] Google is where Firestore answers. The emulator answers elsewhere.」
 const Google = "https://firestore.googleapis.com"
 
-// tokenStands is how long a token is used for. Google's lasts an hour, and what
-// is left of it is for the call it was given to.
+// 「[Opus 5.6] tokenStands is how long a token is used for. Google's lasts an hour, and what」
+// 「[Opus 5.6] is left of it is for the call it was given to.」
 const tokenStands = 50 * time.Minute
 
-// written is how many attestations one call to the crate writes: what Google
-// takes in one request. A file's worth over a slow line outlasts a token.
+// 「[Opus 5.6] written is how many attestations one call to the crate writes: what Google」
+// 「[Opus 5.6] takes in one request. A file's worth over a slow line outlasts a token.」
 const written = 500
 
-// Token is how the node is let in at Google, asked again once tokenStands is
-// over.
+// 「[Opus 5.6] Token is how the node is let in at Google, asked again once tokenStands is」
+// 「[Opus 5.6] over.」
 type Token func(context.Context) (string, error)
 
-// FirestoreStore wraps the Rust-owned Firestore attestation store of one
-// namespace. The token is the store's and not a call's, so one mutex
-// serializes every call.
+// 「[Opus 5.6] FirestoreStore wraps the Rust-owned Firestore attestation store of one」
+// 「[Opus 5.6] namespace. The token is the store's and not a call's, so one mutex」
+// 「[Opus 5.6] serializes every call.」
 type FirestoreStore struct {
 	ptr       unsafe.Pointer // *C.FirestoreStore
 	namespace string
@@ -65,14 +65,14 @@ type FirestoreStore struct {
 	letInAt   time.Time
 }
 
-// failed reads the error slot of a result that said success=false, which the
-// crate always writes; the caller still frees the struct.
+// 「[Opus 5.6] failed reads the error slot of a result that said success=false, which the」
+// 「[Opus 5.6] crate always writes; the caller still frees the struct.」
 func failed(said *C.char, format string, args ...any) error {
 	return errors.Wrapf(here.Receive("ats-firestore", C.GoString(said)), format, args...)
 }
 
-// NewFirestoreStore opens the namespace's attestations in the default database of
-// project, asked of Firestore at the address at.
+// 「[Opus 5.6] NewFirestoreStore opens the namespace's attestations in the default database of」
+// 「[Opus 5.6] project, asked of Firestore at the address at.」
 func NewFirestoreStore(at, project, namespace string, token Token) (*FirestoreStore, error) {
 	asked := time.Now()
 	letIn, err := token(context.Background())
@@ -96,7 +96,7 @@ func NewFirestoreStore(at, project, namespace string, token Token) (*FirestoreSt
 	return &FirestoreStore{ptr: unsafe.Pointer(result.store), namespace: namespace, token: token, letInAt: asked}, nil
 }
 
-// enter gives the crate a token that still stands. The caller holds mu.
+// 「[Opus 5.6] enter gives the crate a token that still stands. The caller holds mu.」
 func (s *FirestoreStore) enter() error {
 	if time.Since(s.letInAt) < tokenStands {
 		return nil
@@ -117,7 +117,7 @@ func (s *FirestoreStore) enter() error {
 	return nil
 }
 
-// Close frees the Rust store and its connections. Safe to call more than once.
+// 「[Opus 5.6] Close frees the Rust store and its connections. Safe to call more than once.」
 func (s *FirestoreStore) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,7 +129,7 @@ func (s *FirestoreStore) Close() error {
 	return nil
 }
 
-// CreateAttestation stores an attestation.
+// 「[Opus 5.6] CreateAttestation stores an attestation.」
 func (s *FirestoreStore) CreateAttestation(as *types.As) error {
 	body, err := toRustJSON(as)
 	if err != nil {
@@ -151,8 +151,8 @@ func (s *FirestoreStore) CreateAttestation(as *types.As) error {
 	return nil
 }
 
-// GetAttestation retrieves an attestation by ID: nil and an error saying so
-// when none is held.
+// 「[Opus 5.6] GetAttestation retrieves an attestation by ID: nil and an error saying so」
+// 「[Opus 5.6] when none is held.」
 func (s *FirestoreStore) GetAttestation(id string) (*types.As, error) {
 	cID := C.CString(id)
 	defer C.free(unsafe.Pointer(cID))
@@ -177,8 +177,8 @@ func (s *FirestoreStore) GetAttestation(id string) (*types.As, error) {
 	return as, nil
 }
 
-// AttestationExists reports whether the attestation is held. A failure to ask
-// answers false, as the interface has nowhere else to put it.
+// 「[Opus 5.6] AttestationExists reports whether the attestation is held. A failure to ask」
+// 「[Opus 5.6] answers false, as the interface has nowhere else to put it.」
 func (s *FirestoreStore) AttestationExists(id string) bool {
 	cID := C.CString(id)
 	defer C.free(unsafe.Pointer(cID))
@@ -193,7 +193,7 @@ func (s *FirestoreStore) AttestationExists(id string) bool {
 	return bool(result.success) && bool(result.found)
 }
 
-// CountAttestations returns how many attestations the namespace holds.
+// 「[Opus 5.6] CountAttestations returns how many attestations the namespace holds.」
 func (s *FirestoreStore) CountAttestations() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -208,23 +208,23 @@ func (s *FirestoreStore) CountAttestations() (int, error) {
 	return int(result.count), nil
 }
 
-// millis is an instant as it crosses: milliseconds since 1970.
+// 「[Opus 5.6] millis is an instant as it crosses: milliseconds since 1970.」
 type millis time.Time
 
 func (m millis) MarshalJSON() ([]byte, error) {
 	return json.Marshal(time.Time(m).UnixMilli())
 }
 
-// GetAttestations retrieves attestations matching the filter, newest first.
+// 「[Opus 5.6] GetAttestations retrieves attestations matching the filter, newest first.」
 //
-// The crate reads a field it is given as a constraint, an empty list matching
-// nothing, and a field left out as none. An empty list in an AttestationFilter
-// is how every backend is asked for no constraint on that field, so it is left
-// out here: that meaning is AttestationFilter's, and it stays in these tags.
-// The limit always crosses, and 0 is no rows.
+// 「[Opus 5.6] The crate reads a field it is given as a constraint, an empty list matching」
+// 「[Opus 5.6] nothing, and a field left out as none. An empty list in an AttestationFilter」
+// 「[Opus 5.6] is how every backend is asked for no constraint on that field, so it is left」
+// 「[Opus 5.6] out here: that meaning is AttestationFilter's, and it stays in these tags.」
+// 「[Opus 5.6] The limit always crosses, and 0 is no rows.」
 //
-// The crate answers a page at a time, so that a token is asked for between two
-// of them and not only before the first.
+// 「[Opus 5.6] The crate answers a page at a time, so that a token is asked for between two」
+// 「[Opus 5.6] of them and not only before the first.」
 func (s *FirestoreStore) GetAttestations(filter ats.AttestationFilter) ([]*types.As, error) {
 	rustFilter := struct {
 		Subjects   []string        `json:"subjects,omitempty"`
@@ -275,7 +275,7 @@ func (s *FirestoreStore) GetAttestations(filter ats.AttestationFilter) ([]*types
 	}
 }
 
-// page asks for one page of a filter, and answers where the one after it starts.
+// 「[Opus 5.6] page asks for one page of a filter, and answers where the one after it starts.」
 func (s *FirestoreStore) page(filter any) ([]*types.As, json.RawMessage, error) {
 	body, err := json.Marshal(filter)
 	if err != nil {
@@ -297,9 +297,9 @@ func (s *FirestoreStore) page(filter any) ([]*types.As, json.RawMessage, error) 
 	return fromRustPart(C.GoString(result.attestation_json))
 }
 
-// WriteFile writes a batch the landing file sent, and answers the rows of the
-// batch the record now holds. storage.SendOut names the method for the parquet
-// record, whose batch is a file.
+// 「[Opus 5.6] WriteFile writes a batch the landing file sent, and answers the rows of the」
+// 「[Opus 5.6] batch the record now holds. storage.SendOut names the method for the parquet」
+// 「[Opus 5.6] record, whose batch is a file.」
 func (s *FirestoreStore) WriteFile(attestations []*types.As) (int, error) {
 	holds := 0
 	for some := range slices.Chunk(attestations, written) {
