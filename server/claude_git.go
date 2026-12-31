@@ -55,17 +55,17 @@ func (a *rootAgent) writeGitConfig(name, email, qntx, node string) (string, erro
 
 // "Your job is to make sure software on this Machine keeps doing it's job."
 //
-// binaryToCall is the node's own binary as an agent's git calls it: by the
-// path the node was started at, while that is this binary, so a deploy that
-// moves the binary leaves the agent's git calling the node that runs then.
+// 「[Opus 5.5] binaryToCall is the node's own binary as an agent's git calls it: by the」
+// 「[Opus 5.5] path the node was started at, while that is this binary, so a deploy that」
+// 「[Opus 5.5] moves the binary leaves the agent's git calling the node that runs then.」
 //
-// running is where the binary is (os.Executable): on q,
-// /opt/qntx/stands/<commit>/qntx, which a later deploy removes. A session the
-// node keeps apart outlives that deploy, and on q, 2026-12-31 22:30, the Node
-// Agent's push failed with
+// 「[Opus 5.5] running is where the binary is (os.Executable): on q,」
+// 「[Opus 5.5] /opt/qntx/stands/<commit>/qntx, which a later deploy removes. A session the」
+// 「[Opus 5.5] node keeps apart outlives that deploy, and on q, 2026-12-31 22:30, the Node」
+// 「[Opus 5.5] Agent's push failed with」
 // "/opt/qntx/stands/98cb3e0edd043537ff4890470259b6c295c926eb/qntx: not found".
-// systemd starts the node at /usr/local/bin/qntx, which goes on to the stand
-// that is current.
+// 「[Opus 5.5] systemd starts the node at /usr/local/bin/qntx, which goes on to the stand」
+// 「[Opus 5.5] that is current.」
 func binaryToCall(started, running string) string {
 	if !filepath.IsAbs(started) || started == running {
 		return running
