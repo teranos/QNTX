@@ -50,8 +50,8 @@ type rootAgent struct {
 	// 「[Opus 5.5] [agent.root] instructions): a file by its absolute path, or a note in」
 	// 「[Opus 5.5] the vault by its place in it. Empty when it names none.」
 	instructions string
-	// 「[Opus 5.5] readNote reads a note of the vault as the node itself. Nil on a node」
-	// 「[Opus 5.5] that was given no way to.」
+	// 「[Opus 5.6] readNote reads a note of the vault for ROOT, who the Node Agent speaks」
+	// 「[Opus 5.6] for. Nil on a node that was given no way to.」
 	readNote func(ctx context.Context, note string) (string, error)
 	// sessions is its session in each harness, by the harness's name.
 	sessions   map[string]*inHarness

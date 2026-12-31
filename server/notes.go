@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -113,8 +114,10 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 	return s.notesOfPeer(caller.Context(), admitted, name, asked)
 }
 
-// 「[Opus 5.5] nodesNote is what a note of the vault says, read as the node itself, at」
-// 「[Opus 5.5] ROOT: what the node tells its Node Agent, when am.toml names a note.」
+// 「[Opus 5.6] nodesNote is what a note of the vault says, when am.toml names a note as」
+// 「[Opus 5.6] what the node tells its Node Agent. The node that keeps the vault lets in whom」
+// 「[Opus 5.6] its primary carries, and never the primary carrying itself (signedGrant). So it」
+// 「[Opus 5.6] is asked as the Node Agent asks it: for ROOT, who it speaks for now.」
 func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error) {
 	admitted := auth.Admitted(auth.LevelRoot)
 	admitted.Identity = s.nodeActor()
@@ -124,6 +127,16 @@ func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error)
 	if answer, here := s.linkedAnswer(vaultSignumName, vaultNote); here {
 		held, refusal = answer(auth.WithAdmission(ctx, admitted), sigil.Sent(asked))
 	} else {
+		if s.authHandler != nil {
+			agent, err := s.authHandler.NodeAgentGrant(s.nodeActor())
+			if err != nil {
+				return "", errors.Wrap(err, "who the Node Agent speaks for was not read")
+			}
+			if agent.MintedBy == "" {
+				return "", errors.New(governance.Say("this-node-knows-no-root-yet-so"))
+			}
+			admitted.Identity, admitted.UserID, admitted.DisplayName = agent.MintedBy, agent.MintedByUser, agent.MintedByDisplayName
+		}
 		held, refusal = s.notesOfPeer(ctx, admitted, vaultNote, asked)
 	}
 	if refusal != nil {
