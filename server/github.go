@@ -77,6 +77,7 @@ type gitHubHost interface {
 	buildLanded(name string)
 	buildsOfRun(gitHubWorkflowRun) ([]string, error)
 	islandOfRun(gitHubWorkflowRun)
+	runHeard(gitHubWorkflowRun)
 	approvalsFromGitHub(ctx context.Context, event string, body []byte) ([]string, error)
 	// 「[Fable 5.2] jobRan keeps a job that is over, for what drives a repository's bill (server/usage).」
 	jobRan(ctx context.Context, event string, body []byte) error
