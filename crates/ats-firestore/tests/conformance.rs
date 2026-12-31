@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! `FirestoreStore` against `AttestationStore`'s contract, in the store that
-//! wrote and in one opened after it.
+//! 「[Opus 5.6] `FirestoreStore` against `AttestationStore`'s contract, in the store that」
+//! 「[Opus 5.6] wrote and in one opened after it.」
 
 mod opened;
 
