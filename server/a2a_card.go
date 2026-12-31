@@ -74,7 +74,7 @@ func (s *QNTXServer) nodeExtension(r *http.Request) a2asdk.AgentExtension {
 	// "it lets agents figure out MCP surface amongst other things"
 	params["mcp"] = map[string]any{"url": nodeURL(r) + "/mcp", "protocolVersion": mcpProtocolVersion}
 	// "make K announce itself"
-	// What this node keeps for its peers, which hear it here (keeps.go).
+	// 「[Opus 5.6] What this node keeps for its peers, which hear it here (keeps.go).」
 	if kept := s.keeps(); len(kept) > 0 {
 		params["keeps"] = anyOf(kept)
 	}
