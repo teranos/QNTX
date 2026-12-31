@@ -125,7 +125,7 @@ in
         # parquet path; ats-postgres tests need a Postgres and run in the job
         # that has the pinned one; qntx-reduce is PyO3 and builds only via Nix.
         # 「[Opus 5.5] ats-etcd tests need an etcd and run in the job that has the pinned one.」
-        # ats-firestore tests need Google's emulator and run in the job that has it.
+        # 「[Opus 5.6] ats-firestore tests need Google's emulator and run in the job that has it.」
         {
           name = "Test Rust libraries";
           run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude ats-firestore --exclude qntx-reduce-plugin";
@@ -336,8 +336,8 @@ in
       ];
     };
 
-    # Firestore backend. Every test here runs against an emulator of its own,
-    # Google's, that scripts/with-firestore.sh starts.
+    # 「[Opus 5.6] Firestore backend. Every test here runs against an emulator of its own,」
+    # 「[Opus 5.6] Google's, that scripts/with-firestore.sh starts.」
     ats-firestore = {
       name = "Firestore Backend";
       runs-on = "ubuntu-latest";
