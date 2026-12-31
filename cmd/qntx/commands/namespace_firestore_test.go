@@ -15,8 +15,8 @@ import (
 	"github.com/teranos/QNTX/ats/types"
 )
 
-// firestoreNamed is the record a test gives a namespace and how it is let in:
-// the emulator scripts/with-firestore.sh starts and names, or Google's own.
+// 「[Opus 5.6] firestoreNamed is the record a test gives a namespace and how it is let in:」
+// 「[Opus 5.6] the emulator scripts/with-firestore.sh starts and names, or Google's own.」
 func firestoreNamed(t *testing.T) (storage.NamespaceRecord, func(context.Context) (string, error)) {
 	t.Helper()
 	project, token := os.Getenv("QNTX_FIRESTORE_PROJECT"), os.Getenv("QNTX_FIRESTORE_TOKEN")
@@ -32,9 +32,9 @@ func firestoreNamed(t *testing.T) (storage.NamespaceRecord, func(context.Context
 		func(context.Context) (string, error) { return token, nil }
 }
 
-// A write lands in one node's file for the namespace and is sent to Firestore
-// as the namespace closes; a second node, opening the namespace on an empty
-// file, takes it in.
+// 「[Opus 5.6] A write lands in one node's file for the namespace and is sent to Firestore」
+// 「[Opus 5.6] as the namespace closes; a second node, opening the namespace on an empty」
+// 「[Opus 5.6] file, takes it in.」
 func TestAFirestoreNamespaceSendsAndTakesIn(t *testing.T) {
 	kept, token := firestoreNamed(t)
 	name := fmt.Sprintf("Pond %d", time.Now().UnixNano())
