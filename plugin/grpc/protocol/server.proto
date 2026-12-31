@@ -596,8 +596,8 @@ message NamespaceRecord {
   // Postgres's connection string as an ssm:// or env: reference, never the
   // 「[Opus 5.6] password itself. For azuresql, <server>.database.windows.net/<database>.」
   string url = 2;
-  // The Google project whose default database keeps a firestore record. Only a
-  // firestore record carries one.
+  // 「[Opus 5.6] The Google project whose default database keeps a firestore record. Only a」
+  // 「[Opus 5.6] firestore record carries one.」
   string project = 3;
 }
 
