@@ -180,7 +180,11 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 		return subsystem.GitCredential{}, errors.Wrapf(err, "what %s answered for %s/%s did not read", relay.URL, owner, repo)
 	}
 	if answer.StatusCode != http.StatusOK {
-		return subsystem.GitCredential{}, relayAway(ctx, answer.StatusCode, raw, errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw))
+		said := errors.Newf("%s answered the credential for %s/%s with %s: %s", relay.URL, owner, repo, strconv.Itoa(answer.StatusCode), raw)
+		if notInstalledThere(raw, owner, repo) {
+			return subsystem.GitCredential{}, relayedNotInstalled{said}
+		}
+		return subsystem.GitCredential{}, relayAway(ctx, answer.StatusCode, raw, said)
 	}
 	var given struct {
 		Username string `json:"username"`
@@ -193,6 +197,24 @@ func relayCredential(ctx context.Context, signAs func(origin string) (string, er
 		return subsystem.GitCredential{}, errors.Newf("%s answered the credential for %s/%s with no username or password", relay.URL, owner, repo)
 	}
 	return subsystem.GitCredential{Username: given.Username, Password: given.Password}, nil
+}
+
+// 「[Opus 5.6] relayedNotInstalled is the far node's word that the App is not installed where the」
+// 「[Opus 5.6] repository is: said as it came, and errors.ErrNotFound as it is on the node that holds the App.」
+type relayedNotInstalled struct{ error }
+
+func (e relayedNotInstalled) Unwrap() error { return e.error }
+
+func (e relayedNotInstalled) Is(target error) bool { return target == errors.ErrNotFound }
+
+// 「[Opus 5.6] notInstalledThere is whether raw says so of owner/repo. A 404 alone does not: a node」
+// 「[Opus 5.6] that serves no credentials answers one too.」
+func notInstalledThere(raw []byte, owner, repo string) bool {
+	var refused struct {
+		Error string `json:"error"`
+	}
+	return json.Unmarshal(raw, &refused) == nil &&
+		strings.HasPrefix(refused.Error, services.NoInstallation{Owner: owner, Repo: repo}.Error())
 }
 
 // 「[Opus 5.5] toRelay follows no redirect: the node's signature goes to the relay it」
