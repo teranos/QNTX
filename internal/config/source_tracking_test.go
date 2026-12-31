@@ -43,8 +43,8 @@ log_level = "info"
 [storage.sqlite]
 path = "am.db"
 
-[plugin]
-paths = ["./plugins"]
+[ax]
+default_actor = "tester"
 `
 		require.NoError(t, os.WriteFile(
 			filepath.Join(qntxDir, "am.toml"),
@@ -72,7 +72,7 @@ paths = ["./plugins"]
 		require.NoError(t, err)
 
 		// Find specific settings and verify their sources
-		var dbPath, serverPort, pluginPaths *SettingInfo
+		var dbPath, serverPort, axActor *SettingInfo
 		// var dbMaxConn *SettingInfo // TODO: Not tracked because not in Config struct
 		for i := range intro.Settings {
 			setting := &intro.Settings[i]
@@ -84,8 +84,8 @@ paths = ["./plugins"]
 				// dbMaxConn = setting // TODO: Not tracked
 			case "server.port":
 				serverPort = setting
-			case "plugin.paths":
-				pluginPaths = setting
+			case "ax.default_actor":
+				axActor = setting
 			}
 		}
 
@@ -104,9 +104,9 @@ paths = ["./plugins"]
 		require.NotNil(t, serverPort, "server.port should be in introspection")
 		assert.Contains(t, serverPort.SourcePath, "config.toml", "server.port should come from config.toml")
 
-		// Verify plugin.paths came from am.toml (only there)
-		require.NotNil(t, pluginPaths, "plugin.paths should be in introspection")
-		assert.Contains(t, pluginPaths.SourcePath, "am.toml", "plugin.paths should come from am.toml")
+		// Verify ax.default_actor came from am.toml (only there)
+		require.NotNil(t, axActor, "ax.default_actor should be in introspection")
+		assert.Contains(t, axActor.SourcePath, "am.toml", "ax.default_actor should come from am.toml")
 	})
 
 	// Fixed: Using MergeConfigMap instead of v.Set() to preserve proper precedence

@@ -42,6 +42,9 @@ func pluginAssetSuffix() string {
 // binary — a plugin that cannot statically link everything ships its libraries
 // in lib/ beside it. Unpacking to a directory per plugin keeps one plugin's
 // libraries from colliding with another's.
+// 「[Opus 5.5] PluginsDir is where the node installs plugins, and the only place it finds them.」
+const PluginsDir = "~/.qntx/plugins"
+
 func PluginInstallPath(name string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {

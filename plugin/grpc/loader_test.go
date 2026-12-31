@@ -30,7 +30,8 @@ func (h heldRecords) Plugin(name string) (PluginRecord, bool, error) {
 // alone: it is neither started nor reported failed.
 func TestOnlyEnabledPluginsAreLoaded(t *testing.T) {
 	logger := zaptest.NewLogger(t).Sugar()
-	cfg := &config.Config{Plugin: config.PluginConfig{Paths: []string{t.TempDir()}}}
+	t.Setenv("HOME", t.TempDir())
+	cfg := &config.Config{}
 	records := heldRecords{
 		"pyre": {Name: "pyre", Enabled: true},
 		"kern": {Name: "kern"},
