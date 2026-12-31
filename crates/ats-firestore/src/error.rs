@@ -1,11 +1,11 @@
-//! Error type for the Firestore storage backend.
+//! 「[Opus 5.6] Error type for the Firestore storage backend.」
 
-// No variant holds a sentence and the type has no Display, so collapsing an
-// error into text does not compile. What Google answered rides whole.
+// 「[Opus 5.6] No variant holds a sentence and the type has no Display, so collapsing an」
+// 「[Opus 5.6] error into text does not compile. What Google answered rides whole.」
 
 pub type Result<T> = std::result::Result<T, FirestoreError>;
 
-/// A write Google refused out of a batch it answered.
+/// 「[Opus 5.6] A write Google refused out of a batch it answered.」
 #[derive(Debug)]
 pub struct Refusal {
     pub document: String,
@@ -13,37 +13,37 @@ pub struct Refusal {
     pub message: String,
 }
 
-/// No `Display`: the one way out is `sacred`, typed to typed.
+/// 「[Opus 5.6] No `Display`: the one way out is `sacred`, typed to typed.」
 #[derive(Debug)]
 pub enum FirestoreError {
-    /// Firestore was not reached, or its answer did not arrive whole.
+    /// 「[Opus 5.6] Firestore was not reached, or its answer did not arrive whole.」
     Unreached {
         asked: String,
         source: ureq::Error,
     },
-    /// Firestore answered, and refused what was asked.
+    /// 「[Opus 5.6] Firestore answered, and refused what was asked.」
     Refused {
         asked: String,
         http: u16,
         body: String,
     },
-    /// Firestore answered in a shape this crate does not know.
+    /// 「[Opus 5.6] Firestore answered in a shape this crate does not know.」
     Unread {
         asked: String,
         source: serde_json::Error,
         body: String,
     },
-    /// Firestore took a batch and answered for another number of writes.
+    /// 「[Opus 5.6] Firestore took a batch and answered for another number of writes.」
     Unanswered {
         writes: usize,
         answered: usize,
     },
-    /// Firestore took a batch and refused some of its writes.
+    /// 「[Opus 5.6] Firestore took a batch and refused some of its writes.」
     Unwritten {
         writes: usize,
         refused: Vec<Refusal>,
     },
-    /// A document under a namespace's attestations lacks what one says.
+    /// 「[Opus 5.6] A document under a namespace's attestations lacks what one says.」
     NotAnAttestation {
         document: String,
         field: &'static str,
@@ -60,17 +60,17 @@ pub enum FirestoreError {
         source: base64::DecodeError,
     },
     Serde(serde_json::Error),
-    /// Not what Google lets a project be called.
+    /// 「[Opus 5.6] Not what Google lets a project be called.」
     BadProject {
         value: String,
     },
-    /// A namespace names a document, which is never empty.
+    /// 「[Opus 5.6] A namespace names a document, which is never empty.」
     NoNamespace,
-    /// A call panicked holding the token.
+    /// 「[Opus 5.6] A call panicked holding the token.」
     Poisoned,
-    /// The store trait's own error, crossing the FFI.
+    /// 「[Opus 5.6] The store trait's own error, crossing the FFI.」
     Store(ats::storage::StoreError),
-    /// An argument handed over the FFI was not a string.
+    /// 「[Opus 5.6] An argument handed over the FFI was not a string.」
     BadArgument {
         call: &'static str,
         argument: &'static str,
@@ -78,12 +78,12 @@ pub enum FirestoreError {
     },
 }
 
-/// The surface every error from this crate names.
+/// 「[Opus 5.6] The surface every error from this crate names.」
 pub const SURFACE: &str = "ats-firestore";
 
 static HERE: sacred_error::Origin = sacred_error::Origin::new(SURFACE, qntx_ffi_common::store::now);
 
-/// What Google says under `field` of a refusal. A query's is in a list.
+/// 「[Opus 5.6] What Google says under `field` of a refusal. A query's is in a list.」
 fn said(body: &str, field: &str) -> Option<String> {
     let answer: serde_json::Value = serde_json::from_str(body).ok()?;
     let error = answer.pointer("/error").or(answer.pointer("/0/error"))?;
@@ -91,8 +91,8 @@ fn said(body: &str, field: &str) -> Option<String> {
 }
 
 impl FirestoreError {
-    /// Google's name for why it refused, such as `RESOURCE_EXHAUSTED` once the
-    /// day's free amount is spent.
+    /// 「[Opus 5.6] Google's name for why it refused, such as `RESOURCE_EXHAUSTED` once the」
+    /// 「[Opus 5.6] day's free amount is spent.」
     pub fn status(&self) -> Option<String> {
         match self {
             FirestoreError::Refused { body, .. } => said(body, "status"),
@@ -168,7 +168,7 @@ impl FirestoreError {
         }
     }
 
-    /// The other side's own words, kept apart from the title.
+    /// 「[Opus 5.6] The other side's own words, kept apart from the title.」
     fn why(&self) -> String {
         match self {
             FirestoreError::Unreached { source, .. } => source.to_string(),
@@ -231,8 +231,8 @@ impl FirestoreError {
         }
     }
 
-    /// The one typed value this crosses every layer as. `ffi_call` names the
-    /// C function it left through, and is None inside the crate.
+    /// 「[Opus 5.6] The one typed value this crosses every layer as. `ffi_call` names the」
+    /// 「[Opus 5.6] C function it left through, and is None inside the crate.」
     pub fn sacred(self, ffi_call: Option<&str>) -> sacred_error::Error {
         let mut what = sacred_error::What::new(
             sacred_error::Severity::Error,
@@ -252,9 +252,9 @@ impl FirestoreError {
         HERE.make(what)
     }
 
-    /// The sacred value as the bytes that cross the FFI. An error that does
-    /// not serialize crosses as a JSON string saying so, with its title, which
-    /// the Go side keeps whole as unshaped.
+    /// 「[Opus 5.6] The sacred value as the bytes that cross the FFI. An error that does」
+    /// 「[Opus 5.6] not serialize crosses as a JSON string saying so, with its title, which」
+    /// 「[Opus 5.6] the Go side keeps whole as unshaped.」
     pub fn sacred_json(self, ffi_call: Option<&str>) -> String {
         let sacred = self.sacred(ffi_call);
         match serde_json::to_string(&sacred) {
