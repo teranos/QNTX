@@ -226,8 +226,8 @@ type parquetHandles struct {
 	// 「[Opus 5.6] the subscription as. proves is how the node says who it is, guarded by mu.」
 	azure  config.UsageAzureConfig
 	proves entra.Proves
-	// google lets the node in at Google, for a firestore record. The server
-	// says how, once there is one.
+	// 「[Opus 5.6] google lets the node in at Google, for a firestore record. The server」
+	// 「[Opus 5.6] says how, once there is one.」
 	google func(context.Context) (string, error)
 	// dbPath is the operational db; each namespace's landing file sits beside it.
 	dbPath string
@@ -583,7 +583,7 @@ func (h *parquetHandles) OpenNamespace(name string, kept storage.NamespaceRecord
 	return nil, errors.Newf("%s names a record of kind %q, which this node does not know", name, kept.Kind)
 }
 
-// SetGoogle takes how the node is let in at Google.
+// 「[Opus 5.6] SetGoogle takes how the node is let in at Google.」
 func (h *parquetHandles) SetGoogle(token func(context.Context) (string, error)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
