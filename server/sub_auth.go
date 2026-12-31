@@ -396,9 +396,6 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	if s.nodeDID != nil {
 		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
 	}
-	if len(s.deps.cfg.Nodes.Peers) > 0 {
-		go s.hearPeerNames(authHandler)
-	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {
 		return err
@@ -419,9 +416,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	s.askPeers = authHandler.AskPeers
 	// "lease based node presence ?"
 	// 「[Opus 5.5] This node holds its presence in etcd, and a peer holding none is not asked.」
+	var presenceAsked <-chan struct{}
 	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
-		s.keepPresent(keeper)
 		authHandler.Present = s.peerPresent
+		presenceAsked = s.keepPresent(keeper)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames(authHandler, presenceAsked)
 	}
 	if err := s.standInCluster(s.deps.cfg, authHandler.SignsForItsPeople); err != nil {
 		return err
