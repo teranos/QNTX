@@ -133,7 +133,7 @@
         ]);
         craneWasm = (crane.mkLib pkgs).overrideToolchain rustWasmToolchain;
 
-        # The FFI libraries in one build: the dependencies they share
+        # 「[Opus 5.6] The FFI libraries in one build: the dependencies they share」
         # are compiled once, with their features unified once, and the
         # artifacts carry over from one Cargo.lock to the next crate change.
         ffiArgs = {
@@ -342,7 +342,7 @@
           # 「[Opus 5.5] libacp: an ACP harness runs through libACP (internal/acp).」
           # rustetcd: the etcd window and the collected keys (ats-etcd + etcdcgo),
           # each off until am.toml names an [etcd] endpoint.
-          # rustfirestore: a namespace kept in Firestore (ats-firestore + firestorecgo).
+          # 「[Opus 5.6] rustfirestore: a namespace kept in Firestore (ats-firestore + firestorecgo).」
           tags = [ "rustsqlite" "qntxwasm" "rustduckdb" "rustpostgres" "rustazuresql" "libacp" "rustetcd" "rustfirestore" ];
 
           ldflags = [
@@ -512,9 +512,9 @@
           # 「[Opus 5.5] The etcd ats-etcd is tested against, server/parity/etcd_<version>_<rev>.」
           etcd = pkgs.etcd;
 
-          # Google's own Firestore emulator, which ats-firestore is tested against,
-          # with the Java it runs on. Google's script around the jar leaves the Java
-          # running when it is stopped itself, so the jar is started here.
+          # 「[Opus 5.6] Google's own Firestore emulator, which ats-firestore is tested against,」
+          # 「[Opus 5.6] with the Java it runs on. Google's script around the jar leaves the Java」
+          # 「[Opus 5.6] running when it is stopped itself, so the jar is started here.」
           firestore-emulator = pkgs.writeShellScriptBin "firestore-emulator" ''
             exec ${pkgs.jre_headless}/bin/java -Duser.language=en \
               -cp ${pkgs.google-cloud-sdk.components.cloud-firestore-emulator}/google-cloud-sdk/platform/cloud-firestore-emulator/cloud-firestore-emulator.jar \
