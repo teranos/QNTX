@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// What a key gives of itself holds until it takes it back. The same claim by a
-// key nobody gave it, or passed on by one who was given it, is not given by it.
+// 「[Opus 5.6] What a key gives of itself holds until it takes it back. The same claim by a」
+// 「[Opus 5.6] key nobody gave it, or passed on by one who was given it, is not given by it.」
 func TestAKeyGivesOfItselfAndTakesItBack(t *testing.T) {
 	_, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
