@@ -1,8 +1,8 @@
-//! An attestation as a Firestore document, and back.
+//! 「[Opus 5.6] An attestation as a Firestore document, and back.」
 //!
-//! The document carries `timestamp`, which Firestore indexes, and
-//! `attestation`, everything the attestation says, which it does not
-//! (`FirestoreStore::open`).
+//! 「[Opus 5.6] The document carries `timestamp`, which Firestore indexes, and」
+//! 「[Opus 5.6] `attestation`, everything the attestation says, which it does not」
+//! 「[Opus 5.6] (`FirestoreStore::open`).」
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -13,28 +13,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{FirestoreError, Result};
 
-/// The most attributes a document carries itself, in bytes of their JSON. A
-/// document is at most 1 MiB, and what `Attestation::writable` lets the names
-/// come to, 100 of 1000 bytes in each of four fields, has to fit beside them.
+/// 「[Opus 5.6] The most attributes a document carries itself, in bytes of their JSON. A」
+/// 「[Opus 5.6] document is at most 1 MiB, and what `Attestation::writable` lets the names」
+/// 「[Opus 5.6] come to, 100 of 1000 bytes in each of four fields, has to fit beside them.」
 pub const WHOLE: usize = 600_000;
 
-/// The most one piece carries of attributes past `WHOLE`.
+/// 「[Opus 5.6] The most one piece carries of attributes past `WHOLE`.」
 const PIECE: usize = 1_000_000;
 
-/// A value as Firestore's REST API writes one.
+/// 「[Opus 5.6] A value as Firestore's REST API writes one.」
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Value {
     StringValue(String),
-    /// An int64, which their JSON writes as a string.
+    /// 「[Opus 5.6] An int64, which their JSON writes as a string.」
     IntegerValue(String),
     BytesValue(String),
     ArrayValue(List),
     MapValue(Fields),
 }
 
-/// An empty list comes back without its `values`, and an empty map without its
-/// `fields`.
+/// 「[Opus 5.6] An empty list comes back without its `values`, and an empty map without its」
+/// 「[Opus 5.6] `fields`.」
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct List {
     #[serde(default)]
@@ -53,7 +53,7 @@ impl Fields {
     }
 }
 
-/// A document as Firestore answers one.
+/// 「[Opus 5.6] A document as Firestore answers one.」
 #[derive(Debug, Deserialize)]
 pub struct Document {
     pub name: String,
@@ -61,24 +61,24 @@ pub struct Document {
     said: Fields,
 }
 
-/// Where the JSON of an attestation's attributes goes: in its own document, or
-/// in pieces under it.
+/// 「[Opus 5.6] Where the JSON of an attestation's attributes goes: in its own document, or」
+/// 「[Opus 5.6] in pieces under it.」
 #[derive(Debug, PartialEq)]
 pub enum Attributes<'a> {
     Here(&'a str),
     Pieces(Vec<&'a str>),
 }
 
-/// An id as the name of a document. Firestore takes no `/` in one, and keeps
-/// `.`, `..` and `__x__` for itself, so what is not a letter, a digit or `-` is
-/// percent-encoded. The id itself is read from the document.
+/// 「[Opus 5.6] An id as the name of a document. Firestore takes no `/` in one, and keeps」
+/// 「[Opus 5.6] `.`, `..` and `__x__` for itself, so what is not a letter, a digit or `-` is」
+/// 「[Opus 5.6] percent-encoded. The id itself is read from the document.」
 pub fn named(id: &str) -> String {
     const PLAIN: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-');
     utf8_percent_encode(id, PLAIN).to_string()
 }
 
-/// Attributes as their attestation's document carries them, cut when it has no
-/// room for them.
+/// 「[Opus 5.6] Attributes as their attestation's document carries them, cut when it has no」
+/// 「[Opus 5.6] room for them.」
 pub fn cut(attributes: &str) -> Attributes<'_> {
     if attributes.len() <= WHOLE {
         return Attributes::Here(attributes);
@@ -86,7 +86,7 @@ pub fn cut(attributes: &str) -> Attributes<'_> {
     let mut pieces = Vec::new();
     let mut rest = attributes;
     while !rest.is_empty() {
-        // A character is at most four bytes, so one ends within four of PIECE.
+        // 「[Opus 5.6] A character is at most four bytes, so one ends within four of PIECE.」
         let split = (0..4).find_map(|back| rest.split_at_checked(PIECE.saturating_sub(back)));
         let (piece, left) = split.unwrap_or((rest, ""));
         pieces.push(piece);
@@ -109,7 +109,7 @@ fn texts(all: &[String]) -> Value {
     })
 }
 
-/// The fields of an attestation's document.
+/// 「[Opus 5.6] The fields of an attestation's document.」
 pub fn fields(a: &Attestation, attributes: &Attributes) -> Fields {
     let mut said = BTreeMap::from([
         ("id".to_string(), text(&a.id)),
@@ -145,7 +145,7 @@ pub fn fields(a: &Attestation, attributes: &Attributes) -> Fields {
     }
 }
 
-/// The fields of one piece.
+/// 「[Opus 5.6] The fields of one piece.」
 pub fn piece(json: &str) -> Fields {
     Fields {
         fields: BTreeMap::from([("text".to_string(), text(json))]),
@@ -160,7 +160,7 @@ impl Document {
         }
     }
 
-    /// What the attestation says under `field`.
+    /// 「[Opus 5.6] What the attestation says under `field`.」
     fn says(&self, field: &'static str) -> Result<&Value> {
         self.may_say(field).ok_or_else(|| self.lacks(field))
     }
@@ -216,7 +216,7 @@ impl Document {
         self.whole("timestamp", self.said.fields.get("timestamp"))
     }
 
-    /// How many pieces its attributes are in, 0 for one carrying them itself.
+    /// 「[Opus 5.6] How many pieces its attributes are in, 0 for one carrying them itself.」
     pub fn pieces(&self) -> Result<usize> {
         match self.may_say("pieces") {
             None => Ok(0),
@@ -224,7 +224,7 @@ impl Document {
         }
     }
 
-    /// What a piece carries.
+    /// 「[Opus 5.6] What a piece carries.」
     pub fn piece(&self) -> Result<&str> {
         match self.said.fields.get("text") {
             Some(Value::StringValue(s)) => Ok(s),
@@ -232,12 +232,12 @@ impl Document {
         }
     }
 
-    /// The JSON of the attributes the document carries itself.
+    /// 「[Opus 5.6] The JSON of the attributes the document carries itself.」
     pub fn attributes(&self) -> Result<String> {
         self.text("attributes")
     }
 
-    /// The attestation the document is, with the attributes this JSON says.
+    /// 「[Opus 5.6] The attestation the document is, with the attributes this JSON says.」
     pub fn attestation(&self, attributes: &str) -> Result<Attestation> {
         let attributes = serde_json::from_str::<HashMap<String, serde_json::Value>>(attributes)
             .map_err(FirestoreError::Serde)?;
@@ -302,7 +302,7 @@ mod tests {
         let past = "x".repeat(WHOLE + 1);
         assert_eq!(cut(&past), Attributes::Pieces(vec![past.as_str()]));
 
-        // Three bytes each, so PIECE falls inside one.
+        // 「[Opus 5.6] Three bytes each, so PIECE falls inside one.」
         let long = "€".repeat(1_000_000);
         let Attributes::Pieces(pieces) = cut(&long) else {
             panic!("three million bytes were not cut");
