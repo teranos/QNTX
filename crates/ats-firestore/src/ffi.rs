@@ -1,9 +1,9 @@
-//! C-compatible FFI for the Firestore attestation store.
+//! 「[Opus 5.6] C-compatible FFI for the Firestore attestation store.」
 //!
-//! Same result types and ownership rules as `ats-duckdb/src/ffi.rs`: the
-//! store is allocated on the Rust heap and freed with `firestore_storage_free`;
-//! strings in result structs belong to the caller and are freed with the
-//! matching `*_result_free`.
+//! 「[Opus 5.6] Same result types and ownership rules as `ats-duckdb/src/ffi.rs`: the」
+//! 「[Opus 5.6] store is allocated on the Rust heap and freed with `firestore_storage_free`;」
+//! 「[Opus 5.6] strings in result structs belong to the caller and are freed with the」
+//! 「[Opus 5.6] matching `*_result_free`.」
 
 use std::os::raw::c_char;
 use std::ptr;
@@ -17,7 +17,7 @@ use crate::{FirestoreStore, QueryFilter, Read};
 
 const MAX_ID_LENGTH: usize = 256;
 const MAX_JSON_LENGTH: usize = 1_000_000;
-/// The largest batch `firestore_storage_write_batch` takes.
+/// 「[Opus 5.6] The largest batch `firestore_storage_write_batch` takes.」
 const MAX_BATCH_JSON_LENGTH: usize = 256_000_000;
 
 #[repr(C)]
@@ -33,14 +33,14 @@ pub struct AttestationResultC {
     pub attestation_json: *mut c_char,
 }
 
-/// A page as it crosses.
+/// 「[Opus 5.6] A page as it crosses.」
 #[derive(serde::Serialize)]
 struct Part {
     attestations: Vec<qntx_proto::Attestation>,
     next: Option<Read>,
 }
 
-/// An opened store, or why it did not open.
+/// 「[Opus 5.6] An opened store, or why it did not open.」
 #[repr(C)]
 pub struct OpenResultC {
     pub success: bool,
@@ -48,7 +48,7 @@ pub struct OpenResultC {
     pub store: *mut FirestoreStore,
 }
 
-/// Whether an attestation is held, and for a get, the attestation.
+/// 「[Opus 5.6] Whether an attestation is held, and for a get, the attestation.」
 #[repr(C)]
 pub struct FoundResultC {
     pub success: bool,
@@ -142,8 +142,8 @@ fn counted(count: usize) -> CountResultC {
     }
 }
 
-/// What an error is when it leaves through the FFI: the sacred shape, as the
-/// bytes of its JSON, naming the call it left through.
+/// 「[Opus 5.6] What an error is when it leaves through the FFI: the sacred shape, as the」
+/// 「[Opus 5.6] bytes of its JSON, naming the call it left through.」
 trait Crosses {
     fn crosses(self, call: &str) -> String;
 }
@@ -160,8 +160,8 @@ impl Crosses for serde_json::Error {
     }
 }
 
-/// A `Backend` already carries the sacred shape as its string; the trait's
-/// own variants are built into one.
+/// 「[Opus 5.6] A `Backend` already carries the sacred shape as its string; the trait's」
+/// 「[Opus 5.6] own variants are built into one.」
 impl Crosses for StoreError {
     fn crosses(self, call: &str) -> String {
         if let StoreError::Backend(json) = &self {
@@ -173,8 +173,8 @@ impl Crosses for StoreError {
     }
 }
 
-/// A C string argument as a `&str`, or the typed refusal naming which
-/// argument of which call was not one.
+/// 「[Opus 5.6] A C string argument as a `&str`, or the typed refusal naming which」
+/// 「[Opus 5.6] argument of which call was not one.」
 unsafe fn argument<'a>(
     call: &'static str,
     name: &'static str,
@@ -187,9 +187,9 @@ unsafe fn argument<'a>(
     })
 }
 
-/// The namespace's attestations in the default database of `project`, asked of
-/// Firestore at `at` and let in by `token`. The store, or why it did not open;
-/// the result is freed with `firestore_open_result_free`, which leaves the store.
+/// 「[Opus 5.6] The namespace's attestations in the default database of `project`, asked of」
+/// 「[Opus 5.6] Firestore at `at` and let in by `token`. The store, or why it did not open;」
+/// 「[Opus 5.6] the result is freed with `firestore_open_result_free`, which leaves the store.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_new(
@@ -219,7 +219,7 @@ pub extern "C" fn firestore_storage_new(
     })
 }
 
-/// Takes the token the calls after this are let in by.
+/// 「[Opus 5.6] Takes the token the calls after this are let in by.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_let_in(
@@ -280,7 +280,7 @@ pub extern "C" fn firestore_storage_put(
     })
 }
 
-/// Whether an attestation is held under `id`, and when it is, the attestation.
+/// 「[Opus 5.6] Whether an attestation is held under `id`, and when it is, the attestation.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_get(
@@ -322,7 +322,7 @@ pub extern "C" fn firestore_storage_get(
     })
 }
 
-/// Whether an attestation is held under `id`.
+/// 「[Opus 5.6] Whether an attestation is held under `id`.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_exists(
@@ -364,9 +364,9 @@ pub extern "C" fn firestore_storage_count(store: *const FirestoreStore) -> Count
     })
 }
 
-/// Part of the attestations matching a JSON filter, newest first, as
-/// `{"attestations": [...], "next": ...}`. `next` is null on the last page, and
-/// otherwise the filter's `after` for the page that follows.
+/// 「[Opus 5.6] Part of the attestations matching a JSON filter, newest first, as」
+/// 「[Opus 5.6] `{"attestations": [...], "next": ...}`. `next` is null on the last page, and」
+/// 「[Opus 5.6] otherwise the filter's `after` for the page that follows.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_query(
@@ -408,8 +408,8 @@ pub extern "C" fn firestore_storage_query(
     })
 }
 
-/// Write a JSON array of attestations the landing file sent. The count is the
-/// rows of the batch the record now holds.
+/// 「[Opus 5.6] Write a JSON array of attestations the landing file sent. The count is the」
+/// 「[Opus 5.6] rows of the batch the record now holds.」
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn firestore_storage_write_batch(
