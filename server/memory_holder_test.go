@@ -28,8 +28,8 @@ import (
 type listsVaults struct {
 	linkedForTest
 	name, path string
-	// setup is what still stands between the vault and its copy; more is every
-	// other vault it keeps, by name.
+	// 「[Opus 5.6] setup is what still stands between the vault and its copy; more is every」
+	// 「[Opus 5.6] other vault it keeps, by name.」
 	setup string
 	more  []string
 }
@@ -72,18 +72,18 @@ type clusterNode struct {
 	asked    []string
 	stop     func()
 	primary  bool
-	// linked is the subsystem linked at it; nil is none.
+	// 「[Opus 5.6] linked is the subsystem linked at it; nil is none.」
 	linked subsystem.Subsystem
 }
 
-// oneAnswers is held while a clusterNode answers: subsystems are the process's,
-// and every node of a cluster is in this one. The primary links none.
+// 「[Opus 5.6] oneAnswers is held while a clusterNode answers: subsystems are the process's,」
+// 「[Opus 5.6] and every node of a cluster is in this one. The primary links none.」
 var oneAnswers sync.Mutex
 
 func newClusterNode(t *testing.T, seed byte) *clusterNode { return newLinkedNode(t, seed, nil) }
 
-// newLinkedNode is a clusterNode with linked at it from its start, so the node
-// answers where that says it does.
+// 「[Opus 5.6] newLinkedNode is a clusterNode with linked at it from its start, so the node」
+// 「[Opus 5.6] answers where that says it does.」
 func newLinkedNode(t *testing.T, seed byte, linked subsystem.Subsystem) *clusterNode {
 	t.Helper()
 	if linked != nil {
@@ -99,12 +99,12 @@ func newLinkedNode(t *testing.T, seed byte, linked subsystem.Subsystem) *cluster
 	srv.nodeDID = &nodedid.Handler{DID: node.did, PublicKey: public, PrivateKey: key}
 	srv.authHandler.SetNodeKey(key)
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A peer asks its primary for its key while it answers.
+		// 「[Opus 5.6] A peer asks its primary for its key while it answers.」
 		if !node.primary {
 			oneAnswers.Lock()
 			defer oneAnswers.Unlock()
 		}
-		// A card is read by whoever comes by. What is asked of the node is not that.
+		// 「[Opus 5.6] A card is read by whoever comes by. What is asked of the node is not that.」
 		if r.URL.Path != agentCardPath {
 			node.asked = append(node.asked, r.Method+" "+r.URL.Path)
 		}
@@ -150,9 +150,9 @@ func keepingVault(t *testing.T, node *clusterNode, name string) string {
 
 // "make K announce itself"
 //
-// Nobody says where memory is kept. The node that keeps a vault says so on its
-// card, and each memory asked of another node is listed, read, written and
-// forgotten there.
+// 「[Opus 5.6] Nobody says where memory is kept. The node that keeps a vault says so on its」
+// 「[Opus 5.6] card, and each memory asked of another node is listed, read, written and」
+// 「[Opus 5.6] forgotten there.」
 func TestMemoryIsAnsweredByTheNodeThatKeepsIt(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	vault := keepingVault(t, peers["Harbour"], "abcd")
@@ -219,8 +219,8 @@ func TestTheNodeThatKeepsMemoryAdmitsOnlyWhomItsPrimaryCarries(t *testing.T) {
 	assert.Equal(t, []string{"GET /api/memory"}, peers["Harbour"].asked, "its gate was not asked")
 }
 
-// A place somebody chose is where memory is kept from then on: it is said of
-// the vault, and the node that keeps it is found by its card.
+// 「[Opus 5.6] A place somebody chose is where memory is kept from then on: it is said of」
+// 「[Opus 5.6] the vault, and the node that keeps it is found by its card.」
 func TestMemoryIsKeptAtThePlaceSaid(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	keepingVault(t, peers["Harbour"], "abcd")
@@ -239,8 +239,8 @@ func TestMemoryIsKeptAtThePlaceSaid(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), "Harbour: ", "which node was asked is not said")
 }
 
-// Of two vaults none is picked, so the node says it keeps no memory until
-// somebody says which, at the node people log in at.
+// 「[Opus 5.6] Of two vaults none is picked, so the node says it keeps no memory until」
+// 「[Opus 5.6] somebody says which, at the node people log in at.」
 func TestMemoryOfANodeWithTwoVaultsIsKeptInTheOneSaid(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	peers["Harbour"].linked = &listsVaults{name: "abcd", path: t.TempDir(), more: []string{"efgh"}}
@@ -256,7 +256,7 @@ func TestMemoryOfANodeWithTwoVaultsIsKeptInTheOneSaid(t *testing.T) {
 	assert.Equal(t, "efgh", got.(*protocol.MemoryStores).GetVault())
 }
 
-// Two nodes that say they keep memory are both named, and neither is asked.
+// 「[Opus 5.6] Two nodes that say they keep memory are both named, and neither is asked.」
 func TestMemoryKeptByTwoIsRefused(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	keepingVault(t, peers["Barn"], "abcd")
@@ -269,8 +269,8 @@ func TestMemoryKeptByTwoIsRefused(t *testing.T) {
 	assert.Empty(t, peers["Harbour"].asked)
 }
 
-// A cluster no node of which keeps memory says so, and names each node it did
-// not hear: that one may keep it. A vault whose copy is not there keeps none.
+// 「[Opus 5.6] A cluster no node of which keeps memory says so, and names each node it did」
+// 「[Opus 5.6] not hear: that one may keep it. A vault whose copy is not there keeps none.」
 func TestMemoryKeptNowhereInTheClusterIsSaid(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	peers["Harbour"].linked = &listsVaults{name: "abcd", setup: "the copy is not on the box"}
@@ -288,8 +288,8 @@ func TestMemoryKeptNowhereInTheClusterIsSaid(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), "not heard: Mill (")
 }
 
-// The node that keeps memory may start after the one people log in at: its card
-// is heard when somebody asks, and not only when the cards are read next.
+// 「[Opus 5.6] The node that keeps memory may start after the one people log in at: its card」
+// 「[Opus 5.6] is heard when somebody asks, and not only when the cards are read next.」
 func TestANodeThatBeginsToKeepMemoryIsHeardWhenAsked(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	primary.hearCards(t.Context(), primary.authHandler)
@@ -302,8 +302,8 @@ func TestANodeThatBeginsToKeepMemoryIsHeardWhenAsked(t *testing.T) {
 	require.Nil(t, refused, refused.GetSays())
 }
 
-// What a node said it keeps stands while it does not answer: memory is refused
-// as not answered there, and not as kept nowhere.
+// 「[Opus 5.6] What a node said it keeps stands while it does not answer: memory is refused」
+// 「[Opus 5.6] as not answered there, and not as kept nowhere.」
 func TestANodeThatIsAwayStillKeepsMemory(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	keepingVault(t, peers["Harbour"], "abcd")
@@ -315,8 +315,8 @@ func TestANodeThatIsAwayStillKeepsMemory(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), "Harbour was asked about memory and did not answer")
 }
 
-// What was carried to a node is answered there: a node that hears another say
-// it keeps memory does not send on what its primary sent it.
+// 「[Opus 5.6] What was carried to a node is answered there: a node that hears another say」
+// 「[Opus 5.6] it keeps memory does not send on what its primary sent it.」
 func TestAMemoryAskedOfTheNodeThatKeepsItIsNotSentOn(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	harbour := peers["Harbour"]
@@ -334,8 +334,8 @@ func TestAMemoryAskedOfTheNodeThatKeepsItIsNotSentOn(t *testing.T) {
 
 // "transcripts are also like same story, same idea"
 //
-// Notes and transcripts are found by the card too: am.toml names no node that
-// serves the ground namespace here.
+// 「[Opus 5.6] Notes and transcripts are found by the card too: am.toml names no node that」
+// 「[Opus 5.6] serves the ground namespace here.」
 func TestNotesAndTranscriptsAreFoundByTheCardOfTheNodeThatKeepsThem(t *testing.T) {
 	primary, _ := clusterOf(t)
 	sessions := &keepsSessions{}
