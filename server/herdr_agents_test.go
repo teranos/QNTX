@@ -16,8 +16,8 @@ import (
 
 // "Phases 6 is really like the North Star here"
 //
-// Every agent on every node in one answer: K is asked what it says of itself,
-// as the person asking, and what it said stands beside this node's own.
+// 「[Opus 5.5] Every agent on every node in one answer: K is asked what it says of itself,」
+// 「[Opus 5.5] as the person asking, and what it said stands beside this node's own.」
 func TestTheAgentsOfEveryNodeAreOneAnswer(t *testing.T) {
 	ask, asked := vaultsNode(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"node":"k.example","heard":true,"cores":[{"core":"agents","heard":true}],` +
@@ -50,8 +50,8 @@ func TestTheAgentsOfEveryNodeAreOneAnswer(t *testing.T) {
 	assert.Equal(t, url.Values{}, (*asked)[0].Query())
 }
 
-// A peer that does not answer is said, with what it answered, and is never a
-// node with no agents.
+// 「[Opus 5.5] A peer that does not answer is said, with what it answered, and is never a」
+// 「[Opus 5.5] node with no agents.」
 func TestAPeerNotHeardIsSaidWithWhy(t *testing.T) {
 	ask, _ := vaultsNode(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "404 page not found", http.StatusNotFound)
@@ -95,8 +95,8 @@ func TestWhyAPeerWasNotHeard(t *testing.T) {
 	assert.Contains(t, unread.Unheard, "what it answered did not read")
 }
 
-// A terminal says whose it is by its agent's home, wherever the node keeps
-// agents: in root's home, or in the agents' core's.
+// 「[Opus 5.5] A terminal says whose it is by its agent's home, wherever the node keeps」
+// 「[Opus 5.5] agents: in root's home, or in the agents' core's.」
 func TestATerminalSaysWhoseAgentItIs(t *testing.T) {
 	for _, homes := range []agentHomes{
 		{node: "/root/.qntx/agents/root", elements: "/root/.qntx/agents/root/elements", namespaces: "/root/.qntx/agents"},
@@ -111,8 +111,8 @@ func TestATerminalSaysWhoseAgentItIs(t *testing.T) {
 	}
 }
 
-// Only a terminal the node started for an agent is an agent's session, and
-// one that waits on a person says what for.
+// 「[Opus 5.5] Only a terminal the node started for an agent is an agent's session, and」
+// 「[Opus 5.5] one that waits on a person says what for.」
 func TestOnlyAnAgentsSessionIsListed(t *testing.T) {
 	homes := agentHomes{node: "/root/.qntx/agents/root", namespaces: "/var/lib/qntx-agents/agents"}
 	agents := agentsIn([]herdr.Terminal{
