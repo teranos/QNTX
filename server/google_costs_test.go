@@ -42,11 +42,14 @@ type standInBilling struct {
 	order []string
 	// linked is each project's billing account, as the node linked it.
 	linked map[string]string
+	// 「[Opus 5.6] billed is every project billed to the account, and perDollar what a dollar is billed at.」
+	billed    []string
+	perDollar float64
 }
 
 func billingStandingIn(t *testing.T, s *QNTXServer, account string, budgets ...string) *standInBilling {
 	t.Helper()
-	b := &standInBilling{account: account, budgets: budgets, patched: map[string]string{}, roles: map[string][]string{}, made: map[string]map[string]any{}, linked: map[string]string{}}
+	b := &standInBilling{account: account, budgets: budgets, patched: map[string]string{}, roles: map[string][]string{}, made: map[string]map[string]any{}, linked: map[string]string{}, perDollar: 0.5}
 	served := httptest.NewServer(http.HandlerFunc(b.answer))
 	t.Cleanup(served.Close)
 	billing, budgeting, pubsub, usage := googleBilling, googleBudgets, googlePubSub, googleServiceUsage
@@ -78,6 +81,14 @@ func (b *standInBilling) answer(w http.ResponseWriter, r *http.Request) {
 			listed = append(listed, map[string]any{"name": name, "displayName": "the " + name, "open": !slices.Contains(b.closed, name)})
 		}
 		write(map[string]any{"billingAccounts": listed})
+	case path == "/v1/"+b.account+"/projects" && r.Method == http.MethodGet:
+		listed := []map[string]any{{"projectId": "closed-1", "billingEnabled": false}}
+		for _, id := range b.billed {
+			listed = append(listed, map[string]any{"projectId": id, "billingEnabled": true})
+		}
+		write(map[string]any{"projectBillingInfo": listed})
+	case path == "/v1/"+googlePricedService+"/skus" && r.URL.Query().Get("currencyCode") == "EUR":
+		write(map[string]any{"skus": []map[string]any{{"pricingInfo": []map[string]any{{"currencyConversionRate": b.perDollar}}}}})
 	case path == "/v1/"+b.account && r.Method == http.MethodGet:
 		write(map[string]any{"name": b.account, "displayName": "the account"})
 	case path == "/v1/projects/the-project/billingInfo" && r.Method == http.MethodPut:

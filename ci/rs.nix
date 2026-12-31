@@ -51,6 +51,7 @@ in
         "crates/ats-sqlite/Cargo.toml"
         "crates/ats-duckdb/Cargo.toml"
         "crates/ats-postgres/Cargo.toml"
+        "crates/ats-azuresql/Cargo.toml"
         "crates/ats-etcd/Cargo.toml"
         "crates/ats-wasm/Cargo.toml"
         "ats/storage/duckdbcgo/**"
@@ -64,6 +65,11 @@ in
         "internal/db/postgres/migrations/**"
         "cmd/parity/**"
         "scripts/with-postgres.sh"
+        "ats/storage/azuresqlcgo/**"
+        "cmd/qntx/commands/namespace_azuresql*.go"
+        "cmd/qntx/commands/pausing_record.go"
+        "internal/db/azuresql/migrations/**"
+        "scripts/with-sqlserver.sh"
         "scripts/with-etcd.sh"
         "scripts/with-etcd.test.sh"
         "ats/storage/etcdcgo/**"
@@ -116,7 +122,7 @@ in
         # 「[Opus 5.5] ats-etcd tests need an etcd and run in the job that has the pinned one.」
         {
           name = "Test Rust libraries";
-          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-etcd --exclude qntx-reduce-plugin";
+          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude qntx-reduce-plugin";
         }
 
         {
@@ -173,13 +179,13 @@ in
           '';
         }
 
-        # The one Rust test that runs here: the crate's other tests run through the
-        # Makefile's test-parquet, but this is what holds DuckDB to
-        # AttestationStore's contract (ats::storage::conformance), and without a
-        # step of its own nothing in CI would run it.
+        # 「[Opus 5.6] The tests beside the crate's code, as the Makefile's test-parquet runs」
+        # 「[Opus 5.6] them, and what holds DuckDB to AttestationStore's contract」
+        # 「[Opus 5.6] (ats::storage::conformance). Without a step of their own nothing in CI」
+        # 「[Opus 5.6] would run either.」
         {
-          name = "Test ats-duckdb against AttestationStore's contract";
-          run = "nix develop --command cargo test --package ats-duckdb --test conformance";
+          name = "Test ats-duckdb, and against AttestationStore's contract";
+          run = "nix develop --command cargo test --package ats-duckdb --lib --test conformance";
         }
 
         {
@@ -242,6 +248,42 @@ in
           name = "Test the Go side and make parity";
           run = ''
             scripts/with-postgres.sh result-postgres/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustpostgres -v -timeout 5m ./ats/storage/postgrescgo/... ./cmd/qntx/commands/ ./cmd/parity/'
+          '';
+        }
+      ];
+    };
+
+    # 「[Opus 5.6] Azure SQL backend, against a SQL Server in a container of its own that」
+    # 「[Opus 5.6] scripts/with-sqlserver.sh starts.」
+    ats-azuresql = {
+      name = "Azure SQL Backend";
+      runs-on = "ubuntu-latest";
+
+      steps = [
+        checkout
+
+        installNix
+
+        cachix
+
+        {
+          name = "Build FFI static libs via Nix and stage them for CGO";
+          run = ''
+            nix build .#ats-ffi --print-build-logs --out-link result-ffi
+            mkdir -p target/release
+            cp result-ffi/lib/libats_* target/release/
+          '';
+        }
+
+        {
+          name = "Test ats-azuresql";
+          run = "scripts/with-sqlserver.sh nix develop --command cargo test --package ats-azuresql";
+        }
+
+        {
+          name = "Test the Go side";
+          run = ''
+            scripts/with-sqlserver.sh nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustazuresql -v -timeout 10m ./ats/storage/azuresqlcgo/... && go test -tags rustduckdb,rustazuresql -v -timeout 10m -run "AzureSQL" ./cmd/qntx/commands/'
           '';
         }
       ];

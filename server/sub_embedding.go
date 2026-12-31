@@ -11,11 +11,14 @@ func (embeddingSubsystem) Name() string { return "embedding" }
 func (embeddingSubsystem) Init(s *QNTXServer) error {
 	// The vectors are the served namespace's from boot; only the service that
 	// makes them waits for an embedding_provider plugin.
-	s.embeddingStore = s.held.ServedUniverse().Embeddings()
+	served := s.held.ServedUniverse()
+	s.embeddingStore = served.Embeddings()
 	// Its vectors are kept and found by vector search, a service a plugin
-	// provides; the rows stay in the store.
-	s.vectorIndex = &routedIndex{s: s}
-	s.embeddingStore.SetIndex(s.vectorIndex)
+	// 「[Fable 5.2] provides, in an index named for the namespace; the rows stay in the store.」
+	if err := s.rememberIn(served); err != nil {
+		return err
+	}
+	s.vectorIndex = s.memoryIn(served.Name()).index
 	s.SetupEmbeddingService()
 
 	// Use the primary rustsqlite connection for reads — the Rust driver
@@ -29,6 +32,7 @@ func (embeddingSubsystem) Init(s *QNTXServer) error {
 		Logger:      s.logger,
 		CallReduce:  s.callReducePlugin,
 		Invalidator: s.embeddingClusterInvalidator,
+		In:          s.embeddingsFor,
 	}
 	s.setupCheckpointSchedule()
 	s.setupWeeklyReport(s.deps.cfg)

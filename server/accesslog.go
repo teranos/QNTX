@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -115,6 +116,9 @@ func RoutineSpan(s sdktrace.ReadOnlySpan) bool {
 				status = kv.Value.AsInt64()
 			}
 		}
+		if method == http.MethodPost && status == http.StatusOK && peerAsks[path] {
+			return !oneInAThousand(s.SpanContext().TraceID())
+		}
 		if status >= http.StatusInternalServerError || (method != http.MethodGet && method != http.MethodHead) {
 			return false
 		}
@@ -146,6 +150,25 @@ func RoutineSpan(s sdktrace.ReadOnlySpan) bool {
 // 「[Opus 5.5] As spans, kept one save each, they were all of what T wrote at rest: 1,954 of its newest」
 // 「[Opus 5.5] 2,000 spans, 4,016 KiB in 30 s (2026-12-22).」
 var polledReads = map[string]bool{"/api/attestations": true}
+
+// "isn't there something more intelligent we can do where we just do like a very low sampling?"
+// "the refusals you want to keep, right? You don't want to lose the refusals."
+// "a generous fixed bar plus alerting on the P95 metric where it drifts"
+//
+// 「[Opus 5.6] peerAsks are what every peer asks its primary by POST each 30 s, for its lines and for」
+// 「[Opus 5.6] the roots (auth.LinesEvery, auth.RootsEvery): 44.7% of the spans Sentry was sent」
+// 「[Opus 5.6] (2026-12-30). One answered 200 within routineWithin is routine, and one in a thousand of」
+// 「[Opus 5.6] those is sent all the same. A refusal, a failure or a slow one is always sent.」
+// 「[Opus 5.6] measure.HTTPTook counts every one, by route and status.」
+var peerAsks = map[string]bool{"/auth/lines/served": true, "/laye/roots": true}
+
+// 「[Opus 5.6] oneInAThousand is OpenTelemetry's own ratio sampler, asked once the span ended. It goes」
+// 「[Opus 5.6] by the trace's id, so every processor says the same of one span.」
+func oneInAThousand(id trace.TraceID) bool {
+	return aThousandth.ShouldSample(sdktrace.SamplingParameters{ParentContext: context.Background(), TraceID: id}).Decision == sdktrace.RecordAndSample
+}
+
+var aThousandth = sdktrace.TraceIDRatioBased(0.001)
 
 // 「[Sonnet 5.5, Opus 5.5] The attributes otelhttp names a server span's request and answer by.」
 const (

@@ -81,7 +81,8 @@ type AgentConfig struct {
 	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
 	//
 	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
-	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none.」
+	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none. As」
+	// 「[Opus 5.6] owner/repo/folder it is the controls/ in that folder.」
 	Controls string `mapstructure:"controls"`
 }
 
@@ -102,8 +103,10 @@ type NodeAgentConfig struct {
 
 	// "the Node Agent system prompt"
 	// "should live with the Node repo"
-	// Instructions is the file of what this node tells its Node Agent, in
-	// every harness. QNTX says what the Node Agent is; the node says the rest.
+	// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+	// 「[Opus 5.5] Instructions is what this node tells its Node Agent, in every harness:」
+	// 「[Opus 5.5] a file, by its absolute path, or else a note in the vault, by its place」
+	// 「[Opus 5.5] in it. QNTX says what the Node Agent is; the node says the rest.」
 	Instructions string `mapstructure:"instructions"`
 
 	// 「[Opus 5.5] Moved is Claude Code as am.toml named it before
@@ -373,9 +376,18 @@ type MailConfig struct {
 
 // 「[Opus 5.6] UsageConfig is whose cost the Usage element says beside Google's, which ROOT connects by a press.」
 type UsageConfig struct {
-	AWS    UsageAWSConfig    `mapstructure:"aws"`
-	Azure  UsageAzureConfig  `mapstructure:"azure"`
-	Google UsageGoogleConfig `mapstructure:"google"`
+	AWS        UsageAWSConfig        `mapstructure:"aws"`
+	Azure      UsageAzureConfig      `mapstructure:"azure"`
+	Google     UsageGoogleConfig     `mapstructure:"google"`
+	Cloudflare UsageCloudflareConfig `mapstructure:"cloudflare"`
+}
+
+// "and i wish Cloudflare has a usage section in QNTX Usage, becaseu this isnt working for me"
+// 「[Opus 5.6] UsageCloudflareConfig is the account at Cloudflare, on its free plan, whose limits Usage shows. The token may」
+// 「[Opus 5.6] Account Analytics: Read, and nothing else. No account named, Cloudflare is not in Usage.」
+type UsageCloudflareConfig struct {
+	Account  string `mapstructure:"account"`
+	TokenRef string `mapstructure:"token"` // ssm:// or env: reference — a literal is rejected
 }
 
 // 「[Opus 5.6] UsageGoogleConfig is each project at Google whose traffic Usage shows. The node's service account may」
@@ -390,6 +402,10 @@ type UsageAWSConfig struct {
 	Account string `mapstructure:"account"` // The 12 digits of the account the budget is in.
 	Budget  string `mapstructure:"budget"`  // The budget's name (e.g. "monthly").
 	Name    string `mapstructure:"name"`    // What Usage calls who is billed. Omit = the account.
+	// 「[Fable 5.2] Bucket is where teranos/aws-cost-monitoring-service writes each day's cost, and Region where that bucket is;」
+	// 「[Fable 5.2] the host's credentials may s3:GetObject and s3:ListBucket on it. Left out, a day and a week are not counted.」
+	Bucket string `mapstructure:"bucket"`
+	Region string `mapstructure:"region"`
 }
 
 // 「[Opus 5.6] UsageAzureConfig is the subscription at Azure and the identity there that trusts this node's issuer, with」
@@ -488,6 +504,16 @@ type ProviderConfig struct {
 	Google OAuthClientConfig `mapstructure:"google"` // Registered at console.cloud.google.com
 	Apple  AppleClientConfig `mapstructure:"apple"`  // Registered at developer.apple.com: a Services ID with Sign in with Apple enabled, and a Sign in with Apple key
 	GitHub GitHubAppConfig   `mapstructure:"github"` // Registered at github.com/settings/apps
+	Azure  AzureClientConfig `mapstructure:"azure"`  // Registered at entra.microsoft.com, under App registrations
+}
+
+// 「[Opus 5.6] AzureClientConfig is an app registration that trusts this node's issuer, and」
+// 「[Opus 5.6] the one tenant whose accounts it signs in. No secret is kept. The tenant is its」
+// 「[Opus 5.6] GUID and never common: that one admits every tenant there is, and whoever runs a」
+// 「[Opus 5.6] tenant says what the accounts in it are called.」
+type AzureClientConfig struct {
+	ClientID string `mapstructure:"client_id"` // The Application (client) ID
+	TenantID string `mapstructure:"tenant_id"` // The Directory (tenant) ID
 }
 
 // GitHubAppConfig is the GitHub App: the OAuth client its ceremony spends, and

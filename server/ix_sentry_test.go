@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	stderrors "errors"
 	"net/http"
@@ -148,4 +149,50 @@ func TestAnErrorSentWholeIsKeptAsItWasMade(t *testing.T) {
 		assert.Equal(t, made.ID(), seen.made.ID(), under)
 		assert.Equal(t, "mycelia did not answer", seen.made.Why(), under)
 	}
+}
+
+// "so everything goes to QNTX, we make nice errors to send to Sentry"
+// 「[Claude] laye's Error goes on to Sentry under laye's environment and release, at laye's line: Sentry」
+// 「[Claude] showed every Error Q handed on as Q's production, at sacred-error's report.go:344.」
+func TestAnErrorHandedOnReachesSentryAsItsSender(t *testing.T) {
+	transport := &sentry.MockTransport{}
+	require.NoError(t, errors.Report(errors.Reporting{DSN: "https://key@sentry.invalid/1", Environment: "production", Release: "qntx@49d40876",
+		Transport: transport, PerDay: 100}))
+	t.Cleanup(func() { sentry.CurrentHub().BindClient(nil) })
+	s := keptServer(t, time.Now)
+	ctx := context.Background()
+
+	made := errors.From("laye").Make(errors.What{Severity: errors.Err, Context: errors.Context{Surface: "n"}, Title: "laye answered 502 Bad Gateway",
+		Why: "POST /n/K/api/attestations", Location: "crates/laye-front/src/lib.rs:2366:39"})
+	whole, err := json.Marshal(made)
+	require.NoError(t, err)
+	r := httptest.NewRequest(http.MethodPost, ixSentryPrefix+"api/1/envelope/", strings.NewReader("{}\n{\"type\":\"event\"}\n"+
+		`{"message":"laye answered 502 Bad Gateway","environment":"laye-front","release":"laye@06f035d","server_name":"q","contexts":{"sacred_error":`+string(whole)+"}}\n"))
+	r.Header.Set("X-Sentry-Auth", "Sentry sentry_version=7, sentry_key=laye")
+	w := httptest.NewRecorder()
+	s.HandleIxSentry(w, r)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	laye := errors.Sender{Environment: "laye-front", Release: "laye@06f035d", ServerName: "q"}
+	taken, _ := s.errorsSeen.take()
+	require.Len(t, taken, 1)
+	for _, seen := range taken {
+		assert.Equal(t, laye, seen.by)
+	}
+	require.NoError(t, writeErrors(ctx, s.nodeDB, taken))
+	s.offerToSentry(ctx, taken, shownBy)
+
+	events := transport.Events()
+	require.Len(t, events, 1)
+	assert.Equal(t, "laye-front", events[0].Environment, "the sender's, not the node's production")
+	assert.Equal(t, "laye@06f035d", events[0].Release)
+	assert.Equal(t, "q", events[0].ServerName)
+	require.Len(t, events[0].Exception, 1)
+	require.NotNil(t, events[0].Exception[0].Stacktrace)
+	assert.Equal(t, "crates/laye-front/src/lib.rs", events[0].Exception[0].Stacktrace.Frames[0].Filename, "laye's line, not report.go")
+
+	// 「[Claude] What is sent later from errors_kept, the refusal's ask and +10, is told the same.」
+	var asked errors.Sender
+	s.askSentry(ctx, func(_ errors.Error, by errors.Sender) bool { asked = by; return true })
+	assert.Equal(t, laye, asked)
 }

@@ -37,6 +37,18 @@ func (b Builder) groundPut() (commit, bin string, err error) {
 	return commit, bin, nil
 }
 
+// 「[Opus 5.6] CommitPut is the commit of the ground mycelia put last, and empty where it has put none.」
+func (b Builder) CommitPut() string {
+	if b.Put == "" {
+		return ""
+	}
+	commit, _, err := b.groundPut()
+	if err != nil {
+		return ""
+	}
+	return commit
+}
+
 // 「[Fable 5.2] putCommitFile says, beside an agent's ground, which commit it is of.」
 func putCommitFile(home string) string { return AgentGround(home) + ".commit" }
 

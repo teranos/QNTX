@@ -119,8 +119,9 @@ func (o *EmbeddingObserver) OnAttestationCreated(as *types.As) {
 // embedForModel generates and stores an embedding for one model.
 func (o *EmbeddingObserver) embedForModel(as *types.As, text, modelName string) {
 	// Check if already embedded for this model
+	// 「[Fable 5.2] Nothing embedded for it yet is why it is embedded now, not a failure to check.」
 	existing, err := o.embeddingStore.GetBySource("attestation", as.ID, modelName)
-	if err != nil {
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
 		o.logger.Warnw("Failed to check existing embedding",
 			"error", errors.Wrapf(err, "attestation %s model %s", as.ID, modelName))
 		return

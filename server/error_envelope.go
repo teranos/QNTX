@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -133,6 +134,8 @@ func (e ErrorEnvelope) MarshalJSON() ([]byte, error) { return e.marshalWith(nil)
 
 // 「[Opus 5.5] marshalWith is the envelope with members of its own carrier, such as the」
 // 「[Opus 5.5] socket's type. A member the Error already has is not written over.」
+// 「[Claude] In the shape of error.proto the surface is the Error's own member: the envelope's,」
+// 「[Claude] the same surface, is already said, and only a different one is refused.」
 func (e ErrorEnvelope) marshalWith(carrier map[string]any) ([]byte, error) {
 	made, err := json.Marshal(e.made)
 	if err != nil {
@@ -156,12 +159,15 @@ func (e ErrorEnvelope) marshalWith(carrier map[string]any) ([]byte, error) {
 		beside[name] = value
 	}
 	for name, value := range beside {
-		if _, taken := wire[name]; taken {
-			return nil, errors.Newf("%s is the Error's own member, and is not written over", name)
-		}
 		said, err := json.Marshal(value)
 		if err != nil {
 			return nil, errors.Wrapf(err, "%s did not marshal", name)
+		}
+		if own, taken := wire[name]; taken {
+			if bytes.Equal(own, said) {
+				continue
+			}
+			return nil, errors.Newf("%s is the Error's own member, and is not written over", name)
 		}
 		wire[name] = said
 	}

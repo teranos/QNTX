@@ -39,6 +39,9 @@ pub enum Record {
     /// Postgres, at the connection string `url` names: an ssm:// or env:
     /// reference, never the password itself.
     Postgres { url: String },
+    /// 「[Opus 5.6] Azure SQL, at the database `url` names, as」
+    /// 「[Opus 5.6] `<server>.database.windows.net/<database>`. It carries no secret.」
+    AzureSql { url: String },
 }
 
 /// A namespace as found at a location: its name, what its `ns.toml` says when
@@ -48,6 +51,9 @@ pub enum Record {
 pub struct Namespace {
     pub name: String,
     pub definition: Option<Definition>,
+    /// 「[Opus 5.6] Why its `ns.toml` did not read, as an error leaves this crate. One with」
+    /// 「[Opus 5.6] a reason here has a definition nobody knows, which is not having none.」
+    pub unread: Option<String>,
     pub kinds: Vec<String>,
 }
 
@@ -103,12 +109,20 @@ impl NamespaceStore {
         let base = base.trim_end_matches('/');
 
         let mut found = self.kinds_held(base)?;
-        for (name, definition) in self.definitions(base)? {
+        for (name, said) in self.definitions(base)? {
+            let (definition, unread) = match said {
+                Ok(definition) => (Some(definition), None),
+                Err(e) => (None, Some(e.sacred_json("duckdb_namespaces_list"))),
+            };
             match found.iter_mut().find(|n| n.name == name) {
-                Some(existing) => existing.definition = Some(definition),
+                Some(existing) => {
+                    existing.definition = definition;
+                    existing.unread = unread;
+                }
                 None => found.push(Namespace {
                     name,
-                    definition: Some(definition),
+                    definition,
+                    unread,
                     kinds: Vec::new(),
                 }),
             }
@@ -145,6 +159,7 @@ impl NamespaceStore {
                 None => found.push(Namespace {
                     name,
                     definition: None,
+                    unread: None,
                     kinds: vec![kind],
                 }),
             }
@@ -152,27 +167,33 @@ impl NamespaceStore {
         Ok(found)
     }
 
-    /// Every `ns.toml` under `base`, as it was found and what it holds.
-    fn contents(&self, base: &str) -> Result<Vec<(String, String, String)>> {
+    /// 「[Opus 5.6] Every `ns.toml` under `base`, as it was found and what it holds, or why」
+    /// 「[Opus 5.6] it was not fetched.」
+    fn contents(&self, base: &str) -> Result<Vec<(String, String, Result<String>)>> {
         let mut found = Vec::new();
         for path in self.paths(base)? {
             let Some(name) = definition_of(base, &path) else {
                 continue;
             };
-            let Some(bytes) = self.objects.get(Object::NamespaceDefinition, &path)? else {
-                continue;
+            let content = match self.objects.get(Object::NamespaceDefinition, &path) {
+                Ok(Some(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+                Ok(None) => continue,
+                Err(e) => Err(e),
             };
-            found.push((name, path, String::from_utf8_lossy(&bytes).into_owned()));
+            found.push((name, path, content));
         }
         Ok(found)
     }
 
-    /// Every namespace that has an `ns.toml`, and what each one says.
-    fn definitions(&self, base: &str) -> Result<Vec<(String, Definition)>> {
-        self.contents(base)?
+    /// 「[Opus 5.6] Every namespace that has an `ns.toml`, and what each one says or why it」
+    /// 「[Opus 5.6] did not read. A node reads files a newer one wrote, and a kind of」
+    /// 「[Opus 5.6] storage it does not know closes that namespace and none beside it.」
+    fn definitions(&self, base: &str) -> Result<Vec<(String, Result<Definition>)>> {
+        Ok(self
+            .contents(base)?
             .into_iter()
-            .map(|(name, path, content)| Ok((name, parse(&path, &content)?)))
-            .collect()
+            .map(|(name, path, content)| (name, content.and_then(|held| parse(&path, &held))))
+            .collect())
     }
 
     /// What `name`'s `ns.toml` says. `None` is the file not being there, which
@@ -408,6 +429,10 @@ fn render(definition: &Definition) -> Result<String> {
             plain_enough("record.url", url)?;
             format!("kind = \"postgres\"\nurl = \"{url}\"")
         }
+        Record::AzureSql { url } => {
+            plain_enough("record.url", url)?;
+            format!("kind = \"azuresql\"\nurl = \"{url}\"")
+        }
     };
     Ok(format!(
         "owner = \"{}\"\nenabled = {}\ncreated_at = \"{}\"\n\n[record]\n{record}",
@@ -605,6 +630,31 @@ mod tests {
         }
 
         #[test]
+        fn azure_sql_names_its_database_and_reads_back() {
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            let record = Record::AzureSql {
+                url: "qntx.database.windows.net/pond".to_string(),
+            };
+            store.set_record("pond", record.clone()).expect("give");
+
+            let wrote = std::fs::read_to_string(dir.path().join("pond/ns.toml")).expect("read");
+            assert!(wrote.ends_with(
+                "[record]\nkind = \"azuresql\"\nurl = \"qntx.database.windows.net/pond\"\n"
+            ));
+            let found = store
+                .definition("pond")
+                .expect("definition")
+                .expect("defined");
+            assert_eq!(found.record, record);
+            let json = serde_json::to_string(&record).expect("json");
+            assert_eq!(
+                json,
+                r#"{"kind":"azuresql","url":"qntx.database.windows.net/pond"}"#
+            );
+        }
+
+        #[test]
         fn a_kind_nobody_named_is_refused() {
             let (dir, store) = park();
             written(
@@ -741,6 +791,50 @@ mod tests {
 
             assert_eq!(store.definition("playground").expect("definition"), None);
             store.create("playground", &defined()).expect("create");
+        }
+
+        // 「[Opus 5.6] One namespace of a kind this build does not know kept every other」
+        // 「[Opus 5.6] one from being opened.」
+        #[test]
+        fn a_neighbour_of_a_kind_nobody_knows_is_listed_beside_the_others() {
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            store.create("lake", &defined()).expect("create");
+            std::fs::write(
+                dir.path().join("lake/ns.toml"),
+                b"owner = \"google:104729\"\nenabled = true\ncreated_at = \"2026-08-17T09:00:00Z\"\n\n[record]\nkind = \"clay\"\n",
+            )
+            .expect("write");
+
+            let found = store.list().expect("list");
+            assert_eq!(found.len(), 2);
+            assert_eq!((&found[0].name[..], &found[0].definition), ("lake", &None));
+            let why = found[0].unread.as_deref().expect("why it did not read");
+            assert!(why.contains("lake/ns.toml"), "{why}");
+            assert!(why.contains("clay"), "{why}");
+            assert_eq!(found[1].definition, Some(defined()));
+            assert_eq!(found[1].unread, None);
+        }
+
+        // 「[Opus 5.6] A file that is there and cannot be fetched closes its own namespace too.」
+        #[cfg(unix)]
+        #[test]
+        fn a_neighbour_whose_file_cannot_be_fetched_is_listed_beside_the_others() {
+            use std::os::unix::fs::PermissionsExt;
+
+            let (dir, store) = park();
+            store.create("pond", &defined()).expect("create");
+            store.create("lake", &defined()).expect("create");
+            let shut = std::fs::Permissions::from_mode(0o000);
+            std::fs::set_permissions(dir.path().join("lake/ns.toml"), shut).expect("shut");
+
+            let found = store.list().expect("list");
+            assert_eq!(found.len(), 2);
+            assert_eq!((&found[0].name[..], &found[0].definition), ("lake", &None));
+            let why = found[0].unread.as_deref().expect("why it was not fetched");
+            assert!(why.contains("lake/ns.toml"), "{why}");
+            assert_eq!(found[1].definition, Some(defined()));
+            assert_eq!(found[1].unread, None);
         }
 
         // A file that does not say whether the namespace is enabled has not
@@ -883,7 +977,9 @@ mod tests {
 
             assert_eq!(held(&dir, "pond"), Vec::<String>::new());
             assert_eq!(held(&dir, DEFAULT), vec!["1-a.parquet", "2-b.parquet"]);
-            let landed = dir.path().join("default/attestations/1-a.parquet");
+            let landed = dir
+                .path()
+                .join(format!("{DEFAULT}/attestations/1-a.parquet"));
             assert_eq!(std::fs::read(landed).expect("read"), b"first");
         }
 
@@ -899,7 +995,7 @@ mod tests {
             store.drain("pond", DEFAULT).expect("drain");
 
             assert!(watchers.join("ax-1.json").exists());
-            assert!(!dir.path().join("default/watchers").exists());
+            assert!(!dir.path().join(format!("{DEFAULT}/watchers")).exists());
         }
 
         // Turning it off is reversible and comes first.

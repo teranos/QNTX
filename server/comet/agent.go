@@ -31,33 +31,42 @@ func AgentDeclaration(work, url string) string {
 // work/<owner>/<repo> (AgentTrust): what a grove ritual needs stands there (ADR-050, Not done).
 func AgentGrove(home string) string { return filepath.Join(home, "work", "sbvh-nl", "grove") }
 
-// AgentSand is the agent's sand besides ground's own controls: its declaration, and each pbt of its
+// 「[Opus 5.6] AgentSand is the agent's sand besides ground's own controls: its declaration, and the controls of its」
 // grove checkout's controls/, which declare grove's rituals. An agent with no grove checkout has none.
 func AgentSand(home, url string) (map[string]string, error) {
-	sand := map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
-	controls := filepath.Join(AgentGrove(home), "controls")
-	found, err := filepath.Glob(filepath.Join(controls, "*.pbt"))
+	sand, _, err := agentSand(home, url, func() (map[string]string, map[string]string, error) {
+		node, _, err := nodeControls()
+		return node, nil, err
+	})
+	return sand, err
+}
+
+// 「[Opus 5.6] agentSand is AgentSand with the node's controls from node, and the repository each pbt is of, by」
+// 「[Opus 5.6] what their names begin with.」
+func agentSand(home, url string, node func() (sand, whose map[string]string, err error)) (sand, whose map[string]string, err error) {
+	sand = map[string]string{"comet.pbt": AgentDeclaration(filepath.Join(home, "work"), url)}
+	grove, err := controlsOf(filepath.Join(AgentGrove(home), "controls"), ofGrove, "")
 	if err != nil {
-		return nil, errors.Wrapf(err, "the controls of the agent's grove checkout in %s were not listed", controls)
+		return nil, nil, errors.Wrap(err, "the controls of the agent's grove checkout were not gathered")
 	}
-	for _, path := range found {
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s of the agent's grove checkout was not read", path)
-		}
-		sand["grove-"+filepath.Base(path)] = string(pbt)
+	for name, text := range grove {
+		sand[name] = text
 	}
+	whose = map[string]string{ofGrove: "sbvh-nl/grove"}
 	// 「[Opus 5.6] A turn holds one sand of its own, so one with rituals carries the node's controls too.」
 	if len(sand) > 1 {
-		node, _, err := nodeControls()
+		nodes, from, err := node()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		for name, pbt := range node {
+		for name, pbt := range nodes {
 			sand[name] = pbt
 		}
+		for begins, repo := range from {
+			whose[begins] = repo
+		}
 	}
-	return sand, nil
+	return sand, whose, nil
 }
 
 // AgentLocalSand is where the agent's ground holds a local sand: under the HOME its turn carries,
@@ -119,7 +128,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := b.nodeSand(ctx, builds, on, ground); err != nil {
 		return err
 	}
-	sand, err := AgentSand(home, url)
+	sand, whose, err := agentSand(home, url, nodeControlsWhose)
 	if err != nil {
 		return err
 	}
@@ -137,7 +146,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 		if keptBy(held) != home {
 			return b.keepPut(home, on)
 		}
-		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".pbt", held + ".agent"} {
+		for _, path := range []string{held, held + ".digest", held + ".controls", held + ".origins", held + ".pbt", held + ".agent"} {
 			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 				return errors.Wrapf(err, "the sand kept for the agent's rituals at %s was not removed when none were left", path)
 			}
@@ -153,7 +162,7 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s to build the agent's sand in", work)
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, "agent:"+filepath.Base(home))
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, whose, "agent:"+filepath.Base(home))
 	if err != nil {
 		return err
 	}
@@ -165,6 +174,9 @@ func (b Builder) BuildAgent(ctx context.Context, home, url string) error {
 	}
 	if err := os.WriteFile(held+".controls", []byte(controlsDigest(sand)), 0o644); err != nil {
 		return errors.Wrapf(err, "what the sand at %s was built from was not written beside it", held)
+	}
+	if err := keepOrigins(held, sand, whose); err != nil {
+		return err
 	}
 	if err := keepPbt(held, sand); err != nil {
 		return err
@@ -233,7 +245,11 @@ func SandStands(home, url string) error {
 	if err != nil || string(built) != controlsDigest(sand) {
 		return errors.Newf("the controls of the agent's grove checkout changed since the sand at %s was built", held)
 	}
-	return nil
+	_, whose, err := agentSand(home, url, nodeControlsWhose)
+	if err != nil {
+		return nil // 「[Opus 5.6] Whose they are does not read: what stands is held (keptOf).」
+	}
+	return keptOf(held, whose)
 }
 
 // Building is whether the agent in home has a ground build going.

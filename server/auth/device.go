@@ -37,9 +37,6 @@ const deviceCodeGrant = "urn:ietf:params:oauth:grant-type:device_code"
 // devicePollSeconds is how long an agent waits between asks (RFC 8628 §3.2 interval).
 const devicePollSeconds = 5
 
-// deviceTokenTTL is how long a yes lasts: thirty days, as a refresh's does.
-const deviceTokenTTL = refreshTokenTTL
-
 // userCodeAlphabet is RFC 8628 §6.1's base-20 set: no vowels, nothing read two ways.
 const userCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
 
@@ -267,7 +264,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	did := d.did
-	until := time.Now().Add(deviceTokenTTL)
+	until := NeverEnds()
 	id, err := h.tokens.Issue(IssuedToken{
 		Hash:                signedOnly(did),
 		DID:                 did,
@@ -276,7 +273,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, r *http.Request) {
 		MintedByUser:        d.userID,
 		MintedByDisplayName: d.name,
 		Level:               level,
-		ExpiresAt:           &until,
+		ExpiresAt:           until,
 		ClientDID:           did,
 	})
 	if err != nil {
@@ -294,7 +291,7 @@ func (h *Handler) handleDeviceToken(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, http.StatusOK, map[string]any{
 		"did":        did,
 		"token_type": strings.TrimSpace(signedScheme),
-		"expires_in": int(deviceTokenTTL / time.Second),
+		"expires_in": int(time.Until(*until) / time.Second),
 	})
 }
 

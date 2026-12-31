@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage"
@@ -49,6 +50,15 @@ func setOperatorClients(h *auth.Handler, cfg *appcfg.Config, logger *zap.Sugared
 	setOperatorClient(logger, "Apple", apple.ClientID, apple.PrivateKeyRef, func(id, key string) {
 		h.SetAppleClient(id, apple.TeamID, apple.KeyID, key)
 	})
+
+	azure := cfg.Auth.Provider.Azure
+	h.SetAzureClient(azure.ClientID, azure.TenantID)
+	if azure.ClientID != "" && !strings.HasPrefix(h.PublicOrigin(), "https://") {
+		logger.Errorw("Azure is configured but cannot read this node's keys at its public origin, so Azure is not offered",
+			"client_id", azure.ClientID,
+			"public_origin", h.PublicOrigin(),
+		)
+	}
 }
 
 // setOperatorClient is one such client. hand is the handler's setter, which
@@ -142,6 +152,9 @@ func doorClients(logger *zap.SugaredLogger, namespace string, configured appcfg.
 		}
 		own.client.Secret = secret
 		clients[providerID] = own.client
+	}
+	if azure := configured.Azure; azure.ClientID != "" {
+		clients["azure"] = auth.OperatorClient{ID: azure.ClientID, TenantID: azure.TenantID}
 	}
 	return clients
 }
@@ -266,6 +279,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	if err != nil {
 		return errors.Wrap(err, "failed to open the access_tokens table")
 	}
+	lasting, err := table.KeysLast(time.Now().UTC().UnixMilli())
+	if err != nil {
+		return errors.Wrap(err, "failed to let the keys that were said yes to last")
+	}
+	if lasting > 0 {
+		s.logger.Infow("Keys that were said yes to last until they are revoked", "keys", lasting)
+	}
 	tokenStore := auth.TokenStore(table)
 	s.keepLastUsed(table)
 	s.dropExpiredTokens(table)
@@ -333,6 +353,7 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// signing with nothing.
 	if s.nodeDID != nil {
 		authHandler.SetNodeKey(s.nodeDID.PrivateKey)
+		authHandler.SetIdentityToken(s.nodeIdentityToken)
 	}
 	// Where a provider redirects back to. This is the API origin, not
 	// auth.rp_origins — a deployment can serve the page and the API on

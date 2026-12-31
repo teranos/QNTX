@@ -309,6 +309,31 @@ func (t *TokenTable) Revoke(id string) error {
 	})
 }
 
+// "this kind of lasting never ending administration is causing lots of chaos and distress"
+//
+// 「[Opus 5.6] KeysLast lets each key that was said yes to last until it is revoked. They were given thirty days,」
+// 「[Opus 5.6] as a refresh token is; a refresh token is renewed when it is used, and a key never was. What is」
+// 「[Opus 5.6] revoked or already over stays so.」
+func (t *TokenTable) KeysLast(nowMS int64) (int, error) {
+	held, err := t.records()
+	if err != nil {
+		return 0, err
+	}
+	never := NeverEnds().UnixMilli()
+	lasting := 0
+	for _, one := range held {
+		if one.DID == "" || one.Hash != signedOnly(one.DID) || one.RevokedAt != nil || expired(one, nowMS) ||
+			(one.ExpiresAt != nil && *one.ExpiresAt == never) {
+			continue
+		}
+		if err := t.change(one.ID, func(key *TokenRecord) { key.ExpiresAt = &never }); err != nil {
+			return lasting, err
+		}
+		lasting++
+	}
+	return lasting, nil
+}
+
 // Enable lifts a revocation. It does not extend an expiry.
 func (t *TokenTable) Enable(id string) error {
 	return t.change(id, func(held *TokenRecord) { held.RevokedAt = nil })

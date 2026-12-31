@@ -48,7 +48,7 @@ func (s *QNTXServer) namespacesSignum() sigil.Signum {
 					Takes: []*protocol.Param{
 						name,
 						{Name: "kind", Required: true, Says: governance.Say("namespaces-store-kind"), OneOf: []string{
-							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres),
+							string(storage.RecordSQLite), string(storage.RecordParquet), string(storage.RecordPostgres), string(storage.RecordAzureSQL),
 						}},
 						{Name: "url", Says: governance.Say("namespaces-store-url")},
 					},
@@ -118,9 +118,13 @@ func (s *QNTXServer) namespacesList(ctx context.Context, _ sigil.Sent) (any, *pr
 }
 
 // namespaceMessage is a namespace as it is answered. One nobody wrote a
-// ns.toml for has no definition, and none is said.
+// 「[Opus 5.6] ns.toml for has no definition, and none is said; one whose ns.toml did not」
+// 「[Opus 5.6] read says why.」
 func namespaceMessage(ns storage.Namespace) *protocol.Namespace {
 	answered := &protocol.Namespace{Name: ns.Name, Kinds: ns.Kinds}
+	if ns.Unread != nil {
+		answered.Unread = ns.Unread.Error()
+	}
 	if definition := ns.Definition; definition != nil {
 		answered.Definition = &protocol.NamespaceDefinition{
 			Owner:     definition.Owner,
@@ -195,7 +199,7 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 	switch kind {
 	case storage.RecordSQLite, storage.RecordParquet:
 		if named {
-			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-postgres-record-names-a-url", "kind", string(kind))}
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("only-a-record-elsewhere-names-a-url", "kind", string(kind))}
 		}
 	case storage.RecordPostgres:
 		if !strings.HasPrefix(url, secretref.SchemeSSM) && !strings.HasPrefix(url, secretref.SchemeEnv) {
@@ -204,6 +208,11 @@ func (s *QNTXServer) namespacesStore(ctx context.Context, sent sigil.Sent) (any,
 		}
 		if err := secretref.Validate(url); err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: err.Error()}
+		}
+		given.URL = url
+	case storage.RecordAzureSQL:
+		if _, _, err := storage.AzureSQLAt(url); err != nil {
+			return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "url", Says: governance.Say("an-azure-sql-record-names-its-database")}
 		}
 		given.URL = url
 	case storage.RecordNone:

@@ -159,3 +159,38 @@ func TestPlacingIsAskedOverTheSubsystemSurfaceAlone(t *testing.T) {
 		t.Fatalf("place says %q, and not where an item waits and how long", place.GetDoes())
 	}
 }
+
+// 「[Fable 5.2] What is linked into the node asks through the node's own host, as the play button's」
+// 「[Fable 5.2] press does from the subsystem that takes it: the sigil is found among the node's own」
+// 「[Fable 5.2] and answers there, and what it refuses comes back in its own words.」
+func TestWhatIsLinkedIntoTheNodePlacesAnItemByAskingItsHost(t *testing.T) {
+	p := &placeEtcd{held: map[string]string{}}
+	was := placeKeysOf
+	placeKeysOf = func(*QNTXServer) (placeKeeper, error) { return p, nil }
+	t.Cleanup(func() { placeKeysOf = was })
+	_, f := linkedServer(t)
+
+	got, refused := f.host.Ask(context.Background(), "ramen", "place", map[string]any{"kind": "ritual", "name": "press-1798670000-4f2a9c01", "item": "tidy"})
+	if refused != nil {
+		t.Fatalf("refused, %s: %s", refused.GetWhy(), refused.GetSays())
+	}
+	if got == nil {
+		t.Fatal("the host answered nothing of the item it placed")
+	}
+	const key = "/backlog/ritual/press-1798670000-4f2a9c01"
+	if held, there := p.held[key]; !there || held != "tidy" {
+		t.Fatalf("etcd holds %v, and not the item at %s", p.held, key)
+	}
+
+	_, refused = f.host.Ask(context.Background(), "ramen", "place", map[string]any{"kind": "ritual", "name": "press-1798670000-4f2a9c01", "item": "tidy"})
+	if refused == nil || refused.GetWhy() != sigil.Invalid || refused.GetParam() != "name" {
+		t.Fatalf("an item whose name stands was answered %v; it is refused by its name", refused)
+	}
+
+	placeKeysOf = was
+	_, refused = f.host.Ask(context.Background(), "ramen", "place", map[string]any{"kind": "ritual", "name": "press-1798670001-00000000", "item": "tidy"})
+	if refused == nil || refused.GetWhy() != sigil.Failed || refused.GetSays() == "" {
+		t.Fatalf("a node that reaches no etcd answered %v; it says why it places nothing", refused)
+	}
+	t.Logf("a node that reaches no etcd says: %s", refused.GetSays())
+}

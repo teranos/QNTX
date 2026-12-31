@@ -107,6 +107,7 @@ type Host interface {
 	AskGitHub(ctx context.Context, operation string, request any) ([]byte, error)
 	// 「[Opus 5.5] GitCredential is what git fetches one repository with: minted by the node」
 	// 「[Opus 5.5] holding the App, or asked of the node it relays through, signed as itself.」
+	// 「[Opus 5.6] Where the App is not installed it is errors.ErrNotFound, whichever node said so.」
 	GitCredential(ctx context.Context, owner, repo string) (GitCredential, error)
 	// Ask is a sigil the node serves, asked from inside it over the subsystem
 	// surface: the node's own, a linked subsystem's, a ready plugin's. What

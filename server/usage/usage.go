@@ -505,7 +505,11 @@ func (s *Usage) Handle(w http.ResponseWriter, r *http.Request) {
 		s.logger.Named("usage").Errorw("The logins to Claude were not read for the Usage element", "error", err)
 		claude.Logins, claude.LoginsWhy = []any{}, err.Error()
 	}
-	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude, "clouds": s.cloudsNow(r.Context(), now)})
+	said := map[string]any{"now": now.UTC().Format(time.RFC3339), "github": github, "claude": claude, "clouds": s.cloudsNow(r.Context(), now)}
+	if cloudflare := s.cloudflareNow(); cloudflare != nil {
+		said["cloudflare"] = cloudflare
+	}
+	s.answer(w, said)
 }
 
 // 「[Fable 5.2] usageProject is one Sentry project: its day as Sentry Day read it, and its last hours.」
@@ -771,7 +775,7 @@ func (s *Usage) usageMonthMax(w http.ResponseWriter, r *http.Request, owner stri
 		return
 	}
 	ctx := context.WithoutCancel(r.Context())
-	if err := s.sayMonthMax(ctx, gh, owner, int64(dollars)); err != nil {
+	if err := s.sayMonthMax(ctx, gh, owner, func(int64) int64 { return int64(dollars) }); err != nil {
 		s.node.Whole(w, http.StatusBadGateway, layer.Make(errors.What{
 			Severity: errors.Warn, Context: errors.Context{Surface: "usage", Region: "github"}, Title: "The month's max was not changed", Why: err.Error(),
 		}))

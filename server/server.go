@@ -106,6 +106,7 @@ type QNTXServer struct {
 	handlerFailures       *statusline.HandlerFailureLog // Recent failed handler executions, for the status row
 	news                  *statusline.NewsLog           // What built-ins left on the status row, per caller
 	askPeers              statusline.PeerRows           // How the peers' rows are asked for the status row; statusline.NoPeers until auth declares them
+	cards                 cardsHeard                    // What each peer said on its signed card when last heard (peer_names.go)
 	present               presentDIDs                   // Which nodes held their presence in etcd at the last read (nodes_present.go)
 	builtin               *builtinExecutor              // What a builtin_execute action reaches; nil until the daemon is wired
 	standing              *standingObserver             // The standing table, run for whichever namespace a row lands in
@@ -138,8 +139,8 @@ type QNTXServer struct {
 	sentryTookMu   sync.Mutex
 	sentryTookRead map[string]tookRead
 	// 「[Fable 5.2] And of each project by the hour (phones_sentry_hours.go).」
-	sentryHoursRead  map[string]hoursRead
-	sentryPeriodRead map[string]periodRead
+	sentryHoursRead  map[sentryAsked]hoursRead
+	sentryPeriodRead map[sentryAsked]periodRead
 	sentryCall       sentryTool
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
@@ -158,6 +159,10 @@ type QNTXServer struct {
 	googleAccountCalled string
 	// googleBudgetsSet is the budgets as they are set at Google, as last read.
 	googleBudgetsSet []googleBudgetSet
+	// 「[Opus 5.6] googleAccountProjects is every project billed to the account, and googleAccountWhy why they, or what a」
+	// 「[Opus 5.6] dollar is billed at, were not read.」
+	googleAccountProjects []string
+	googleAccountWhy      string
 	// The node's GitHub (ADR-043), made on first use.
 	githubOnce sync.Once
 	github     *gitHub
@@ -262,6 +267,10 @@ type QNTXServer struct {
 	// default's is watcherEngine; every other namespace's is made as it starts.
 	engines   map[string]*watcher.Engine
 	enginesMu sync.Mutex
+	// "a namespace remembers by meaning, in Qdrant."
+	// 「[Fable 5.2] The memory of each namespace that has started, by name.」
+	memories   map[string]*memory
+	memoriesMu sync.Mutex
 	// 「[Opus 5.5] The standing observer each namespace registered as it started, so the one」
 	// 「[Opus 5.5] that stops is the one that is taken off.」
 	standingIn   map[string]*standingObserver
@@ -293,6 +302,8 @@ type QNTXServer struct {
 	ciGitHubToken func(ctx context.Context) (string, error)
 	// Where GitHub points an artifact's archive, asked the same way.
 	ciGitHubLocate func(ctx context.Context, token, url string) (string, error)
+	// 「[Opus 5.6] The runs GitHub's webhook tells this node of, for ci.watch (ci_heard.go).」
+	runsHeard runsHeard
 	// How a comet's build asks GitHub on a peer: through its primary (sub_auth.go, comet.go).
 	primaryGitHub      primaryGitHub
 	watcherDB          *sql.DB            // Separate DB connection for watcher engine (avoids RustStore contention)

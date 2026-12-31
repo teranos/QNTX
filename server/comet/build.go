@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -12,9 +13,15 @@ import (
 )
 
 // Source is a repository a comet is built from, at its branch's latest; an empty branch is its default.
-type Source struct{ Owner, Repo, Branch string }
+// 「[Opus 5.6] Folder is where in it, and empty for all of it.」
+type Source struct{ Owner, Repo, Branch, Folder string }
 
-func (s Source) String() string { return s.Owner + "/" + s.Repo + "@" + s.Branch }
+func (s Source) String() string {
+	if s.Folder != "" {
+		return s.Owner + "/" + s.Repo + "/" + s.Folder + "@" + s.Branch
+	}
+	return s.Owner + "/" + s.Repo + "@" + s.Branch
+}
 
 // Ground is where ground's own sources and global controls come from: ground's main, which holds
 // `make sand` since libacp was merged into it and left GitHub.
@@ -101,7 +108,7 @@ func (b Builder) buildIn(ctx context.Context, n Name, work string) (string, erro
 	if n.GroundRev != "" {
 		ground.Branch = n.GroundRev
 	}
-	src, env, err := b.prepareFrom(ctx, ground, work, sand, of)
+	src, env, err := b.prepareFrom(ctx, ground, work, sand, map[string]string{ofMachine: n.Machine}, of)
 	if err != nil {
 		return "", errors.Wrapf(err, "the comet of %s did not build", n.Base())
 	}
@@ -125,7 +132,35 @@ func (b Builder) buildIn(ctx context.Context, n Name, work string) (string, erro
 	return abi, errors.Wrapf(os.WriteFile(kept+".machine", []byte(n.Machine), 0o644), "the comet of %s was kept, and the machine it carries was not written beside it", n.Key())
 }
 
-// machineSand is each pbt in the machine repository's controls/, by the name it lands under in
+// "so a separate file would have to be built into the sand"
+//
+// 「[Opus 5.6] controlsOf is each pbt in dir but the one named except, and each .py next to them, by the name it」
+// 「[Opus 5.6] lands under: an eval names the .py it runs (ground tools/evalfile.d). Python with no pbt is no control.」
+func controlsOf(dir, begins, except string) (map[string]string, error) {
+	sand := map[string]string{}
+	for _, kind := range []string{"*.pbt", "*.py"} {
+		found, err := filepath.Glob(filepath.Join(dir, kind))
+		if err != nil {
+			return nil, errors.Wrapf(err, "the controls in %s were not listed", dir)
+		}
+		for _, path := range found {
+			if filepath.Base(path) == except {
+				continue
+			}
+			text, err := os.ReadFile(path)
+			if err != nil {
+				return nil, errors.Wrapf(err, "the control %s was not read", path)
+			}
+			sand[begins+filepath.Base(path)] = string(text)
+		}
+		if len(sand) == 0 {
+			break
+		}
+	}
+	return sand, nil
+}
+
+// 「[Opus 5.6] machineSand is the controls in the machine repository's controls/, by the name each lands under in」
 // ground's controls/local: a machine's controls are the ones that stay on it. Its qntx.pbt names
 // the node the comet reports to and lands from, so a machine without one is no machine.
 func machineSand(machine, named string) (map[string]string, error) {
@@ -137,19 +172,8 @@ func machineSand(machine, named string) (map[string]string, error) {
 	if info.IsDir() {
 		return nil, errors.Newf("%s's controls/qntx.pbt is a directory, where the node is named in a file", named)
 	}
-	found, err := filepath.Glob(filepath.Join(machine, "controls", "*.pbt"))
-	if err != nil {
-		return nil, errors.Wrapf(err, "the controls of %s were not listed", named)
-	}
-	sand := map[string]string{}
-	for _, path := range found {
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s of %s was not read", path, named)
-		}
-		sand["machine-"+filepath.Base(path)] = string(pbt)
-	}
-	return sand, nil
+	sand, err := controlsOf(filepath.Join(machine, "controls"), ofMachine, "")
+	return sand, errors.Wrapf(err, "the controls of %s were not gathered", named)
 }
 
 // short is a rev as git describe names one.
@@ -179,11 +203,47 @@ func (b Builder) unpack(ctx context.Context, source Source, work, dir string) (s
 // prepare unpacks ground's branch in work with sand beside its own controls, and answers where, and
 // the environment its steps run in. of names what the sand was built from, for its version.
 func (b Builder) prepare(ctx context.Context, work string, sand map[string]string, of string) (string, []string, error) {
-	return b.prepareFrom(ctx, Ground, work, sand, of)
+	return b.prepareFrom(ctx, Ground, work, sand, nil, of)
+}
+
+// 「[Opus 5.6] What the name of each pbt begins with in ground's controls/local, by whose it is: one of the」
+// 「[Opus 5.6] machine a comet is for, of the agent's grove checkout, of the repository of the node's controls.」
+const (
+	ofMachine = "machine-"
+	ofGrove   = "grove-"
+	ofNode    = "node-"
+)
+
+// "i need to be able to tell what version a ritual was given ritual performances"
+//
+// 「[Opus 5.6] origins is whose, as ground reads it beside the pbt (ground tools/stamp.d whose): a line is what」
+// 「[Opus 5.6] the names begin with, a space, and owner/repo.」
+//
+// 「[Opus 5.6] ground looks for the .py an eval names under what the name of its pbt begins with, so a beginning」
+// 「[Opus 5.6] in sand that whose says nothing of is said too, with a dash: nobody's, as ground stamps it.」
+func origins(sand, whose map[string]string) string {
+	said := map[string]string{}
+	for name := range sand {
+		for _, begins := range []string{ofMachine, ofGrove, ofNode} {
+			if strings.HasPrefix(name, begins) {
+				said[begins] = "-"
+			}
+		}
+	}
+	for begins, repo := range whose {
+		said[begins] = repo
+	}
+	lines := make([]string, 0, len(said))
+	for begins, repo := range said {
+		lines = append(lines, begins+" "+repo+"\n")
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "")
 }
 
 // prepareFrom is prepare with ground's sources from ground, a branch or a revision.
-func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand map[string]string, of string) (string, []string, error) {
+// 「[Opus 5.6] whose is the repository the pbt of sand are of, by what their names begin with.」
+func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sand, whose map[string]string, of string) (string, []string, error) {
 	src := filepath.Join(work, "ground")
 	groundRev, err := b.unpack(ctx, ground, work, src)
 	if err != nil {
@@ -199,6 +259,11 @@ func (b Builder) prepareFrom(ctx context.Context, ground Source, work string, sa
 	for name, pbt := range sand {
 		if err := os.WriteFile(filepath.Join(local, name), []byte(pbt), 0o644); err != nil {
 			return "", nil, errors.Wrapf(err, "failed to write the comet's %s in %s", name, local)
+		}
+	}
+	if said := origins(sand, whose); said != "" {
+		if err := os.WriteFile(filepath.Join(local, ".origins"), []byte(said), 0o644); err != nil {
+			return "", nil, errors.Wrapf(err, "failed to write whose each pbt of the comet is in %s", local)
 		}
 	}
 	if err := os.Mkdir(filepath.Join(work, "tmp"), 0o755); err != nil {
