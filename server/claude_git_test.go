@@ -124,6 +124,57 @@ func TestAnElementsGitIsNotTheNodeAgents(t *testing.T) {
 	assert.NotContains(t, string(kept), "z6MkElement")
 }
 
+// "Your job is to make sure software on this Machine keeps doing it's job."
+//
+// An agent's git calls the node by the path it was started at, as systemd
+// starts it at /usr/local/bin/qntx, while that is the binary that runs: the
+// stand a deploy removes is not named.
+func TestAnAgentsGitCallsTheNodeWhereADeployLeavesIt(t *testing.T) {
+	dir := t.TempDir()
+	stands := filepath.Join(dir, "stands")
+	stand := func(commit string) string {
+		bin := filepath.Join(stands, commit, "qntx")
+		require.NoError(t, os.MkdirAll(filepath.Dir(bin), 0o755))
+		require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\necho "+commit+"\n"), 0o755))
+		return bin
+	}
+	current := func(commit string) {
+		link := filepath.Join(stands, "current")
+		_ = os.Remove(link)
+		require.NoError(t, os.Symlink(commit, link))
+	}
+	running := stand("98cb3e0ed")
+	current("98cb3e0ed")
+	started := filepath.Join(dir, "bin", "qntx")
+	require.NoError(t, os.MkdirAll(filepath.Dir(started), 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(stands, "current", "qntx"), started))
+
+	called := binaryToCall(started, running)
+	assert.Equal(t, started, called, "the stand a deploy removes was named")
+
+	stand("9a2e99b7e")
+	current("9a2e99b7e")
+	require.NoError(t, os.RemoveAll(filepath.Dir(running)))
+	out, err := exec.Command(called).Output()
+	require.NoError(t, err, "what was named is gone after the deploy")
+	assert.Equal(t, "9a2e99b7e\n", string(out), "the node that runs after the deploy is called")
+}
+
+// Where the path the node was started at is not its binary, or says nothing
+// of where it is, the binary is named where it is.
+func TestAnAgentsGitCallsTheBinaryWhereItIsOtherwise(t *testing.T) {
+	dir := t.TempDir()
+	running := filepath.Join(dir, "qntx")
+	other := filepath.Join(dir, "other")
+	require.NoError(t, os.WriteFile(running, []byte("#!/bin/sh\n"), 0o755))
+	require.NoError(t, os.WriteFile(other, []byte("#!/bin/sh\n"), 0o755))
+
+	assert.Equal(t, running, binaryToCall("qntx", running), "a path from PATH says nothing of where")
+	assert.Equal(t, running, binaryToCall(other, running), "another binary")
+	assert.Equal(t, running, binaryToCall(filepath.Join(dir, "gone"), running), "a path that is not there")
+	assert.Equal(t, running, binaryToCall(running, running))
+}
+
 // The address is its DID at the host the node answers on, and its name says
 // which node's Node Agent it is when the node has a name.
 func TestAnAgentsGitIdentityIsItsDIDAtItsNode(t *testing.T) {
