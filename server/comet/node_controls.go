@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,13 +61,13 @@ func nodeControlsNow() (sand map[string]string, taken bool, err error) {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return map[string]string{}, false, nil
 	}
-	sand, err = controlsIn(dir)
+	sand, err = controlsOf(dir, ofNode, nodeNamed)
 	return sand, true, err
 }
 
 // 「[Opus 5.6] nodeControlsWhose is nodeControls for a build, and the repository they came from, by what their」
 // 「[Opus 5.6] names begin with: not the one the node names now where that one did not come, and none where they」
-// 「[Opus 5.6] were taken before a node kept it. Only a build asks: a sand that stands is held whoever's it is.」
+// 「[Opus 5.6] were taken before a node kept it.」
 func nodeControlsWhose() (sand, whose map[string]string, err error) {
 	dir, err := nodeControlsDir()
 	if err != nil {
@@ -84,26 +86,6 @@ func nodeControlsWhose() (sand, whose map[string]string, err error) {
 		return nil, nil, errors.Wrapf(err, "whose the controls in %s are was not read", dir)
 	}
 	return sand, map[string]string{ofNode: string(from)}, nil
-}
-
-// 「[Opus 5.6, Fable 5.2] controlsIn is each pbt in dir that is the agents', by the name it lands under.」
-func controlsIn(dir string) (map[string]string, error) {
-	found, err := filepath.Glob(filepath.Join(dir, "*.pbt"))
-	if err != nil {
-		return nil, errors.Wrapf(err, "the controls in %s were not listed", dir)
-	}
-	sand := map[string]string{}
-	for _, path := range found {
-		if filepath.Base(path) == nodeNamed {
-			continue
-		}
-		pbt, err := os.ReadFile(path)
-		if err != nil {
-			return nil, errors.Wrapf(err, "the control %s was not read", path)
-		}
-		sand[ofNode+filepath.Base(path)] = string(pbt)
-	}
-	return sand, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] named is whether the node names a repository of controls for its agents.」
@@ -149,7 +131,11 @@ func (b Builder) TakeControls(ctx context.Context) error {
 	if _, err := b.unpack(ctx, b.Controls, work, checkout); err != nil {
 		return errors.Wrapf(err, "the controls of %s were not taken", b.Controls)
 	}
-	taken := filepath.Join(checkout, "controls")
+	folder, err := within(checkout, b.Controls.Folder)
+	if err != nil {
+		return errors.Wrapf(err, "the controls of %s were not taken: it has no folder %q", b.Controls, b.Controls.Folder)
+	}
+	taken := filepath.Join(folder, "controls")
 	if err := os.MkdirAll(taken, 0o755); err != nil {
 		return errors.Wrapf(err, "failed to make %s", taken)
 	}
@@ -170,6 +156,22 @@ func (b Builder) TakeControls(ctx context.Context) error {
 		return errors.Wrapf(err, "the controls of %s were not kept at %s", b.Controls, kept)
 	}
 	return errors.Wrapf(os.WriteFile(takenFrom(kept), []byte(b.controlsRepo()), 0o644), "that the controls in %s are of %s was not written beside them", kept, b.Controls)
+}
+
+// 「[Opus 5.6] within is folder in dir with its links followed, and refused where they lead out of dir.」
+func within(dir, folder string) (string, error) {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", errors.Wrapf(err, "%s was not followed", dir)
+	}
+	stands, err := filepath.EvalSymlinks(filepath.Join(root, folder))
+	if err != nil {
+		return "", errors.Wrapf(err, "%s in %s was not followed", folder, dir)
+	}
+	if in, err := filepath.Rel(root, stands); err != nil || !filepath.IsLocal(in) {
+		return "", errors.Newf("%s leads to %s, out of %s", folder, stands, dir)
+	}
+	return stands, nil
 }
 
 // 「[Opus 5.6, Fable 5.2] standsOn is the commit of the ground the agent in home runs; an agent whose ground says none has none built.」
@@ -222,6 +224,35 @@ func (b Builder) nodeSandStands(commit string) error {
 	if string(built) != controlsDigest(sand) {
 		return errors.Newf("the controls of %s changed since the sand at %s was built", b.Controls, held)
 	}
+	_, whose, err := nodeControlsWhose()
+	if err != nil {
+		return nil // 「[Opus 5.6] Whose they are does not read: what stands is held (keptOf).」
+	}
+	return keptOf(held, whose)
+}
+
+// 「[Opus 5.6] keepOrigins keeps whose each pbt of a sand is beside it, as the sand itself says it.」
+func keepOrigins(held string, sand, whose map[string]string) error {
+	return errors.Wrapf(os.WriteFile(held+".origins", []byte(origins(sand, whose)), 0o644), "whose the pbt of the sand at %s is was not written beside it", held)
+}
+
+// 「[Opus 5.6] keptOf is whether the sand at held names the repositories its pbt is of now. The same pbt taken from」
+// 「[Opus 5.6] another is built again, or its agents go on under the name of the one before. One the node does not」
+// 「[Opus 5.6] know the repository of is no reason: the sand that stands is held.」
+func keptOf(held string, whose map[string]string) error {
+	if len(whose) == 0 {
+		return nil
+	}
+	kept, err := os.ReadFile(held + ".origins")
+	if err != nil {
+		return errors.Wrapf(err, "whose the pbt of the sand at %s is was not kept beside it", held)
+	}
+	named := strings.Split(string(kept), "\n")
+	for _, now := range strings.Split(strings.TrimSpace(origins(nil, whose)), "\n") {
+		if !slices.Contains(named, now) {
+			return errors.Newf("the sand at %s names %q, and its pbt is of %q now", held, strings.TrimSpace(string(kept)), now)
+		}
+	}
 	return nil
 }
 
@@ -254,7 +285,7 @@ func (b Builder) nodeSand(ctx context.Context, builds, commit string, ground Sou
 		return err
 	}
 	digest := controlsDigest(sand)
-	of := commit + " " + digest
+	of := commit + " " + digest + " " + origins(sand, whose)
 	if nodeSandFailed.of == of && nodeSandFailed.tries >= agentBuildTries {
 		return nodeSandFailed.err
 	}
@@ -315,6 +346,9 @@ func (b Builder) buildNodeSand(ctx context.Context, builds, commit string, groun
 		return err
 	}
 	if err := keepPbt(held, sand); err != nil {
+		return err
+	}
+	if err := keepOrigins(held, sand, whose); err != nil {
 		return err
 	}
 	if err := os.WriteFile(held+".controls", []byte(digest), 0o644); err != nil {

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -29,10 +28,10 @@ import (
 )
 
 // ci.watch is the built-in the standing CI watcher reaches. ground's hook
-// attests a push to a branch with CI; sky streams that row here; this waits on
-// the run and leaves what it concluded on the row, for the token that attested
-// it. The laptop cannot be reached from this node, and the row is what it
-// already polls.
+// attests a push to a branch with CI; sky streams that row here; this waits to
+// be told the run concluded (ci_heard.go) and leaves what it concluded on the
+// row, for the token that attested it. The laptop cannot be reached from this
+// node, and the row is what it already polls.
 
 // ciWatchCeiling is how long a run is waited on before it is given up as news
 // that never came. A run that long is its own failure.
@@ -209,21 +208,6 @@ func rateLimitReset(h http.Header) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// pickAdaptiveSleep is ground's, ported as-is: quiet before the median,
-// looking in the likely window, urgent past the ninetieth.
-func pickAdaptiveSleep(elapsed, p50, p90 int64) int64 {
-	if p50 <= 0 {
-		return 2
-	}
-	if elapsed < p50 {
-		return 30
-	}
-	if p90 <= 0 || elapsed < p90 {
-		return 5
-	}
-	return 2
-}
-
 // sleepUnder waits, or stops when the context does.
 func sleepUnder(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
@@ -246,6 +230,11 @@ type ciWatchHandler struct {
 	// store is the namespace a push row landed in, for the bench it carried.
 	store func(namespace string) (ats.AttestationStore, error)
 	sleep func(ctx context.Context, d time.Duration) error
+	// 「[Opus 5.6] heard is the runs GitHub tells this node of, wait is waiting to be told, and hears is」
+	// 「[Opus 5.6] whether the node takes a webhook to be told by (ci_heard.go). A nil hears is one that does.」
+	heard *runsHeard
+	wait  func(ctx context.Context, told <-chan struct{}, d time.Duration) error
+	hears func() bool
 	news  *statusline.NewsLog
 	// Who the token that attested the push speaks for. The row is asked as a
 	// person — their session or their own token — and the ground token that
@@ -279,6 +268,8 @@ type ciRun struct {
 	Status       string    `json:"status"`
 	Conclusion   string    `json:"conclusion"`
 	Name         string    `json:"name"`
+	DisplayTitle string    `json:"display_title"`
+	HeadSha      string    `json:"head_sha"`
 	URL          string    `json:"html_url"`
 	RunStartedAt time.Time `json:"run_started_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
@@ -340,7 +331,9 @@ func (h *ciWatchHandler) Execute(ctx context.Context, job *async.Job) error {
 		return errors.Wrap(err, "ci.watch")
 	}
 
-	p50, p90 := h.percentiles(ctx, token, repo, branch)
+	// 「[Opus 5.6] Before GitHub is read, so nothing it says in between is missed.」
+	heard, stop := h.heard.listen(ofCommit(repo, sha))
+	defer stop()
 
 	// ground's row carries the sha as git's push line printed it, short. The
 	// runs endpoint filters on the whole sha and a short one matches nothing:
@@ -350,56 +343,37 @@ func (h *ciWatchHandler) Execute(ctx context.Context, job *async.Job) error {
 		return err
 	}
 
-	deadline := time.Now().Add(ciWatchCeiling)
-	for {
-		runs, err := h.runsFor(ctx, token, repo, fullSha)
-		var spent rateLimited
-		if errors.As(err, &spent) {
-			// The quota is the person's, and it comes back. A push is not
-			// unreported because the hour's asks were used up.
-			wait := time.Until(spent.reset) + time.Second
-			if wait < time.Second {
-				wait = time.Second
-			}
-			h.logger.Warnw("ci.watch waits for github's rate limit to reset",
-				"repo", repo, "sha", sha, "reset", spent.reset.UTC().Format(time.RFC3339))
-			h.watching(watchingID, addressee, "quota until "+spent.reset.UTC().Format("15:04")+" "+branch+" "+shortSha)
-			if err := h.sleep(ctx, wait); err != nil {
-				return errors.Wrapf(err, "ci.watch: stopped waiting on %s@%s", branch, sha)
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if len(runs) > 0 && allConcluded(runs) {
-			// "too much green ci success that dont really give us signal"
-			// Every restart re-armed every push of the last hours and said
-			// each verdict again.
-			if rearmed && concludedBefore(runs, h.booted) {
-				h.logger.Infow("ci.watch: a re-armed push concluded before this process began; said once already",
-					"repo", repo, "branch", branch, "sha", shortSha, "for", addressee)
-				return nil
-			}
-			h.leave(as, addressee, caller, repo, branch, sha, runs, pushedAt)
-			return h.takeBenches(ctx, token, repo, fullSha, namespaces.NamespaceOf(ctx), runs)
-		}
-		// A push no workflow runs on lists no run, and waiting on it was two
-		// hours and then a failure. Not there a minute on is not coming.
-		if len(runs) == 0 && time.Since(pushedAt) >= dispatchAppear {
-			h.leaveNoRun(as, addressee, repo, branch, shortSha)
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return errors.Newf("ci.watch: %s@%s on %s did not conclude within %s", branch, sha, repo, ciWatchCeiling)
-		}
-		elapsed := int64(time.Since(pushedAt).Seconds())
-		wait := time.Duration(pickAdaptiveSleep(elapsed, p50, p90)) * time.Second
-		h.watching(watchingID, addressee, "watching "+branch+" "+shortSha+" "+strconv.Itoa(len(runs))+" runs")
-		if err := h.sleep(ctx, wait); err != nil {
-			return errors.Wrapf(err, "ci.watch: stopped waiting on %s@%s", branch, sha)
-		}
+	runs, err := h.concluded(ctx, awaited{
+		what:  branch + "@" + sha + " on " + repo,
+		since: pushedAt,
+		heard: heard,
+		read:  func(ctx context.Context) ([]ciRun, error) { return h.runsFor(ctx, token, repo, fullSha) },
+		going: func(runs []ciRun) {
+			h.watching(watchingID, addressee, "watching "+branch+" "+shortSha+" "+strconv.Itoa(len(runs))+" runs")
+		},
+		quota: func(until time.Time) {
+			h.watching(watchingID, addressee, "quota until "+until.UTC().Format("15:04")+" "+branch+" "+shortSha)
+		},
+	})
+	if err != nil {
+		return err
 	}
+	// A push no workflow runs on lists no run, and waiting on it was two
+	// hours and then a failure. Not there a minute on is not coming.
+	if len(runs) == 0 {
+		h.leaveNoRun(as, addressee, repo, branch, shortSha)
+		return nil
+	}
+	// "too much green ci success that dont really give us signal"
+	// Every restart re-armed every push of the last hours and said
+	// each verdict again.
+	if rearmed && concludedBefore(runs, h.booted) {
+		h.logger.Infow("ci.watch: a re-armed push concluded before this process began; said once already",
+			"repo", repo, "branch", branch, "sha", shortSha, "for", addressee)
+		return nil
+	}
+	h.leave(as, addressee, caller, repo, branch, sha, runs, pushedAt)
+	return h.takeBenches(ctx, token, repo, fullSha, namespaces.NamespaceOf(ctx), runs)
 }
 
 // addressee is who the news is for: the person the attesting token speaks
@@ -426,43 +400,6 @@ func (h *ciWatchHandler) watching(id, addressee, note string) {
 	})
 }
 
-// percentiles is how long this branch's runs have been taking: the median and
-// ninetieth percentile of the last twenty completed, in seconds, as ground
-// computed them. Unknown is 0 0, which pickAdaptiveSleep reads as no history.
-func (h *ciWatchHandler) percentiles(ctx context.Context, token, repo, branch string) (int64, int64) {
-	// TODO(forge): Forge: the pipeline runs of a branch.
-	url := githubAPI + "/repos/" + repo + "/actions/runs?branch=" + branch + "&status=completed&per_page=20"
-	out, err := h.get(ctx, token, url)
-	if err != nil {
-		h.logger.Warnw("ci.watch could not read the branch's run history; waiting without it",
-			"repo", repo, "branch", branch, "error", err)
-		return 0, 0
-	}
-	var listed ciRuns
-	if err := json.Unmarshal(out, &listed); err != nil {
-		return 0, 0
-	}
-	return percentilesOf(listed.WorkflowRuns)
-}
-
-// percentilesOf is ground's arithmetic over the durations: sorted, the
-// element at half and the element at nine tenths.
-func percentilesOf(runs []ciRun) (int64, int64) {
-	durations := make([]int64, 0, len(runs))
-	for _, r := range runs {
-		if r.RunStartedAt.IsZero() || r.UpdatedAt.Before(r.RunStartedAt) {
-			continue
-		}
-		durations = append(durations, int64(r.UpdatedAt.Sub(r.RunStartedAt).Seconds()))
-	}
-	if len(durations) == 0 {
-		return 0, 0
-	}
-	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
-	n := len(durations)
-	return durations[n*5/10], durations[n*9/10]
-}
-
 // fullSha is the whole sha of a commit named by a prefix, from the commits
 // endpoint, which takes either. A whole sha is handed back as it is.
 func (h *ciWatchHandler) fullSha(ctx context.Context, token, repo, sha string) (string, error) {
@@ -486,13 +423,9 @@ func (h *ciWatchHandler) fullSha(ctx context.Context, token, repo, sha string) (
 // A push starts one run per workflow file. Thirty covers a dozen workflows.
 const ciRunsPage = "30"
 
-// dispatchAppear is how long a dispatched run may take to be listed before
-// its absence is the answer. ground's number, kept.
+// dispatchAppear is how long a run may take to begin before its absence is the
+// answer. ground's number, kept.
 const dispatchAppear = 60 * time.Second
-
-// dispatchPoll is how long a listed run that is still going is left before it
-// is asked after again. One number: no history is read to pick it.
-const dispatchPoll = 5 * time.Second
 
 // watchDispatch waits on a run a rite sent. A workflow_dispatch run lands on
 // the default branch, not on any commit ground knows, so it is found among the
@@ -515,54 +448,29 @@ func (h *ciWatchHandler) watchDispatch(ctx context.Context, as types.As, address
 		return errors.Wrap(err, "ci.watch")
 	}
 
-	deadline := time.Now().Add(ciWatchCeiling)
-	for {
-		runs, err := h.runsDispatched(ctx, ghToken, repo, token)
-		var spent rateLimited
-		if errors.As(err, &spent) {
-			wait := time.Until(spent.reset) + time.Second
-			if wait < time.Second {
-				wait = time.Second
-			}
-			h.watching(watchingID, addressee, "quota until "+spent.reset.UTC().Format("15:04")+" "+token)
-			if err := h.sleep(ctx, wait); err != nil {
-				return errors.Wrapf(err, "ci.watch: stopped waiting on %s", token)
-			}
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if len(runs) == 0 {
-			// Not there yet is not not coming, for a minute.
-			if time.Since(sentAt) < dispatchAppear {
-				if err := h.sleep(ctx, 2*time.Second); err != nil {
-					return errors.Wrapf(err, "ci.watch: stopped waiting on %s", token)
-				}
-				continue
-			}
-			h.leaveDispatch(as, addressee, caller, repo, token, nil)
-			return nil
-		}
-		if allConcluded(runs) {
-			if rearmed && concludedBefore(runs, h.booted) {
-				h.logger.Infow("ci.watch: a re-armed dispatch concluded before this process began; said once already",
-					"repo", repo, "token", token, "for", addressee)
-				return nil
-			}
-			h.leaveDispatch(as, addressee, caller, repo, token, runs)
-			return nil
-		}
-		if rearmed {
-			h.watching(watchingID, addressee, "watching "+token)
-		}
-		if time.Now().After(deadline) {
-			return errors.Newf("ci.watch: %s still running after %s", token, ciWatchCeiling)
-		}
-		if err := h.sleep(ctx, dispatchPoll); err != nil {
-			return errors.Wrapf(err, "ci.watch: stopped waiting on %s", token)
-		}
+	heard, stop := h.heard.listen(ofName(repo, token))
+	defer stop()
+
+	runs, err := h.concluded(ctx, awaited{
+		what:  token + " on " + repo,
+		since: sentAt,
+		heard: heard,
+		read:  func(ctx context.Context) ([]ciRun, error) { return h.runsDispatched(ctx, ghToken, repo, token) },
+		going: func([]ciRun) { h.watching(watchingID, addressee, "watching "+token) },
+		quota: func(until time.Time) {
+			h.watching(watchingID, addressee, "quota until "+until.UTC().Format("15:04")+" "+token)
+		},
+	})
+	if err != nil {
+		return err
 	}
+	if rearmed && len(runs) > 0 && concludedBefore(runs, h.booted) {
+		h.logger.Infow("ci.watch: a re-armed dispatch concluded before this process began; said once already",
+			"repo", repo, "token", token, "for", addressee)
+		return nil
+	}
+	h.leaveDispatch(as, addressee, caller, repo, token, runs)
+	return nil
 }
 
 // runsDispatched is every dispatched run whose name ends with the name ground
@@ -580,7 +488,7 @@ func (h *ciWatchHandler) runsDispatched(ctx context.Context, ghToken, repo, name
 	}
 	ours := make([]ciRun, 0, 1)
 	for _, r := range listed.WorkflowRuns {
-		if strings.HasSuffix(r.Name, name) {
+		if r.carries(name) {
 			ours = append(ours, r)
 		}
 	}
@@ -985,6 +893,9 @@ func (s *QNTXServer) setupCIWatch() {
 		locate:   s.ciGitHubLocate,
 		store:    s.held.OfStandingRow,
 		sleep:    sleepUnder,
+		heard:    &s.runsHeard,
+		wait:     waitTold,
+		hears:    func() bool { _, active := s.gh().gitHubWebhook(); return active },
 		news:     s.news,
 		mintedBy: s.authHandler.MintedBy,
 		logger:   s.logger.Named("ci.watch"),

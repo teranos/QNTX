@@ -5,9 +5,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +24,10 @@ import (
 	"go.uber.org/zap"
 )
 
-// A GitHub that answers from a script: the branch's history once, then the
-// commit's runs for each ask until they conclude. Every ask is remembered.
+// 「[Opus 5.6] A GitHub that goes by a script: how the commit's runs stand, one step after the other. A read is」
+// 「[Opus 5.6] answered with the next step; while ci.watch waits, the next step is what the webhook tells it.」
+// 「[Opus 5.6] Every ask is remembered.」
 type scriptedGitHub struct {
-	history    string
 	commits    []string
 	dispatched []string
 	// artifacts is a run's artifact listing, by run id. zips is what each
@@ -43,9 +45,6 @@ const wholeSha = "abc123def4567890abc123def4567890abc123de"
 func (g *scriptedGitHub) get(_ context.Context, token, url string) ([]byte, error) {
 	g.asked = append(g.asked, url)
 	g.tokens = append(g.tokens, token)
-	if strings.Contains(url, "branch=") {
-		return []byte(g.history), nil
-	}
 	if before, _, ok := strings.Cut(url, "/artifacts"); ok {
 		_, run, _ := strings.Cut(before, "/actions/runs/")
 		if listed, ok := g.artifacts[run]; ok {
@@ -102,12 +101,15 @@ func servingZips(t *testing.T, g *scriptedGitHub) {
 	t.Cleanup(g.blobs.Close)
 }
 
-func noHistory() string { return `{"workflow_runs":[]}` }
-
 func runsJSON(runs ...string) string { return `{"workflow_runs":[` + strings.Join(runs, ",") + `]}` }
 
+// 「[Opus 5.6] runID is one id for each name, as GitHub has one for each run.」
+func runID(name string) string {
+	return strconv.FormatUint(uint64(crc32.ChecksumIEEE([]byte(name))), 10)
+}
+
 func aRun(name, status, conclusion, url string) string {
-	return `{"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `","html_url":"` + url + `"}`
+	return `{"id":` + runID(name) + `,"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `","html_url":"` + url + `"}`
 }
 
 func ciStatusAs(actor string) *types.As {
@@ -135,8 +137,37 @@ func jobFor(t *testing.T, as *types.As) *async.Job {
 	return &async.Job{ID: "JB-test", HandlerName: watcher.CIWatchHandlerName, Payload: payload}
 }
 
+// 「[Opus 5.6] tells hands heard the next step of the script as the webhook would, and ends a wait nothing」
+// 「[Opus 5.6] more is said to.」
+func (g *scriptedGitHub) tells(heard *runsHeard) func(context.Context, <-chan struct{}, time.Duration) error {
+	return func(context.Context, <-chan struct{}, time.Duration) error {
+		steps, repo := &g.commits, "teranos/ground"
+		if len(*steps) == 0 {
+			steps, repo = &g.dispatched, "sbvh-nl/q.sbvh.nl"
+		}
+		if len(*steps) == 0 {
+			return errors.New("the script has no more to say")
+		}
+		var said ciRuns
+		if err := json.Unmarshal([]byte((*steps)[0]), &said); err != nil {
+			return err
+		}
+		*steps = (*steps)[1:]
+		for _, run := range said.WorkflowRuns {
+			if repo == "teranos/ground" {
+				run.HeadSha = wholeSha
+			}
+			heard.tell(repo, run)
+		}
+		return nil
+	}
+}
+
 func handlerOver(gh *scriptedGitHub, news *statusline.NewsLog) *ciWatchHandler {
+	heard := &runsHeard{}
 	return &ciWatchHandler{
+		heard:  heard,
+		wait:   gh.tells(heard),
 		get:    gh.get,
 		locate: gh.locate,
 		token:  func(context.Context) (string, error) { return "tok-1", nil },
@@ -157,10 +188,6 @@ func handlerOver(gh *scriptedGitHub, news *statusline.NewsLog) *ciWatchHandler {
 // attested the push, under the attestation's own id and the commit.
 func TestCIWatchLeavesNewsWhenTheRunConcludes(t *testing.T) {
 	gh := &scriptedGitHub{
-		history: runsJSON(
-			`{"run_started_at":"2026-09-22T10:00:00Z","updated_at":"2026-09-22T10:00:40Z","status":"completed","conclusion":"success"}`,
-			`{"run_started_at":"2026-09-22T11:00:00Z","updated_at":"2026-09-22T11:01:30Z","status":"completed","conclusion":"success"}`,
-		),
 		commits: []string{
 			runsJSON(aRun("Go", "completed", "success", "https://github.com/teranos/ground/actions/runs/1"),
 				aRun("Nix", "in_progress", "", "https://github.com/teranos/ground/actions/runs/2")),
@@ -198,8 +225,9 @@ func TestCIWatchLeavesNewsWhenTheRunConcludes(t *testing.T) {
 	if n.UntilMs <= time.Now().UnixMilli() {
 		t.Errorf("news left already expired: until=%d", n.UntilMs)
 	}
-	// History, the commit, the runs twice, and each green run's artifacts.
-	if len(gh.asked) != 6 {
+	// 「[Opus 5.6] The commit, the runs as it began and once more when they concluded, and each green run's」
+	// 「[Opus 5.6] artifacts.」
+	if len(gh.asked) != 5 {
 		t.Errorf("github was asked %d times: %v", len(gh.asked), gh.asked)
 	}
 	for _, tok := range gh.tokens {
@@ -210,16 +238,16 @@ func TestCIWatchLeavesNewsWhenTheRunConcludes(t *testing.T) {
 	// ground's row names the commit as git's push line printed it, short.
 	// The runs endpoint filters on the whole sha and a short one matches no
 	// run at all, so the commit is resolved first and asked for whole.
-	if !strings.Contains(gh.asked[1], "/repos/teranos/ground/commits/abc123") {
-		t.Errorf("the short sha was not resolved first: %q", gh.asked[1])
+	if !strings.Contains(gh.asked[0], "/repos/teranos/ground/commits/abc123") {
+		t.Errorf("the short sha was not resolved first: %q", gh.asked[0])
 	}
-	if !strings.Contains(gh.asked[2], "/repos/teranos/ground/actions/runs?head_sha="+wholeSha) {
-		t.Errorf("the commit's runs were asked for as %q; wanted the whole sha", gh.asked[2])
+	if !strings.Contains(gh.asked[1], "/repos/teranos/ground/actions/runs?head_sha="+wholeSha) {
+		t.Errorf("the commit's runs were asked for as %q; wanted the whole sha", gh.asked[1])
 	}
 }
 
 func aRunAt(name, status, conclusion string, updated time.Time) string {
-	return `{"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `","updated_at":"` + updated.UTC().Format(time.RFC3339) + `"}`
+	return `{"id":` + runID(name) + `,"name":"` + name + `","status":"` + status + `","conclusion":"` + conclusion + `","updated_at":"` + updated.UTC().Format(time.RFC3339) + `"}`
 }
 
 func rearmJobFor(t *testing.T, as *types.As) *async.Job {
@@ -235,7 +263,6 @@ func rearmJobFor(t *testing.T, as *types.As) *async.Job {
 func TestCIWatchARearmedPushThatConcludedBeforeBootSaysNothing(t *testing.T) {
 	booted := time.Now()
 	gh := &scriptedGitHub{
-		history: noHistory(),
 		commits: []string{runsJSON(aRunAt("Go", "completed", "success", booted.Add(-time.Hour)),
 			aRunAt("Nix", "completed", "failure", booted.Add(-time.Hour)))},
 	}
@@ -254,7 +281,6 @@ func TestCIWatchARearmedPushThatConcludedBeforeBootSaysNothing(t *testing.T) {
 func TestCIWatchARearmedPushThatConcludesAfterBootIsSaid(t *testing.T) {
 	booted := time.Now().Add(-time.Minute)
 	gh := &scriptedGitHub{
-		history: noHistory(),
 		commits: []string{
 			runsJSON(aRunAt("Go", "in_progress", "", booted.Add(time.Second))),
 			runsJSON(aRunAt("Go", "completed", "failure", booted.Add(30*time.Second))),
@@ -264,9 +290,9 @@ func TestCIWatchARearmedPushThatConcludesAfterBootIsSaid(t *testing.T) {
 	h := handlerOver(gh, news)
 	h.booted = booted
 	var seen []statusline.News
-	h.sleep = func(context.Context, time.Duration) error {
+	h.wait = func(ctx context.Context, told <-chan struct{}, d time.Duration) error {
 		seen, _ = news.LeftFor("https://mastodon.example/@alice")
-		return nil
+		return gh.tells(h.heard)(ctx, told, d)
 	}
 	if err := h.Execute(context.Background(), rearmJobFor(t, ciStatusAs("did:key:alice"))); err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -284,7 +310,7 @@ func TestCIWatchARearmedPushThatConcludesAfterBootIsSaid(t *testing.T) {
 // them at once said "watching" for pushes long concluded.
 func TestCIWatchARearmedPushIsNotWatchedBeforeItsRunsAreRead(t *testing.T) {
 	booted := time.Now()
-	gh := &scriptedGitHub{history: noHistory(), commits: []string{runsJSON(aRunAt("Go", "completed", "success", booted.Add(-time.Hour)))}}
+	gh := &scriptedGitHub{commits: []string{runsJSON(aRunAt("Go", "completed", "success", booted.Add(-time.Hour)))}}
 	news := statusline.NewNewsLog()
 	h := handlerOver(gh, news)
 	h.booted = booted
@@ -329,7 +355,6 @@ func TestCIWatchARearmedDispatchThatConcludedBeforeBootSaysNothing(t *testing.T)
 // and the row said green four times over a failing lint.
 func TestCIWatchARedBesideAGreenIsRed(t *testing.T) {
 	gh := &scriptedGitHub{
-		history: noHistory(),
 		commits: []string{runsJSON(aRun("deploy", "completed", "success", "g"), aRun("lint", "completed", "failure", "r"))},
 	}
 	news := statusline.NewNewsLog()
@@ -352,21 +377,23 @@ func TestCIWatchARedBesideAGreenIsRed(t *testing.T) {
 // Nothing is said while any workflow of the push is still running.
 func TestCIWatchWaitsForEveryWorkflow(t *testing.T) {
 	gh := &scriptedGitHub{
-		history: noHistory(),
 		commits: []string{
 			runsJSON(aRun("Go", "completed", "success", "g"), aRun("Nix", "queued", "", "n")),
 			runsJSON(aRun("Go", "completed", "success", "g"), aRun("Nix", "completed", "success", "n")),
 		},
 	}
 	news := statusline.NewNewsLog()
-	slept := 0
+	waited := 0
 	h := handlerOver(gh, news)
-	h.sleep = func(context.Context, time.Duration) error { slept++; return nil }
+	h.wait = func(ctx context.Context, told <-chan struct{}, d time.Duration) error {
+		waited++
+		return gh.tells(h.heard)(ctx, told, d)
+	}
 	if err := h.Execute(context.Background(), jobFor(t, ciStatusAs("did:key:alice"))); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if slept != 1 {
-		t.Errorf("slept %d times; wanted once, for the queued workflow", slept)
+	if waited != 1 {
+		t.Errorf("waited %d times; wanted once, for the queued workflow", waited)
 	}
 	if got := news.Since("https://mastodon.example/@alice", time.Now().UnixMilli()); len(got) != 1 || got[0].Item.Symbol != statusline.SymbolWell {
 		t.Fatalf("all green drew %+v", got)
@@ -378,7 +405,6 @@ func TestCIWatchWaitsForEveryWorkflow(t *testing.T) {
 // in. From the laptop a wait and a push nobody watched looked the same.
 func TestCIWatchShowsTheWaitOnTheRowWithoutAnID(t *testing.T) {
 	gh := &scriptedGitHub{
-		history: noHistory(),
 		commits: []string{
 			runsJSON(aRun("Go", "in_progress", "", "g")),
 			runsJSON(aRun("Go", "completed", "success", "g")),
@@ -391,7 +417,10 @@ func TestCIWatchShowsTheWaitOnTheRowWithoutAnID(t *testing.T) {
 		return (&statusline.StatusLineHandler{News: func() *statusline.NewsLog { return news }}).NewsFor(a)
 	}
 	var seen []statusline.StatusItem
-	h.sleep = func(context.Context, time.Duration) error { seen = rowDuringWait(); return nil }
+	h.wait = func(ctx context.Context, told <-chan struct{}, d time.Duration) error {
+		seen = rowDuringWait()
+		return gh.tells(h.heard)(ctx, told, d)
+	}
 	if err := h.Execute(context.Background(), jobFor(t, ciStatusAs("did:key:alice"))); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
@@ -411,7 +440,7 @@ func TestCIWatchShowsTheWaitOnTheRowWithoutAnID(t *testing.T) {
 // the person's whole 5000, and every push in flight then failed on the row.
 func TestCIWatchWaitsOutASpentQuota(t *testing.T) {
 	reset := time.Now().Add(90 * time.Second)
-	gh := &scriptedGitHub{history: noHistory(), commits: []string{runsJSON(aRun("Go", "completed", "success", "g"))}}
+	gh := &scriptedGitHub{commits: []string{runsJSON(aRun("Go", "completed", "success", "g"))}}
 	refusals := 1
 	get := func(ctx context.Context, token, url string) ([]byte, error) {
 		if strings.Contains(url, "head_sha=") && refusals > 0 {
@@ -456,47 +485,12 @@ func TestRateLimitResetReadsGitHubsHeaders(t *testing.T) {
 	}
 }
 
-// The wait between asks is the three comparisons ground made, ported as-is.
-func TestPickAdaptiveSleepIsGroundsThreeComparisons(t *testing.T) {
-	cases := []struct{ elapsed, p50, p90, want int64 }{
-		{0, 0, 0, 2},
-		{10, 40, 90, 30},
-		{50, 40, 90, 5},
-		{50, 40, 0, 5},
-		{100, 40, 90, 2},
-	}
-	for _, c := range cases {
-		if got := pickAdaptiveSleep(c.elapsed, c.p50, c.p90); got != c.want {
-			t.Errorf("pickAdaptiveSleep(%d,%d,%d)=%d want %d", c.elapsed, c.p50, c.p90, got, c.want)
-		}
-	}
-}
-
-// The percentiles are ground's arithmetic over GitHub's timestamps: sorted
-// durations, the element at half and at nine tenths.
-func TestPercentilesOfIsGroundsArithmetic(t *testing.T) {
-	at := func(s int) time.Time { return time.Date(2026, 9, 22, 10, 0, s, 0, time.UTC) }
-	runs := []ciRun{
-		{RunStartedAt: at(0), UpdatedAt: at(90)},
-		{RunStartedAt: at(0), UpdatedAt: at(30)},
-		{RunStartedAt: at(0), UpdatedAt: at(60)},
-		{RunStartedAt: at(0), UpdatedAt: at(120)},
-	}
-	p50, p90 := percentilesOf(runs)
-	if p50 != 90 || p90 != 120 {
-		t.Errorf("p50=%d p90=%d; want 90 120 for [30 60 90 120]", p50, p90)
-	}
-	if p50, p90 := percentilesOf(nil); p50 != 0 || p90 != 0 {
-		t.Errorf("no history is 0 0, got %d %d", p50, p90)
-	}
-}
-
 // A row with no repo is not a push; the handler says so rather than asking
 // github about nothing.
 func TestCIWatchRefusesARowWithNoRepo(t *testing.T) {
 	as := ciStatusAs("did:key:alice")
 	delete(as.Attributes, "repo")
-	h := handlerOver(&scriptedGitHub{history: noHistory()}, statusline.NewNewsLog())
+	h := handlerOver(&scriptedGitHub{}, statusline.NewNewsLog())
 	if err := h.Execute(context.Background(), jobFor(t, as)); err == nil {
 		t.Fatal("a row naming no repo was accepted")
 	}
@@ -562,7 +556,8 @@ func TestCIWatchWatchesADispatchedRunByItsName(t *testing.T) {
 			t.Errorf("asked %q; a dispatched run is among the dispatched", u)
 		}
 	}
-	if len(gh.asked) != 3 {
+	// 「[Opus 5.6] As it began, and once more when it concluded.」
+	if len(gh.asked) != 2 {
 		t.Errorf("github was asked %d times: %v", len(gh.asked), gh.asked)
 	}
 }
@@ -596,12 +591,12 @@ func TestCIWatchSaysWhenNoRunCarriesTheName(t *testing.T) {
 // A push whose commit no workflow ran on: ground-knows-what-died had no PR,
 // and each push of it was waited on for two hours and then called failed.
 func TestCIWatchSaysWhenAPushStartedNoRun(t *testing.T) {
-	gh := &scriptedGitHub{history: noHistory()}
+	gh := &scriptedGitHub{}
 	news := statusline.NewNewsLog()
 	h := handlerOver(gh, news)
 	// Waiting at all is the defect, so a wait that goes round is cut short.
 	waits := 0
-	h.sleep = func(ctx context.Context, d time.Duration) error {
+	h.wait = func(context.Context, <-chan struct{}, time.Duration) error {
 		waits++
 		if waits > 3 {
 			return context.Canceled
@@ -666,7 +661,6 @@ func zipOf(t *testing.T, name, content string) []byte {
 // A GitHub whose push ran bench, green, with its artifact holding content.
 func benchGitHub(t *testing.T, artifact, file, content string, pushes int) *scriptedGitHub {
 	gh := &scriptedGitHub{
-		history:   noHistory(),
 		artifacts: map[string]string{"41": artifactsJSON(artifact, benchArchive)},
 		zips:      map[string][]byte{benchArchive: zipOf(t, file, content)},
 	}

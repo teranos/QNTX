@@ -86,7 +86,7 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		made, where := event.made(from, sender)
-		s.errorsSeen.count(made, where)
+		s.errorsSeen.countBy(made, where, event.sender())
 		id = event.EventID
 	}
 	respond(w, s.logger, http.StatusOK, map[string]any{"id": id})
@@ -225,6 +225,16 @@ type sentEvent struct {
 	Tags        json.RawMessage            `json:"tags"`
 	Contexts    map[string]json.RawMessage `json:"contexts"`
 	Extra       map[string]json.RawMessage `json:"extra"`
+	// 「[Claude] What the sender says of itself on everything it sends: kept, and told to Sentry in」
+	// 「[Claude] place of the node's own. Before, laye's errors reached Sentry as the node's production.」
+	Environment string `json:"environment"`
+	Release     string `json:"release"`
+	ServerName  string `json:"server_name"`
+}
+
+// 「[Claude] sender is what the event's sender says of itself.」
+func (e sentEvent) sender() errors.Sender {
+	return errors.Sender{Environment: e.Environment, Release: e.Release, ServerName: e.ServerName}
 }
 
 // 「[Opus 5.5] sentWhole is where sacred-error's TypeScript and Rust put the Error itself: in」
