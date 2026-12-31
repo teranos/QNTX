@@ -15,9 +15,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// named is the Firestore a test runs against: the emulator
-// scripts/with-firestore.sh starts and names, or Google's own, when
-// QNTX_FIRESTORE_PROJECT names a project and QNTX_FIRESTORE_TOKEN lets in to it.
+// 「[Opus 5.6] named is the Firestore a test runs against: the emulator」
+// 「[Opus 5.6] scripts/with-firestore.sh starts and names, or Google's own, when」
+// 「[Opus 5.6] QNTX_FIRESTORE_PROJECT names a project and QNTX_FIRESTORE_TOKEN lets in to it.」
 func named(t *testing.T) (at, project, token string) {
 	t.Helper()
 	if host := os.Getenv("FIRESTORE_EMULATOR_HOST"); host != "" {
@@ -30,7 +30,7 @@ func named(t *testing.T) (at, project, token string) {
 	return Google, project, token
 }
 
-// open is a store in a namespace no other test touches.
+// 「[Opus 5.6] open is a store in a namespace no other test touches.」
 func open(t *testing.T, token Token) *FirestoreStore {
 	t.Helper()
 	at, project, _ := named(t)
@@ -86,9 +86,9 @@ func TestAnAttestationRoundTrips(t *testing.T) {
 	}
 }
 
-// TestTheRecordTakesWhatALandingFileSends: storage.SendOut and storage.TakeIn
-// reach the record through WriteFile and GetAttestations, and what they carry
-// is more than one request or one page does.
+// 「[Opus 5.6] TestTheRecordTakesWhatALandingFileSends: storage.SendOut and storage.TakeIn」
+// 「[Opus 5.6] reach the record through WriteFile and GetAttestations, and what they carry」
+// 「[Opus 5.6] is more than one request or one page does.」
 func TestTheRecordTakesWhatALandingFileSends(t *testing.T) {
 	store := open(t, letsIn(t))
 	batch := make([]*types.As, 0, written+2)
@@ -129,7 +129,7 @@ func TestTheRecordTakesWhatALandingFileSends(t *testing.T) {
 	}
 }
 
-// Google's token lasts an hour, and a namespace is open for weeks.
+// 「[Opus 5.6] Google's token lasts an hour, and a namespace is open for weeks.」
 func TestATokenPastItsTimeIsAskedForAgain(t *testing.T) {
 	asked := 0
 	letIn := letsIn(t)
