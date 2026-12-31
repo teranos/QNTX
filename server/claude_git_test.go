@@ -126,9 +126,9 @@ func TestAnElementsGitIsNotTheNodeAgents(t *testing.T) {
 
 // "Your job is to make sure software on this Machine keeps doing it's job."
 //
-// An agent's git calls the node by the path it was started at, as systemd
-// starts it at /usr/local/bin/qntx, while that is the binary that runs: the
-// stand a deploy removes is not named.
+// 「[Opus 5.5] An agent's git calls the node by the path it was started at, as systemd」
+// 「[Opus 5.5] starts it at /usr/local/bin/qntx, while that is the binary that runs: the」
+// 「[Opus 5.5] stand a deploy removes is not named.」
 func TestAnAgentsGitCallsTheNodeWhereADeployLeavesIt(t *testing.T) {
 	dir := t.TempDir()
 	stands := filepath.Join(dir, "stands")
@@ -160,8 +160,8 @@ func TestAnAgentsGitCallsTheNodeWhereADeployLeavesIt(t *testing.T) {
 	assert.Equal(t, "9a2e99b7e\n", string(out), "the node that runs after the deploy is called")
 }
 
-// Where the path the node was started at is not its binary, or says nothing
-// of where it is, the binary is named where it is.
+// 「[Opus 5.5] Where the path the node was started at is not its binary, or says nothing」
+// 「[Opus 5.5] of where it is, the binary is named where it is.」
 func TestAnAgentsGitCallsTheBinaryWhereItIsOtherwise(t *testing.T) {
 	dir := t.TempDir()
 	running := filepath.Join(dir, "qntx")
