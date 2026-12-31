@@ -380,9 +380,14 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetOutOfReach(s.tellLayeOutOfReach)
 		// A key signing for this node that it holds nothing for waits on its ROOT to be admitted.
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
-		// What laye releases for the Node Agent is its turn (laye_delivered.go).
+	}
+	if len(s.deps.cfg.Laye.Namespaces) > 0 && s.personsLaye() == "" {
+		return errors.New("am.toml names the layes of namespaces ([laye.namespaces]) and none that collects what is said in every other: [laye] person, or origin")
+	}
+	// 「[Opus 5.6] What laye releases for the Node Agent is its turn (laye_delivered.go).」
+	if len(s.layesHandedTo()) > 0 {
 		authHandler.SetLayeDelivered(s.layeDelivered)
-		authHandler.SetLayeHandedTo(s.layeHandedTo)
+		authHandler.SetLayeHandedTo(s.layesKeys)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)
