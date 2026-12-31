@@ -139,6 +139,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	} else {
 		s.groundTheAgents()
 	}
+	s.keepGroundPut()
 	step("agents grounded")
 
 	// What this node can answer, and then what the table grants reach to. A
@@ -222,6 +223,7 @@ func (s *QNTXServer) Start(port int, openBrowserFunc func(url string)) error {
 	// 「[Opus 5.6] Azure asks the node who it is before it answers, so the clouds are asked once the node can be.」
 	s.wg.Go("usage.clouds", func() { s.theUsage().WatchClouds(s.deps.cfg.Usage) })
 	s.wg.Go("usage.net", func() { s.theUsage().WatchNet(s.deps.cfg.Usage) })
+	s.wg.Go("usage.cloudflare", func() { s.theUsage().WatchCloudflare(s.deps.cfg.Usage) })
 	s.registerForwards()
 	s.wg.Go("github.forwardsSweep", s.SweepForwards)
 	return s.httpServer.Serve(listener)

@@ -35,6 +35,12 @@ type gitHubWorkflowRun struct {
 		Conclusion string    `json:"conclusion"`
 		HTMLURL    string    `json:"html_url"`
 		CreatedAt  time.Time `json:"created_at"`
+		// 「[Opus 5.6] What ci.watch is told of a run by (ci_heard.go).」
+		Name         string    `json:"name"`
+		DisplayTitle string    `json:"display_title"`
+		Status       string    `json:"status"`
+		RunStartedAt time.Time `json:"run_started_at"`
+		UpdatedAt    time.Time `json:"updated_at"`
 		// 「[Opus 5.5] Path is the workflow's file, as the repository holds it (ci_island.go).」
 		Path         string `json:"path"`
 		PullRequests []struct {

@@ -209,6 +209,7 @@ func (s *QNTXServer) nameNodeAgent(home string) error {
 	if s.deps != nil && s.deps.cfg != nil {
 		agent.instructions = s.deps.cfg.Agent.Root.Instructions
 	}
+	agent.readNote = s.nodesNote
 	s.nodeAgent = agent
 	s.underGround.add(home)
 	s.logger.Infow("The Node Agent is this node's", "did", agent.did, "home", home)

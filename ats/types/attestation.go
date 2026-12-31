@@ -8,6 +8,9 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
+// 「[Opus 5.6] SourceUCAN is the source of a line that came as a UCAN: its actor is the key that signed it (ats/ucan).」
+const SourceUCAN = "ucan"
+
 // As represents an attestation - a verifiable claim about subjects,
 // predicates, and contexts with actor attribution and timestamps.
 //

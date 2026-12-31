@@ -34,11 +34,16 @@ func TestAPeersRefusalIsPassedOnWithThisNodesLineAlone(t *testing.T) {
 	if err := json.Unmarshal(out, &is); err != nil {
 		t.Fatal(err)
 	}
-	trace, _ := is["trace"].([]any)
-	if len(trace) != 1 || trace[0] != "carried the reach line google:1 approved to kapteyn" {
+	// 「[Claude] In the shape of error.proto this node's line is the one link of passed, and its words」
+	// 「[Claude] are the Error's trace.」
+	var passedOn errors.Error
+	if err := json.Unmarshal(out, &passedOn); err != nil {
+		t.Fatal(err)
+	}
+	if trace := passedOn.Trace(); len(trace) != 1 || trace[0] != "carried the reach line google:1 approved to kapteyn" {
 		t.Errorf("the trace is %v, want this node's one line", trace)
 	}
-	delete(is, "trace")
+	delete(is, "passed")
 	for field, want := range was {
 		if got, _ := json.Marshal(is[field]); string(got) != mustJSON(t, want) {
 			t.Errorf("%s left as %s, came as %s", field, got, mustJSON(t, want))

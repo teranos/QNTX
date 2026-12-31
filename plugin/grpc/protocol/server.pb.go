@@ -3683,10 +3683,10 @@ func (x *NamespaceDefinition) GetRecord() *NamespaceRecord {
 // Mirrors storage.NamespaceRecord.
 type NamespaceRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// none, sqlite, parquet or postgres. A namespace begins with none.
+	// none, sqlite, parquet, postgres or azuresql. A namespace begins with none.
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// Postgres's connection string as an ssm:// or env: reference, never the
-	// password itself. Only a postgres record carries one.
+	// password itself. For azuresql, <server>.database.windows.net/<database>.
 	Url           string `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3746,7 +3746,10 @@ type Namespace struct {
 	// nobody wrote a ns.toml for: it is real, so it is listed.
 	Definition *NamespaceDefinition `protobuf:"bytes,2,opt,name=definition,proto3" json:"definition,omitempty"`
 	// The kinds it holds: attestations, watchers, schedules, tokens.
-	Kinds         []string `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	Kinds []string `protobuf:"bytes,3,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	// 「[Opus 5.6] Why its ns.toml did not read, for one that has one this node cannot: its」
+	// 「[Opus 5.6] definition is not known here, and it is not opened.」
+	Unread        string `protobuf:"bytes,4,opt,name=unread,proto3" json:"unread,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3800,6 +3803,13 @@ func (x *Namespace) GetKinds() []string {
 		return x.Kinds
 	}
 	return nil
+}
+
+func (x *Namespace) GetUnread() string {
+	if x != nil {
+		return x.Unread
+	}
+	return ""
 }
 
 // NamespacesList names the count, so an empty list and a backend that keeps
@@ -4506,13 +4516,14 @@ const file_plugin_grpc_protocol_server_proto_rawDesc = "" +
 	"\x06record\x18\x04 \x01(\v2\x19.protocol.NamespaceRecordR\x06record\"7\n" +
 	"\x0fNamespaceRecord\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"t\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"\x8c\x01\n" +
 	"\tNamespace\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12=\n" +
 	"\n" +
 	"definition\x18\x02 \x01(\v2\x1d.protocol.NamespaceDefinitionR\n" +
 	"definition\x12\x14\n" +
-	"\x05kinds\x18\x03 \x03(\tR\x05kinds\"[\n" +
+	"\x05kinds\x18\x03 \x03(\tR\x05kinds\x12\x16\n" +
+	"\x06unread\x18\x04 \x01(\tR\x06unread\"[\n" +
 	"\x0eNamespacesList\x123\n" +
 	"\n" +
 	"namespaces\x18\x01 \x03(\v2\x13.protocol.NamespaceR\n" +

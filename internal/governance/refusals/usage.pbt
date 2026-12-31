@@ -1,4 +1,9 @@
 control {
+  name: "the-press-was-kept-and-google-does-not"
+  msg: "the press was kept, and ${project} at Google is not as it says"
+}
+
+control {
   name: "the-press-was-kept-and-what-stands"
   msg: "the press was kept, and what stands now was not read"
 }
@@ -94,6 +99,16 @@ control {
 }
 
 control {
+  name: "a-press-on-the-widget-names-a-row"
+  msg: "A press on the widget names a row and a step of 1 or -1"
+}
+
+control {
+  name: "that-is-no-time-zone"
+  msg: "${zone} is no time zone"
+}
+
+control {
   name: "the-node-keeps-no-max-at"
   msg: "The node keeps no max at ${cloud} yet"
 }
@@ -101,4 +116,14 @@ control {
 control {
   name: "the-max-of-was-not-kept"
   msg: "The max of ${project} was not kept"
+}
+
+control {
+  name: "what-google-bills-is-not-read-yet"
+  msg: "What Google bills is not read yet, and is asked every five minutes"
+}
+
+control {
+  name: "nothing-counts-what-costs-yet"
+  msg: "Nothing counts what ${project} costs yet: ROOT presses Connect costs in the Google Cloud element"
 }

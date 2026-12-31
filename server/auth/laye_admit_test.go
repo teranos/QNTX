@@ -192,15 +192,41 @@ func TestLayeIsToldTheErrorOfARefusal(t *testing.T) {
 	w := layeAsks(t, primary, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: "nowhere", DID: ramenDID, Label: "ramen"})
 	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Contains(t, readAsLayeDoes(t, w).Title(), "nowhere")
+}
 
-	// 「[Opus 5.6] Asked of the node itself, it says so, and shows no key: that says nothing to a person.」
-	own, err := primary.ownDID()
+// "i tried to approve"
+//
+// 「[Opus 5.6] K's yes at Q had ended. Approved again at laye, K signs at Q as it did before.」
+func TestAKeyApprovedAtLayeIsAdmittedOnTheNodeItself(t *testing.T) {
+	node, _, _ := authorizingHandler(t)
+	_, laye, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
-	w = layeAsks(t, primary, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: own, DID: ramenDID, Label: "ramen"})
-	require.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
-	assert.NotContains(t, readAsLayeDoes(t, w).Title(), own)
-	_, held := primary.tokenOf(ramenDID)
-	assert.False(t, held, "a key approved on the node itself is let in all the same")
+	layeDID := EncodeDIDKey(laye.Public().(ed25519.PublicKey))
+	require.NoError(t, node.SetLaye(layeDID))
+	own, err := node.ownDID()
+	require.NoError(t, err)
+	k, kDID := aSessionsKey(t)
+
+	w := layeAsks(t, node, laye, layeDID, layeAdmit{Person: "mastodon:nobody", Peer: own, DID: kDID, Label: "node K"})
+	require.Equal(t, http.StatusForbidden, w.Code, w.Body.String())
+	_, held := node.tokenOf(kDID)
+	require.False(t, held, "a key is held without ROOT's yes")
+
+	w = layeAsks(t, node, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: own, DID: own, Label: "itself"})
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	w = layeAsks(t, node, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: own, DID: "did:key:zNone", Label: "node K"})
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+
+	// 「[Opus 5.6] Pressed twice, it is held once.」
+	for range 2 {
+		w = layeAsks(t, node, laye, layeDID, layeAdmit{Person: mastodonAccount, Peer: own, DID: kDID, Label: "node K"})
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+	admitted, ok := presentedSigned(node, calling(t, k, kDID, "node K", node.publicOrigin()))
+	require.True(t, ok, "the key approved at laye is not admitted on the node itself")
+	assert.Equal(t, mastodonAccount, admitted.Identity)
+	assert.Equal(t, string(LevelRoot), admitted.LevelName())
+	assert.Equal(t, admitted.TokenDID, admitted.ClientDID)
 }
 
 // "it means threaded through"

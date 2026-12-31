@@ -40,37 +40,15 @@ let
   # "and for Mycelia to be able to target a secondary branch for following besides main"
   # 「[Opus 5.5] A pushed branch is built onto its own release, built-<branch>: built-main for main.」
   release = "\${{ github.event_name == 'pull_request' && format('built-pull-{0}', github.event.pull_request.number) || format('built-{0}', github.ref_name) }}";
-in
-{
-  name = "Built";
 
-  on = {
-    push = {
-      branches = [
-        "main"
-        "*-stack"
-      ];
-      paths-ignore = [ "docs/**" "**/*.md" ];
-    };
-    pull_request.types = [ "opened" "synchronize" "reopened" "closed" ];
-  };
-
-  concurrency = {
-    group = "built-\${{ github.event.pull_request.number || github.ref_name }}";
-    cancel-in-progress = false;
-  };
-
-  permissions.contents = "write";
-
-  jobs.tree = {
-    name = "QNTX, as a tree a machine is put";
+  treeOf = { name, arch, runner, machine }: {
+    inherit name;
     "if" = "!(${closed}) && ${ours}";
     runs-on = "\${{ matrix.runner }}";
     # 「[Fable 5.2] One build: the matrix is here because Branch Latest's packaging names its arch by it.」
     strategy.matrix.include = [
       {
-        arch = "amd64";
-        runner = "ubuntu-latest";
+        inherit arch runner;
       }
     ];
     env = {
@@ -103,7 +81,7 @@ in
         name = "The tree";
         run = ''
           mkdir tree
-          tar -xzf release/qntx-built-linux-amd64.tar.gz -C tree
+          tar -xzf release/qntx-built-linux-${arch}.tar.gz -C tree
           # 「[Fable 5.2] qntx asks libjson-c.so.5, which Branch Latest's tarball leaves to the machine」
           # 「[Fable 5.2] (a Debian with nothing added has none: "libjson-c.so.5: cannot open shared」
           # 「[Fable 5.2] object file"). The tree carries it beside libduckdb, held to the same glibc.」
@@ -122,15 +100,15 @@ in
           fi
           echo "libjson-c, needing $NEEDS"
           printf '%s\n' "$COMMIT" > tree/commit
-          tar -czf "QNTX-x86_64-linux-$COMMIT.tar.gz" -C tree .
-          ls -l "QNTX-x86_64-linux-$COMMIT.tar.gz"
+          tar -czf "QNTX-${machine}-linux-$COMMIT.tar.gz" -C tree .
+          ls -l "QNTX-${machine}-linux-$COMMIT.tar.gz"
         '';
       }
       {
         name = "It starts from the tree, opened where nothing was built";
         run = ''
           mkdir opened
-          tar -xzf "QNTX-x86_64-linux-$COMMIT.tar.gz" -C opened
+          tar -xzf "QNTX-${machine}-linux-$COMMIT.tar.gz" -C opened
           test "$(cat opened/commit)" = "$COMMIT"
           docker run --rm -v "$PWD/opened":/qntx:ro debian:trixie-slim sh -c '
             test ! -e /nix
@@ -147,17 +125,54 @@ in
         run = ''
           if ! gh release view "$RELEASE" > /dev/null 2>&1; then
             gh release create "$RELEASE" --prerelease --target "$COMMIT" --title "$RELEASE" \
-              --notes "QNTX for x86_64 Linux and for an arm64 Mac as a tree for each commit, and head naming the newest: what mycelia puts on a machine that serves QNTX."
+              --notes "QNTX for x86_64 and arm64 Linux and for an arm64 Mac as a tree for each commit, and head naming the newest: what mycelia puts on a machine that serves QNTX." || gh release view "$RELEASE" > /dev/null
           fi
-          gh release upload "$RELEASE" "QNTX-x86_64-linux-$COMMIT.tar.gz" --clobber
+          gh release upload "$RELEASE" "QNTX-${machine}-linux-$COMMIT.tar.gz" --clobber
         '';
       }
     ];
   };
+in
+{
+  name = "Built";
+
+  on = {
+    push = {
+      branches = [
+        "main"
+        "*-stack"
+      ];
+      paths-ignore = [ "docs/**" "**/*.md" ];
+    };
+    pull_request.types = [ "opened" "synchronize" "reopened" "closed" ];
+  };
+
+  concurrency = {
+    group = "built-\${{ github.event.pull_request.number || github.ref_name }}";
+    cancel-in-progress = false;
+  };
+
+  permissions.contents = "write";
+
+  jobs.tree = treeOf {
+    name = "QNTX, as a tree a machine is put";
+    arch = "amd64";
+    runner = "ubuntu-latest";
+    machine = "x86_64";
+  };
+
+  # 「[Opus 5.6] An arm64 Linux machine's tree, built and opened on one, as Branch Latest builds arm64. Like the Mac's」
+  # 「[Opus 5.6] it holds up no head.」
+  jobs.tree-arm = treeOf {
+    name = "QNTX, as a tree an arm64 machine is put";
+    arch = "arm64";
+    runner = "ubuntu-24.04-arm";
+    machine = "aarch64";
+  };
 
   # "it doesnt need to block us"
   # 「[Fable 5.2] head names the commit once its Linux tree is on the release. A Mac that asks before」
-  # 「[Fable 5.2] its own is there keeps what stands, and asks again. The six newest trees are kept.」
+  # 「[Fable 5.2] its own is there keeps what stands, and asks again. The twelve newest trees are kept.」
   jobs.head = {
     name = "head names the commit the tree is of";
     "if" = "!(${closed}) && ${ours}";
@@ -175,7 +190,7 @@ in
         run = ''
           printf '%s\n' "$COMMIT" > head
           gh release upload "$RELEASE" head --clobber
-          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[6:] | .[].name' |
+          gh release view "$RELEASE" --json assets --jq '.assets | map(select(.name != "head")) | sort_by(.createdAt) | reverse | .[12:] | .[].name' |
             while read -r old; do gh release delete-asset "$RELEASE" "$old" --yes; done
         '';
       }

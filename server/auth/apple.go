@@ -4,10 +4,7 @@ package auth
 
 import (
 	"context"
-	"crypto/rsa"
-	"encoding/base64"
 	"encoding/json"
-	"math/big"
 	"net/http"
 	"strings"
 	"time"
@@ -155,7 +152,7 @@ func appleExchange(ctx context.Context, st providerState, code, redirectURI stri
 		if !named {
 			return nil, errors.Newf("the identity token from %s names no key id in its header", appleTokenURL)
 		}
-		return appleKey(ctx, kid)
+		return publishedKey(ctx, "Apple", appleKeysURL, kid)
 	},
 		jwt.WithValidMethods([]string{jwt.SigningMethodRS256.Alg()}),
 		jwt.WithIssuer(appleIssuer),
@@ -177,47 +174,6 @@ func appleExchange(ctx context.Context, st providerState, code, redirectURI stri
 		CanonicalID: appleIdentityPrefix + who.Subject,
 		Handle:      who.Email,
 	}, nil
-}
-
-// appleKey is the public key Apple publishes under one kid. Fetched at every
-// exchange: a login is rare, and Apple rotates keys on its own schedule.
-func appleKey(ctx context.Context, kid string) (*rsa.PublicKey, error) {
-	if kid == "" {
-		return nil, errors.New("the identity token names no key id")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, appleKeysURL, nil)
-	if err != nil {
-		return nil, errors.Wrapf(err, "failed to build the keys request against %s", appleKeysURL)
-	}
-	var published struct {
-		Keys []struct {
-			Kty string `json:"kty"`
-			Kid string `json:"kid"`
-			N   string `json:"n"`
-			E   string `json:"e"`
-		} `json:"keys"`
-	}
-	if err := getJSON(req, "Apple's keys", &published); err != nil {
-		return nil, err
-	}
-	for _, key := range published.Keys {
-		if key.Kid != kid {
-			continue
-		}
-		if key.Kty != "RSA" {
-			return nil, errors.Newf("Apple's key %s is %s, not RSA", kid, key.Kty)
-		}
-		n, err := base64.RawURLEncoding.DecodeString(key.N)
-		if err != nil {
-			return nil, errors.Wrapf(err, "Apple's key %s has an unreadable modulus", kid)
-		}
-		e, err := base64.RawURLEncoding.DecodeString(key.E)
-		if err != nil {
-			return nil, errors.Wrapf(err, "Apple's key %s has an unreadable exponent", kid)
-		}
-		return &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(new(big.Int).SetBytes(e).Int64())}, nil
-	}
-	return nil, errors.Newf("%s publishes no key %s", appleKeysURL, kid)
 }
 
 // appleName reads the name out of the user JSON Apple posts on the first

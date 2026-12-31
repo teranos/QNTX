@@ -40,6 +40,16 @@ func (f *fakeNamespaces) List() ([]storage.Namespace, error) {
 	return []storage.Namespace{{Name: "default"}}, f.err
 }
 
+func TestANamespaceWhoseFileDidNotReadSaysWhy(t *testing.T) {
+	said := namespaceMessage(storage.Namespace{Name: "lake", Unread: errors.New("lake/ns.toml does not read as a namespace definition")})
+	if !strings.Contains(said.GetUnread(), "lake/ns.toml") || said.GetDefinition() != nil {
+		t.Errorf("the answer = %v, want why its file did not read and no definition", said)
+	}
+	if said := namespaceMessage(storage.Namespace{Name: "pond"}); said.GetUnread() != "" {
+		t.Errorf("a namespace with nothing wrong says %q", said.GetUnread())
+	}
+}
+
 func (f *fakeNamespaces) Create(name string, definition storage.NamespaceDefinition) error {
 	f.created = name
 	f.defined = definition
@@ -395,6 +405,8 @@ func TestANamespaceIsGivenTheStorageAskedFor(t *testing.T) {
 		{sigil.Sent{"name": "pond", "kind": "parquet"}, storage.NamespaceRecord{Kind: storage.RecordParquet}},
 		{sigil.Sent{"name": "pond", "kind": "postgres", "url": "ssm:///q/pond/postgres-url"},
 			storage.NamespaceRecord{Kind: storage.RecordPostgres, URL: "ssm:///q/pond/postgres-url"}},
+		{sigil.Sent{"name": "pond", "kind": "azuresql", "url": "qntx.database.windows.net/pond"},
+			storage.NamespaceRecord{Kind: storage.RecordAzureSQL, URL: "qntx.database.windows.net/pond"}},
 	} {
 		fake := &fakeNamespaces{}
 		s := namespaceServer(t, fake)
@@ -451,6 +463,23 @@ func TestAPostgresRecordNamesItsURLByReference(t *testing.T) {
 
 		_, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store",
 			sigil.Sent{"name": "pond", "kind": "postgres", "url": url})
+
+		if refusal.GetParam() != "url" {
+			t.Errorf("%q: refusal = %v, want one naming url", url, refusal)
+		}
+		if fake.given != "" {
+			t.Errorf("%q reached the store", url)
+		}
+	}
+}
+
+func TestAnAzureSQLRecordNamesADatabaseAtAzure(t *testing.T) {
+	for _, url := range []string{"", "pond", "example.com/pond", "qntx.database.windows.net/pond;Password=x"} {
+		fake := &fakeNamespaces{}
+		s := namespaceServer(t, fake)
+
+		_, refusal := askNamespaces(t, s, callerAt(auth.LevelRoot, ""), "store",
+			sigil.Sent{"name": "pond", "kind": "azuresql", "url": url})
 
 		if refusal.GetParam() != "url" {
 			t.Errorf("%q: refusal = %v, want one naming url", url, refusal)

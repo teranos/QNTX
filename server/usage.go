@@ -7,10 +7,11 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/plugin/grpc/services"
-	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
@@ -21,15 +22,9 @@ func (s *QNTXServer) theUsage() *usage.Usage {
 		s.usage = usage.New(usage.Node{
 			Context: s.ctx, Logger: s.logger, DB: s.nodeDB,
 			StoreFor: s.storeFor, GitHub: s.usageGitHub, Sentry: usageSentry{s}, Google: s.usageGoogle,
-			Logins: func(now time.Time) (any, error) { return s.yearLogins(now) },
-			IdentityToken: func(audience string) (string, error) {
-				i, err := s.theIssuer()
-				if err != nil {
-					return "", err
-				}
-				return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
-			},
-			GoogleToken: s.usageGoogleToken, Tell: s.usageTells,
+			Logins:        func(now time.Time) (any, error) { return s.yearLogins(now) },
+			IdentityToken: s.nodeIdentityToken,
+			GoogleToken:   s.usageGoogleToken, GoogleRate: s.usageSetsGoogle, Tell: s.usageTells,
 			DID:    func() string { return s.nodeDID.DID },
 			Method: requireMethod,
 			Failed: func(w http.ResponseWriter, err error, context string, status int) {
@@ -62,15 +57,27 @@ func (s *QNTXServer) usageGoogle() (*usage.Google, error) {
 	if err != nil || !wired {
 		return nil, err
 	}
-	s.googleHaltMu.Lock()
-	set, called := s.googleBudgetsSet, s.googleAccountCalled
-	s.googleHaltMu.Unlock()
-	read := &usage.Google{Called: called}
-	if read.Limit, err = s.googleItemLimit(googleLimitLineSubject, googleNodeItem); err != nil {
+	account, err := s.googleAccount()
+	if err != nil {
 		return nil, err
 	}
+	perDollar, _, err := s.googleDollar()
+	if err != nil {
+		return nil, err
+	}
+	s.googleHaltMu.Lock()
+	set, called, billed, why := s.googleBudgetsSet, s.googleAccountCalled, s.googleAccountProjects, s.googleAccountWhy
+	s.googleHaltMu.Unlock()
+	read := &usage.Google{Called: called, PerDollar: perDollar, Why: why}
 	if set == nil {
 		return read, nil
+	}
+	if read.Max, err = s.usageMax(account, perDollar); err != nil {
+		return nil, err
+	}
+	// 「[Opus 5.6] Until ROOT says a max a month of the account, the budget set at Google is what halts, and what is said.」
+	if whole, found := wholeMonth(set); found && read.Max.Of.Month == 0 {
+		read.Max.Of.Month = googleMost{amount: whole.amount}.dollars(perDollar)
 	}
 	read.Budgets = []usage.GoogleBudget{}
 	for _, one := range set {
@@ -81,22 +88,24 @@ func (s *QNTXServer) usageGoogle() (*usage.Google, error) {
 		return nil, err
 	}
 	for _, one := range reports {
-		read.Reports = append(read.Reports, usage.GoogleReport{Budget: one.id, Name: one.name, Currency: one.currency, Since: one.since,
-			Cost: one.cost, Published: one.published})
+		read.Reports = append(read.Reports, one.forUsage())
 	}
-	items, err := s.googleSpendItems()
+	items, err := s.googleEveryItem()
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range items {
-		if item.budget == "" {
-			continue
-		}
-		limit, err := s.googleItemLimit(googleLimitLineSubject, item.name)
+		most, err := s.usageMax(item.name, perDollar)
 		if err != nil {
-			return nil, errors.Wrapf(err, "the limit of %s was not read", item.name)
+			return nil, errors.Wrapf(err, "the max of %s was not read", item.name)
 		}
-		read.Projects = append(read.Projects, usage.GoogleProject{Name: item.project.ProjectID, Budget: item.meter(), Limit: limit})
+		read.Projects = append(read.Projects, usage.GoogleProject{Name: item.project.ProjectID, Budget: item.meter(), Max: most})
+	}
+	// 「[Opus 5.6] A project nothing meters yet is there, its cost unknown.」
+	for _, id := range billed {
+		if !slices.ContainsFunc(read.Projects, func(one usage.GoogleProject) bool { return one.Name == id }) {
+			read.Projects = append(read.Projects, usage.GoogleProject{Name: id, Max: usage.Max{Last: usage.Month}})
+		}
 	}
 	return read, nil
 }
@@ -139,6 +148,32 @@ func (u usageSentry) RaisedBy() int                             { return sentryR
 
 func (u usageSentry) Took(ctx context.Context, now time.Time) (int, error) {
 	return u.s.sentryTookThisPeriod(ctx, now)
+}
+
+// 「[Opus 5.6] sentrySpansPerMonth is the most spans Sentry takes in one period on this plan: https://sentry.io/pricing, read on」
+// 「[Opus 5.6] 28 December 2026.」
+const sentrySpansPerMonth = 5_000_000
+
+func (u usageSentry) All(ctx context.Context, of string, now time.Time) (usage.SentryQuota, error) {
+	most := map[string]int{usage.SentryErrors: logger.SentryPerMonth, usage.SentrySpans: sentrySpansPerMonth}
+	quota := usage.SentryQuota{Of: most[of]}
+	if quota.Of == 0 {
+		return quota, errors.Newf("the node knows no quota of %q at Sentry", of)
+	}
+	every := sentryAsked{dataset: of, project: everySentryProject}
+	var err error
+	if quota.Took, err = u.s.sentryPeriodTook(ctx, every, now); err != nil {
+		return quota, err
+	}
+	last, err := u.s.sentryHoursOf(ctx, every, now)
+	if err != nil {
+		return quota, err
+	}
+	for _, one := range last.hours {
+		quota.PerDay += one
+	}
+	quota.Refused = last.refused
+	return quota, nil
 }
 
 func (u usageSentry) Day(ctx context.Context, project string, now time.Time) (usage.SentryDay, error) {

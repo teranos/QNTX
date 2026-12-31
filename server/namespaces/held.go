@@ -595,6 +595,9 @@ func openOne(known storage.Namespaces, opener Opener, namespace string) (*Univer
 	// the ones that predate the file, and nobody said those were off; what
 	// they hold is Parquet at the location, which is all they are made of.
 	record := storage.NamespaceRecord{Kind: storage.RecordParquet}
+	if found.Unread != nil {
+		return nil, errors.Wrapf(found.Unread, "what %s is was not read, so it is not opened", found.Name)
+	}
 	if d := found.Definition; d != nil {
 		if !d.Enabled {
 			return nil, Disabled{Asked: found.Name}

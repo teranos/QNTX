@@ -73,6 +73,11 @@ func (s *QNTXServer) nodeExtension(r *http.Request) a2asdk.AgentExtension {
 	_, params["health"] = s.health(r.Context())
 	// "it lets agents figure out MCP surface amongst other things"
 	params["mcp"] = map[string]any{"url": nodeURL(r) + "/mcp", "protocolVersion": mcpProtocolVersion}
+	// "make K announce itself"
+	// 「[Opus 5.6] What this node keeps for its peers, which hear it here (keeps.go).」
+	if kept := s.keeps(); len(kept) > 0 {
+		params["keeps"] = anyOf(kept)
+	}
 	// A Struct takes JSON's values, so the capabilities go through JSON.
 	if raw, err := json.Marshal(syscap.Get(s.store)); err == nil {
 		var capabilities map[string]any

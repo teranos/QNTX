@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/teranos/QNTX/internal/access"
 	"github.com/teranos/QNTX/internal/governance"
+	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -86,6 +87,15 @@ func (i *issuer) identityTokenFor(subject, namespace, audience string) (string, 
 	}
 	signed, err := jwt.Signed(signer).Claims(claims).Claims(map[string]any{"namespace": namespace}).Serialize()
 	return signed, errors.Wrapf(err, "the identity token of %s in %s was not signed", subject, namespace)
+}
+
+// 「[Opus 5.6] nodeIdentityToken is the node itself saying who it is to audience.」
+func (s *QNTXServer) nodeIdentityToken(audience string) (string, error) {
+	i, err := s.theIssuer()
+	if err != nil {
+		return "", err
+	}
+	return i.identityTokenFor(s.nodeDID.DID, auth.NamespaceSystem, audience)
 }
 
 // identityTokenOf is what the SDK calls for each exchange the agent makes.
