@@ -8,8 +8,8 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// openFirestoreRecord stub: this binary was built without -tags rustfirestore,
-// so ats-firestore is not linked in and a firestore namespace cannot open here.
+// 「[Opus 5.6] openFirestoreRecord stub: this binary was built without -tags rustfirestore,」
+// 「[Opus 5.6] so ats-firestore is not linked in and a firestore namespace cannot open here.」
 func openFirestoreRecord(_, namespace string, _ func(context.Context) (string, error)) (record, error) {
 	return nil, errors.Newf("%s keeps its record in firestore, and this binary was built without -tags rustfirestore", namespace)
 }
