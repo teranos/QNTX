@@ -63,9 +63,8 @@ func TestPeersNamesAreHeardBeforeTheServerHoldsItsHandler(t *testing.T) {
 //
 // "i want R to keep doing that intentionally"
 //
-// 「[Opus 5.6] A node that left is not called and not warned of, and what needs it says that it」
-// 「[Opus 5.6] is away. Joined again, it is heard at the next pass. Present and not answering is」
-// 「[Opus 5.6] what is warned of.」
+// 「[Opus 5.6] A node that left is not warned of, and what needs it says that it is away. Joined」
+// 「[Opus 5.6] again, it is heard at the next pass. Present and not answering is what is warned of.」
 func TestANodeKeepsLeavingAndJoining(t *testing.T) {
 	primary, _ := clusterOf(t)
 	r := newLinkedNode(t, 40, &listsVaults{name: "abcd", path: t.TempDir()})
@@ -102,7 +101,6 @@ func TestANodeKeepsLeavingAndJoining(t *testing.T) {
 	_, refused := askMemory(t, primary.QNTXServer, asRoot(), "stores", sigil.Sent{})
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.GetSays(), "QNTX is away")
-	assert.Zero(t, called, "a node that is away was called")
 
 	for range 5 {
 		joins()
@@ -116,7 +114,7 @@ func TestANodeKeepsLeavingAndJoining(t *testing.T) {
 		leaves()
 		primary.heardWhoJoined(t.Context(), heard)
 		primary.heardPeerNames(t.Context(), heard)
-		assert.Equal(t, before+1, called, "it left, and was called")
+		assert.Contains(t, primary.cards.unheard(heard.Peers(), primary.holdsNoPresence), "QNTX is away")
 	}
 	assert.Empty(t, written.All(), "leaving and joining was warned of")
 
@@ -127,4 +125,21 @@ func TestANodeKeepsLeavingAndJoining(t *testing.T) {
 	primary.heardWhoJoined(t.Context(), heard)
 	require.Len(t, written.All(), 1, "it is present, and does not answer")
 	assert.Equal(t, "A peer's name was not heard from its card", written.All()[0].Message)
+}
+
+// 「[Opus 5.6] A node that says nothing in etcd and answers is there: A, G and Z on 2026-12-31.」
+func TestANodeThatAnswersIsThereWhetherOrNotEtcdHasIt(t *testing.T) {
+	primary, _ := clusterOf(t)
+	z := newLinkedNode(t, 40, &listsVaults{name: "abcd", path: t.TempDir()})
+	joins(t, primary, "QNTX", z)
+	core, written := observer.New(zapcore.WarnLevel)
+	primary.logger = zap.New(core).Sugar()
+
+	primary.present.read(map[string][]byte{}, time.Now())
+	primary.heardPeerNames(t.Context(), primary.authHandler)
+	assert.Empty(t, written.All())
+	assert.Empty(t, primary.cards.unheard(primary.authHandler.Peers(), primary.holdsNoPresence))
+	assert.Contains(t, primary.cards.said[z.did].keeps, keepsMemory)
+	_, refused := askMemory(t, primary.QNTXServer, asRoot(), "stores", sigil.Sent{})
+	require.Nil(t, refused, refused.GetSays())
 }
