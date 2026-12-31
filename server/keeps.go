@@ -9,19 +9,19 @@ import (
 //
 // "make K announce itself"
 //
-// A node says on the card it signs (a2a_card.go) what it keeps that every node
-// is asked for. Its peers hear the card (peer_names.go), and ask that node when
-// they are asked. Nobody tells a node which one it is.
+// 「[Opus 5.6] A node says on the card it signs (a2a_card.go) what it keeps that every node」
+// 「[Opus 5.6] is asked for. Its peers hear the card (peer_names.go), and ask that node when」
+// 「[Opus 5.6] they are asked. Nobody tells a node which one it is.」
 
-// What a node keeps for its peers, as its card says it.
+// 「[Opus 5.6] What a node keeps for its peers, as its card says it.」
 const (
 	keepsMemory      = "memory"
 	keepsNotes       = "notes"
 	keepsTranscripts = "transcripts"
 )
 
-// keeps is what this node keeps for its peers. What could not be read is not
-// said, and is in the log.
+// 「[Opus 5.6] keeps is what this node keeps for its peers. What could not be read is not」
+// 「[Opus 5.6] said, and is in the log.」
 func (s *QNTXServer) keeps() []string {
 	kept := []string{}
 	if _, _, refused := s.memoryKept(); refused == nil {
@@ -44,7 +44,7 @@ func (s *QNTXServer) keeps() []string {
 	return kept
 }
 
-// peersThatKeep is each peer whose card says it keeps what.
+// 「[Opus 5.6] peersThatKeep is each peer whose card says it keeps what.」
 func (s *QNTXServer) peersThatKeep(what string) []auth.Client {
 	var keepers []auth.Client
 	for _, peer := range s.authHandler.Peers() {
@@ -55,9 +55,9 @@ func (s *QNTXServer) peersThatKeep(what string) []auth.Client {
 	return keepers
 }
 
-// peerThatKeeps is the one peer whose card says it keeps what. While no card
-// says it, or more than one does, it is the peer nodes.peers says serves the
-// ground namespace: a peer of an older build says nothing of what it keeps.
+// 「[Opus 5.6] peerThatKeeps is the one peer whose card says it keeps what. While no card」
+// 「[Opus 5.6] says it, or more than one does, it is the peer nodes.peers says serves the」
+// 「[Opus 5.6] ground namespace: a peer of an older build says nothing of what it keeps.」
 func (s *QNTXServer) peerThatKeeps(what string) (auth.Client, bool) {
 	if s.authHandler == nil || len(s.authHandler.Peers()) == 0 {
 		return auth.Client{}, false
