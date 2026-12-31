@@ -90,8 +90,4 @@ A memory is an agent's utterance: it stands inside 「 」 with the agent's name
 ---
 
 
-- [ ] 「[Opus 5.6] distributed memory, etcd」
-
-"but i dont want nodes to matter"
-
-「[Opus 5.6] One node of a cluster keeps memory, the one that keeps the vault, and memory is asked of the node people log in at. `memory keep` names the vault and no node: the node that keeps that vault is found by asking each, and the node people log in at signs that it does, `K is memory/keep of Q by Q`, a UCAN. A new line takes the old one back, so memory moves by saying `memory keep` again. An agent's words are put in its quotation before they are sent, where the agent has its name.」
+- [ ] distributed memory, etcd
