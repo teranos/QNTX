@@ -16,9 +16,9 @@ type heardChange struct {
 
 // "Phases 6 is really like the North Star here"
 //
-// A node that says its agents changed is heard by every other node on the
-// NATS, with its did and its count, and by itself not at all. Nothing else is
-// said: what the agents do is asked through the node's gate.
+// 「[Opus 5.5] A node that says its agents changed is heard by every other node on the」
+// 「[Opus 5.5] NATS, with its did and its count, and by itself not at all. Nothing else is」
+// 「[Opus 5.5] said: what the agents do is asked through the node's gate.」
 func TestANodeIsHeardWhenItsAgentsChange(t *testing.T) {
 	qDID, qKey := aKey(1)
 	kDID, kKey := aKey(2)
@@ -59,7 +59,7 @@ func TestANodeIsHeardWhenItsAgentsChange(t *testing.T) {
 	}
 }
 
-// What does not read as a count is said, and nobody is told of it.
+// 「[Opus 5.5] What does not read as a count is said, and nobody is told of it.」
 func TestAChangeThatDoesNotReadIsNotHeard(t *testing.T) {
 	qDID, qKey := aKey(1)
 	kDID, kKey := aKey(2)
