@@ -32,5 +32,12 @@ func (s *QNTXServer) goOnNATS(served http.Handler) error {
 	// 「[Opus 5.6] Before anything is served, so nothing asks a peer while this is written.」
 	s.authHandler.SetOverNATS(link)
 	s.overNATS = link
-	return link.Serve(version.VersionTag, served)
+	s.handsOver.Store(link)
+	if err := link.Serve(version.VersionTag, served); err != nil {
+		return err
+	}
+	if s.deps.cfg.Mail.SES.Enabled {
+		return link.Offer(mailWork, s.mailForAnother)
+	}
+	return nil
 }

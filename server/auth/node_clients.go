@@ -83,6 +83,11 @@ func (h *Handler) authenticateClient(ctx context.Context, r *http.Request, form 
 // assertedClient checks a JWT signed with EdDSA by the key a node's did:key
 // names, issued by and about that node, for this token endpoint.
 func (h *Handler) assertedClient(form url.Values, now time.Time) (fosite.Client, error) {
+	return h.assertedTo(h.publicOrigin(), form, now)
+}
+
+// 「[Opus 5.6] assertedTo is assertedClient for an assertion made out to someone else than this node.」
+func (h *Handler) assertedTo(audience string, form url.Values, now time.Time) (fosite.Client, error) {
 	var claims jwt.RegisteredClaims
 	var client Client
 	parsed, err := jwt.ParseWithClaims(form.Get("client_assertion"), &claims, func(token *jwt.Token) (any, error) {
@@ -108,7 +113,7 @@ func (h *Handler) assertedClient(form url.Values, now time.Time) (fosite.Client,
 		return key, nil
 	},
 		jwt.WithValidMethods([]string{jwt.SigningMethodEdDSA.Alg()}),
-		jwt.WithAudience(h.publicOrigin()+tokenPath),
+		jwt.WithAudience(audience+tokenPath),
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(func() time.Time { return now }),
 	)
