@@ -106,6 +106,7 @@ type QNTXServer struct {
 	handlerFailures       *statusline.HandlerFailureLog // Recent failed handler executions, for the status row
 	news                  *statusline.NewsLog           // What built-ins left on the status row, per caller
 	askPeers              statusline.PeerRows           // How the peers' rows are asked for the status row; statusline.NoPeers until auth declares them
+	cards                 cardsHeard                    // What each peer said on its signed card when last heard (peer_names.go)
 	present               presentDIDs                   // Which nodes held their presence in etcd at the last read (nodes_present.go)
 	builtin               *builtinExecutor              // What a builtin_execute action reaches; nil until the daemon is wired
 	standing              *standingObserver             // The standing table, run for whichever namespace a row lands in
@@ -299,6 +300,8 @@ type QNTXServer struct {
 	ciGitHubToken func(ctx context.Context) (string, error)
 	// Where GitHub points an artifact's archive, asked the same way.
 	ciGitHubLocate func(ctx context.Context, token, url string) (string, error)
+	// 「[Opus 5.6] The runs GitHub's webhook tells this node of, for ci.watch (ci_heard.go).」
+	runsHeard runsHeard
 	// How a comet's build asks GitHub on a peer: through its primary (sub_auth.go, comet.go).
 	primaryGitHub      primaryGitHub
 	watcherDB          *sql.DB            // Separate DB connection for watcher engine (avoids RustStore contention)

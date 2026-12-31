@@ -161,6 +161,16 @@ func TestWhereAPersonIsStanding(t *testing.T) {
 			stands:   true,
 		},
 		{
+			// "and why did i not hear k's sounds it's supposed to make when receiving?"
+			// 「[Opus 5.5] ramen's key on k, SUPER in Ground and brandon with no person behind it, read」
+			// 「[Opus 5.5] default: 377 rows, all laye:island, none of ground's (2026-12-20).」
+			what:     "a key no person stands behind is in the first namespace it names",
+			admitted: Admitted(LevelSuper, "Ground", "brandon"),
+			stepped:  "",
+			want:     "Ground",
+			stands:   true,
+		},
+		{
 			what:     "reaching several, a person stands where they stepped",
 			admitted: Admitted(LevelAttestor, "pond", "playground"),
 			stepped:  "playground",

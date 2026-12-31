@@ -46,7 +46,7 @@ func TestWhatAPersonWasAnsweredWithIsReportedAsTheySawIt(t *testing.T) {
 	}
 
 	taken, _ := s.errorsSeen.take()
-	s.offerToSentry(context.Background(), taken, func(made errors.Error) bool { return errors.Shown(made, nil) })
+	s.offerToSentry(context.Background(), taken, shownBy)
 	events := transport.Events()
 	if len(events) != 1 {
 		t.Fatalf("a failure a person was answered with raised %d reports, want 1", len(events))

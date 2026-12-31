@@ -153,7 +153,7 @@ func TestTheIslandTakesAHundredADayAndPlusTenSendsTheLatestHeld(t *testing.T) {
 	s, _ := dayServer(t, &now, took)
 	ctx := context.Background()
 	sent := map[string]int{}
-	send := func(made errors.Error) bool { sent[made.Source()]++; return true }
+	send := func(made errors.Error, _ errors.Sender) bool { sent[made.Source()]++; return true }
 
 	taken := map[string]*errorSeen{}
 	for n := range 30 {
@@ -175,8 +175,11 @@ func TestTheIslandTakesAHundredADayAndPlusTenSendsTheLatestHeld(t *testing.T) {
 		"Sentry's 85 when it was asked, and the 15 the node sent it since")
 
 	var raisedSent []string
-	showToSentry = func(made errors.Error) bool { raisedSent = append(raisedSent, made.Title()); return true }
-	t.Cleanup(func() { showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) } })
+	showToSentry = func(made errors.Error, _ errors.Sender) bool {
+		raisedSent = append(raisedSent, made.Title())
+		return true
+	}
+	t.Cleanup(func() { showToSentry = shownBy })
 	raised, err := s.raiseDay(ctx, "island", now)
 	require.NoError(t, err)
 	assert.Equal(t, 110, raised.PerDay)
@@ -232,7 +235,7 @@ func TestSentryAskedAtStartKeepsToItsProjectsDay(t *testing.T) {
 	s.writeErrorsOnce(ctx)
 
 	var asked []string
-	ask := func(made errors.Error) bool { asked = append(asked, made.Title()); return true }
+	ask := func(made errors.Error, _ errors.Sender) bool { asked = append(asked, made.Title()); return true }
 	s.askSentry(ctx, ask)
 	assert.Empty(t, asked, "island took 100 of 100 today")
 
@@ -291,7 +294,7 @@ func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
 		key := "island-" + strconv.Itoa(n)
 		taken := map[string]*errorSeen{key: failedOf("island", n)}
 		require.NoError(t, writeErrors(ctx, s.nodeDB, taken))
-		s.offerToSentry(ctx, taken, func(errors.Error) bool { return true })
+		s.offerToSentry(ctx, taken, func(errors.Error, errors.Sender) bool { return true })
 	}
 	// 「[Opus 5.5] The count of island-2 fails: the database refuses it.」
 	_, err := s.nodeDB.Exec(`CREATE TEMP TRIGGER refuse_island_2 BEFORE UPDATE OF sent ON errors_to_sentry
@@ -299,11 +302,11 @@ func TestPlusTenSendsNothingItDidNotCount(t *testing.T) {
 	require.NoError(t, err)
 
 	var shown []string
-	showToSentry = func(made errors.Error) bool {
+	showToSentry = func(made errors.Error, _ errors.Sender) bool {
 		shown = append(shown, made.Title())
 		return made.Title() != "failed 1"
 	}
-	t.Cleanup(func() { showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) } })
+	t.Cleanup(func() { showToSentry = shownBy })
 	raised, err := s.raiseDay(ctx, "island", now)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"failed 1", "failed 0"}, shown, "island-2 was not counted, so it was not sent")
@@ -343,7 +346,7 @@ func TestAProjectIsPausedResumedAndGivenACapADay(t *testing.T) {
 	s, _ := dayServer(t, &now, map[string]int{"qntx-island": 0})
 	ctx := context.Background()
 	sent := map[string]int{}
-	send := func(made errors.Error) bool { sent[made.Source()]++; return true }
+	send := func(made errors.Error, _ errors.Sender) bool { sent[made.Source()]++; return true }
 	offer := func(n int) {
 		now = now.Add(time.Second)
 		key := "island-" + strconv.Itoa(n)
@@ -380,8 +383,8 @@ func TestAProjectIsPausedResumedAndGivenACapADay(t *testing.T) {
 	offer(5)
 	assert.Equal(t, map[string]int{"island": 2}, sent, "the node sent one before; the cap of 2 takes one more")
 
-	showToSentry = func(errors.Error) bool { return true }
-	t.Cleanup(func() { showToSentry = func(made errors.Error) bool { return errors.Shown(made, nil) } })
+	showToSentry = func(errors.Error, errors.Sender) bool { return true }
+	t.Cleanup(func() { showToSentry = shownBy })
 	raised, err := s.raiseDay(ctx, "island", now)
 	require.NoError(t, err)
 	assert.Equal(t, 12, raised.PerDay, "+10 raises the cap said")
@@ -434,7 +437,7 @@ func TestAProjectNamedByItsIdIsPausedByItsSlug(t *testing.T) {
 	require.NoError(t, err)
 
 	sent := 0
-	s.offerToSentry(context.Background(), map[string]*errorSeen{"one": failedOf("node", 1)}, func(errors.Error) bool { sent++; return true })
+	s.offerToSentry(context.Background(), map[string]*errorSeen{"one": failedOf("node", 1)}, func(errors.Error, errors.Sender) bool { sent++; return true })
 	assert.Zero(t, sent, "it is paused")
 
 	s.sentryConfig.Project = "garden"
