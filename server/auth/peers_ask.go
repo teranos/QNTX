@@ -90,9 +90,9 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, []string{namespace}, peerAsk{path: path}, within, most)
 }
 
-// AskPeerFor asks one peer for path as the person admitted here, in every
-// namespace it serves that they may act in, as carriedFor carries them. A body
-// is posted; without one it is a GET.
+// 「[Opus 5.6] AskPeerFor asks one peer for path as the person admitted here, in every」
+// 「[Opus 5.6] namespace it serves that they may act in, as carriedFor carries them. A body」
+// 「[Opus 5.6] is posted; without one it is a GET.」
 func (h *Handler) AskPeerFor(ctx context.Context, admitted Admission, peer Client, path string, body []byte, within time.Duration, most int64) PeerAnswer {
 	var namespaces []string
 	for _, namespace := range peer.Namespaces {
@@ -103,7 +103,7 @@ func (h *Handler) AskPeerFor(ctx context.Context, admitted Admission, peer Clien
 	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, namespaces, peerAsk{path: path, body: body}, within, most)
 }
 
-// peerAsk is what a peer is asked: a GET of path, or a POST of body to it.
+// 「[Opus 5.6] peerAsk is what a peer is asked: a GET of path, or a POST of body to it.」
 type peerAsk struct {
 	path string
 	body []byte
@@ -161,8 +161,8 @@ func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level
 	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	// NATS carries a GET and no body: a POST sent over it would be answered as
-	// the GET of its path, and nothing would be written.
+	// 「[Opus 5.6] NATS carries a GET and no body: a POST sent over it would be answered as」
+	// 「[Opus 5.6] the GET of its path, and nothing would be written.」
 	if h.overNATS != nil && what.body == nil {
 		over, err := h.overNATS.Ask(ctx, peer.DID, path, carriedAs, most)
 		switch {
