@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -70,7 +71,7 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 				continue
 			}
 		}
-		answers = append(answers, h.askPeer(ctx, admitted, h.levelOf(admitted.Identity), peer, peer.Namespaces, path, peerAskTimeout, issuerAnswerBytes))
+		answers = append(answers, h.askPeer(ctx, admitted, h.levelOf(admitted.Identity), peer, peer.Namespaces, peerAsk{path: path}, peerAskTimeout, issuerAnswerBytes))
 	}
 	return answers
 }
@@ -86,7 +87,26 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 	if !peer.Serves(namespace) {
 		return PeerAnswer{Name: peer.Label, Err: errors.Newf("%s serves %v, and %s is not one of them", peer.Label, peer.Namespaces, namespace)}
 	}
-	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, []string{namespace}, path, within, most)
+	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, []string{namespace}, peerAsk{path: path}, within, most)
+}
+
+// AskPeerFor asks one peer for path as the person admitted here, in every
+// namespace it serves that they may act in, as carriedFor carries them. A body
+// is posted; without one it is a GET.
+func (h *Handler) AskPeerFor(ctx context.Context, admitted Admission, peer Client, path string, body []byte, within time.Duration, most int64) PeerAnswer {
+	var namespaces []string
+	for _, namespace := range peer.Namespaces {
+		if admitted.MayActIn(namespace) {
+			namespaces = append(namespaces, namespace)
+		}
+	}
+	return h.askPeer(ctx, admitted, Level(admitted.LevelName()), peer, namespaces, peerAsk{path: path, body: body}, within, most)
+}
+
+// peerAsk is what a peer is asked: a GET of path, or a POST of body to it.
+type peerAsk struct {
+	path string
+	body []byte
 }
 
 // "what kind of observability do we have over NATS ?"
@@ -96,14 +116,14 @@ func (h *Handler) AskPeerIn(ctx context.Context, admitted Admission, peer Client
 // 「[Opus 5.6] askPeer is one ask as one span, which goes on at the peer, and one measure: how long it」
 // 「[Opus 5.6] took, of whom, over NATS or HTTP, and how it ended. The span says the path and never the」
 // 「[Opus 5.6] question after it, which is the person's.」
-func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) PeerAnswer {
-	route, question, _ := strings.Cut(path, "?")
+func (h *Handler) askPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, what peerAsk, within time.Duration, most int64) PeerAnswer {
+	route, question, _ := strings.Cut(what.path, "?")
 	ctx, span := otel.Tracer("github.com/teranos/QNTX/server/auth").Start(ctx, "ask "+peer.Label+" "+route,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attribute.String("url.path", route), attribute.String("server.address", peer.Label)))
 	defer span.End()
 	began := time.Now()
-	answer, way := h.askedPeer(ctx, admitted, level, peer, namespaces, path, within, most)
+	answer, way := h.askedPeer(ctx, admitted, level, peer, namespaces, what, within, most)
 	outcome := "answered"
 	switch {
 	case answer.Err != nil:
@@ -127,8 +147,8 @@ const (
 )
 
 // 「[Opus 5.6] askedPeer is what the peer answered, and the way it was asked.」
-func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, path string, within time.Duration, most int64) (PeerAnswer, string) {
-	answer := PeerAnswer{Name: peer.Label}
+func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, what peerAsk, within time.Duration, most int64) (PeerAnswer, string) {
+	answer, path := PeerAnswer{Name: peer.Label}, what.path
 	person, err := named.TextOf("the person asking", admitted.Identity)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "nobody to carry to %s", peer.Label)
@@ -141,7 +161,9 @@ func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level
 	}
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
-	if h.overNATS != nil {
+	// NATS carries a GET and no body: a POST sent over it would be answered as
+	// the GET of its path, and nothing would be written.
+	if h.overNATS != nil && what.body == nil {
 		over, err := h.overNATS.Ask(ctx, peer.DID, path, carriedAs, most)
 		switch {
 		// 「[Opus 5.6] It was handed to nobody, so the signature is unspent and goes over HTTP.」
@@ -157,12 +179,19 @@ func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level
 			return answer, overNATS
 		}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, peer.Origin.String()+path, nil)
+	method, sent := http.MethodGet, io.Reader(nil)
+	if what.body != nil {
+		method, sent = http.MethodPost, bytes.NewReader(what.body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, peer.Origin.String()+path, sent)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "%s is not a path %s answers", path, peer.Label)
 		return answer, overHTTP
 	}
 	req.Header.Set("Authorization", carriedAs)
+	if what.body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

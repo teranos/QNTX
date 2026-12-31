@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/teranos/QNTX/internal/overnats"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -138,4 +140,41 @@ func TestAPeerKnownToBeAwayIsNotAsked(t *testing.T) {
 	primary.Present = func(string) (bool, bool) { return false, false }
 	require.Len(t, primary.AskPeers(context.Background(), admitted, "/am/statusline?format=json"), 1)
 	assert.Equal(t, "/am/statusline", got.path, "while nobody can say, the peer is asked")
+}
+
+// natsHeard is NATS as a node hears it: a GET of each path it was asked.
+type natsHeard struct{ paths []string }
+
+func (n *natsHeard) Ask(_ context.Context, _, path, _ string, _ int64) (overnats.Answer, error) {
+	n.paths = append(n.paths, path)
+	return overnats.Answer{Status: http.StatusOK, Body: []byte(`{}`)}, nil
+}
+
+// NATS carries a GET and no body. What is written at a peer goes over HTTP, and
+// is not answered as the GET of its path with nothing written.
+func TestWhatIsWrittenAtAPeerDoesNotGoOverNATS(t *testing.T) {
+	_, did := otherNode(t)
+	primary, _, _ := authorizingHandler(t)
+	var method, sent string
+	peer := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		method, sent = r.Method, string(body)
+	}))
+	t.Cleanup(peer.Close)
+	require.NoError(t, primary.DeclarePeer(peerName, did, []string{NamespaceDefault()}, peer.URL, peer.URL))
+	over := &natsHeard{}
+	primary.SetOverNATS(over)
+	admitted := Admitted(LevelRoot)
+	admitted.Identity = mastodonAccount
+
+	answer := primary.AskPeerFor(context.Background(), admitted, primary.Peers()[0], "/api/memory/Birch/frost", []byte(`{"text":"x"}`), time.Second, 1<<10)
+	require.NoError(t, answer.Err)
+	assert.Equal(t, http.MethodPost, method)
+	assert.Equal(t, `{"text":"x"}`, sent)
+	assert.Empty(t, over.paths, "a POST went over NATS")
+
+	answer = primary.AskPeerFor(context.Background(), admitted, primary.Peers()[0], "/api/memory/Birch", nil, time.Second, 1<<10)
+	require.NoError(t, answer.Err)
+	assert.Equal(t, []string{"/api/memory/Birch"}, over.paths)
 }

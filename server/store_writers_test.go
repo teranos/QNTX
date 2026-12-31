@@ -61,6 +61,9 @@ var storeWriters = map[string]string{
 	"pluginLine": "the plugins this node runs, what the node knows of itself. Reached " +
 		"from the plugins sigils and the plugin config route, which the reach table gives to ROOT",
 
+	"memoryIsKeptBy": "which node keeps memory (ADR-055), what the node knows of itself, signed by its " +
+		"own key and by no other. Only memory keep reaches the writer, at /api/memory/keep, which " +
+		"the reach table gives to ROOT",
 	"nodeRecord": "the node's GitHub settings (ADR-043), what the node knows of itself. " +
 		"Reached from the github sigils, which the reach table gives to ROOT",
 

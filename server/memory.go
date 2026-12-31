@@ -15,6 +15,7 @@ import (
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
 	errors "github.com/teranos/sacred-error"
+	"google.golang.org/protobuf/proto"
 )
 
 // Agent Memory (ADR-055).
@@ -107,8 +108,13 @@ func (s *QNTXServer) memorySignum() sigil.Signum {
 			},
 		},
 		Answers: map[string]sigil.Answer{
-			"stores": s.memoryStores, "keep": s.memoryKeep, "list": s.memoryList, "read": s.memoryRead,
-			"write": s.memoryWrite, "forget": s.memoryForget, "merge": s.memoryMerge,
+			"stores": s.whereMemoryIs(s.memoryStores, memoryAsk{answer: func() proto.Message { return &protocol.MemoryStores{} }}),
+			"keep":   s.memoryKeep,
+			"list":   s.whereMemoryIs(s.memoryList, memoryAsk{takes: []string{"store"}, answer: memoriesAnswered}),
+			"read":   s.whereMemoryIs(s.memoryRead, memoryAsk{takes: []string{"store", "memory"}, answer: memoryAnswered}),
+			"write":  s.whereMemoryIs(s.memoryWrite, memoryAsk{takes: []string{"store", "memory"}, posts: true, answer: memoryAnswered}),
+			"forget": s.whereMemoryIs(s.memoryForget, memoryAsk{takes: []string{"store", "memory"}, posts: true, then: "/forget", answer: memoriesAnswered}),
+			"merge":  s.whereMemoryIs(s.memoryMerge, memoryAsk{takes: []string{"store"}, posts: true, then: "/merge", answer: memoriesAnswered}),
 		},
 	}
 }
@@ -217,11 +223,17 @@ func (s *QNTXServer) memoryKeep(ctx context.Context, sent sigil.Sent) (any, *pro
 	place = filepath.ToSlash(filepath.Clean(place))
 	name := strings.TrimSpace(sent["name"])
 	path, refused := s.vaultPathOf(ctx, name)
+	if refused.GetWhy() == sigil.NotFound {
+		return s.memoryKeptAtAPeer(ctx, name, place, refused)
+	}
 	if refused != nil {
 		return nil, refused
 	}
 	// One vault backs memory: a store is in one place, and the newest line holds.
 	if err := s.nodeRecords().SetMemoryVault(actorOf(ctx), memoryVault{Name: name, Path: path, Memory: place}); err != nil {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
+	}
+	if err := s.memoryIsKeptBy(""); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: err.Error()}
 	}
 	return s.memoryStores(ctx, sent)
@@ -323,21 +335,30 @@ func (s *QNTXServer) writtenBy(ctx context.Context) (string, bool, *protocol.Ref
 	return did, true, nil
 }
 
+// asItsWriterSaysIt is text as the memory holds it: an agent's in its own
+// quotation, a person's as they wrote it.
+func (s *QNTXServer) asItsWriterSaysIt(ctx context.Context, text string) (string, *protocol.Refusal) {
+	if strings.TrimSpace(text) == "" {
+		return "", &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("a-memory-says-something-and-this-said")}
+	}
+	called, anAgent, refused := s.writtenBy(ctx)
+	if refused != nil {
+		return "", refused
+	}
+	if anAgent {
+		text = inItsOwnQuotation(called, text)
+	}
+	return text, nil
+}
+
 func (s *QNTXServer) memoryWrite(ctx context.Context, sent sigil.Sent) (any, *protocol.Refusal) {
 	store, name, note, refused := s.memoryAt(sent)
 	if refused != nil {
 		return nil, refused
 	}
-	text := sent["text"]
-	if strings.TrimSpace(text) == "" {
-		return nil, &protocol.Refusal{Why: sigil.Invalid, Param: "text", Says: governance.Say("a-memory-says-something-and-this-said")}
-	}
-	called, anAgent, refused := s.writtenBy(ctx)
+	text, refused := s.asItsWriterSaysIt(ctx, sent["text"])
 	if refused != nil {
 		return nil, refused
-	}
-	if anAgent {
-		text = inItsOwnQuotation(called, text)
 	}
 	if err := os.MkdirAll(filepath.Dir(note), 0o755); err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("the-memory-store-was-not-made", "store", store, "error", err.Error())}
