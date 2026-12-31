@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Run a command against a Firestore of its own: Google's emulator in the
-# directory named first (nix build .#firestore-emulator), started on a loopback
-# port nobody else uses, holding nothing, with FIRESTORE_EMULATOR_HOST naming
-# it, and stopped when the command ends.
+# 「[Opus 5.6] Run a command against a Firestore of its own: Google's emulator in the」
+# 「[Opus 5.6] directory named first (nix build .#firestore-emulator), started on a loopback」
+# 「[Opus 5.6] port nobody else uses, holding nothing, with FIRESTORE_EMULATOR_HOST naming」
+# 「[Opus 5.6] it, and stopped when the command ends.」
 #
-#   scripts/with-firestore.sh result-firestore/bin cargo test -p ats-firestore
+#   「[Opus 5.6] scripts/with-firestore.sh result-firestore/bin cargo test -p ats-firestore」
 set -euo pipefail
 
 if [ $# -lt 2 ]; then
@@ -29,9 +29,9 @@ free_port() {
     python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'
 }
 
-# free_port lets the port go before the emulator binds it, so something else can
-# take it in between. An emulator that ended before it answered is started again
-# on a fresh port, up to three times; its log is said each time.
+# 「[Opus 5.6] free_port lets the port go before the emulator binds it, so something else can」
+# 「[Opus 5.6] take it in between. An emulator that ended before it answered is started again」
+# 「[Opus 5.6] on a fresh port, up to three times; its log is said each time.」
 for attempt in 1 2 3; do
     port=$(free_port)
     "$bin/firestore-emulator" start --host=127.0.0.1 --port="$port" >"$dir/firestore.log" 2>&1 &
