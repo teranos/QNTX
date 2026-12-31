@@ -70,7 +70,7 @@ func TestANoteIsReadWithoutNamingANode(t *testing.T) {
 
 // 「[Opus 5.6] A refusal keeps its kind and its words, and points at what was sent here.」
 func TestANoteRefusedThereIsRefusedInItsWords(t *testing.T) {
-	refusal := &protocol.Refusal{Why: sigil.NotFound, Param: "path", Says: "the vault syncbvh has no note Nowhere"}
+	refusal := &protocol.Refusal{Why: sigil.NotFound, Param: "path", Says: "the vault abcd has no note Nowhere"}
 	ask, _ := vaultsNode(t, func(w http.ResponseWriter, _ *http.Request) {
 		writeRefusal(w, "note", refusal, sigil.Status(refusal))
 	})
@@ -148,4 +148,72 @@ func TestTheNodeThatKeepsTheVaultAnswersNotesToo(t *testing.T) {
 	w = ask("/api/notes/read?note=Nowhere")
 	assert.Equal(t, http.StatusNotFound, w.Code, w.Body.String())
 	assert.Contains(t, w.Body.String(), `"/note"`)
+}
+
+// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+//
+// 「the copy on disk is a month old」: a note am.toml names is read from the
+// 「[Opus 5.5] vault at every turn, so what was written in it last is」
+// 「[Opus 5.5] what the Node Agent is told; a note not read is said, not passed over.」
+func TestTheNodeAgentIsToldWhatItsNoteSaysNow(t *testing.T) {
+	says := "Answer in Dutch."
+	asked := []*url.URL{}
+	k := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL)
+		assert.Contains(t, r.Header.Get("Authorization"), "Signed ", "K was not asked as the node")
+		if says == "" {
+			refusal := &protocol.Refusal{Why: sigil.NotFound, Param: "path", Says: "the vault abcd has no note abcd/node/NODE-AGENT.md"}
+			writeRefusal(w, "note", refusal, sigil.Status(refusal))
+			return
+		}
+		_, _ = w.Write([]byte(`{"path":"abcd/node/NODE-AGENT.md","text":"` + says + `\n","modified":"2026-11-30T15:22:28Z"}`))
+	}))
+	t.Cleanup(k.Close)
+	key := ed25519.NewKeyFromSeed(append(make([]byte, ed25519.SeedSize-1), 43))
+	namedNode(t)
+	srv, _ := pluginServingServer(t, "fake")
+	keyedNode(srv)
+	require.NoError(t, srv.authHandler.DeclarePeer("K", access.EncodeDIDKey(key.Public().(ed25519.PublicKey)), []string{groundNamespace}, k.URL, k.URL))
+
+	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "abcd/node/NODE-AGENT.md", readNote: srv.nodesNote}
+	assert.Contains(t, agent.isSaidToBe(), "Answer in Dutch.")
+	assert.Contains(t, agent.isSaidToBe(), "from abcd/node/NODE-AGENT.md:")
+
+	says = "Answer in Frisian."
+	told := agent.isSaidToBe()
+	assert.Contains(t, told, "Answer in Frisian.")
+	assert.NotContains(t, told, "Answer in Dutch.", "what the note said before is still told")
+
+	says = ""
+	told = agent.isSaidToBe()
+	assert.Contains(t, told, "could not be read")
+	assert.Contains(t, told, "has no note abcd/node/NODE-AGENT.md")
+
+	require.NotEmpty(t, asked)
+	assert.Equal(t, vaultPath+vaultNote, asked[0].Path)
+	assert.Equal(t, url.Values{"path": {"abcd/node/NODE-AGENT.md"}}, asked[0].Query())
+}
+
+// 「[Opus 5.5] A note named where no vault is read is said, not passed over.」
+func TestANoteNamedWithNoVaultIsSaid(t *testing.T) {
+	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "abcd/node/NODE-AGENT.md"}
+	told := agent.isSaidToBe()
+	assert.Contains(t, told, "could not be read")
+	assert.Contains(t, told, "reads no vault")
+}
+
+// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+//
+// 「[Opus 5.6] The node that keeps the vault lets in only whom its primary carries, and a」
+// 「[Opus 5.6] node that carries itself is nobody it knows. Here both are nodes with their own」
+// 「[Opus 5.6] keys, so the note is read through the real gate or not at all.」
+func TestTheNodeThatKeepsTheVaultLetsTheNodeAgentsNoteBeRead(t *testing.T) {
+	primary, _ := clusterOf(t)
+	harbour := newLinkedNode(t, 41, &listsVaults{name: "abcd", path: t.TempDir()})
+	joins(t, primary, "Harbour", harbour)
+	require.Empty(t, primary.hearCards(t.Context(), primary.authHandler))
+
+	agent := &rootAgent{did: "did:key:z6MkAgent", namespace: auth.NamespaceSystem, instructions: "NODE-AGENT.md", readNote: primary.nodesNote}
+	assert.Contains(t, agent.isSaidToBe(), "abcd says NODE-AGENT.md")
+	assert.Equal(t, []string{"GET " + vaultPath + vaultNote}, harbour.asked)
 }

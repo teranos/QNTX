@@ -103,8 +103,10 @@ type NodeAgentConfig struct {
 
 	// "the Node Agent system prompt"
 	// "should live with the Node repo"
-	// Instructions is the file of what this node tells its Node Agent, in
-	// every harness. QNTX says what the Node Agent is; the node says the rest.
+	// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+	// 「[Opus 5.5] Instructions is what this node tells its Node Agent, in every harness:」
+	// 「[Opus 5.5] a file, by its absolute path, or else a note in the vault, by its place」
+	// 「[Opus 5.5] in it. QNTX says what the Node Agent is; the node says the rest.」
 	Instructions string `mapstructure:"instructions"`
 
 	// 「[Opus 5.5] Moved is Claude Code as am.toml named it before
