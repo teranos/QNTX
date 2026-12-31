@@ -115,7 +115,7 @@ func (s *QNTXServer) memoryKeeper(ctx context.Context) (auth.Client, bool, *prot
 	switch len(keepers) {
 	case 0:
 		said := "every one was heard"
-		if unheard := s.cards.unheard(s.authHandler.Peers()); len(unheard) > 0 {
+		if unheard := s.cards.unheard(s.authHandler.Peers(), s.holdsNoPresence); len(unheard) > 0 {
 			said = "not heard: " + strings.Join(unheard, "; ")
 		}
 		return auth.Client{}, false, &protocol.Refusal{Why: sigil.NotFound, Says: governance.Say("no-node-keeps-memory", "said", said)}
