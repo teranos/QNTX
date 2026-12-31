@@ -145,7 +145,11 @@ func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error)
 // 「[Opus 5.5] notesOfPeer is what the vault's sigil of that name answers on the node that」
 // 「[Opus 5.5] keeps it, asked as admitted.」
 func (s *QNTXServer) notesOfPeer(ctx context.Context, admitted auth.Admission, name string, asked map[string]string) (any, *protocol.Refusal) {
-	peer, served := s.groundsPeer()
+	peer, served := s.peerThatKeeps(keepsNotes)
+	if !served && s.authHandler != nil {
+		s.hearAgain(ctx)
+		peer, served = s.peerThatKeeps(keepsNotes)
+	}
 	if !served {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
 	}
@@ -155,7 +159,13 @@ func (s *QNTXServer) notesOfPeer(ctx context.Context, admitted auth.Admission, n
 			query.Set(name, value)
 		}
 	}
-	answer := s.authHandler.AskPeerIn(ctx, admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	path := vaultPath + name + "?" + query.Encode()
+	var answer auth.PeerAnswer
+	if peer.Serves(groundNamespace) {
+		answer = s.authHandler.AskPeerIn(ctx, admitted, peer, groundNamespace, path, noteAskWithin, noteAskBytes)
+	} else {
+		answer = s.authHandler.AskPeerFor(ctx, admitted, peer, path, nil, noteAskWithin, noteAskBytes)
+	}
 	if answer.Err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
 	}
