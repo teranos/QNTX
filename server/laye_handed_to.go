@@ -6,9 +6,11 @@ import (
 	stderrors "errors"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/teranos/QNTX/internal/sacred"
 	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
@@ -27,31 +29,31 @@ const layeKeyPath = "/.well-known/did.json"
 // 「[Fable 5.2] layeKeyHeld is how long the key a laye said is held before it is asked again.」
 const layeKeyHeld = 5 * time.Minute
 
+// 「[Opus 5.6] layeKeyNotSaid is how long a laye that did not say its key is not asked it again.」
+const layeKeyNotSaid = 30 * time.Second
+
+// 「[Opus 5.6] layeKey is what one laye said its key is, or why it did not. One asks it at a time.」
 type layeKey struct {
+	mu  sync.Mutex
 	did string
+	not error
 	at  time.Time
 }
 
-// 「[Opus 5.6] theLayeKeys is the key each laye said, by where it answers.」
-var theLayeKeys struct {
-	mu   sync.Mutex
-	said map[string]layeKey
-}
+// 「[Opus 5.6] theLayeKeys is the *layeKey of each laye, by where it answers.」
+var theLayeKeys sync.Map
 
-// 「[Opus 5.6] layesKeys is the did:key of each laye this node hands to. One that does not say its key is why, and」
-// 「[Opus 5.6] the others are still known.」
+// 「[Opus 5.6] layesKeys is the did:key of each laye this node hands to, all asked at once. One that does not say its」
+// 「[Opus 5.6] key is why, and the others are still known.」
 func (s *QNTXServer) layesKeys(ctx context.Context) ([]string, error) {
-	var keys []string
-	var not error
-	for _, origin := range s.layesHandedTo() {
-		did, err := s.layeSaysItsKey(ctx, origin)
-		if err != nil {
-			not = stderrors.Join(not, err)
-			continue
-		}
-		keys = append(keys, did)
+	layes := s.layesHandedTo()
+	said, nots := make([]string, len(layes)), make([]error, len(layes))
+	var asking sync.WaitGroup
+	for i, origin := range layes {
+		sacred.GoTracked(&asking, "a laye asked its key", func() { said[i], nots[i] = s.layeSaysItsKey(ctx, origin) })
 	}
-	return keys, not
+	asking.Wait()
+	return slices.DeleteFunc(said, func(did string) bool { return did == "" }), stderrors.Join(nots...)
 }
 
 // 「[Fable 5.2] layeSaysItsKey is the did:key of a laye this node hands to, as that laye」
@@ -63,11 +65,24 @@ func (s *QNTXServer) layeSaysItsKey(ctx context.Context, origin string) (string,
 	if refused := layeReachable(origin); refused != nil {
 		return "", refused
 	}
-	theLayeKeys.mu.Lock()
-	defer theLayeKeys.mu.Unlock()
-	if held, ok := theLayeKeys.said[origin]; ok && time.Since(held.at) < layeKeyHeld {
+	one, _ := theLayeKeys.LoadOrStore(origin, &layeKey{})
+	held := one.(*layeKey)
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	if held.did != "" && time.Since(held.at) < layeKeyHeld {
 		return held.did, nil
 	}
+	if held.not != nil && time.Since(held.at) < layeKeyNotSaid {
+		return "", held.not
+	}
+	// 「[Opus 5.6] What it answers is for everyone who asks after, so who asked first going away does not end it.」
+	held.did, held.not = askLayeItsKey(context.WithoutCancel(ctx), origin)
+	held.at = time.Now()
+	return held.did, held.not
+}
+
+// 「[Opus 5.6] askLayeItsKey asks the laye at origin its key.」
+func askLayeItsKey(ctx context.Context, origin string) (string, error) {
 	within, done := context.WithTimeout(ctx, handedWithin)
 	defer done()
 	req, err := http.NewRequestWithContext(within, http.MethodGet, origin+layeKeyPath, nil)
@@ -95,9 +110,5 @@ func (s *QNTXServer) layeSaysItsKey(ctx context.Context, origin string) (string,
 	if _, err := auth.DecodeUserDID(doc.ID); err != nil {
 		return "", errors.Wrapf(err, "laye at %s says %q, which is no did:key", origin, doc.ID)
 	}
-	if theLayeKeys.said == nil {
-		theLayeKeys.said = map[string]layeKey{}
-	}
-	theLayeKeys.said[origin] = layeKey{did: doc.ID, at: time.Now()}
 	return doc.ID, nil
 }

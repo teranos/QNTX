@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"io"
 	"net/http"
 	"strings"
@@ -45,8 +46,21 @@ func (s *QNTXServer) calledAtLaye(ta taskAgent) (string, bool) {
 
 // 「[Fable 5.2] layesTask is the Task id names as laye keeps it of what was said to the」
 // 「[Fable 5.2] agent. False is no Task laye keeps for it, or a node that names no laye.」
-// 「[Opus 5.6] origin is the laye it was collected at (layeOf).」
-func (s *QNTXServer) layesTask(ctx context.Context, origin string, ta taskAgent, id string) (*a2asdk.Task, bool, error) {
+// 「[Opus 5.6] layes is where it may have been collected (layesToAskAfter): the first that keeps it answers.」
+func (s *QNTXServer) layesTask(ctx context.Context, layes []string, ta taskAgent, id string) (*a2asdk.Task, bool, error) {
+	var not error
+	for _, origin := range layes {
+		task, kept, err := s.layesTaskAt(ctx, origin, ta, id)
+		if err == nil && kept {
+			return task, true, nil
+		}
+		not = stderrors.Join(not, err)
+	}
+	return nil, false, not
+}
+
+// 「[Opus 5.6] layesTaskAt is layesTask at the laye that answers at origin.」
+func (s *QNTXServer) layesTaskAt(ctx context.Context, origin string, ta taskAgent, id string) (*a2asdk.Task, bool, error) {
 	to, collected := s.calledAtLaye(ta)
 	if origin == "" || !collected || s.authHandler == nil {
 		return nil, false, nil

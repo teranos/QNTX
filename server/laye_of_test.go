@@ -69,6 +69,14 @@ func TestWhatIsSaidIsCollectedAtTheLayeOfItsNamespace(t *testing.T) {
 	says(in())
 	assert.Equal(t, [][]string{nil, said, nil}, [][]string{atFront(), atPersons(), atLGI()}, "who names no namespace is the person")
 
+	// 「[Opus 5.6] Where they act, and not each place they may act in.」
+	says(in("clean", "laye"))
+	assert.Equal(t, [][]string{nil, said, nil}, [][]string{atFront(), atPersons(), atLGI()}, "who may act in two and stands in neither")
+	says(auth.WithAdmission(context.Background(), auth.Admitted(auth.LevelRoot, "clean", "laye")))
+	assert.Equal(t, [][]string{nil, said, nil}, [][]string{atFront(), atPersons(), atLGI()}, "a key that acts in clean")
+	says(auth.WithAdmission(context.Background(), auth.Admitted(auth.LevelRoot, "laye", "clean")))
+	assert.Equal(t, [][]string{nil, nil, said}, [][]string{atFront(), atPersons(), atLGI()}, "a key that acts in laye")
+
 	assert.Equal(t, []string{persons, front}, srv.layesFor(in()), "a key to admit waits at the laye in front")
 	assert.Equal(t, []string{lgi}, srv.layesFor(in("laye")), "nothing crosses")
 
@@ -117,4 +125,17 @@ func TestAPressOnAThingGoesToTheLayeThatKeepsIt(t *testing.T) {
 	require.Nil(t, refused, refused.GetSays())
 	assert.Contains(t, atPersons(), collectedForPath+"/cancel")
 	assert.NotContains(t, atFront(), collectedForPath+"/cancel")
+
+	// 「[Opus 5.6] Named by neither, it is not guessed at; and what was drawn says which it is.」
+	atFront()
+	atPersons()
+	_, refused = askCollected(t, srv, asAPerson(), "release", sigil.Sent{"to": "Slate"})
+	require.NotNil(t, refused)
+	assert.Contains(t, refused.GetSays(), front)
+	assert.Contains(t, refused.GetSays(), persons)
+	assert.NotContains(t, append(atFront(), atPersons()...), collectedForPath+"/release")
+	_, refused = askCollected(t, srv, asAPerson(), "release", sigil.Sent{"to": "Slate", "drawn": drawnOf([]collectedSaid{{ID: "f1", Says: "y"}})})
+	require.Nil(t, refused, refused.GetSays())
+	assert.Contains(t, atFront(), collectedForPath+"/release")
+	assert.NotContains(t, atPersons(), collectedForPath+"/release")
 }

@@ -31,12 +31,12 @@ func (s *QNTXServer) personsLaye() string {
 	return s.layeOrigin()
 }
 
-// 「[Opus 5.6] layeOf is the laye that collects what is said by who ctx speaks for. own is whether the namespace they」
-// 「[Opus 5.6] speak in has a laye of its own.」
+// 「[Opus 5.6] layeOf is the laye that collects what is said by who ctx speaks for: the one of the namespace they act」
+// 「[Opus 5.6] in (namespaceOf). own is whether that namespace has a laye of its own.」
 func (s *QNTXServer) layeOf(ctx context.Context) (origin string, own bool) {
 	admitted, gated := auth.AdmissionFrom(ctx)
-	if gated && s.deps != nil && s.deps.cfg != nil {
-		for _, namespace := range admitted.Namespaces {
+	if gated && s.authHandler != nil && s.deps != nil && s.deps.cfg != nil {
+		if namespace, stands := s.namespaceOf(admitted); stands {
 			for named, at := range s.deps.cfg.Laye.Namespaces {
 				if strings.EqualFold(named, namespace) && atOrigin(at) != "" {
 					return atOrigin(at), true
@@ -45,6 +45,21 @@ func (s *QNTXServer) layeOf(ctx context.Context) (origin string, own bool) {
 		}
 	}
 	return s.personsLaye(), false
+}
+
+// 「[Opus 5.6] layesToAskAfter is where a Task of what who ctx speaks for said may be: at the laye of where they act,」
+// 「[Opus 5.6] and for who reaches every namespace at any other, as they may have acted elsewhere when they said it.」
+func (s *QNTXServer) layesToAskAfter(ctx context.Context) []string {
+	theirs, _ := s.layeOf(ctx)
+	layes := []string{theirs}
+	if admitted, gated := auth.AdmissionFrom(ctx); gated && admitted.ReachesEveryNamespace() {
+		for _, at := range s.layesHandedTo() {
+			if at != theirs {
+				layes = append(layes, at)
+			}
+		}
+	}
+	return layes
 }
 
 // 「[Opus 5.6] layesFor is every laye something may wait at for who ctx speaks for: theirs, and for who speaks in no」

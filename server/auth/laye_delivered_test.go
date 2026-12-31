@@ -120,3 +120,22 @@ func TestAPersonsOwnLayeHandsBackThroughTheLayeInFront(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, hands(stranger, strangerDID, personsDID), "a stranger speaks for nobody")
 	assert.Len(t, by, 3)
 }
+
+// 「[Opus 5.6] A node that hands to no laye, or to one whose key it does not know, takes back nothing, signed or not.」
+func TestWhatNobodySignedIsNoTurnWhateverLayesANodeNames(t *testing.T) {
+	h, _, laye, layeDID, _ := behindLaye(t)
+	require.NoError(t, h.SetLaye(""))
+	ran, asked := 0, 0
+	h.SetLayeDelivered(func(context.Context, LayeDelivered) (string, error) { ran++; return "", nil })
+	sent := LayeDelivered{DID: "did:key:zNodeAgent", Says: "x"}
+	for _, knows := range [][]string{nil, {layeDID}} {
+		h.SetLayeHandedTo(func(context.Context) ([]string, error) { asked++; return knows, nil })
+		w := httptest.NewRecorder()
+		h.handleLayeDelivered(w, httptest.NewRequest(http.MethodPost, layeDeliveredPath, bytes.NewReader([]byte(`{"did":"did:key:zNodeAgent","says":"x"}`))))
+		assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
+	}
+	assert.Zero(t, asked, "layes were asked their key for what nobody signed")
+	h.SetLayeHandedTo(func(context.Context) ([]string, error) { return nil, nil })
+	assert.Equal(t, http.StatusUnauthorized, delivering(t, h, laye, layeDID, sent).Code)
+	assert.Zero(t, ran)
+}

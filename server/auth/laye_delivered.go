@@ -66,7 +66,14 @@ func (h *Handler) layeHandingBack(r *http.Request, now time.Time) (string, error
 		}
 		return "", errors.New("no laye is in front of this node (laye.did), and it hands what is said to its agent to none (laye.origin)")
 	}
+	// 「[Opus 5.6] Before any laye is asked its key: what nobody signed is no laye's.」
+	if _, signed := signedAssertion(r); !signed {
+		return "", errors.New("laye signs what it asks of this node")
+	}
 	layes, unknown := h.layeHandedTo(r.Context())
+	if len(layes) == 0 && unknown == nil {
+		return "", errors.New("this node hands what is said to its agent to no laye")
+	}
 	for _, laye := range layes {
 		err := h.signedByLaye(r, now, laye, laye)
 		if err != nil && h.laye != "" {
