@@ -394,6 +394,49 @@ func TestARoutineSpanIsNotSentAndAFailedOrSlowOneIs(t *testing.T) {
 	}
 }
 
+// "isn't there something more intelligent we can do where we just do like a very low sampling?"
+// "the refusals you want to keep, right? You don't want to lose the refusals."
+// 「[Opus 5.6] A peer's ask for its lines or its roots, answered well and quickly, is sent once in a」
+// 「[Opus 5.6] thousand. One refused, failed or slow is sent whatever its trace is.」
+func TestAPeersStandingAskIsSentOnceInAThousandUnlessItWentWrong(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
+	asked := func(method, path string, status int, took time.Duration, failed bool) sdktrace.ReadOnlySpan {
+		start := time.Now()
+		_, span := tracer.Start(context.Background(), method+" "+path, trace.WithSpanKind(trace.SpanKindServer), trace.WithTimestamp(start),
+			trace.WithAttributes(attrMethod.String(method), attrPath.String(path), attrStatus.Int(status)))
+		if failed {
+			span.SetStatus(codes.Error, "failed")
+		}
+		span.End(trace.WithTimestamp(start.Add(took)))
+		ended := recorder.Ended()
+		recorder.Reset()
+		return ended[len(ended)-1]
+	}
+
+	const asks = 50_000
+	for _, path := range []string{"/auth/lines/served", "/laye/roots"} {
+		sent := 0
+		for range asks {
+			if !RoutineSpan(asked(http.MethodPost, path, 200, time.Millisecond, false)) {
+				sent++
+			}
+		}
+		// 「[Opus 5.6] 50 are expected of 50,000; either bound is over five standard deviations away.」
+		assert.Greater(t, sent, 10, path)
+		assert.Less(t, sent, 100, path)
+
+		// 「[Opus 5.6] 200 of each: a rule that let the share decide would drop nearly all of them.」
+		for range 200 {
+			assert.False(t, RoutineSpan(asked(http.MethodPost, path, 401, time.Millisecond, false)), "%s refused was dropped", path)
+			assert.False(t, RoutineSpan(asked(http.MethodPost, path, 404, time.Millisecond, false)), "%s not found was dropped", path)
+			assert.False(t, RoutineSpan(asked(http.MethodPost, path, 500, time.Millisecond, true)), "%s failed was dropped", path)
+			assert.False(t, RoutineSpan(asked(http.MethodPost, path, 200, routineWithin, false)), "%s slow was dropped", path)
+			assert.False(t, RoutineSpan(asked(http.MethodGet, path, 405, time.Millisecond, false)), "%s by GET was dropped", path)
+		}
+	}
+}
+
 // "for this logline we aren't really saying anything"
 // 「[Opus 5.5] A refusal is one line: the access line, with the request, and with the why the」
 // 「[Opus 5.5] line that said no made of it. Not where it was said: the record has that, by id.」
