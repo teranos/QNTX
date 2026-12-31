@@ -42,7 +42,7 @@ pub enum Record {
     /// 「[Opus 5.6] Azure SQL, at the database `url` names, as」
     /// 「[Opus 5.6] `<server>.database.windows.net/<database>`. It carries no secret.」
     AzureSql { url: String },
-    /// Firestore, in the default database of the Google project named.
+    /// 「[Opus 5.6] Firestore, in the default database of the Google project named.」
     Firestore { project: String },
 }
 
