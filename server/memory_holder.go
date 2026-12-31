@@ -18,8 +18,8 @@ import (
 
 // "but i dont want nodes to matter"
 //
-// Memory is kept by the node that keeps the vault, which says so on its card
-// (keeps.go). Whatever a node is asked about memory, it asks that one.
+// 「[Opus 5.6] Memory is kept by the node that keeps the vault, which says so on its card」
+// 「[Opus 5.6] (keeps.go). Whatever a node is asked about memory, it asks that one.」
 
 // 「[Opus 5.6] How long the node that keeps memory is given, and the most of an answer read back.」
 const (
@@ -97,9 +97,9 @@ func (s *QNTXServer) whereMemoryIs(here sigil.Answer, ask memoryAsk) sigil.Answe
 	}
 }
 
-// memoryKeeper is the peer that keeps memory, and whether one does rather than
-// this node. This node's own is the one it answers with, when it keeps any. A
-// request a primary carried here is answered here, and is not sent on.
+// 「[Opus 5.6] memoryKeeper is the peer that keeps memory, and whether one does rather than」
+// 「[Opus 5.6] this node. This node's own is the one it answers with, when it keeps any. A」
+// 「[Opus 5.6] request a primary carried here is answered here, and is not sent on.」
 func (s *QNTXServer) memoryKeeper(ctx context.Context) (auth.Client, bool, *protocol.Refusal) {
 	if s.authHandler == nil || len(s.authHandler.Peers()) == 0 || s.carriedHere(ctx) {
 		return auth.Client{}, false, nil
@@ -136,9 +136,9 @@ func (s *QNTXServer) carriedHere(ctx context.Context) bool {
 	return s.nodeDID != nil && gated && admitted.ClientDID != "" && admitted.ClientDID == s.nodeDID.DID && admitted.TokenDID != s.nodeDID.DID
 }
 
-// memoryKeptAtAPeer has memory kept in a vault this node does not keep: the
-// node that keeps memory is asked to, or each peer while none does, and the one
-// that keeps that vault does. notHere is how this node refused.
+// 「[Opus 5.6] memoryKeptAtAPeer has memory kept in a vault this node does not keep: the」
+// 「[Opus 5.6] node that keeps memory is asked to, or each peer while none does, and the one」
+// 「[Opus 5.6] that keeps that vault does. notHere is how this node refused.」
 func (s *QNTXServer) memoryKeptAtAPeer(ctx context.Context, name, place string, notHere *protocol.Refusal) (any, *protocol.Refusal) {
 	if s.authHandler == nil || len(s.authHandler.Peers()) == 0 || s.carriedHere(ctx) {
 		return nil, notHere
@@ -147,7 +147,7 @@ func (s *QNTXServer) memoryKeptAtAPeer(ctx context.Context, name, place string, 
 	switch keeper, elsewhere, refused := s.memoryKeeper(ctx); {
 	case elsewhere:
 		peers = []auth.Client{keeper}
-	// This node keeps memory, and in no vault of that name.
+	// 「[Opus 5.6] This node keeps memory, and in no vault of that name.」
 	case refused == nil:
 		return nil, notHere
 	case refused.GetWhy() != sigil.NotFound:
