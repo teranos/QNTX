@@ -33,8 +33,8 @@ type coreFeeds struct {
 	once    sync.Once
 	// "Phases 6 is really like the North Star here"
 	//
-	// agentsChanged is told when what herdr here says of the node's agents
-	// may have changed; one telling stands for any number until it is heard.
+	// 「[Opus 5.5] agentsChanged is told when what herdr here says of the node's agents」
+	// 「[Opus 5.5] may have changed; one telling stands for any number until it is heard.」
 	agentsChanged chan struct{}
 	agentsOnce    sync.Once
 }
