@@ -14,7 +14,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// Give is the line IS is WHAT of the key by the key: what a key gives of itself, signed.
+// 「[Opus 5.6] Give is the line IS is WHAT of the key by the key: what a key gives of itself, signed.」
 func Give(key stded25519.PrivateKey, is, what string) (Line, error) {
 	signer, err := ed25519.PrivateKeyFromBytes(key)
 	if err != nil {
@@ -40,7 +40,7 @@ func Give(key stded25519.PrivateKey, is, what string) (Line, error) {
 	return Read(sealed)
 }
 
-// TakeBack is the line that takes given back, signed by the key.
+// 「[Opus 5.6] TakeBack is the line that takes given back, signed by the key.」
 func TakeBack(key stded25519.PrivateKey, given Line) (Line, error) {
 	signer, err := ed25519.PrivateKeyFromBytes(key)
 	if err != nil {
@@ -58,8 +58,8 @@ func TakeBack(key stded25519.PrivateKey, given Line) (Line, error) {
 	return Read(sealed)
 }
 
-// GivenBy is every line that holds now and gives what of by, by by itself. One
-// passed on by somebody who was given it is not among them.
+// 「[Opus 5.6] GivenBy is every line that holds now and gives what of by, by by itself. One」
+// 「[Opus 5.6] passed on by somebody who was given it is not among them.」
 func (k Kept) GivenBy(by, what string) []Line {
 	var holding []Line
 	for _, line := range k.given {
