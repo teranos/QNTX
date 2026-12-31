@@ -45,8 +45,8 @@ func (s *QNTXServer) calledAtLaye(ta taskAgent) (string, bool) {
 
 // 「[Fable 5.2] layesTask is the Task id names as laye keeps it of what was said to the」
 // 「[Fable 5.2] agent. False is no Task laye keeps for it, or a node that names no laye.」
-func (s *QNTXServer) layesTask(ctx context.Context, ta taskAgent, id string) (*a2asdk.Task, bool, error) {
-	origin := s.layeOrigin()
+// 「[Opus 5.6] origin is the laye it was collected at (layeOf).」
+func (s *QNTXServer) layesTask(ctx context.Context, origin string, ta taskAgent, id string) (*a2asdk.Task, bool, error) {
 	to, collected := s.calledAtLaye(ta)
 	if origin == "" || !collected || s.authHandler == nil {
 		return nil, false, nil

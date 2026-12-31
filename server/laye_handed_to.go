@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"io"
 	"net/http"
 	"sync"
@@ -27,28 +28,45 @@ const layeKeyPath = "/.well-known/did.json"
 const layeKeyHeld = 5 * time.Minute
 
 type layeKey struct {
-	mu     sync.Mutex
-	origin string
-	did    string
-	at     time.Time
+	did string
+	at  time.Time
 }
 
-var theLayeKey layeKey
+// 「[Opus 5.6] theLayeKeys is the key each laye said, by where it answers.」
+var theLayeKeys struct {
+	mu   sync.Mutex
+	said map[string]layeKey
+}
 
-// 「[Fable 5.2] layeHandedTo is the did:key of the laye this node hands to, as that laye」
+// 「[Opus 5.6] layesKeys is the did:key of each laye this node hands to. One that does not say its key is why, and」
+// 「[Opus 5.6] the others are still known.」
+func (s *QNTXServer) layesKeys(ctx context.Context) ([]string, error) {
+	var keys []string
+	var not error
+	for _, origin := range s.layesHandedTo() {
+		did, err := s.layeSaysItsKey(ctx, origin)
+		if err != nil {
+			not = stderrors.Join(not, err)
+			continue
+		}
+		keys = append(keys, did)
+	}
+	return keys, not
+}
+
+// 「[Fable 5.2] layeSaysItsKey is the did:key of a laye this node hands to, as that laye」
 // 「[Fable 5.2] says it at its origin, over HTTPS or on this machine alone.」
-func (s *QNTXServer) layeHandedTo(ctx context.Context) (string, error) {
-	origin := s.layeOrigin()
+func (s *QNTXServer) layeSaysItsKey(ctx context.Context, origin string) (string, error) {
 	if origin == "" {
 		return "", errors.New("am.toml names no [laye] origin")
 	}
 	if refused := layeReachable(origin); refused != nil {
 		return "", refused
 	}
-	theLayeKey.mu.Lock()
-	defer theLayeKey.mu.Unlock()
-	if theLayeKey.origin == origin && theLayeKey.did != "" && time.Since(theLayeKey.at) < layeKeyHeld {
-		return theLayeKey.did, nil
+	theLayeKeys.mu.Lock()
+	defer theLayeKeys.mu.Unlock()
+	if held, ok := theLayeKeys.said[origin]; ok && time.Since(held.at) < layeKeyHeld {
+		return held.did, nil
 	}
 	within, done := context.WithTimeout(ctx, handedWithin)
 	defer done()
@@ -77,6 +95,9 @@ func (s *QNTXServer) layeHandedTo(ctx context.Context) (string, error) {
 	if _, err := auth.DecodeUserDID(doc.ID); err != nil {
 		return "", errors.Wrapf(err, "laye at %s says %q, which is no did:key", origin, doc.ID)
 	}
-	theLayeKey.origin, theLayeKey.did, theLayeKey.at = origin, doc.ID, time.Now()
+	if theLayeKeys.said == nil {
+		theLayeKeys.said = map[string]layeKey{}
+	}
+	theLayeKeys.said[origin] = layeKey{did: doc.ID, at: time.Now()}
 	return doc.ID, nil
 }

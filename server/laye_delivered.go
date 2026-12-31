@@ -117,7 +117,11 @@ func (s *QNTXServer) tellLayeHowItEnded(said context.Context, task a2asdk.TaskID
 		// 「[Opus 5.5] The Tasks whoever said it holds here end with the answer too: one」
 		// 「[Opus 5.5] asks after the id it was given, at the node it said it to.」
 		s.endWhatWasSaid(turned, task, delivered.DID)
-		if err := s.handLaye(said, turnedPath, turned); err != nil {
+		at, err := s.layeThatHanded(said, delivered.Laye)
+		if err == nil {
+			err = s.handLayeAt(said, at, turnedPath, turned)
+		}
+		if err != nil {
 			s.logger.Errorw("How a released say's turn ended was not told to laye", "to", delivered.To, "task", task, "error", err)
 			return
 		}

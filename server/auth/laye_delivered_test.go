@@ -71,7 +71,7 @@ func TestANodeWithNoLayeInFrontTakesBackWhatTheLayeItHandsToReleased(t *testing.
 	assert.Zero(t, ran)
 
 	// 「[Fable 5.2] The laye it hands to says its key, and what that key signed is the agent's turn.」
-	h.SetLayeHandedTo(func(context.Context) (string, error) { return layeDID, nil })
+	h.SetLayeHandedTo(func(context.Context) ([]string, error) { return []string{layeDID}, nil })
 	w = delivering(t, h, laye, layeDID, sent)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	assert.Equal(t, 1, ran)
@@ -82,4 +82,41 @@ func TestANodeWithNoLayeInFrontTakesBackWhatTheLayeItHandsToReleased(t *testing.
 	w = delivering(t, h, other, EncodeDIDKey(other.Public().(ed25519.PublicKey)), sent)
 	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 	assert.Equal(t, 1, ran, "what another key signed was run as the agent's turn")
+}
+
+// "yes, because I should be running on my laye, me being myself as my own operator with my own agents."
+
+func TestAPersonsOwnLayeHandsBackThroughTheLayeInFront(t *testing.T) {
+	h, _, front, frontDID, _ := behindLaye(t)
+	own, err := h.ownDID()
+	require.NoError(t, err)
+	key := func() (ed25519.PrivateKey, string) {
+		_, private, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		return private, EncodeDIDKey(private.Public().(ed25519.PublicKey))
+	}
+	persons, personsDID := key()
+	stranger, strangerDID := key()
+	var by []string
+	h.SetLayeDelivered(func(_ context.Context, delivered LayeDelivered) (string, error) {
+		by = append(by, delivered.Laye)
+		return "task-1", nil
+	})
+	h.SetLayeHandedTo(func(context.Context) ([]string, error) { return []string{personsDID}, nil })
+	hands := func(signedBy ed25519.PrivateKey, signer, speaks string) int {
+		req := httptest.NewRequest(http.MethodPost, layeDeliveredPath, bytes.NewReader([]byte(`{"did":"did:key:zNodeAgent","says":"x","laye":"did:key:zMadeUp"}`)))
+		req.Header.Set("Authorization", signedScheme+carriedBy(t, signedBy, signer, speaks, own))
+		w := httptest.NewRecorder()
+		h.handleLayeDelivered(w, req)
+		return w.Code
+	}
+	assert.Equal(t, http.StatusOK, hands(front, frontDID, personsDID), "carried by the laye in front")
+	assert.Equal(t, http.StatusOK, hands(persons, personsDID, personsDID), "signed for the node itself")
+	assert.Equal(t, http.StatusOK, hands(front, frontDID, frontDID), "the laye in front, as before")
+	assert.Equal(t, []string{personsDID, personsDID, frontDID}, by, "who handed it is what the signature says")
+
+	assert.Equal(t, http.StatusUnauthorized, hands(front, frontDID, strangerDID), "a laye the node hands nothing to")
+	assert.Equal(t, http.StatusUnauthorized, hands(stranger, strangerDID, strangerDID))
+	assert.Equal(t, http.StatusUnauthorized, hands(stranger, strangerDID, personsDID), "a stranger speaks for nobody")
+	assert.Len(t, by, 3)
 }
