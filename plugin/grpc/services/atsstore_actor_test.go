@@ -1,9 +1,12 @@
 package services
 
 import (
+	"context"
 	"testing"
 
+	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
+	errors "github.com/teranos/sacred-error"
 	"go.uber.org/zap"
 )
 
@@ -70,6 +73,22 @@ func TestACommandNamingNeitherSideIsRefused(t *testing.T) {
 	}
 	if _, err := s.protoToCommand(whole()); err != nil {
 		t.Fatalf("a whole command was refused: %v", err)
+	}
+}
+
+// 「[Opus 5.6] A plugin names its actor, and nobody signed that. Under the source ucan it would read as signed.」
+func TestAPluginsOwnIsNoLineThatCameAsAUCAN(t *testing.T) {
+	s := NewATSStoreServer(&namedStore{name: "default"}, "shared", "did:key:znode", zap.NewNop().Sugar())
+
+	if _, err := s.protoToCommand(&protocol.AttestationCommand{Source: types.SourceUCAN}); !errors.Is(err, ErrCarried) {
+		t.Errorf("a command: %v", err)
+	}
+	said, err := s.CreateAttestation(context.Background(), &protocol.CreateAttestationRequest{
+		AuthToken:   "shared",
+		Attestation: &protocol.Attestation{Id: "AS-1", Actors: []string{"did:key:z6Mkalice"}, Source: types.SourceUCAN},
+	})
+	if err != nil || said.Success || said.Error != ErrCarried.Error() {
+		t.Errorf("an attestation: %v, %v", said, err)
 	}
 }
 

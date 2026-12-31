@@ -78,8 +78,9 @@ func (s *QNTXServer) agentsControls() comet.Source {
 	if s.deps == nil || s.deps.cfg == nil {
 		return comet.Source{}
 	}
-	owner, repo, _ := strings.Cut(s.deps.cfg.Agent.Controls, "/")
-	return comet.Source{Owner: owner, Repo: repo}
+	owner, in, _ := strings.Cut(s.deps.cfg.Agent.Controls, "/")
+	repo, folder, _ := strings.Cut(in, "/")
+	return comet.Source{Owner: owner, Repo: repo, Folder: folder}
 }
 
 // 「[Opus 5.6] agentsSands is where those controls are kept built: beside the agents' Claude Code, root's and」
@@ -199,6 +200,45 @@ func (s *QNTXServer) groundTheAgents() {
 	for _, home := range s.underGround.all() {
 		s.groundAgent(home)
 	}
+}
+
+// 「[Opus 5.6] groundPutLookedAt is how often the node looks whether mycelia put another ground.」
+const groundPutLookedAt = time.Minute
+
+// "make sure T get's the latest ground"
+//
+// 「[Opus 5.6] keepGroundPut gives the node's agents each ground mycelia puts, as it is put. A node that looked」
+// 「[Opus 5.6] only at its start and at a turn held b7e4816 on t for twelve hours after mycelia had put 824df19」
+// 「[Opus 5.6] (2026-12-29), and so did the ritual box, which is handed the agent's.」
+func (s *QNTXServer) keepGroundPut() {
+	if s.groundPutAt() == "" {
+		return
+	}
+	s.wg.Go("comet.groundPut", func() {
+		ticker := time.NewTicker(groundPutLookedAt)
+		defer ticker.Stop()
+		taken := ""
+		for {
+			select {
+			case <-s.ctx.Done():
+				return
+			case <-ticker.C:
+				taken = s.takeGroundPut(taken)
+			}
+		}
+	})
+}
+
+// 「[Opus 5.6] takeGroundPut gives every agent the ground mycelia put, where that is not the one taken last, and」
+// 「[Opus 5.6] answers which is taken now. Each is taken once, so a build that failed is not begun anew at every look;」
+// 「[Opus 5.6] while an agent's ground builds it is left for the next.」
+func (s *QNTXServer) takeGroundPut(taken string) string {
+	put := s.cometHandler().Builder.CommitPut()
+	if put == "" || put == taken || slices.ContainsFunc(s.underGround.all(), comet.Building) {
+		return taken
+	}
+	s.groundTheAgents()
+	return put
 }
 
 // groundAgent builds the ground of the agent in home, unless it runs under one
