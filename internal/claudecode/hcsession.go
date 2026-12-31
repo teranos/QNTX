@@ -132,9 +132,9 @@ const SignInLabel = "qntx-sign-in"
 
 // "Phases 6 is really like the North Star here"
 //
-// HomeLabel is the label a session's terminal keeps of its agent's home
-// (Said.Home): which agent it is, as the node keeps them, so a node can say
-// whose each of its terminals is.
+// 「[Opus 5.5] HomeLabel is the label a session's terminal keeps of its agent's home」
+// 「[Opus 5.5] (Said.Home): which agent it is, as the node keeps them, so a node can say」
+// 「[Opus 5.5] whose each of its terminals is.」
 const HomeLabel = "qntx-home"
 
 func (s Said) signIn() string {
@@ -323,7 +323,7 @@ func (s Said) sayInSession(ctx context.Context, config, at string, env []string,
 	}
 	// 「[Opus 5.5] The agent is labelled with when its turn is said, before it is: until its」
 	// 「[Opus 5.5] status changes after that, it is not closed as idle (herdr.SentLabel).」
-	// A session started before HomeLabel was is given it with its next turn.
+	// 「[Opus 5.5] A session started before HomeLabel was is given it with its next turn.」
 	label := map[string]any{"terminal": name, "labels": map[string]string{herdr.SentLabel: strconv.FormatInt(turn.Sent, 10), HomeLabel: s.Home}}
 	if err := core.Call(ctx, "terminal.label", label, nil); err != nil {
 		return false, errors.WithSecondaryError(err, ended(stream))
