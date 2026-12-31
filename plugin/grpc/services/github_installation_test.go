@@ -108,16 +108,157 @@ func TestACallAsTheInstallationThatNamesNoRepositoryIsRefused(t *testing.T) {
 	assert.Empty(t, *seen)
 }
 
+// 「[Opus 5.5] installedNowhereNear is a GitHub where the App has one installation, 7, and」
+// 「[Opus 5.5] no installation of it sees the repository asked for.」
+func installedNowhereNear(expires time.Time) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /app/installations":
+			answerJSON(200, `[{"id": 7, "app_slug": "the-app"}]`)(w, r)
+		case "POST /app/installations/7/access_tokens":
+			body, _ := json.Marshal(map[string]any{"token": "ghs_installation", "expires_at": expires.UTC().Format(time.RFC3339)})
+			answerJSON(201, string(body))(w, r)
+		default:
+			answerJSON(404, `{"message": "Not Found"}`)(w, r)
+		}
+	}
+}
+
 // Where the App is not installed the call is refused in GitHub's words, and no
 // namespace's token is spent in its place.
 func TestACallAsTheInstallationWhereTheAppIsNotInstalledIsRefused(t *testing.T) {
-	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, answerJSON(404, `{"message": "Not Found"}`))
+	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, installedNowhereNear(time.Now().Add(time.Hour)))
 	resp, err := s.ListPullRequests(AsInstallation(context.Background()), &protocol.GitHubListPullRequestsRequest{Namespace: "garden", Owner: "elsewhere", Repo: "thing"})
 	require.NoError(t, err)
 	assert.False(t, resp.Success)
-	assert.Contains(t, resp.Error, "elsewhere/thing")
+	assert.Contains(t, resp.Error, "no installation of the App was found for elsewhere/thing")
 	assert.Contains(t, resp.Error, "Not Found")
-	assert.Equal(t, []string{"GET /repos/elsewhere/thing/installation"}, routesOf(seen))
+	assert.Equal(t, []string{
+		"GET /repos/elsewhere/thing/installation",
+		"GET /app/installations",
+		"POST /app/installations/7/access_tokens",
+		"GET /repos/elsewhere/thing",
+	}, routesOf(seen))
+	for _, r := range *seen {
+		assert.NotEqual(t, "Bearer ghp_garden", r.Header.Get("Authorization"), "the namespace's token was spent on %s %s", r.Method, r.Path)
+	}
+}
+
+// 「That is a renamed repo. Our software can't seemingly handle it when normal
+// stuff like that happens」: teranos/ground is Ground-Institute/Ground-Code, the
+// 「[Opus 5.5] App is installed there, and git still asked for teranos/ground every two」
+// 「[Opus 5.5] minutes and was refused. GitHub follows the old name to the repository, and」
+// 「[Opus 5.5] the credential is minted for it under the name it has now.」
+func TestARenamedRepositoryIsMintedForUnderTheNameItHasNow(t *testing.T) {
+	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, renamedGround(time.Now().Add(time.Hour)))
+
+	minted, err := s.InstallationToken(context.Background(), "teranos", "ground")
+	require.NoError(t, err)
+	assert.Equal(t, "ghs_7", minted.Token)
+	assert.Equal(t, "the-app", minted.App)
+
+	narrowed := (*seen)[len(*seen)-1]
+	assert.Equal(t, "POST /app/installations/7/access_tokens", narrowed.Method+" "+narrowed.Path)
+	assert.JSONEq(t, `{"repositories": ["Ground-Code"]}`, narrowed.Body, "the token is narrowed to the repository under the name it has now")
+
+	// 「[Opus 5.5] Asked again by the old name, what was minted is given again: GitHub is」
+	// 「[Opus 5.5] not asked where it went every two minutes.」
+	asked := len(*seen)
+	again, err := s.InstallationToken(context.Background(), "teranos", "ground")
+	require.NoError(t, err)
+	assert.Equal(t, minted.Token, again.Token)
+	assert.Len(t, *seen, asked)
+}
+
+// 「[Opus 5.5] A reading token asked by the old name only reads under the new one, and is」
+// 「[Opus 5.5] not what a push is given by either name.」
+func TestARenamedRepositorysReadingTokenOnlyReads(t *testing.T) {
+	s, seen := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, renamedGround(time.Now().Add(time.Hour)))
+
+	_, err := s.ReadingToken(context.Background(), "teranos", "ground")
+	require.NoError(t, err)
+	narrowed := (*seen)[len(*seen)-1]
+	assert.Equal(t, "POST /app/installations/7/access_tokens", narrowed.Method+" "+narrowed.Path)
+	assert.JSONEq(t, `{"repositories": ["Ground-Code"], "permissions": {"contents": "read"}}`, narrowed.Body)
+
+	asked := len(*seen)
+	for _, name := range [][2]string{{"teranos", "ground"}, {"Ground-Institute", "Ground-Code"}} {
+		_, err := s.InstallationToken(context.Background(), name[0], name[1])
+		require.NoError(t, err)
+	}
+	var pushes []string
+	for _, r := range (*seen)[asked:] {
+		if r.Method == http.MethodPost {
+			pushes = append(pushes, r.Body)
+		}
+	}
+	require.NotEmpty(t, pushes, "a push was given the reading token")
+	assert.JSONEq(t, `{"repositories": ["Ground-Code"]}`, pushes[0])
+}
+
+// 「[Opus 5.5] renamedGround is a GitHub where teranos/ground is now」
+// 「[Opus 5.5] Ground-Institute/Ground-Code, which installation 7 of the App holds and」
+// 「[Opus 5.5] installation 3 does not see.」
+func renamedGround(expires time.Time) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /repos/teranos/ground/installation":
+			answerJSON(404, `{"message": "Not Found"}`)(w, r)
+		case "GET /app/installations":
+			answerJSON(200, `[{"id": 3, "app_slug": "the-app"}, {"id": 7, "app_slug": "the-app"}]`)(w, r)
+		case "POST /app/installations/3/access_tokens", "POST /app/installations/7/access_tokens":
+			body, _ := json.Marshal(map[string]any{
+				"token": "ghs_" + r.URL.Path[len("/app/installations/"):len("/app/installations/")+1], "expires_at": expires.UTC().Format(time.RFC3339),
+				"permissions": map[string]string{"contents": "write"},
+			})
+			answerJSON(201, string(body))(w, r)
+		case "GET /repos/teranos/ground":
+			// 「[Opus 5.5] Installation 3 does not see it; 7 is where it went.」
+			if r.Header.Get("Authorization") != "Bearer ghs_7" {
+				answerJSON(404, `{"message": "Not Found"}`)(w, r)
+				return
+			}
+			http.Redirect(w, r, "/repositories/1170184511", http.StatusMovedPermanently)
+		case "GET /repositories/1170184511":
+			answerJSON(200, `{"id": 1170184511, "name": "Ground-Code", "full_name": "Ground-Institute/Ground-Code", "owner": {"login": "Ground-Institute"}}`)(w, r)
+		case "GET /repos/Ground-Institute/Ground-Code/installation":
+			answerJSON(200, `{"id": 7, "app_slug": "the-app"}`)(w, r)
+		default:
+			answerJSON(500, `{"message": "not asked for in this test"}`)(w, r)
+		}
+	}
+}
+
+// 「[Opus 5.5] What GitHub answers under the same name is not a rename: a repository the」
+// 「[Opus 5.5] App can read and is not installed on is refused as it was.」
+func TestARepositoryFoundUnderItsOwnNameIsNotARename(t *testing.T) {
+	s, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method+" "+r.URL.Path == "GET /repos/someone/public" {
+			answerJSON(200, `{"name": "Public", "full_name": "Someone/Public", "owner": {"login": "Someone"}}`)(w, r)
+			return
+		}
+		installedNowhereNear(time.Now().Add(time.Hour))(w, r)
+	})
+	_, err := s.InstallationToken(context.Background(), "someone", "public")
+	require.Error(t, err)
+	assert.ErrorAs(t, err, &NoInstallation{})
+}
+
+// 「[Opus 5.5] Where the App's installations could not be listed, whether the repository」
+// 「[Opus 5.5] was renamed is not known, and is not said to be no installation.」
+func TestARenameNotLearnedIsNotNoInstallation(t *testing.T) {
+	s, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app/installations" {
+			answerJSON(502, `{"message": "Bad Gateway"}`)(w, r)
+			return
+		}
+		answerJSON(404, `{"message": "Not Found"}`)(w, r)
+	})
+	_, err := s.InstallationToken(context.Background(), "teranos", "ground")
+	require.Error(t, err)
+	assert.NotErrorAs(t, err, &NoInstallation{})
+	assert.Contains(t, err.Error(), "renamed")
+	assert.Contains(t, err.Error(), "502")
 }
 
 // A node that cannot sign as the App is not an App that is not installed, and
@@ -135,7 +276,7 @@ func TestOnlyGitHubsNotFoundIsTheAppNotInstalled(t *testing.T) {
 	assert.NotErrorAs(t, err, &NoInstallation{})
 	assert.Contains(t, err.Error(), "502")
 
-	absent, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, answerJSON(404, `{"message": "Not Found"}`))
+	absent, _ := fakeGitHubAs(t, gardenApp{gardenTokens: gardenCreds, jwt: "the-apps-jwt"}, installedNowhereNear(time.Now().Add(time.Hour)))
 	_, err = absent.InstallationToken(context.Background(), "teranos", "QNTX")
 	require.Error(t, err)
 	assert.ErrorAs(t, err, &NoInstallation{})

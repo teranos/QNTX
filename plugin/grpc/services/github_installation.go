@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
@@ -89,7 +90,26 @@ func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs 
 		return InstallationToken{}, errors.Wrapf(err, "GitHub was not asked which installation %s is under", key)
 	}
 	if !under.GetSuccess() && answeredWith == http.StatusNotFound {
-		return InstallationToken{}, NoInstallation{Owner: owner, Repo: repo, Said: under.GetError()}
+		// 「That is a renamed repo. Our software can't seemingly handle it when
+		// normal stuff like that happens」: GitHub follows an old name for a
+		// 「[Opus 5.5] repository, and not for where the App is installed on it.」
+		now, renamed, err := s.renamedTo(ctx, owner, repo)
+		if err != nil {
+			return InstallationToken{}, errors.Wrapf(err, "GitHub found no installation for %s (%s), and whether it was renamed was not learned", key, under.GetError())
+		}
+		if !renamed {
+			return InstallationToken{}, NoInstallation{Owner: owner, Repo: repo, Said: under.GetError()}
+		}
+		// 「[Opus 5.5] What it is kept as says what it may do (#reading), under either name.」
+		nowKey := now.owner + "/" + now.repo
+		token, err := s.repositoryToken(ctx, now.owner, now.repo, nowKey+strings.TrimPrefix(keptAs, key), permissions)
+		if err != nil {
+			return InstallationToken{}, errors.Wrapf(err, "%s is now %s", key, nowKey)
+		}
+		s.mu.Lock()
+		s.installations[keptAs] = token
+		s.mu.Unlock()
+		return token, nil
 	}
 	if !under.GetSuccess() {
 		return InstallationToken{}, errors.Newf("which installation %s is under was not learned: %s", key, under.GetError())
@@ -114,6 +134,41 @@ func (s *GitHubServer) repositoryToken(ctx context.Context, owner, repo, keptAs 
 	s.installations[keptAs] = token
 	s.mu.Unlock()
 	return token, nil
+}
+
+type repositoryName struct{ owner, repo string }
+
+// 「[Opus 5.5] renamedTo is what owner/repo is called now, asked as each installation of」
+// 「[Opus 5.5] the App, which GitHub answers under the name the repository has now. False」
+// 「[Opus 5.5] is no installation seeing a repository by another name: none by that name,」
+// 「[Opus 5.5] or one by that very name.」
+func (s *GitHubServer) renamedTo(ctx context.Context, owner, repo string) (repositoryName, bool, error) {
+	installed, err := s.ListInstallationsForTheAuthenticatedApp(ctx, &protocol.GitHubListInstallationsForTheAuthenticatedAppRequest{PerPage: 100})
+	if err != nil {
+		return repositoryName{}, false, errors.Wrap(err, "the App's installations were not asked for")
+	}
+	if !installed.GetSuccess() {
+		return repositoryName{}, false, errors.Newf("the App's installations were not listed: %s", installed.GetError())
+	}
+	for _, installation := range installed.GetItems() {
+		found, err := s.GetARepository(AsInstallationOf(ctx, installation.GetId()),
+			&protocol.GitHubGetARepositoryRequest{Owner: owner, Repo: repo})
+		if err != nil {
+			return repositoryName{}, false, errors.Wrapf(err, "installation %d was not asked for %s/%s", installation.GetId(), owner, repo)
+		}
+		if !found.GetSuccess() {
+			continue
+		}
+		now := repositoryName{owner: found.GetOwner().GetLogin(), repo: found.GetName()}
+		if now.owner == "" || now.repo == "" {
+			return repositoryName{}, false, errors.Newf("installation %d found %s/%s, and GitHub's answer named no owner and name for it", installation.GetId(), owner, repo)
+		}
+		if strings.EqualFold(now.owner+"/"+now.repo, owner+"/"+repo) {
+			return repositoryName{}, false, nil
+		}
+		return now, true, nil
+	}
+	return repositoryName{}, false, nil
 }
 
 type githubInstallationID struct{}
