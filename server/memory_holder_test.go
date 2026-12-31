@@ -24,7 +24,7 @@ import (
 
 // "but i dont want nodes to matter"
 
-// listsVaults is a linked subsystem that keeps one vault, at path.
+// 「[Opus 5.6] listsVaults is a linked subsystem that keeps one vault, at path.」
 type listsVaults struct {
 	linkedForTest
 	name, path string
@@ -50,12 +50,12 @@ func (v *listsVaults) Answers() map[string]map[string]sigil.Answer {
 	return answers
 }
 
-// clusterNode is a node of a cluster with its own key and its own store, served.
+// 「[Opus 5.6] clusterNode is a node of a cluster with its own key and its own store, served.」
 type clusterNode struct {
 	*QNTXServer
 	did, url string
 	asked    []string
-	// vault is the vault it keeps; nil keeps none.
+	// 「[Opus 5.6] vault is the vault it keeps; nil keeps none.」
 	vault *listsVaults
 }
 
@@ -71,8 +71,8 @@ func newClusterNode(t *testing.T, seed byte) *clusterNode {
 	srv.authHandler.SetNodeKey(key)
 	served := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		node.asked = append(node.asked, r.Method+" "+r.URL.Path)
-		// Subsystems are the process's, and both nodes are in this one: a vault
-		// is linked while the node that keeps it answers.
+		// 「[Opus 5.6] Subsystems are the process's, and both nodes are in this one: a vault」
+		// 「[Opus 5.6] is linked while the node that keeps it answers.」
 		if node.vault != nil {
 			require.NoError(t, subsystem.Register(node.vault))
 			defer subsystem.Withdraw(linkedName)
@@ -84,8 +84,8 @@ func newClusterNode(t *testing.T, seed byte) *clusterNode {
 	return node
 }
 
-// clusterOf is a node people log in at, and peers of it that admit whom it
-// carries and nobody else's word.
+// 「[Opus 5.6] clusterOf is a node people log in at, and peers of it that admit whom it」
+// 「[Opus 5.6] carries and nobody else's word.」
 func clusterOf(t *testing.T, peers ...string) (primary *clusterNode, named map[string]*clusterNode) {
 	t.Helper()
 	namedNode(t)
@@ -105,9 +105,9 @@ func keepingVault(t *testing.T, node *clusterNode, name string) string {
 	return node.vault.path
 }
 
-// Who asks about memory names no node: it is said once that memory is kept in a
-// vault, the node that keeps the vault is found by it, and each memory is
-// listed, read, written and forgotten there.
+// 「[Opus 5.6] Who asks about memory names no node: it is said once that memory is kept in a」
+// 「[Opus 5.6] vault, the node that keeps the vault is found by it, and each memory is」
+// 「[Opus 5.6] listed, read, written and forgotten there.」
 func TestMemoryIsAnsweredByTheNodeThatKeepsIt(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	vault := keepingVault(t, peers["Harbour"], "abcd")
@@ -148,8 +148,8 @@ func TestMemoryIsAnsweredByTheNodeThatKeepsIt(t *testing.T) {
 	assert.Equal(t, []string{"POST /api/memory/keep"}, peers["Barn"].asked, "a node that keeps no memory was asked for one")
 }
 
-// What an agent writes stands in its own quotation where memory is kept too,
-// where the request is the person's and nothing says an agent wrote it.
+// 「[Opus 5.6] What an agent writes stands in its own quotation where memory is kept too,」
+// 「[Opus 5.6] where the request is the person's and nothing says an agent wrote it.」
 func TestAnAgentsMemoryStandsInItsOwnQuotationAtAnotherNode(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	vault := keepingVault(t, peers["Harbour"], "abcd")
@@ -163,8 +163,8 @@ func TestAnAgentsMemoryStandsInItsOwnQuotationAtAnotherNode(t *testing.T) {
 	assert.Equal(t, "「[Birch] Beds are covered.」\n", string(onDisk))
 }
 
-// The gate of the node that keeps memory is asked: whoever is not carried by
-// its primary is refused there.
+// 「[Opus 5.6] The gate of the node that keeps memory is asked: whoever is not carried by」
+// 「[Opus 5.6] its primary is refused there.」
 func TestTheNodeThatKeepsMemoryAdmitsOnlyWhomItsPrimaryCarries(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	keepingVault(t, peers["Harbour"], "abcd")
@@ -178,8 +178,8 @@ func TestTheNodeThatKeepsMemoryAdmitsOnlyWhomItsPrimaryCarries(t *testing.T) {
 	require.NotNil(t, refused, "a node that is not the primary was let in")
 }
 
-// Memory said to be kept in another node's vault moves there, and one node
-// keeps it: said of a vault here, no other does.
+// 「[Opus 5.6] Memory said to be kept in another node's vault moves there, and one node」
+// 「[Opus 5.6] keeps it: said of a vault here, no other does.」
 func TestMemoryMovesToTheNodeThatIsSaidToKeepIt(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	keepingVault(t, peers["Barn"], "abcd")
@@ -213,7 +213,7 @@ func TestMemoryMovesToTheNodeThatIsSaidToKeepIt(t *testing.T) {
 	assert.Empty(t, vault.Memory, "what is kept at another node is still kept here")
 }
 
-// Two nodes said to keep memory are both named, and neither is picked.
+// 「[Opus 5.6] Two nodes said to keep memory are both named, and neither is picked.」
 func TestMemoryKeptByTwoIsRefused(t *testing.T) {
 	primary, peers := clusterOf(t, "Barn", "Harbour")
 	for _, name := range []string{"Barn", "Harbour"} {
@@ -230,7 +230,7 @@ func TestMemoryKeptByTwoIsRefused(t *testing.T) {
 	assert.Empty(t, peers["Harbour"].asked)
 }
 
-// No node said to keep memory is said as that, with what to do about it.
+// 「[Opus 5.6] No node said to keep memory is said as that, with what to do about it.」
 func TestMemoryKeptNowhereInTheClusterIsSaid(t *testing.T) {
 	primary, _ := clusterOf(t, "Harbour")
 	_, refused := askMemory(t, primary.QNTXServer, asRoot(), "list", sigil.Sent{"store": "Birch"})
@@ -244,8 +244,8 @@ func TestMemoryKeptNowhereInTheClusterIsSaid(t *testing.T) {
 	assert.Contains(t, refused.GetSays(), "Harbour: ", "which node was asked is not said")
 }
 
-// What was carried to a node is answered there. Two nodes that each say the
-// other keeps memory do not send one question back and forth.
+// 「[Opus 5.6] What was carried to a node is answered there. Two nodes that each say the」
+// 「[Opus 5.6] other keeps memory do not send one question back and forth.」
 func TestAMemoryAskedOfTheNodeThatKeepsItIsNotSentOn(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	harbour := peers["Harbour"]
@@ -259,7 +259,7 @@ func TestAMemoryAskedOfTheNodeThatKeepsItIsNotSentOn(t *testing.T) {
 	assert.NotContains(t, primary.asked, "GET /api/memory", "the question came back")
 }
 
-// A name that leaves the store is refused before any node is asked.
+// 「[Opus 5.6] A name that leaves the store is refused before any node is asked.」
 func TestAMemoryOutsideItsStoreIsSentNowhere(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	require.NoError(t, primary.memoryIsKeptBy(peers["Harbour"].did))
@@ -271,8 +271,8 @@ func TestAMemoryOutsideItsStoreIsSentNowhere(t *testing.T) {
 	assert.Empty(t, peers["Harbour"].asked)
 }
 
-// Over HTTP, as it is asked: the whole way in at one node and the whole way in
-// at the other.
+// 「[Opus 5.6] Over HTTP, as it is asked: the whole way in at one node and the whole way in」
+// 「[Opus 5.6] at the other.」
 func TestMemoryIsReadOverHTTPThroughBothGates(t *testing.T) {
 	primary, peers := clusterOf(t, "Harbour")
 	vault := keepingVault(t, peers["Harbour"], "abcd")
