@@ -12,7 +12,7 @@ import (
 	"github.com/teranos/QNTX/internal/governance"
 )
 
-// 「[Opus 5.5] whatWaitsFor is what is collected for the agent whose DID this is, as the node keeps it.」
+// 「[Fable 5.2] whatWaitsFor is what is collected for the agent whose DID this is, as the node keeps it.」
 func whatWaitsFor(t *testing.T, srv *QNTXServer, did string) *collectedFor {
 	t.Helper()
 	kept, err := srv.theCollection()
@@ -24,8 +24,8 @@ func whatWaitsFor(t *testing.T, srv *QNTXServer, did string) *collectedFor {
 	return held[did]
 }
 
-// 「[Opus 5.5] The pull request an asking of GitHub is about is named by what was asked,」
-// 「[Opus 5.5] or, for one the asking opened, by what GitHub answered.」
+// 「[Fable 5.2] The pull request an asking of GitHub is about is named by what was asked,」
+// 「[Fable 5.2] or, for one the asking opened, by what GitHub answered.」
 func TestThePullRequestAnAskingIsAbout(t *testing.T) {
 	about := func(request string, answered map[string]any) string {
 		pull, _ := pullAskedAbout([]byte(request), answered)
@@ -42,16 +42,16 @@ func TestThePullRequestAnAskingIsAbout(t *testing.T) {
 	// 「[Fable 5.2, Opus 5.5] A review comment read or changed: the pull request GitHub answers it is on.」
 	assert.Equal(t, "teranos/QNTX#1741", about(`{"owner":"teranos","repo":"QNTX","comment_id":"77"}`,
 		map[string]any{"pull_request_url": "https://api.github.com/repos/teranos/QNTX/pulls/1741"}))
-	// 「[Opus 5.5] An issue that was opened is no pull request, and a branch that was read is about none.」
+	// 「[Fable 5.2] An issue that was opened is no pull request, and a branch that was read is about none.」
 	assert.Empty(t, about(`{"owner":"teranos","repo":"QNTX","title":"t"}`, map[string]any{"number": float64(9)}))
 	assert.Empty(t, about(`{"owner":"teranos","repo":"QNTX","branch":"main"}`, nil))
 	assert.Empty(t, about(`not json`, nil))
 }
 
 // "「[Opus 5.5] IF SESSION A AND B ARE INVOLVED, THEY EACH GET THE PR ADDED ONTO THERI COLLECTION」"
-// 「[Opus 5.5] A pull request that is merged is collected for each session that was」
-// 「[Opus 5.5] involved in it, as something that wakes nobody. One that holds no name is」
-// 「[Opus 5.5] told nothing, and nothing fails for it.」
+// 「[Fable 5.2] A pull request that is merged is collected for each session that was」
+// 「[Fable 5.2] involved in it, as something that wakes nobody. One that holds no name is」
+// 「[Fable 5.2] told nothing, and nothing fails for it.」
 func TestAMergeIsCollectedForEachSessionThatWasInvolved(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
@@ -100,8 +100,8 @@ func TestWhatIsLeftWakingNobodyIsNotDeliveredAsDue(t *testing.T) {
 }
 
 // "「[Opus 5.5] NO, ANY ONE THAT WAKES. PR MERGE UPDATES DONT WAKE PER SE, THEY GET COLLECTED ON A WAKING COLLECTION」"
-// 「[Opus 5.5] What wakes nobody is due at no time: alone it is not delivered and makes」
-// 「[Opus 5.5] nothing stand. It goes with what wakes, at the time that is due.」
+// 「[Fable 5.2] What wakes nobody is due at no time: alone it is not delivered and makes」
+// 「[Fable 5.2] nothing stand. It goes with what wakes, at the time that is due.」
 func TestWhatWakesNobodyIsDueAtNoTimeAndGoesWithWhatWakes(t *testing.T) {
 	srv, _ := namedOverA2A(t)
 	apple := &told{}
@@ -115,7 +115,7 @@ func TestWhatWakesNobodyIsDueAtNoTimeAndGoesWithWhatWakes(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, due.IsZero(), "what wakes nobody was due at %s", due)
 
-	// 「[Opus 5.5] A day on: not delivered, and nothing stood for it.」
+	// 「[Fable 5.2] A day on: not delivered, and nothing stood for it.」
 	require.NoError(t, srv.deliverDue(merged.Add(24*time.Hour)))
 	require.NoError(t, srv.showWhatWaits(context.Background(), merged.Add(24*time.Hour)))
 	waits := whatWaitsFor(t, srv, birch.DID)
@@ -123,14 +123,14 @@ func TestWhatWakesNobodyIsDueAtNoTimeAndGoesWithWhatWakes(t *testing.T) {
 	assert.Len(t, waits.Waiting, 1, "what wakes nobody was delivered for itself")
 	assert.Empty(t, apple.sent, "what wakes nobody stood on a phone")
 
-	// 「[Opus 5.5] An agent says something to Birch: that wakes, and is due its wait after it was said.」
+	// 「[Fable 5.2] An agent says something to Birch: that wakes, and is due its wait after it was said.」
 	alder := asAnAgent(t, srv, "Alder", "did:key:z6Mkalder")
 	sayTo(t, srv, alder, "Birch", "pull request two is open")
 	waits = whatWaitsFor(t, srv, birch.DID)
 	require.Len(t, waits.Waiting, 2, "what wakes nobody did not stay to go with what wakes")
 	assert.WithinDuration(t, time.Now().Add(6*time.Hour), waits.due(), time.Minute, "it is due by what wakes nobody, and not by what wakes")
 
-	// 「[Opus 5.5] It stands now, and shows both.」
+	// 「[Fable 5.2] It stands now, and shows both.」
 	require.NoError(t, srv.showWhatWaits(context.Background(), time.Now()))
 	require.Len(t, apple.sent, 1)
 	assert.Equal(t, "2 wait", apple.sent[0].State.(islandShown).Shown.Says)
