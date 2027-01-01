@@ -23,6 +23,9 @@ type NamespaceRecord struct {
 	// 「[Opus 5.6] For Azure SQL it is <server>.database.windows.net/<database>, and carries」
 	// 「[Opus 5.6] no secret: the node logs in as itself.」
 	URL string `json:"url,omitempty"`
+	// 「[Opus 5.6] Project is the Google project whose default database keeps a firestore」
+	// 「[Opus 5.6] record. Only a firestore record carries one.」
+	Project string `json:"project,omitempty"`
 }
 
 // RecordKind is what a namespace's SQLite file sends to.
@@ -42,6 +45,10 @@ const (
 	//
 	// 「[Opus 5.6] RecordAzureSQL is an Azure SQL database, the one URL names.」
 	RecordAzureSQL RecordKind = "azuresql"
+	// "so we want a Firestore Namespace, store and retrieved as attestations"
+	//
+	// 「[Opus 5.6] RecordFirestore is Firestore, in the project Project names.」
+	RecordFirestore RecordKind = "firestore"
 )
 
 // Namespace is one namespace at a storage location. Definition is nil for the

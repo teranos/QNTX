@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/teranos/QNTX/ats/storage"
 	"github.com/teranos/QNTX/server/namespaces"
+	errors "github.com/teranos/sacred-error"
 )
 
 // 「[Opus 5.5] slowGardens is gardens whose namespaces take until opened is closed to open.」
@@ -40,5 +42,52 @@ func TestCIWatchSetupDoesNotWaitOnANamespaceOpening(t *testing.T) {
 	case <-set:
 	case <-time.After(5 * time.Second):
 		t.Fatal("setupCIWatch waited on a namespace opening")
+	}
+}
+
+// 「[Opus 5.6] toldGardens says of each namespace it is asked to open whether it knew by then who the node is. It opens」
+// 「[Opus 5.6] none: a whole node starts what it opens, and a stand-in has no database to start on.」
+type toldGardens struct {
+	gardens
+	told   atomic.Bool
+	opened chan bool
+}
+
+func (g *toldGardens) LogsInAs(namespaces.Node) { g.told.Store(true) }
+
+func (g *toldGardens) OpenNamespace(name string, _ storage.NamespaceRecord) (*namespaces.Universe, error) {
+	select {
+	case g.opened <- g.told.Load():
+	default:
+	}
+	return nil, errors.Newf("%s is not opened in this test", name)
+}
+
+// 「[Opus 5.6] After a restart, G doesn't pick up the CI runs it was following in firestore.」
+// "these are real issues."
+//
+// 「[Opus 5.6] The re-arm opens each namespace while the node boots, and one kept at Google opens only for a node」
+// 「[Opus 5.6] that is let in there. So the opener knows the node before the first of them opens.」
+func TestTheNodeIsKnownBeforeItsBootOpensANamespace(t *testing.T) {
+	served, db := createTestStore(t)
+	in := &toldGardens{gardens: gardens{store: map[string]*handed{"garden": {AttestationStore: stubStore{}}}, owner: map[string]string{}},
+		opened: make(chan bool, 1)}
+	held := servingOne(db, served)
+	held.SetKnown(in)
+	held.SetOpener(in)
+
+	srv, err := NewQNTXServer(db, held, ":memory:", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.cancel)
+
+	select {
+	case told := <-in.opened:
+		if !told {
+			t.Fatal("a namespace was opened before its opener knew the node")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the boot opened no namespace")
 	}
 }

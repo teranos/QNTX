@@ -171,6 +171,7 @@ func NewQNTXServer(db *sql.DB, held *namespaces.Held, dbPath string, verbosity i
 	// A namespace runs its own steps when it starts, and a namespace opened
 	// after the node booted starts on being opened. Named before the default
 	// starts below, so every namespace runs the same list in the same order.
+	server.held.SetNode(server)
 	server.held.SetStarting(server.startNamespace)
 	server.held.SetStopping(server.stopNamespace)
 

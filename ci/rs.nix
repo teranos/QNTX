@@ -53,6 +53,7 @@ in
         "crates/ats-postgres/Cargo.toml"
         "crates/ats-azuresql/Cargo.toml"
         "crates/ats-etcd/Cargo.toml"
+        "crates/ats-firestore/Cargo.toml"
         "crates/ats-wasm/Cargo.toml"
         "ats/storage/duckdbcgo/**"
         "cmd/qntx/commands/database_parquet.go"
@@ -70,6 +71,10 @@ in
         "cmd/qntx/commands/pausing_record.go"
         "internal/db/azuresql/migrations/**"
         "scripts/with-sqlserver.sh"
+        "ats/storage/firestorecgo/**"
+        "cmd/qntx/commands/namespace_firestore.go"
+        "cmd/qntx/commands/namespace_firestore_test.go"
+        "scripts/with-firestore.sh"
         "scripts/with-etcd.sh"
         "scripts/with-etcd.test.sh"
         "ats/storage/etcdcgo/**"
@@ -120,9 +125,10 @@ in
         # parquet path; ats-postgres tests need a Postgres and run in the job
         # that has the pinned one; qntx-reduce is PyO3 and builds only via Nix.
         # 「[Opus 5.5] ats-etcd tests need an etcd and run in the job that has the pinned one.」
+        # 「[Opus 5.6] ats-firestore tests need Google's emulator and run in the job that has it.」
         {
           name = "Test Rust libraries";
-          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude qntx-reduce-plugin";
+          run = "cargo test --workspace --exclude ats-duckdb --exclude ats-postgres --exclude ats-azuresql --exclude ats-etcd --exclude ats-firestore --exclude qntx-reduce-plugin";
         }
 
         {
@@ -325,6 +331,43 @@ in
           name = "Test the Go side";
           run = ''
             scripts/with-etcd.sh result-etcd/bin nix develop --command bash -c 'make rust-sqlite rust-etcd && export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustetcd -v -timeout 5m ./ats/storage/etcdcgo/...'
+          '';
+        }
+      ];
+    };
+
+    # 「[Opus 5.6] Firestore backend. Every test here runs against an emulator of its own,」
+    # 「[Opus 5.6] Google's, that scripts/with-firestore.sh starts.」
+    ats-firestore = {
+      name = "Firestore Backend";
+      runs-on = "ubuntu-latest";
+
+      steps = [
+        checkout
+
+        installNix
+
+        cachix
+
+        {
+          name = "Build FFI static libs and Google's emulator via Nix";
+          run = ''
+            nix build .#ats-ffi --print-build-logs --out-link result-ffi
+            nix build .#firestore-emulator --print-build-logs --out-link result-firestore
+            mkdir -p target/release
+            cp result-ffi/lib/libats_firestore.* result-ffi/lib/libats_duckdb.* result-ffi/lib/libats_sqlite.* target/release/
+          '';
+        }
+
+        {
+          name = "Test ats-firestore";
+          run = "scripts/with-firestore.sh result-firestore/bin nix develop --command cargo test --package ats-firestore --features ffi --no-fail-fast";
+        }
+
+        {
+          name = "Test the Go side";
+          run = ''
+            scripts/with-firestore.sh result-firestore/bin nix develop --command bash -c 'export LD_LIBRARY_PATH="$PWD/target/release:''${LD_LIBRARY_PATH:-}" && go test -tags rustduckdb,rustfirestore -v -timeout 5m ./ats/storage/firestorecgo/... ./cmd/qntx/commands/'
           '';
         }
       ];

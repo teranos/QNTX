@@ -295,7 +295,7 @@ func (s *QNTXServer) readGoogleAccount(ctx context.Context) (err error) {
 	if err != nil || account == "" {
 		return err
 	}
-	token, err := s.usageGoogleToken(ctx)
+	token, err := s.GoogleToken(ctx)
 	if err != nil {
 		return err
 	}

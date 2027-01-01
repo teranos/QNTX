@@ -6,6 +6,7 @@ members = [
     "crates/ats-dev",
     "crates/ats-duckdb",
     "crates/ats-etcd",
+    "crates/ats-firestore",
     "crates/ats-postgres",
     "crates/ats-id",
     "crates/ats-indexeddb",

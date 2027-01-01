@@ -19,6 +19,16 @@ control {
 }
 
 control {
+  name: "only-a-firestore-record-names-a-project"
+  msg: "only a firestore record names a project, and this is ${kind}"
+}
+
+control {
+  name: "a-firestore-record-names-its-project"
+  msg: "a firestore record names the Google project whose database keeps it"
+}
+
+control {
   name: "a-namespace-begins-with-none-giving-it"
   msg: "a namespace begins with none; giving it none gives it nothing"
 }
