@@ -49,6 +49,8 @@ type passedOn struct {
 	Last  time.Time `json:"last"`
 	// 「[Opus 5.6] Where is the line of code the node it came from keys it by, so it is one row at both.」
 	Where string `json:"where"`
+	// 「[Opus 5.6] IDs is each id it was shown under there, and when, so it is found by any of them here.」
+	IDs map[string]time.Time `json:"ids,omitempty"`
 }
 
 // 「[Opus 5.6] asOf is what was passed on as it can be true at now: once at least, and never later than now.」
@@ -88,6 +90,7 @@ func (s *QNTXServer) passesErrorsOn() bool {
 // 「[Opus 5.6] id it goes as: the same one until it was taken, so what was taken and not answered counts once.」
 type waitingError struct {
 	key, as string
+	ids     map[string]time.Time
 	event   []byte
 }
 
@@ -139,7 +142,13 @@ func (s *QNTXServer) errorsWaiting(ctx context.Context) ([]waitingError, error) 
 		return nil, errors.Wrap(err, "the errors that wait to be passed on were not read")
 	}
 	defer rows.Close()
-	var waiting []waitingError
+	type read struct {
+		waitingError
+		said  string
+		since passedOn
+		by    errors.Sender
+	}
+	var all []read
 	begun := map[string]int{}
 	for rows.Next() {
 		var key, as, said, where, first, last string
@@ -166,17 +175,24 @@ func (s *QNTXServer) errorsWaiting(ctx context.Context) ([]waitingError, error) 
 		if passed > 0 {
 			since.First = since.Last
 		}
-		event, err := s.passedOnEvent(as, []byte(said), since, by)
-		if err != nil {
-			return nil, errors.Wrapf(err, "error %s did not marshal", key)
-		}
-		waiting = append(waiting, waitingError{key: key, as: as, event: event})
+		all = append(all, read{waitingError: waitingError{key: key, as: as}, said: said, since: since, by: by})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errors.Wrap(err, "the errors that wait to be passed on were not read whole")
 	}
 	if err := rows.Close(); err != nil {
 		return nil, errors.Wrap(err, "the errors that wait to be passed on did not close")
+	}
+	var waiting []waitingError
+	for _, one := range all {
+		if one.ids, err = s.idsToPass(ctx, one.key); err != nil {
+			return nil, err
+		}
+		one.since.IDs = one.ids
+		if one.event, err = s.passedOnEvent(one.as, []byte(one.said), one.since, one.by); err != nil {
+			return nil, errors.Wrapf(err, "error %s did not marshal", one.key)
+		}
+		waiting = append(waiting, one.waitingError)
 	}
 	return waiting, s.keepBegun(ctx, waiting, begun)
 }
@@ -265,6 +281,11 @@ func (s *QNTXServer) passOn(ctx context.Context, to string, these []waitingError
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE errors_kept SET passed_on = passed_on + passing, passing = 0, passing_as = '' WHERE key = ? AND passing_as = ?`, one.key, one.as); err != nil {
 			return errors.Wrapf(err, "that error %s was passed on was not kept", one.key)
+		}
+		for id := range one.ids {
+			if _, err := tx.ExecContext(ctx, `UPDATE errors_kept_ids SET passed_on = 1 WHERE id = ?`, id); err != nil {
+				return errors.Wrapf(err, "that id %s was passed on was not kept", id)
+			}
 		}
 	}
 	return errors.Wrapf(tx.Commit(), "that %d errors were passed on was not kept", len(these))
