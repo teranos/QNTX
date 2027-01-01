@@ -380,9 +380,14 @@ func (authSubsystem) Init(s *QNTXServer) error {
 		authHandler.SetOutOfReach(s.tellLayeOutOfReach)
 		// A key signing for this node that it holds nothing for waits on its ROOT to be admitted.
 		authHandler.SetUnknownKey(s.tellLayeUnknownKey)
-		// What laye releases for the Node Agent is its turn (laye_delivered.go).
+	}
+	if len(s.deps.cfg.Laye.Namespaces) > 0 && s.personsLaye() == "" {
+		return errors.New("am.toml names the layes of namespaces ([laye.namespaces]) and none that collects what is said in every other: [laye] person, or origin")
+	}
+	// 「[Opus 5.6] What laye releases for the Node Agent is its turn (laye_delivered.go).」
+	if len(s.layesHandedTo()) > 0 {
 		authHandler.SetLayeDelivered(s.layeDelivered)
-		authHandler.SetLayeHandedTo(s.layeHandedTo)
+		authHandler.SetLayeHandedTo(s.layesKeys)
 	}
 	// "AND LAYE OWNS IDENTITY": the names agents hold, in the etcd am.toml names.
 	s.names = namesAtLaye(s.deps.cfg.Etcd.Endpoint)
@@ -395,9 +400,6 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	// "i say no two Nodes may hold the same name"
 	if s.nodeDID != nil {
 		authHandler.SetOwnName(s.deps.cfg.Node.Name, s.nodeDID.DID)
-	}
-	if len(s.deps.cfg.Nodes.Peers) > 0 {
-		go s.hearPeerNames(authHandler)
 	}
 	// 「[Opus 5.5] The keys am.toml admits while it lists them.」
 	if err := authHandler.SetGrants(declaredGrants(s.deps.cfg), declaredWords(s.deps.cfg)); err != nil {
@@ -419,9 +421,13 @@ func (authSubsystem) Init(s *QNTXServer) error {
 	s.askPeers = authHandler.AskPeers
 	// "lease based node presence ?"
 	// 「[Opus 5.5] This node holds its presence in etcd, and a peer holding none is not asked.」
+	var presenceAsked <-chan struct{}
 	if keeper := presenceOfNode(s.deps.cfg); keeper != nil {
-		s.keepPresent(keeper)
 		authHandler.Present = s.peerPresent
+		presenceAsked = s.keepPresent(keeper)
+	}
+	if len(s.deps.cfg.Nodes.Peers) > 0 {
+		go s.hearPeerNames(authHandler, presenceAsked)
 	}
 	if err := s.standInCluster(s.deps.cfg, authHandler.SignsForItsPeople); err != nil {
 		return err

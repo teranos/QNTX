@@ -140,8 +140,8 @@ type Handler struct {
 	unknownKeys unknownKeys
 	// layeDelivered runs what laye hands for this node's agent (laye_delivered.go). Nil runs nothing.
 	layeDelivered func(ctx context.Context, delivered LayeDelivered) (string, error)
-	// 「[Fable 5.2] layeHandedTo answers the did:key of the laye this node hands to, where none is in front of it. Nil knows none.」
-	layeHandedTo func(ctx context.Context) (string, error)
+	// 「[Fable 5.2] layeHandedTo answers the did:key of each laye this node hands to. Nil knows none.」
+	layeHandedTo func(ctx context.Context) ([]string, error)
 	issued        issuedAnswers
 	// nodes.primary: where this node's people log in, and who is on their way there.
 	loginAt string
@@ -152,6 +152,9 @@ type Handler struct {
 	// How this primary asks GitHub for a peer (github_for_peers.go).
 	githubForPeers         GitHubGet
 	githubLocationForPeers GitHubLocate
+	// 「[Opus 5.6] What each peer may still ask of GitHub, and of the lines (peer_budget.go).」
+	githubAsks peerBudget
+	lineAsks   peerBudget
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
 	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」

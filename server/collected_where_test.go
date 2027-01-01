@@ -299,9 +299,10 @@ func TestLayeIsAskedOnceForEveryoneWhoLooksAndNotWhileItSaysTooMany(t *testing.T
 	mu.Lock()
 	tooMany = true
 	mu.Unlock()
-	srv.laye.mu.Lock()
-	srv.laye.shown = nil
-	srv.laye.mu.Unlock()
+	held := srv.laye.at(laye.URL)
+	held.mu.Lock()
+	held.shown = nil
+	held.mu.Unlock()
 	_, refused := askCollected(t, srv, asAPerson(), "list", sigil.Sent{})
 	require.NotNil(t, refused)
 	assert.Contains(t, refused.GetSays(), "429 Too Many Requests: error code: 1015")

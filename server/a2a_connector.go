@@ -91,7 +91,7 @@ func (s *QNTXServer) layeOrigin() string {
 	if s.deps == nil || s.deps.cfg == nil {
 		return ""
 	}
-	return strings.TrimSuffix(strings.TrimSpace(s.deps.cfg.Laye.Origin), "/")
+	return atOrigin(s.deps.cfg.Laye.Origin)
 }
 
 // layeReachable is nil for an origin a node-signed request may go to: over
@@ -130,13 +130,18 @@ type layeSaid struct {
 	Person string `json:"person,omitempty"`
 	Node   bool   `json:"node,omitempty"`
 	Quiet  bool   `json:"quiet,omitempty"`
+	// 「[Opus 5.6] at is the laye that collects it (layeOf). Empty is this node's person's.」
+	at string
 }
 
 // handToLayeAs hands one thing said to laye, which collects it, and answers
 // what laye said of it.
 func (s *QNTXServer) handToLayeAs(ctx context.Context, said layeSaid) (string, error) {
 	to, fromDID := said.To, said.FromDID
-	origin := s.layeOrigin()
+	origin := said.at
+	if origin == "" {
+		origin = s.personsLaye()
+	}
 	if origin == "" {
 		return "", errors.New("am.toml names no [laye] origin to hand it to")
 	}

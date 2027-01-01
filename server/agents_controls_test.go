@@ -78,3 +78,13 @@ func TestOnlyAMergeIntoTheirRepositoryMovesTheControls(t *testing.T) {
 	assert.False(t, s.controlsMovedBy(push(forge.GitHub, "abcd-nl/k", "refs/heads/master")))
 	assert.False(t, s.controlsMovedBy(push("forge.example", "abcd-nl/q", "refs/heads/master")))
 }
+
+// 「[Opus 5.6] After owner/repo comes the folder in it. A merge into the repository moves them all the same.」
+func TestTheControlsAreNamedByTheirFolder(t *testing.T) {
+	s, _ := runningTheNodeAgent(t, opusLow)
+	s.deps.cfg.Agent.Controls = "abcd-nl/all/machines/t"
+	assert.Equal(t, comet.Source{Owner: "abcd-nl", Repo: "all", Folder: "machines/t"}, s.agentsControls())
+	assert.True(t, s.controlsMovedBy(forge.Push{
+		Repo: forge.Repo{Host: forge.GitHub, Path: "abcd-nl/all"}, Ref: "refs/heads/main", DefaultBranch: "main",
+	}))
+}

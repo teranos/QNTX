@@ -78,10 +78,16 @@ type AgentConfig struct {
 	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
 	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
 	Ground string `mapstructure:"ground"`
+	// "herdr-core is something that has been getting worked on and is something i want Mycelia to deploy on every machine as well"
+	//
+	// 「[Opus 5.6] HerdrCore is where mycelia puts herdr-core on this machine, as Ground is for ground: the node runs」
+	// 「[Opus 5.6] the one put there, and fetches none.」
+	HerdrCore string `mapstructure:"herdr_core"`
 	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
 	//
 	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
-	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none.」
+	// 「[Opus 5.6] agent this node runs under ground. Empty, and the node gives them none. As」
+	// 「[Opus 5.6] owner/repo/folder it is the controls/ in that folder.」
 	Controls string `mapstructure:"controls"`
 }
 
@@ -102,8 +108,10 @@ type NodeAgentConfig struct {
 
 	// "the Node Agent system prompt"
 	// "should live with the Node repo"
-	// Instructions is the file of what this node tells its Node Agent, in
-	// every harness. QNTX says what the Node Agent is; the node says the rest.
+	// "I NEED TO BE ABLE TO EDIT SYSTEM PROMPTS IN MY OBSIDIAN"
+	// 「[Opus 5.5] Instructions is what this node tells its Node Agent, in every harness:」
+	// 「[Opus 5.5] a file, by its absolute path, or else a note in the vault, by its place」
+	// 「[Opus 5.5] in it. QNTX says what the Node Agent is; the node says the rest.」
 	Instructions string `mapstructure:"instructions"`
 
 	// 「[Opus 5.5] Moved is Claude Code as am.toml named it before
@@ -275,6 +283,13 @@ type LayeConfig struct {
 	// Origin is where laye answers. What a connector says to a session is
 	// handed there, and collected by laye. Empty, the node keeps it.
 	Origin string `mapstructure:"origin"`
+	// "yes, because I should be running on my laye, me being myself as my own operator with my own agents."
+	// 「[Opus 5.6] Person is where the laye of this node's own person answers: what is said to an agent here is」
+	// 「[Opus 5.6] collected there. Empty, the laye at origin collects it.」
+	Person string `mapstructure:"person"`
+	// "i see, first of all, that should be me, and second of all, LGI also should get one, but it should be it's own namespace"
+	// 「[Opus 5.6] Namespaces is the laye of each namespace that has its own, by where it answers.」
+	Namespaces map[string]string `mapstructure:"namespaces"`
 }
 
 // "this will need to be a QNTX Signum, so very likely is that Agents would actually bbe using that more than the actual D cli, but the cli is still usefull for reference i would say"

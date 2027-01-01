@@ -4,6 +4,42 @@
     "group": "built-${{ github.event.pull_request.number || github.ref_name }}"
   },
   "jobs": {
+    "google": {
+      "env": {
+        "AT": "gs://g-sbvh-nl-builds/${{ github.repository }}/releases/download/built-${{ github.ref_name }}",
+        "COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}",
+        "GH_REPO": "${{ github.repository }}",
+        "GH_TOKEN": "${{ github.token }}",
+        "RELEASE": "${{ github.event_name == 'pull_request' && format('built-pull-{0}', github.event.pull_request.number) || format('built-{0}', github.ref_name) }}"
+      },
+      "if": "github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'qg-stack')",
+      "name": "The tree at Google, for G",
+      "needs": [
+        "head"
+      ],
+      "permissions": {
+        "contents": "read",
+        "id-token": "write"
+      },
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "google-github-actions/auth@v3",
+          "with": {
+            "project_id": "g-sbvh-nl",
+            "workload_identity_provider": "projects/927857221726/locations/global/workloadIdentityPools/github/providers/actions"
+          }
+        },
+        {
+          "uses": "google-github-actions/setup-gcloud@v3"
+        },
+        {
+          "name": "The tree, then head, then the old ones go",
+          "run": "tree=\"QNTX-x86_64-linux-$COMMIT.tar.gz\"\ngh release download \"$RELEASE\" --pattern \"$tree\"\ngcloud storage cp --no-user-output-enabled \"$tree\" \"$AT/$tree\"\nprintf '%s\\n' \"$COMMIT\" > head\ngcloud storage cp --no-user-output-enabled --cache-control=no-store head \"$AT/head\"\ngcloud storage ls -l \"$AT/QNTX-*\" | grep gs:// | sort -k2 -r | tail -n +4 | awk '{print $3}' |\n  while read -r old; do gcloud storage rm --no-user-output-enabled \"$old\"; echo \"gone $old\"; done\ngcloud storage ls -l \"$AT/\"\n"
+        }
+      ],
+      "timeout-minutes": 10
+    },
     "head": {
       "env": {
         "COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}",

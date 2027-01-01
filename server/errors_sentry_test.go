@@ -30,7 +30,7 @@ func TestWhatMattersLessIsHeldBackFirst(t *testing.T) {
 	s := keptServer(t, func() time.Time { return now })
 	ctx := context.Background()
 	var sent []string
-	send := func(made errors.Error) bool { sent = append(sent, made.Source()); return true }
+	send := func(made errors.Error, _ errors.Sender) bool { sent = append(sent, made.Source()); return true }
 	failed := func(source string, severity errors.Severity) *errorSeen {
 		return &errorSeen{made: errors.From(source).Make(errors.What{Severity: severity, Context: errors.Context{Surface: "here"}, Title: "failed"})}
 	}

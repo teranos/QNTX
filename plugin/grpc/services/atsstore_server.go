@@ -136,6 +136,12 @@ func (s *ATSStoreServer) CreateAttestation(ctx context.Context, req *protocol.Cr
 	}
 
 	as := req.Attestation.ToTypes()
+	if err := notCarried(as.Source); err != nil {
+		return &protocol.CreateAttestationResponse{ //nolint:nilerr // the refusal travels in the response payload
+			Success: false,
+			Error:   err.Error(),
+		}, nil
+	}
 
 	if err := store.CreateAttestation(as); err != nil {
 		return &protocol.CreateAttestationResponse{
@@ -379,12 +385,27 @@ func (s *ATSStoreServer) GetAttestationsStream(req *protocol.GetAttestationsRequ
 	return nil
 }
 
+// 「[Opus 5.6] ErrCarried is an attestation of a plugin's own that says it came as a UCAN.」
+var ErrCarried = errors.New("the source ucan is of a line that came as a UCAN, and a plugin's own did not")
+
+// 「[Opus 5.6] notCarried refuses that source: whoever reads it reads the actor as the one who signed the line.」
+func notCarried(source string) error {
+	if source == types.SourceUCAN {
+		return errors.WithStack(ErrCarried)
+	}
+	return nil
+}
+
 func (s *ATSStoreServer) protoToCommand(proto *protocol.AttestationCommand) (*types.AsCommand, error) {
 	// Source is how an attestation was made: a plugin that does not say is
 	// refused rather than written as some plugin. A request that carries no
 	// command says no source either.
 	source, err := named.TextOf(fmt.Sprintf("the source of the command about %v (the plugin's name)", proto.GetSubjects()), proto.GetSource())
 	if err != nil {
+		return nil, err
+	}
+
+	if err := notCarried(source.String()); err != nil {
 		return nil, err
 	}
 

@@ -7,9 +7,11 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
+	errors "github.com/teranos/sacred-error"
 )
 
 // "the thing i want is easy"
@@ -105,13 +107,64 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 	if caller == nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this asking carried no request"}
 	}
-	peer, served := s.groundsPeer()
-	if !served {
-		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
-	}
 	admitted, gated := auth.AdmissionFrom(caller.Context())
 	if !gated {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "a note is read as whoever asks, and this came through no gate"}
+	}
+	return s.notesOfPeer(caller.Context(), admitted, name, asked)
+}
+
+// 「[Opus 5.6] nodesNote is what a note of the vault says, when am.toml names a note as」
+// 「[Opus 5.6] what the node tells its Node Agent. The node that keeps the vault lets in whom」
+// 「[Opus 5.6] its primary carries, and never the primary carrying itself (signedGrant). So it」
+// 「[Opus 5.6] is asked as the Node Agent asks it: for ROOT, who it speaks for now.」
+func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error) {
+	admitted := auth.Admitted(auth.LevelRoot)
+	admitted.Identity = s.nodeActor()
+	asked := map[string]string{"path": note}
+	var held any
+	var refusal *protocol.Refusal
+	if answer, here := s.linkedAnswer(vaultSignumName, vaultNote); here {
+		held, refusal = answer(auth.WithAdmission(ctx, admitted), sigil.Sent(asked))
+	} else {
+		if s.authHandler != nil {
+			agent, err := s.authHandler.NodeAgentGrant(s.nodeActor())
+			if err != nil {
+				return "", errors.Wrap(err, "who the Node Agent speaks for was not read")
+			}
+			if agent.MintedBy == "" {
+				return "", errors.New(governance.Say("this-node-knows-no-root-yet-so"))
+			}
+			admitted.Identity, admitted.UserID, admitted.DisplayName = agent.MintedBy, agent.MintedByUser, agent.MintedByDisplayName
+		}
+		held, refusal = s.notesOfPeer(ctx, admitted, vaultNote, asked)
+	}
+	if refusal != nil {
+		return "", errors.Newf("the vault did not give %s: %s", note, refusal.GetSays())
+	}
+	written, err := json.Marshal(held)
+	if err != nil {
+		return "", errors.Wrapf(err, "what the vault gave for %s did not marshal", note)
+	}
+	var read struct {
+		Text *string `json:"text"`
+	}
+	if err := json.Unmarshal(written, &read); err != nil || read.Text == nil {
+		return "", errors.Newf("what the vault gave for %s is no note: %s", note, written)
+	}
+	return *read.Text, nil
+}
+
+// 「[Opus 5.5] notesOfPeer is what the vault's sigil of that name answers on the node that」
+// 「[Opus 5.5] keeps it, asked as admitted.」
+func (s *QNTXServer) notesOfPeer(ctx context.Context, admitted auth.Admission, name string, asked map[string]string) (any, *protocol.Refusal) {
+	peer, served := s.peerThatKeeps(keepsNotes)
+	if !served && s.authHandler != nil {
+		s.hearAgain(ctx)
+		peer, served = s.peerThatKeeps(keepsNotes)
+	}
+	if !served {
+		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "no node this one knows keeps the vault"}
 	}
 	query := url.Values{}
 	for name, value := range asked {
@@ -119,7 +172,13 @@ func (s *QNTXServer) notesAsked(ctx context.Context, name string, asked map[stri
 			query.Set(name, value)
 		}
 	}
-	answer := s.authHandler.AskPeerIn(caller.Context(), admitted, peer, groundNamespace, vaultPath+name+"?"+query.Encode(), noteAskWithin, noteAskBytes)
+	path := vaultPath + name + "?" + query.Encode()
+	var answer auth.PeerAnswer
+	if peer.Serves(groundNamespace) {
+		answer = s.authHandler.AskPeerIn(ctx, admitted, peer, groundNamespace, path, noteAskWithin, noteAskBytes)
+	} else {
+		answer = s.authHandler.AskPeerFor(ctx, admitted, peer, path, nil, noteAskWithin, noteAskBytes)
+	}
 	if answer.Err != nil {
 		return nil, &protocol.Refusal{Why: sigil.Failed, Says: "the vault was not read: " + answer.Err.Error()}
 	}

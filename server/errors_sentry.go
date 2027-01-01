@@ -143,7 +143,7 @@ func (s *QNTXServer) ladder(ctx context.Context, now time.Time) (sentryLadder, e
 
 // 「[Opus 5.5] offerToSentry offers each different error at error or panic, once a UTC day, and」
 // 「[Opus 5.5] sends it when the shade sends its sender. send is sacred-error's Shown.」
-func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorSeen, send func(errors.Error) bool) {
+func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorSeen, send func(errors.Error, errors.Sender) bool) {
 	if len(taken) == 0 {
 		return
 	}
@@ -194,7 +194,7 @@ func (s *QNTXServer) offerToSentry(ctx context.Context, taken map[string]*errorS
 			dayOf[project] = today
 			continue
 		}
-		if !send(seen.made) {
+		if !send(seen.made, seen.by) {
 			dayOf[project] = today
 			continue
 		}

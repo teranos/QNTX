@@ -132,3 +132,43 @@ control {
   name: "failed-to-create-attestation-subjects-predicates-source"
   msg: "failed to create attestation ${id} (subjects: ${subjects}, predicates: ${predicates}, source: ${source})"
 }
+
+control {
+  name: "a-ucan-says-the-whole-line"
+  msg: "a UCAN says the whole line, so nothing is named beside it"
+}
+
+control {
+  name: "a-ucan-is-brought-as-one"
+  msg: "the source ucan is of a line that came as a UCAN: send the UCAN itself, as ucan"
+}
+
+control {
+  name: "a-ucan-is-brought-by-nobody"
+  msg: "a UCAN is brought by somebody this node let in, and this request names nobody"
+}
+
+control {
+  name: "a-ucan-was-not-taken"
+  msg: "the UCAN was not taken: ${err}"
+}
+
+control {
+  name: "a-ucan-has-ended"
+  msg: "${id} has ended"
+}
+
+control {
+  name: "a-ucan-grants-no-role"
+  msg: "${id} says ${what}: who holds a role, and what a role reaches and says, is not carried in by a UCAN"
+}
+
+control {
+  name: "a-ucan-was-not-read-back"
+  msg: "whether ${id} is kept, and holds, was not read"
+}
+
+control {
+  name: "a-ucan-id-is-taken"
+  msg: "${id} is the id of another line here, so this one is not kept"
+}

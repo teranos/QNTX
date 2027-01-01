@@ -102,13 +102,17 @@ func (s *QNTXServer) handLayeTheReach(admitted auth.Admission, route string) {
 
 // handLaye posts what to laye's path, signed as this node.
 func (s *QNTXServer) handLaye(ctx context.Context, path string, what any) error {
-	if s.deps == nil || s.deps.cfg == nil || strings.TrimSpace(s.deps.cfg.Laye.Origin) == "" {
+	return s.handLayeAt(ctx, s.layeOrigin(), path, what)
+}
+
+// 「[Opus 5.6] handLayeAt posts what to path at the laye that answers at origin, signed as this node.」
+func (s *QNTXServer) handLayeAt(ctx context.Context, origin, path string, what any) error {
+	if origin == "" {
 		return errors.New("am.toml names no [laye] origin")
 	}
 	if s.authHandler == nil {
 		return errors.New("this node has no key to sign as")
 	}
-	origin := strings.TrimSuffix(strings.TrimSpace(s.deps.cfg.Laye.Origin), "/")
 	signed, err := s.authHandler.SignedAsNode(origin)
 	if err != nil {
 		return err

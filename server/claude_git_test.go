@@ -32,6 +32,8 @@ func TestTheNodeAgentHasAGitUserOfItsOwn(t *testing.T) {
 	config := filepath.Join(s.nodeAgent.home, "gitconfig")
 	env := ranWith(t, ran, "0", "env")
 	assert.Contains(t, env, "GIT_CONFIG_GLOBAL="+config)
+	// "anything you hold back I cant see or judge": Claude Code does not tell it to push only when asked.
+	assert.Contains(t, env, "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1")
 	// What its git asks the node, it asks as itself, at its door, presenting nothing.
 	for _, line := range env {
 		assert.False(t, strings.HasPrefix(line, "QNTX_TOKEN="), "its git was handed a token: %s", line)

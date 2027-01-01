@@ -122,9 +122,13 @@ func (e turnExecutor) saidToAName(ctx context.Context, ec *a2asrv.ExecutorContex
 	if byNoPerson {
 		fromDID = spokenBy(call.request)
 	}
-	if byNoPerson || connector && e.s.layeOrigin() != "" {
+	if byNoPerson || connector && e.s.collectedAtLaye() {
 		from := e.s.whoSpeaks(call.request, fromDID)
-		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: from, Says: says, Context: ec.ContextID}
+		at := e.s.personsLaye()
+		if call.request != nil {
+			at, _ = e.s.layeOf(call.request.Context())
+		}
+		atLaye := layeSaid{To: ta.called, FromDID: fromDID, From: from, Says: says, Context: ec.ContextID, at: at}
 		// 「[Opus 5.5] An element's agent that took a name is the node's, as the Node Agent is:」
 		// 「[Opus 5.5] laye keeps what waits for it on ROOT's row and hands it back to the node.」
 		// 「[Opus 5.5] Kept on nobody's row, what was said to Loam (chat:node) was not delivered:」

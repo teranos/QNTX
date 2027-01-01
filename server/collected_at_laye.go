@@ -40,11 +40,11 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 		return nil, &protocol.Refusal{Why: sigil.NotAllowed, Says: governance.Say("what-is-collected-is-layes-and-laye")}
 	}
 	person := admitted.Identity
-	all, refused := s.layeShows(ctx, person, false)
-	if refused != nil || act == "list" {
-		return all, refused
+	layes := s.layesFor(ctx)
+	if act == "list" {
+		return s.layesShow(ctx, layes, person, false)
 	}
-	did, refused := collectedNamedIn(all, sent["to"])
+	at, all, did, refused := s.waitsAt(ctx, layes, person, sent)
 	if refused != nil {
 		return nil, refused
 	}
@@ -76,12 +76,90 @@ func (s *QNTXServer) askedOfLaye(ctx context.Context, act string, sent sigil.Sen
 	if from := pressedFrom(ctx); from != "" {
 		asked["from"] = from
 	}
-	if _, refused := s.askLaye(ctx, collectedForPath+"/"+act, asked); refused != nil {
+	if _, refused := s.askLaye(ctx, at, collectedForPath+"/"+act, asked); refused != nil {
 		return nil, refused
 	}
 	by, client := decidedBy(ctx)
-	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "by", by, "client_named_itself", client)
-	return s.layeShows(ctx, person, true)
+	s.logger.Infow("A person's press on what is collected for an agent was made at laye", "act", act, "to", did, "laye", at, "by", by, "client_named_itself", client)
+	// 「[Opus 5.6] Only the laye pressed at shows something new. The press is made: where what waits is not shown after」
+	// 「[Opus 5.6] it, that is what is said, so that nobody presses again.」
+	now, refused := s.layeShows(ctx, at, person, true)
+	if refused == nil {
+		now, refused = s.layesShow(ctx, layes, person, false)
+	}
+	if refused != nil {
+		return nil, &protocol.Refusal{Why: refused.GetWhy(), Says: act + " was done at " + at + ". What waits now was not shown: " + refused.GetSays()}
+	}
+	return now, nil
+}
+
+// 「[Opus 5.6] layesShow is what waits for person at each of layes, as one list. A laye that did not answer is」
+// 「[Opus 5.6] refused in its own words: a list short of what waits there would read as nothing waiting.」
+func (s *QNTXServer) layesShow(ctx context.Context, layes []string, person string, fresh bool) (*protocol.CollectedAll, *protocol.Refusal) {
+	whole := &protocol.CollectedAll{Collected: []*protocol.Collected{}}
+	for _, at := range layes {
+		all, refused := s.layeShows(ctx, at, person, fresh)
+		if refused != nil {
+			return nil, refused
+		}
+		whole.Collected = append(whole.Collected, all.Collected...)
+	}
+	slices.SortStableFunc(whole.Collected, func(a, b *protocol.Collected) int { return strings.Compare(a.GetTo(), b.GetTo()) })
+	return whole, nil
+}
+
+// 「[Opus 5.6] waitsAt is the laye where what is pressed waits for the agent sent names, all that waits there, and the」
+// 「[Opus 5.6] agent's DID. Where something waits for that agent at more than one, it is the one that keeps what sent」
+// 「[Opus 5.6] names by id, or shows what was drawn; a press that names neither is not guessed at.」
+func (s *QNTXServer) waitsAt(ctx context.Context, layes []string, person string, sent sigil.Sent) (string, *protocol.CollectedAll, string, *protocol.Refusal) {
+	type waiting struct {
+		at  string
+		all *protocol.CollectedAll
+		did string
+	}
+	var found []waiting
+	var not *protocol.Refusal
+	for _, at := range layes {
+		all, refused := s.layeShows(ctx, at, person, false)
+		if refused == nil {
+			var did string
+			if did, refused = collectedNamedIn(all, sent["to"]); refused == nil {
+				found = append(found, waiting{at, all, did})
+				continue
+			}
+		}
+		if not == nil || refused.GetWhy() != sigil.NotFound {
+			not = refused
+		}
+	}
+	if len(found) == 0 {
+		return "", nil, "", not
+	}
+	if len(found) == 1 {
+		return found[0].at, found[0].all, found[0].did, nil
+	}
+	ids := append(idsOf(sent["ids"]), idsOf(sent["id"])...)
+	at := make([]string, 0, len(found))
+	for _, one := range found {
+		if len(ids) > 0 && keepsOneOf(one.all, one.did, ids) || len(ids) == 0 && sent["drawn"] != "" && drawnAs(one.all, one.did, sent["drawn"]) {
+			return one.at, one.all, one.did, nil
+		}
+		at = append(at, one.at)
+	}
+	if len(ids) > 0 || sent["drawn"] != "" {
+		return found[0].at, found[0].all, found[0].did, nil
+	}
+	return "", nil, "", &protocol.Refusal{Why: sigil.Invalid, Param: "to", Says: "something waits for " + sent["to"] + " at " + strings.Join(at, " and at ") + ": name the DID it waits under, or the ids of what is meant"}
+}
+
+// 「[Opus 5.6] keepsOneOf is whether one of ids waits for did in all.」
+func keepsOneOf(all *protocol.CollectedAll, did string, ids []string) bool {
+	for _, one := range all.GetCollected() {
+		if one.GetDid() == did && slices.ContainsFunc(one.GetWaiting(), func(said *protocol.CollectedSaid) bool { return slices.Contains(ids, said.GetId()) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // "/api/collected/release: HTTP 500 laye answered /laye/collected/for/release 429 Too Many Requests: error code: 1015"
@@ -102,7 +180,15 @@ var layeQuietFor = time.Minute
 
 // 「[Opus 5.5] layeHeld is what laye last showed for each person, and until when laye is」
 // 「[Opus 5.5] not asked after it said too many requests.」
-type layeHeld struct {
+// 「[Opus 5.6] Each laye has its own, by where it answers: one that is slow or asked too much holds up no other.」
+type layeHeld struct{ layes sync.Map }
+
+func (h *layeHeld) at(origin string) *layeHeldAt {
+	one, _ := h.layes.LoadOrStore(origin, &layeHeldAt{})
+	return one.(*layeHeldAt)
+}
+
+type layeHeldAt struct {
 	mu         sync.Mutex
 	shown      map[string]layeShown
 	quietUntil atomic.Int64
@@ -116,13 +202,14 @@ type layeShown struct {
 // 「[Opus 5.5] layeShows is what waits for person at laye, as collected list says it. One」
 // 「[Opus 5.5] asks laye at a time, and what laye showed within layeShowsFor is what everyone」
 // 「[Opus 5.5] who asks after is shown; fresh asks laye whatever it showed, as after a press.」
-func (s *QNTXServer) layeShows(ctx context.Context, person string, fresh bool) (*protocol.CollectedAll, *protocol.Refusal) {
-	s.laye.mu.Lock()
-	defer s.laye.mu.Unlock()
-	if held, ok := s.laye.shown[person]; ok && !fresh && time.Since(held.at) < layeShowsFor {
+func (s *QNTXServer) layeShows(ctx context.Context, origin, person string, fresh bool) (*protocol.CollectedAll, *protocol.Refusal) {
+	laye := s.laye.at(origin)
+	laye.mu.Lock()
+	defer laye.mu.Unlock()
+	if held, ok := laye.shown[person]; ok && !fresh && time.Since(held.at) < layeShowsFor {
 		return proto.Clone(held.all).(*protocol.CollectedAll), nil
 	}
-	answered, refused := s.askLaye(ctx, collectedForPath, map[string]any{"person": person})
+	answered, refused := s.askLaye(ctx, origin, collectedForPath, map[string]any{"person": person})
 	if refused != nil {
 		return nil, refused
 	}
@@ -134,18 +221,17 @@ func (s *QNTXServer) layeShows(ctx context.Context, person string, fresh bool) (
 		all.Collected = []*protocol.Collected{}
 	}
 	slices.SortFunc(all.Collected, func(a, b *protocol.Collected) int { return strings.Compare(a.GetTo(), b.GetTo()) })
-	if s.laye.shown == nil {
-		s.laye.shown = map[string]layeShown{}
+	if laye.shown == nil {
+		laye.shown = map[string]layeShown{}
 	}
-	s.laye.shown[person] = layeShown{all: proto.Clone(all).(*protocol.CollectedAll), at: time.Now()}
+	laye.shown[person] = layeShown{all: proto.Clone(all).(*protocol.CollectedAll), at: time.Now()}
 	return all, nil
 }
 
 // 「[Opus 5.5] askLaye posts asked to laye at path, signed as the node, and answers what laye」
 // 「[Opus 5.5] said; what laye refused is refused in laye's words.」
-func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]any) ([]byte, *protocol.Refusal) {
+func (s *QNTXServer) askLaye(ctx context.Context, origin, path string, asked map[string]any) ([]byte, *protocol.Refusal) {
 	failed := func(err error) *protocol.Refusal { return &protocol.Refusal{Why: sigil.Failed, Says: err.Error()} }
-	origin := s.layeOrigin()
 	if refused := layeReachable(origin); refused != nil {
 		return nil, failed(refused)
 	}
@@ -154,7 +240,7 @@ func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]
 	}
 	// 「[Opus 5.5] A laye that said too many requests is not asked again until its wait is over:」
 	// 「[Opus 5.5] each ask in it is refused, and asked, it waits longer.」
-	if until := time.Unix(0, s.laye.quietUntil.Load()); time.Now().Before(until) {
+	if until := time.Unix(0, s.laye.at(origin).quietUntil.Load()); time.Now().Before(until) {
 		return nil, failed(errors.Newf("laye said this node asks too many requests, so laye is not asked %s until %s UTC", path, until.UTC().Format(time.TimeOnly)))
 	}
 	signed, err := s.authHandler.SignedAsNode(origin)
@@ -191,7 +277,7 @@ func (s *QNTXServer) askLaye(ctx context.Context, path string, asked map[string]
 			wait = time.Duration(seconds) * time.Second
 		}
 		until := time.Now().Add(wait)
-		s.laye.quietUntil.Store(until.UnixNano())
+		s.laye.at(origin).quietUntil.Store(until.UnixNano())
 		return nil, failed(errors.Newf("laye answered %s %s: %s; laye is not asked again until %s UTC", path, resp.Status, strings.TrimSpace(string(answered)), until.UTC().Format(time.TimeOnly)))
 	}
 	why := sigil.Failed
