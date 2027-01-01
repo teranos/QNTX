@@ -15,21 +15,38 @@ import (
 // time, as holdAgy does agy.
 // 「[Opus 5.5] follow is told each core that serves the node once it does: root's, and the」
 // 「[Opus 5.5] agents'.」
-func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core)) *harnessHeld {
+//
+// "herdr-core is something that has been getting worked on and is something i want Mycelia to deploy on every machine as well"
+//
+// 「[Opus 5.6] put is where am.toml says mycelia puts herdr-core, or empty. Where it says so none is fetched, and the」
+// 「[Opus 5.6] one put is waited for. What Parity pins is not held against it: mycelia follows herdr's newest, and a」
+// 「[Opus 5.6] core that serves is ended for none.」
+func holdHerdrCore(ctx context.Context, dir, put string, spawn func(string, func()), logger *zap.SugaredLogger, follow func(herdr.Core)) *harnessHeld {
 	held := &harnessHeld{name: "herdr-core", fetched: make(chan struct{})}
 	spawn("agent.herdr-core", func() {
 		defer close(held.fetched)
-		pin, err := herdr.Pinned()
-		if err != nil {
-			held.err = errors.Wrap(err, "the herdr-core this build pins did not read")
+		var pinned string
+		if put != "" {
+			dir = put
+			if held.path, held.err = herdr.Put(ctx, put, logger); held.err != nil {
+				logger.Errorw("the herdr-core mycelia puts is not here", "put", put, "error", held.err)
+				return
+			}
+			logger.Infow("herdr-core is on this node, where mycelia put it", "path", held.path)
 		} else {
-			held.path, held.err = pin.Ensure(ctx, dir)
+			pin, err := herdr.Pinned()
+			if err != nil {
+				held.err = errors.Wrap(err, "the herdr-core this build pins did not read")
+			} else {
+				held.path, held.err = pin.Ensure(ctx, dir)
+			}
+			if held.err != nil {
+				logger.Errorw("herdr-core was not fetched", "dir", dir, "error", held.err)
+				return
+			}
+			pinned = pin.Version
+			logger.Infow("herdr-core is on this node", "version", pin.Version, "path", held.path)
 		}
-		if held.err != nil {
-			logger.Errorw("herdr-core was not fetched", "dir", dir, "error", held.err)
-			return
-		}
-		logger.Infow("herdr-core is on this node", "version", pin.Version, "path", held.path)
 		// 「[Fable 5.2] The node asks the core through hc, which wakes it where it stopped and」
 		// 「[Fable 5.2] keeps it as a service of the node's user: what the core says of itself is」
 		// 「[Fable 5.2] logged, and one that ends with its user's last login is said so.」
@@ -49,8 +66,8 @@ func holdHerdrCore(ctx context.Context, dir string, spawn func(string, func()), 
 				}
 				logger.Infow("herdr-core serves this node", "hc", hc, "version", served.Version, "pid", served.Pid,
 					"keeps_running_after_logout", keeps, "linger_user", served.LingerUser)
-				if served.Version != pin.Version {
-					logger.Errorw("the herdr-core that serves is not the one this node pins", "serves", served.Version, "pinned", pin.Version)
+				if pinned != "" && served.Version != pinned {
+					logger.Errorw("the herdr-core that serves is not the one this node pins", "serves", served.Version, "pinned", pinned)
 				}
 				if served.KeepsRunningAfterLogout != nil && !*served.KeepsRunningAfterLogout {
 					logger.Errorw("herdr-core ends with its user's last login, and the agents' sessions with it", "user", served.LingerUser,
