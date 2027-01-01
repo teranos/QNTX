@@ -47,7 +47,7 @@ error itself — carries the stack of where it came from. That last part is why
 the error goes in as an error and not as a string.
 
 
-## One node keeps errors
+## 「[Opus 5.6] One node keeps errors」
 
 "errors end up, no matter what node you address"
 
