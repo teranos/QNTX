@@ -126,7 +126,7 @@ func TestOnlyAnAgentsSessionIsListed(t *testing.T) {
 	}, coreOfAgents, homes)
 	require.Len(t, agents, 2)
 	assert.Equal(t, agentHere{Who: "the agent of namespace clean", Namespace: "clean", Model: "claude-opus-5-5", Core: coreOfAgents,
-		Terminal: "qntx-0b3c", Session: "0b3c", State: "live", Status: "blocked", Waits: "permission: Bash", Since: "2027-01-01T00:00:00Z"}, agents[0])
+		Terminal: "qntx-0b3c", Session: "0b3c", State: "live", Status: "blocked", Waits: "permission: Bash", Since: "2027-01-01T00:00:00Z", SinceMS: 1798761600000}, agents[0])
 	assert.Equal(t, "the Node Agent", agents[1].Who)
 	assert.Equal(t, "working", agents[1].Status)
 	assert.Empty(t, agents[1].Waits)
