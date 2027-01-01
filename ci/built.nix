@@ -197,6 +197,53 @@ in
     ];
   };
 
+  # "Goal set: QNTX on G"
+  # 「[Opus 5.6] G has no IPv4 and GitHub answers over IPv4 alone, so main's Linux trees are in G's bucket at Google」
+  # 「[Opus 5.6] as well, laid out there as GitHub has them, where mycelia on G asks (sbvh-nl/g.sbvh.nl infra/builds.tf).」
+  # 「[Opus 5.6] qg-stack is what G is given before it is main's. No key of Google's is kept here: the job shows the」
+  # 「[Opus 5.6] token GitHub signs for it. head goes last, never from a cache; the three newest trees stay.」
+  jobs.google = {
+    name = "The tree at Google, for G";
+    "if" = "github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'qg-stack')";
+    needs = [ "head" ];
+    runs-on = "ubuntu-latest";
+    timeout-minutes = 10;
+    permissions = {
+      contents = "read";
+      id-token = "write";
+    };
+    env = {
+      COMMIT = commit;
+      RELEASE = release;
+      GH_TOKEN = "\${{ github.token }}";
+      GH_REPO = "\${{ github.repository }}";
+      AT = "gs://g-sbvh-nl-builds/\${{ github.repository }}/releases/download/built-\${{ github.ref_name }}";
+    };
+    steps = [
+      {
+        uses = "google-github-actions/auth@v3";
+        "with" = {
+          project_id = "g-sbvh-nl";
+          workload_identity_provider = "projects/927857221726/locations/global/workloadIdentityPools/github/providers/actions";
+        };
+      }
+      { uses = "google-github-actions/setup-gcloud@v3"; }
+      {
+        name = "The tree, then head, then the old ones go";
+        run = ''
+          tree="QNTX-x86_64-linux-$COMMIT.tar.gz"
+          gh release download "$RELEASE" --pattern "$tree"
+          gcloud storage cp --no-user-output-enabled "$tree" "$AT/$tree"
+          printf '%s\n' "$COMMIT" > head
+          gcloud storage cp --no-user-output-enabled --cache-control=no-store head "$AT/head"
+          gcloud storage ls -l "$AT/QNTX-*" | grep gs:// | sort -k2 -r | tail -n +4 | awk '{print $3}' |
+            while read -r old; do gcloud storage rm --no-user-output-enabled "$old"; echo "gone $old"; done
+          gcloud storage ls -l "$AT/"
+        '';
+      }
+    ];
+  };
+
   jobs.over = {
     name = "a closed pull request's trees go";
     "if" = "github.event_name == 'pull_request' && ${closed} && github.event.pull_request.head.repo.full_name == github.repository";
