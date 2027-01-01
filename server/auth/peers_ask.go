@@ -76,6 +76,13 @@ func (h *Handler) AskPeers(ctx context.Context, admitted Admission, path string)
 	return answers
 }
 
+// "now make our own nodes answer in that shape"
+//
+// 「[Fable 5.2] AskPeer is AskPeers of one peer, for a path that differs from peer to peer.」
+func (h *Handler) AskPeer(ctx context.Context, admitted Admission, peer Client, path string) PeerAnswer {
+	return h.askPeer(ctx, admitted, h.levelOf(admitted.Identity), peer, peer.Namespaces, peerAsk{path: path}, peerAskTimeout, issuerAnswerBytes)
+}
+
 // 「[Opus 5.5] AskPeerIn asks one peer one GET of path as the person admitted here, acting」
 // 「[Opus 5.5] in namespace there: the signature names that one, so the peer reads where it」
 // 「[Opus 5.5] is asked to. It waits as long as within and reads at most most bytes of the」
