@@ -61,8 +61,10 @@ type agentHere struct {
 	Status string `json:"status,omitempty"`
 	// 「[Opus 5.5] Waits is what it waits on a person for, while it is blocked.」
 	Waits string `json:"waits,omitempty"`
-	// 「[Opus 5.5] Since is when herdr-core last said its status changed.」
-	Since string `json:"since,omitempty"`
+	// 「[Opus 5.5] Since is when herdr-core last said its status changed, and SinceMS the same」
+	// 「[Opus 5.5] as a press on it names it (HandleSessionAnswer).」
+	Since   string `json:"since,omitempty"`
+	SinceMS int64  `json:"since_ms,omitempty"`
 }
 
 // 「[Opus 5.5] coreHere is one core a node keeps, and whether it was heard.」
@@ -267,7 +269,7 @@ func agentsIn(terminals []herdr.Terminal, core string, homes agentHomes) []agent
 			}
 		}
 		if t.StatusMS > 0 {
-			agent.Since = time.UnixMilli(t.StatusMS).UTC().Format(time.RFC3339)
+			agent.Since, agent.SinceMS = time.UnixMilli(t.StatusMS).UTC().Format(time.RFC3339), t.StatusMS
 		}
 		agents = append(agents, agent)
 	}

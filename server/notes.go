@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/teranos/QNTX/internal/governance"
 	"github.com/teranos/QNTX/plugin/grpc/protocol"
 	"github.com/teranos/QNTX/server/auth"
 	"github.com/teranos/QNTX/server/sigil"
@@ -127,11 +128,14 @@ func (s *QNTXServer) nodesNote(ctx context.Context, note string) (string, error)
 		held, refusal = answer(auth.WithAdmission(ctx, admitted), sigil.Sent(asked))
 	} else {
 		if s.authHandler != nil {
-			root, err := s.rootSpokenFor()
+			agent, err := s.authHandler.NodeAgentGrant(s.nodeActor())
 			if err != nil {
-				return "", err
+				return "", errors.Wrap(err, "who the Node Agent speaks for was not read")
 			}
-			admitted = root
+			if agent.MintedBy == "" {
+				return "", errors.New(governance.Say("this-node-knows-no-root-yet-so"))
+			}
+			admitted.Identity, admitted.UserID, admitted.DisplayName = agent.MintedBy, agent.MintedByUser, agent.MintedByDisplayName
 		}
 		held, refusal = s.notesOfPeer(ctx, admitted, vaultNote, asked)
 	}

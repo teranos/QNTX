@@ -4,19 +4,20 @@ package server
 //
 // "1:OK, 2:OK, 3:OK, 4:AGREED_BUT_THIS_IS_BIGGER, 5:OK, 6:OK_BUT_NOT_YOURS"
 //
-// 「[Opus 5.5] A peer that says on NATS its agents changed is read (herdr here), as ROOT, whom」
-// 「[Opus 5.5] the Node Agent speaks for, signed by this node; the peer's gate decides. Its」
-// 「[Opus 5.5] agents that wait on a person stand on ROOT's phone as this node's own do.」
+// "The primary carries a request for a peer to it: the peer decides who is in."
+//
+// 「[Opus 5.5] A peer that says on NATS its agents changed is read (herdr here) by this node,」
+// 「[Opus 5.5] as itself: the peer's gate decides. Its agents that wait on a person stand on」
+// 「[Opus 5.5] ROOT's phone as this node's own do, and a press goes to the peer as who pressed.」
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/teranos/QNTX/internal/apns"
-	"github.com/teranos/QNTX/internal/governance"
-	"github.com/teranos/QNTX/server/auth"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -24,6 +25,9 @@ const (
 	// 「[Opus 5.5] peerSessionWaitsPrefix names the Live Activity of a peer's agent that waits」
 	// 「[Opus 5.5] on a person: session-of/<peer>/<terminal>.」
 	peerSessionWaitsPrefix = "session-of/"
+
+	// 「[Opus 5.5] peerCarried is where this node carries a request to a peer (auth, peerPath).」
+	peerCarried = "/n/"
 
 	peersAgentsAskWithin = 5 * time.Second
 	peersAgentsAskBytes  = 1 << 20
@@ -36,21 +40,6 @@ func peerSessionWaits(peer, terminal string) string {
 // 「[Opus 5.5] peerSessionStartedOn is each phone a peer's waiting agent was started on, for」
 // 「[Opus 5.5] when it began to wait: a new wait is a new one.」
 var peerSessionStartedOn sync.Map
-
-// 「[Opus 5.5] rootSpokenFor is ROOT as the Node Agent speaks for them: whoever minted its」
-// 「[Opus 5.5] grant here.」
-func (s *QNTXServer) rootSpokenFor() (auth.Admission, error) {
-	admitted := auth.Admitted(auth.LevelRoot)
-	agent, err := s.authHandler.NodeAgentGrant(s.nodeActor())
-	if err != nil {
-		return admitted, errors.Wrap(err, "who the Node Agent speaks for was not read")
-	}
-	if agent.MintedBy == "" {
-		return admitted, errors.New(governance.Say("this-node-knows-no-root-yet-so"))
-	}
-	admitted.Identity, admitted.UserID, admitted.DisplayName = agent.MintedBy, agent.MintedByUser, agent.MintedByDisplayName
-	return admitted, nil
-}
 
 // 「[Opus 5.5] readPeersAgents reads each peer's agents once now, and again each time that」
 // 「[Opus 5.5] peer says they changed, until the node stops.」
@@ -90,12 +79,7 @@ func (s *QNTXServer) readPeersChanged(ctx context.Context, read map[string]uint6
 		}
 		read[peer.DID] = seq
 		asked = true
-		root, err := s.rootSpokenFor()
-		if err != nil {
-			s.peersAgents.Store(peer.DID, nodeAgents{Node: peer.Label, Unheard: err.Error(), Cores: []coreHere{}, Agents: []agentHere{}})
-			continue
-		}
-		answer := s.authHandler.AskPeerFor(ctx, root, peer, herdrHerePath, nil, peersAgentsAskWithin, peersAgentsAskBytes)
+		answer := s.authHandler.AskPeerAsNode(ctx, peer, herdrHerePath, peersAgentsAskWithin, peersAgentsAskBytes)
 		heard := heardFrom(peer.Label, answer, true)
 		if !heard.Heard && heard.Unheard == "" {
 			heard.Unheard = "it answered, and said it was not heard"
@@ -135,10 +119,20 @@ func (s *QNTXServer) peersBlocked() ([]peerBlocked, map[string]bool) {
 }
 
 // 「[Opus 5.5] peerSessionShown is what the Live Activity of a peer's waiting agent shows:」
-// 「[Opus 5.5] who waits, where, and for what. Nothing to press: a press is the peer's to」
-// 「[Opus 5.5] take, and its gate refuses one carried from here (HandleSessionAnswer, aToken).」
+// 「[Opus 5.5] who waits, where, for what, and Allow and Deny. A press goes to the peer through」
+// 「[Opus 5.5] /n/, as whoever pressed it, and the peer's gate decides.」
 func peerSessionShown(b peerBlocked) waitsShown {
-	shown := waitsShown{Says: "An agent on " + b.peer + " waits on you", Preview: b.Waits, Segments: []waitsSegment{}, Presses: []waitsPress{}}
+	press := func(option string) map[string]string {
+		return map[string]string{"terminal": b.Terminal, "since": strconv.FormatInt(b.SinceMS, 10), "option": option}
+	}
+	answered := peerCarried + b.peer + sessionsAnswerPath
+	shown := waitsShown{
+		Says: "An agent on " + b.peer + " waits on you", Preview: b.Waits, Segments: []waitsSegment{},
+		Presses: []waitsPress{
+			{Says: "Allow", Does: "approve", Then: "allowed", Path: answered, Sent: press("allow")},
+			{Says: "Deny", Does: "cancel", Then: "denied", Path: answered, Sent: press("deny")},
+		},
+	}
 	if since, err := time.Parse(time.RFC3339, b.Since); err == nil {
 		shown.Due = float64(since.Add(sessionWaitedOn).Unix())
 	}

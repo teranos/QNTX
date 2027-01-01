@@ -5,22 +5,29 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// "1:OK, 2:OK, 3:OK, 4:AGREED_BUT_THIS_IS_BIGGER, 5:OK, 6:OK_BUT_NOT_YOURS"
+// "The primary carries a request for a peer to it: the peer decides who is in."
 //
 // 「[Opus 5.5] K is read when the node goes on NATS, and again only when K says its agents」
-// 「[Opus 5.5] changed. Its agent that waits on a person stands, with nothing to press; when K」
-// 「[Opus 5.5] no longer says it waits, it went on.」
+// 「[Opus 5.5] changed, by this node as itself: it carries nobody. Its agent that waits on a」
+// 「[Opus 5.5] person stands with Allow and Deny, which go to K through /n/; when K no longer」
+// 「[Opus 5.5] says it waits, it went on.」
 func TestAPeersAgentThatWaitsOnYouIsRead(t *testing.T) {
 	waits, asked := true, 0
 	srv, _, kDID := nodeWithK(t, func(w http.ResponseWriter, r *http.Request) {
 		asked++
 		assert.Equal(t, herdrHerePath, r.URL.Path)
-		assert.Contains(t, r.Header.Get("Authorization"), "Signed ", "K was not asked as this node carries ROOT")
-		agent := `{"who":"the agent of namespace ground","core":"agents","terminal":"t1","session":"s1","state":"live","status":"blocked","waits":"permission: Bash","since":"2027-01-01T15:00:00Z"}`
+		signed, isSigned := strings.CutPrefix(r.Header.Get("Authorization"), "Signed ")
+		require.True(t, isSigned, "K was not asked under a signature")
+		var claims jwt.RegisteredClaims
+		_, _, err := jwt.NewParser().ParseUnverified(signed, &claims)
+		require.NoError(t, err)
+		assert.Equal(t, claims.Issuer, claims.Subject, "this node carried somebody to K, and asks as itself")
+		agent := `{"who":"the agent of namespace ground","core":"agents","terminal":"t1","session":"s1","state":"live","status":"blocked","waits":"permission: Bash","since":"2027-01-01T15:00:00Z","since_ms":1798815600000}`
 		if !waits {
 			agent = strings.Replace(agent, `"status":"blocked","waits":"permission: Bash"`, `"status":"working"`, 1)
 		}
@@ -39,7 +46,12 @@ func TestAPeersAgentThatWaitsOnYouIsRead(t *testing.T) {
 	assert.Empty(t, became)
 	assert.Equal(t, "An agent on K waits on you", shown.Says)
 	assert.Equal(t, "permission: Bash", shown.Preview)
-	assert.Empty(t, shown.Presses, "a press K's gate refuses is offered")
+	require.Len(t, shown.Presses, 2)
+	for _, press := range shown.Presses {
+		assert.Equal(t, "/n/K"+sessionsAnswerPath, press.Path, "a press does not go to K to decide")
+		assert.Equal(t, "t1", press.Sent["terminal"])
+		assert.Equal(t, "1798815600000", press.Sent["since"])
+	}
 
 	assert.False(t, srv.readPeersChanged(t.Context(), read), "K was read again without saying its agents changed")
 	assert.Equal(t, 1, asked)
@@ -55,13 +67,16 @@ func TestAPeersAgentThatWaitsOnYouIsRead(t *testing.T) {
 	assert.Equal(t, "went on", became)
 }
 
-// 「[Opus 5.5] K not answering is K not heard: what stands of it is left, and none stands new.」
-func TestAPeerNotHeardLeavesWhatStands(t *testing.T) {
+// 「[Opus 5.5] K refusing this node is K not heard, with the refusal as K made it: what stands」
+// 「[Opus 5.5] of it is left, and none stands new.」
+func TestAPeerThatRefusesThisNodeIsSaidAsItRefused(t *testing.T) {
 	srv, _, _ := nodeWithK(t, func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "404 page not found", http.StatusNotFound)
+		http.Error(w, "this node holds no live grant for did:key:z6MkQ", http.StatusUnauthorized)
 	})
 	require.True(t, srv.readPeersChanged(t.Context(), map[string]uint64{}))
 	blocked, unheard := srv.peersBlocked()
 	assert.Empty(t, blocked)
-	assert.True(t, unheard["K"], "K did not answer, and is not said to be unheard")
+	assert.True(t, unheard["K"], "K refused, and is not said to be unheard")
+	held, _ := srv.peersAgents.Load(srv.authHandler.Peers()[0].DID)
+	assert.Equal(t, "it answered 401: this node holds no live grant for did:key:z6MkQ", held.(nodeAgents).Unheard)
 }
