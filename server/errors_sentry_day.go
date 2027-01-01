@@ -334,6 +334,9 @@ func (s *QNTXServer) HandleSentryRaise(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
+	if s.readWhereErrorsAreKept(w, r, sentryDayPath) {
+		return
+	}
 	var asked struct {
 		Project string `json:"project"`
 	}
@@ -358,6 +361,9 @@ func (s *QNTXServer) HandleSentryRaise(w http.ResponseWriter, r *http.Request) {
 // 「[Opus 5.5] whose count, and whether it is full. GET. No line names this path, so ROOT alone reaches it.」
 func (s *QNTXServer) HandleSentryDay(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodGet) {
+		return
+	}
+	if s.readWhereErrorsAreKept(w, r, sentryDayPath) {
 		return
 	}
 	now := time.Now()
@@ -417,6 +423,9 @@ func (s *QNTXServer) sayOfProject(ctx context.Context, project string, paused *b
 // 「[Opus 5.5] No line names this path, so ROOT alone reaches it.」
 func (s *QNTXServer) HandleSentryProject(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
+		return
+	}
+	if s.readWhereErrorsAreKept(w, r, sentryDayPath) {
 		return
 	}
 	var asked struct {
