@@ -257,6 +257,8 @@ var nodeReaders = map[string]string{
 	"spans_kept.go:spansIn":                   "where the spans the node ended are written while they have no file of their own",
 	"spans_kept.go:spansStand":                "the spans the node ended before they had a file of their own, until their time is over",
 	"spans_kept.go:HandleSpans":               "the node's own spans, read and emptied by ROOT",
+	"errors_shown.go:idsToPass":               "the ids the node's own errors were shown under, for the node that keeps them",
+	"errors_shown.go:readShown":               "the error a person was shown under an id, found in what the node keeps",
 	"errors_sentry.go:ladder":                 "where the month stands with Sentry: what was sent and offered",
 	"errors_sentry.go:offerToSentry":          "what of the node's errors is offered to Sentry, and what was sent",
 	"errors_sentry_day.go:nodeSentToday":      "what the node sent each Sentry project today, counted against its cap",

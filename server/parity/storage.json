@@ -324,6 +324,7 @@
       "server/errors_kept.go",
       "server/errors_passed_on.go",
       "server/errors_sentry_day.go",
+      "server/errors_shown.go",
       "server/phones_insights.go",
       "server/sentry_refusal_kept.go"
     ]
@@ -335,7 +336,20 @@
     "postgres": false,
     "rebuilt": false,
     "sites": [
-      "server/errors_kept.go"
+      "server/errors_kept.go",
+      "server/errors_shown.go"
+    ]
+  },
+  {
+    "name": "errors_kept_ids",
+    "sqlite": true,
+    "duckdb": false,
+    "postgres": false,
+    "rebuilt": false,
+    "sites": [
+      "server/errors_kept.go",
+      "server/errors_passed_on.go",
+      "server/errors_shown.go"
     ]
   },
   {
