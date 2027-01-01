@@ -166,6 +166,11 @@ REACH is '/api/rooms/{room}/post' '/api/rooms/{room}/wake'              of ROOT
 # A deploy asked of a machine of the cluster, in its etcd (the deploys signum).
 REACH is '/api/deploys'                                                   of ROOT
 
+# "Phases 6 is really like the North Star here"
+# The agents in herdr-core on this node, and on every node it knows, each as
+# that node says of itself behind its own gate (the herdr signum).
+REACH is '/api/herdr/here' '/api/herdr/everywhere'                        of ROOT
+
 # Who reaches what at runtime, granted and revoked (the reach signum).
 REACH is '/api/reach'                                                     of ROOT
 
