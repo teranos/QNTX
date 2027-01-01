@@ -102,7 +102,7 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	}
 	// 「[Opus 5.6] A node that passes errors on lets go of them when told yes, so they are written by then.」
 	if passes {
-		if err := s.takeIn(r.Context(), read, passed, from, sender); err != nil {
+		if err := s.takePassedOn(r.Context(), read, passed, from, sender); err != nil {
 			writeWrappedError(w, s.logger, err, governance.Say("the-errors-passed-on-were-not-written"), http.StatusServiceUnavailable)
 			return
 		}

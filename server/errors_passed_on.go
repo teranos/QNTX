@@ -304,9 +304,9 @@ func (s *QNTXServer) takesPassedOn() bool {
 	return to == "" || to != s.authHandler.Primary()
 }
 
-// 「[Opus 5.6] takeIn writes what a node passed on, each once by its id, and all of it or none. It is」
+// 「[Opus 5.6] takePassedOn writes what a node passed on, each once by its id, and all of it or none. It is」
 // 「[Opus 5.6] offered to Sentry with the next write (errors_kept.go, writeErrorsOnce).」
-func (s *QNTXServer) takeIn(ctx context.Context, events []sentEvent, passed []passedOn, from *errors.Origin, sender string) error {
+func (s *QNTXServer) takePassedOn(ctx context.Context, events []sentEvent, passed []passedOn, from *errors.Origin, sender string) error {
 	s.errorsWrite.Lock()
 	defer s.errorsWrite.Unlock()
 	tx, err := s.nodeDB.BeginTx(ctx, nil)
