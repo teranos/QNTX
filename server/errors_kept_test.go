@@ -289,3 +289,63 @@ func TestARowIsListedUnderItsSourcesProjectInEitherShape(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"island-1": "island", "page-1": "page"}, projects)
 }
+
+// 「[Opus 5.6] found is what GET /api/errors/{id} answers.」
+func found(t *testing.T, s *QNTXServer, id string) (int, errorShown) {
+	t.Helper()
+	w := httptest.NewRecorder()
+	s.HandleErrors(w, httptest.NewRequest(http.MethodGet, errorsPath+"/"+id, nil))
+	var shown errorShown
+	if w.Code == http.StatusOK {
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &shown))
+	}
+	return w.Code, shown
+}
+
+// "so it could be an id we later look up in QNTX Errors and sentry."
+// 「[Opus 5.6] An error said again has another id: the first a person was shown finds it still, written or not.」
+func TestAnErrorIsFoundByEveryIDItWasShownUnder(t *testing.T) {
+	at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+	s := keptServer(t, func() time.Time { return at })
+	first, second := madeHere("no session", errors.Code{}), madeHere("no session", errors.Code{})
+	require.NotEqual(t, first.ID(), second.ID())
+
+	s.errorsSeen.count(first, "auth.reject:892")
+	status, shown := found(t, s, first.ID())
+	require.Equal(t, http.StatusOK, status, "what was seen since the last write is not found")
+	assert.Equal(t, first.ID(), shown.ID)
+	s.writeErrorsOnce(t.Context())
+	at = at.Add(time.Hour)
+	s.errorsSeen.count(second, "auth.reject:892")
+	s.writeErrorsOnce(t.Context())
+
+	for id, when := range map[string]string{first.ID(): "2027-01-01T09:00:00.000000000Z", second.ID(): "2027-01-01T10:00:00.000000000Z"} {
+		status, shown := found(t, s, id)
+		require.Equal(t, http.StatusOK, status)
+		assert.Equal(t, when, shown.At)
+		assert.Equal(t, 2, shown.Count)
+		assert.Contains(t, string(shown.Error), "no session")
+	}
+	status, _ = found(t, s, "nobody-was-shown-this")
+	assert.Equal(t, http.StatusNotFound, status)
+
+	gone := httptest.NewRecorder()
+	s.HandleErrors(gone, httptest.NewRequest(http.MethodDelete, errorsPath, nil))
+	require.Equal(t, http.StatusOK, gone.Code)
+	status, _ = found(t, s, first.ID())
+	assert.Equal(t, http.StatusNotFound, status, "an id outlived its error")
+}
+
+func TestPastTheIDsAWriteHoldsTheErrorIsCountedStill(t *testing.T) {
+	ledger := newErrorLedger(time.Now)
+	for range errorIDsHeld + 3 {
+		ledger.count(madeHere("no session", errors.Code{}), "auth.reject:892")
+	}
+	seen, _ := ledger.take()
+	require.Len(t, seen, 1)
+	for _, one := range seen {
+		assert.Equal(t, errorIDsHeld+3, one.count)
+		assert.Len(t, one.ids, errorIDsHeld)
+		assert.Equal(t, 3, one.idsMissed)
+	}
+}

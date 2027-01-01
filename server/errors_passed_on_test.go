@@ -103,6 +103,33 @@ func TestAnErrorEndsUpAtTheNodeThatKeepsErrorsWhicheverNodeItWasSentTo(t *testin
 	assert.Equal(t, 5, errorsReadAt(t, keeper.QNTXServer)["etcd did not answer"].Count)
 }
 
+// "No matter what like node you address."
+// "so it could be an id we later look up in QNTX Errors and sentry."
+func TestEveryIDIsFoundAtTheNodeThatKeepsErrors(t *testing.T) {
+	keeper, other := errorsCluster(t)
+	var shown []string
+	for range 3 {
+		made := madeHere("no session", errors.Code{})
+		shown = append(shown, made.ID())
+		other.errorsSeen.count(made, "auth.reject:892")
+	}
+	other.writeErrorsOnce(t.Context())
+	other.passErrorsOn(t.Context())
+	late := madeHere("no session", errors.Code{})
+	other.errorsSeen.count(late, "auth.reject:892")
+	other.writeErrorsOnce(t.Context())
+	other.passErrorsOn(t.Context())
+	for _, id := range append(shown, late.ID()) {
+		for _, at := range []*clusterNode{keeper, other} {
+			status, row := found(t, at.QNTXServer, id)
+			require.Equal(t, http.StatusOK, status)
+			assert.Equal(t, 4, row.Count)
+		}
+	}
+	status, _ := found(t, other.QNTXServer, "nobody-was-shown-this")
+	assert.Equal(t, http.StatusMisdirectedRequest, status, "the node that keeps errors may know it")
+}
+
 // 「[Opus 5.6] passingTo is a node whose primary answers as answers says, and how often it was asked.」
 func passingTo(t *testing.T, answers func(body string) int) *QNTXServer {
 	t.Helper()
