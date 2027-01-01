@@ -49,7 +49,7 @@ require (
 require (
 	connectrpc.com/connect/v2 v2.2.0
 	github.com/ipfs/go-cid v0.6.1
-	github.com/ipld/go-ipld-prime v0.21.0
+	github.com/ipld/go-ipld-prime v0.23.0
 	github.com/nats-io/nats-server/v2 v2.14.6
 	github.com/nats-io/nats.go v1.56.0
 	github.com/nats-io/nkeys v0.4.16
@@ -73,7 +73,7 @@ require (
 	github.com/multiformats/go-varint v0.1.0 // indirect
 	github.com/nats-io/jwt/v2 v2.8.2 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
-	github.com/polydawn/refmt v0.89.0 // indirect
+	github.com/polydawn/refmt v0.89.1-0.20231129105047-37766d95467a // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/ucan-wg/go-varsig v1.0.0 // indirect
 	lukechampine.com/blake3 v1.3.0 // indirect
