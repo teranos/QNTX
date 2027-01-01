@@ -81,14 +81,15 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 	// 「[Opus 5.6] Each event is read before any is counted: a sender told no sends them again.」
 	read := make([]sentEvent, len(events))
 	passed := make([]passedOn, len(events))
+	passes := false
 	for i, raw := range events {
 		event := &read[i]
 		if err := json.Unmarshal(raw, event); err != nil {
 			writeError(w, http.StatusBadRequest, governance.Say("an-event-of-is-not-json", "sender", sender, "error", err.Error()))
 			return
 		}
-		passed[i].Count = 1
 		if said, has := event.Extra[passedOnAs]; has {
+			passes = true
 			if !s.takesPassedOn() {
 				writeError(w, http.StatusMisdirectedRequest, governance.Say("errors-are-kept-at", "node", s.errorsGoTo()))
 				return
@@ -99,10 +100,19 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// 「[Opus 5.6] A node that passes errors on lets go of them when told yes, so they are written by then.」
+	if passes {
+		if err := s.takeIn(r.Context(), read, passed, from, sender); err != nil {
+			writeWrappedError(w, s.logger, err, governance.Say("the-errors-passed-on-were-not-written"), http.StatusServiceUnavailable)
+			return
+		}
+		respond(w, s.logger, http.StatusOK, map[string]any{"taken": len(read)})
+		return
+	}
 	var id string
-	for i, event := range read {
+	for _, event := range read {
 		made, where := event.made(from, sender)
-		s.errorsSeen.countPassed(made, where, event.sender(), passed[i])
+		s.errorsSeen.countBy(made, where, event.sender())
 		id = event.EventID
 	}
 	respond(w, s.logger, http.StatusOK, map[string]any{"id": id})

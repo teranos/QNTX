@@ -145,6 +145,63 @@ func TestAnErrorWaitsWhileTheNodeThatKeepsThemIsAway(t *testing.T) {
 	assert.Contains(t, took, `"count":2`)
 }
 
+// 「[Opus 5.6] Taken and not answered, an error goes again as the same event, also where it was seen since,」
+// 「[Opus 5.6] and is counted once. What was seen since goes after.」
+func TestAnErrorTakenAndNotAnsweredIsCountedOnce(t *testing.T) {
+	keeper := keptServer(t, time.Now)
+	answered := http.StatusServiceUnavailable
+	s := passingTo(t, func(body string) int {
+		w := httptest.NewRecorder()
+		keeper.HandleIxSentry(w, httptest.NewRequest(http.MethodPost, "/ix/sentry/api/1/envelope/?sentry_key=qntx", strings.NewReader(body)))
+		assert.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		return answered
+	})
+	seen := func(times int) {
+		for range times {
+			s.errorsSeen.count(madeHere("no session", errors.Code{}), "auth.reject:892")
+		}
+		s.writeErrorsOnce(t.Context())
+		s.passErrorsOn(t.Context())
+	}
+	seen(2)
+	seen(3)
+	assert.Equal(t, 2, errorsReadAt(t, keeper)["no session"].Count)
+	answered = http.StatusOK
+	seen(0)
+	assert.Equal(t, 1, errorsThatWait(t, s), "three were seen since")
+	seen(0)
+	assert.Zero(t, errorsThatWait(t, s))
+	assert.Equal(t, 5, errorsReadAt(t, keeper)["no session"].Count)
+}
+
+// 「[Opus 5.6] Two errors said by two lines are two rows where they are kept, as they are where they were seen;」
+// 「[Opus 5.6] and a row is told by its latest, whichever arrives last.」
+func TestARowIsTheSameAtBothNodes(t *testing.T) {
+	keeper := keptServer(t, time.Now)
+	s := passingTo(t, func(body string) int {
+		w := httptest.NewRecorder()
+		keeper.HandleIxSentry(w, httptest.NewRequest(http.MethodPost, "/ix/sentry/api/1/envelope/?sentry_key=qntx", strings.NewReader(body)))
+		return w.Code
+	})
+	s.errorsSeen.count(madeHere("no session", errors.Code{}), "auth.reject:892")
+	s.errorsSeen.count(madeHere("no session", errors.Code{}), "auth.reject:901")
+	s.writeErrorsOnce(t.Context())
+	s.passErrorsOn(t.Context())
+	keys := func(of *QNTXServer) (keys string) {
+		require.NoError(t, of.nodeDB.QueryRow(`SELECT group_concat(key) FROM (SELECT key FROM errors_kept ORDER BY key)`).Scan(&keys))
+		return keys
+	}
+	assert.Equal(t, keys(s), keys(keeper))
+
+	now := time.Now()
+	later := func(title, server string, at time.Time) map[string]*errorSeen {
+		return map[string]*errorSeen{"one": {made: madeHere(title, errors.Code{}), count: 1, first: at, last: at, by: errors.Sender{ServerName: server}}}
+	}
+	require.NoError(t, writeErrors(t.Context(), keeper.nodeDB, later("new", "n", now)))
+	require.NoError(t, writeErrors(t.Context(), keeper.nodeDB, later("old", "o", now.Add(-time.Hour))))
+	assert.Equal(t, "n", errorsReadAt(t, keeper)["new"].Server)
+}
+
 // 「[Opus 5.6] One error the keeper cannot read does not hold up the rest, and stays kept where it was seen.」
 func TestAnErrorThatCannotBeReadHoldsUpNoOther(t *testing.T) {
 	var taken []string
@@ -175,7 +232,7 @@ func TestAnErrorPassedOnIsOfTheDayItWasSeen(t *testing.T) {
 	node := httptest.NewServer(http.HandlerFunc(s.HandleIxSentry))
 	t.Cleanup(node.Close)
 	event := func(title, last string) string {
-		return fmt.Sprintf(`{"message":%q,"extra":{"passed_on":{"count":7,"first":%q,"last":%q}}}`, title, last, last)
+		return fmt.Sprintf(`{"event_id":%q,"message":%q,"extra":{"passed_on":{"count":7,"first":%q,"last":%q}}}`, title, title, last, last)
 	}
 	require.Equal(t, http.StatusOK, sendsAnError(t, node.URL, event("waited", "2026-12-30T09:00:00Z")))
 	require.Equal(t, http.StatusOK, sendsAnError(t, node.URL, event("to come", "2027-03-01T09:00:00Z")))

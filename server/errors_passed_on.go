@@ -47,6 +47,8 @@ type passedOn struct {
 	Count int       `json:"count"`
 	First time.Time `json:"first"`
 	Last  time.Time `json:"last"`
+	// 「[Opus 5.6] Where is the line of code the node it came from keys it by, so it is one row at both.」
+	Where string `json:"where"`
 }
 
 // 「[Opus 5.6] asOf is what was passed on as it can be true at now: once at least, and never later than now.」
@@ -82,11 +84,11 @@ func (s *QNTXServer) passesErrorsOn() bool {
 	return !strings.Contains(s.sentryConfig.DSN, ixSentryPrefix) && s.errorsGoTo() != ""
 }
 
-// 「[Opus 5.6] waitingError is one row of errors_kept that was seen since it was last passed on.」
+// 「[Opus 5.6] waitingError is one row of errors_kept that was seen since it was last passed on, under the」
+// 「[Opus 5.6] id it goes as: the same one until it was taken, so what was taken and not answered counts once.」
 type waitingError struct {
-	key   string
-	waits int
-	event []byte
+	key, as string
+	event   []byte
 }
 
 // 「[Opus 5.6] passErrorsOn hands the node that keeps errors what was seen here since. Why it did not is」
@@ -130,21 +132,30 @@ func (s *QNTXServer) passErrorsOn(ctx context.Context) {
 // 「[Opus 5.6] errorsWaiting is each error seen since it was last passed on, as the event it goes as.」
 func (s *QNTXServer) errorsWaiting(ctx context.Context) ([]waitingError, error) {
 	rows, err := s.nodeDB.QueryContext(ctx, `
-		SELECT key, error, count, passed_on, first_seen, last_seen, sender_environment, sender_release, sender_server_name
+		SELECT key, error, said_at, count, passed_on, passing, passing_as, first_seen, last_seen,
+			sender_environment, sender_release, sender_server_name
 		FROM errors_kept WHERE count > passed_on ORDER BY last_seen LIMIT ?`, errorsPassedMost)
 	if err != nil {
 		return nil, errors.Wrap(err, "the errors that wait to be passed on were not read")
 	}
 	defer rows.Close()
 	var waiting []waitingError
+	begun := map[string]int{}
 	for rows.Next() {
-		var key, said, first, last string
-		var count, passed int
+		var key, as, said, where, first, last string
+		var count, passed, passing int
 		var by errors.Sender
-		if err := rows.Scan(&key, &said, &count, &passed, &first, &last, &by.Environment, &by.Release, &by.ServerName); err != nil {
+		if err := rows.Scan(&key, &said, &where, &count, &passed, &passing, &as, &first, &last, &by.Environment, &by.Release, &by.ServerName); err != nil {
 			return nil, errors.Wrap(err, "an error that waits to be passed on was not read")
 		}
-		since := passedOn{Count: count - passed}
+		since := passedOn{Count: passing, Where: where}
+		if as == "" {
+			if as, err = eventID(); err != nil {
+				return nil, err
+			}
+			since.Count = min(count-passed, passedOnMost)
+			begun[key] = since.Count
+		}
 		if since.Last, err = time.Parse(keptTime, last); err != nil {
 			return nil, errors.Wrapf(err, "error %s was last seen at no time", key)
 		}
@@ -155,30 +166,62 @@ func (s *QNTXServer) errorsWaiting(ctx context.Context) ([]waitingError, error) 
 		if passed > 0 {
 			since.First = since.Last
 		}
-		event, err := s.passedOnEvent([]byte(said), since, by)
+		event, err := s.passedOnEvent(as, []byte(said), since, by)
 		if err != nil {
 			return nil, errors.Wrapf(err, "error %s did not marshal", key)
 		}
-		waiting = append(waiting, waitingError{key: key, waits: since.Count, event: event})
+		waiting = append(waiting, waitingError{key: key, as: as, event: event})
 	}
-	return waiting, errors.Wrap(rows.Err(), "the errors that wait to be passed on were not read whole")
+	if err := rows.Err(); err != nil {
+		return nil, errors.Wrap(err, "the errors that wait to be passed on were not read whole")
+	}
+	if err := rows.Close(); err != nil {
+		return nil, errors.Wrap(err, "the errors that wait to be passed on did not close")
+	}
+	return waiting, s.keepBegun(ctx, waiting, begun)
+}
+
+// 「[Opus 5.6] keepBegun keeps the id and the count each goes as, before it goes.」
+func (s *QNTXServer) keepBegun(ctx context.Context, waiting []waitingError, begun map[string]int) error {
+	if len(begun) == 0 {
+		return nil
+	}
+	tx, err := s.nodeDB.BeginTx(ctx, nil)
+	if err != nil {
+		return errors.Wrap(err, "failed to begin keeping which errors go")
+	}
+	defer tx.Rollback()
+	for _, one := range waiting {
+		count, fresh := begun[one.key]
+		if !fresh {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE errors_kept SET passing = ?, passing_as = ? WHERE key = ?`, count, one.as, one.key); err != nil {
+			return errors.Wrapf(err, "what error %s goes as was not kept", one.key)
+		}
+	}
+	return errors.Wrapf(tx.Commit(), "what %d errors go as was not kept", len(begun))
+}
+
+func eventID() (string, error) {
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return "", errors.Wrap(err, "no id was made for the event")
+	}
+	return hex.EncodeToString(id), nil
 }
 
 // 「[Opus 5.6] passedOnEvent is a kept error as a Sentry event: the Error whole, as its maker made it, and」
 // 「[Opus 5.6] what its sender said of itself. The node's own is this node's.」
-func (s *QNTXServer) passedOnEvent(made []byte, since passedOn, by errors.Sender) ([]byte, error) {
+func (s *QNTXServer) passedOnEvent(as string, made []byte, since passedOn, by errors.Sender) ([]byte, error) {
 	if by == (errors.Sender{}) {
 		by = errors.Sender{Environment: s.sentryConfig.Environment, Release: version.VersionTag, ServerName: s.sentryConfig.ServerName}
 		if by.ServerName == "" {
 			by.ServerName = s.nodeName
 		}
 	}
-	id := make([]byte, 16)
-	if _, err := rand.Read(id); err != nil {
-		return nil, errors.Wrap(err, "no id was made for the event")
-	}
 	return json.Marshal(map[string]any{
-		"event_id":    hex.EncodeToString(id),
+		"event_id":    as,
 		"timestamp":   since.Last.UTC().Format(time.RFC3339Nano),
 		"platform":    "go",
 		"environment": by.Environment,
@@ -211,7 +254,7 @@ func (s *QNTXServer) passOn(ctx context.Context, to string, these []waitingError
 	default:
 		return errors.Newf("%s answered %d: %s", to, status, said)
 	}
-	// 「[Opus 5.6] They went: that is kept though the node stops now, or they would be counted there twice.」
+	// 「[Opus 5.6] They went: that is kept though the node is stopping.」
 	ctx = context.WithoutCancel(ctx)
 	tx, err := s.nodeDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -219,7 +262,8 @@ func (s *QNTXServer) passOn(ctx context.Context, to string, these []waitingError
 	}
 	defer tx.Rollback()
 	for _, one := range these {
-		if _, err := tx.ExecContext(ctx, `UPDATE errors_kept SET passed_on = passed_on + ? WHERE key = ?`, one.waits, one.key); err != nil {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE errors_kept SET passed_on = passed_on + passing, passing = 0, passing_as = '' WHERE key = ? AND passing_as = ?`, one.key, one.as); err != nil {
 			return errors.Wrapf(err, "that error %s was passed on was not kept", one.key)
 		}
 	}
@@ -258,6 +302,64 @@ func postEnvelope(ctx context.Context, to string, these []waitingError) (int, st
 func (s *QNTXServer) takesPassedOn() bool {
 	to := s.errorsGoTo()
 	return to == "" || to != s.authHandler.Primary()
+}
+
+// 「[Opus 5.6] takeIn writes what a node passed on, each once by its id, and all of it or none. It is」
+// 「[Opus 5.6] offered to Sentry with the next write (errors_kept.go, writeErrorsOnce).」
+func (s *QNTXServer) takeIn(ctx context.Context, events []sentEvent, passed []passedOn, from *errors.Origin, sender string) error {
+	s.errorsWrite.Lock()
+	defer s.errorsWrite.Unlock()
+	tx, err := s.nodeDB.BeginTx(ctx, nil)
+	if err != nil {
+		return errors.Wrapf(err, "failed to begin writing %d errors passed on", len(events))
+	}
+	defer tx.Rollback()
+	now := s.errorsSeen.now
+	batch := newErrorLedger(now)
+	for i, event := range events {
+		if event.EventID == "" {
+			return errors.New("an error passed on has no event_id, so it would count again if it were sent again")
+		}
+		fresh, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO errors_taken_in (id, at) VALUES (?, ?)`, event.EventID, now().UTC().Format(keptTime))
+		if err != nil {
+			return errors.Wrapf(err, "that error %s was taken in was not kept", event.EventID)
+		}
+		if n, err := fresh.RowsAffected(); err != nil {
+			return errors.Wrapf(err, "whether error %s was taken in before was not read", event.EventID)
+		} else if n == 0 {
+			continue
+		}
+		made, where := event.made(from, sender)
+		if passed[i].Where != "" {
+			where = passed[i].Where
+		}
+		batch.countPassed(made, where, event.sender(), passed[i])
+	}
+	taken, missed := batch.take()
+	if missed > 0 {
+		return errors.Newf("%d of the errors passed on are more than one write holds", missed)
+	}
+	if err := writeErrorsIn(ctx, tx, taken); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return errors.Wrapf(err, "failed to commit %d errors passed on", len(events))
+	}
+	if s.errorsTakenIn == nil {
+		s.errorsTakenIn = map[string]*errorSeen{}
+	}
+	for key, seen := range taken {
+		s.errorsTakenIn[key] = seen
+	}
+	return nil
+}
+
+// 「[Opus 5.6] forgetTakenIn lets go of the ids of what was taken in before gone: a node keeps what waits no」
+// 「[Opus 5.6] longer than that.」
+func (s *QNTXServer) forgetTakenIn(ctx context.Context, gone time.Time) {
+	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_taken_in WHERE at < ?`, gone.Format(keptTime)); err != nil {
+		s.logger.Named("errors").Warnw("Ids of errors taken in before "+gone.Format(keptTime)+" were not taken away", "error", err)
+	}
 }
 
 // 「[Opus 5.6] readWhereErrorsAreKept answers a read of errors, or of Sentry's day, with what the node that」

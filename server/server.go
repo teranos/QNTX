@@ -40,6 +40,9 @@ type QNTXServer struct {
 	// its doors, and the health of the file underneath. What a namespace keeps
 	// is the namespace's, and is reached through it.
 	nodeDB *sql.DB
+	// 「[Opus 5.6] errorsTakenIn is what nodes passed on since the last write of errors: written, and not yet」
+	// 「[Opus 5.6] offered to Sentry. errorsWrite guards it (errors_passed_on.go).」
+	errorsTakenIn map[string]*errorSeen
 	// 「[Fable 5.2, Opus 5.5] storeOwn is the connection the watch asks the operational store on, and」
 	// 「[Fable 5.2, Opus 5.5] health with it; nil until the watch runs.」
 	storeOwn              atomic.Pointer[storeConnection]

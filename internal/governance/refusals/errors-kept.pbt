@@ -57,3 +57,8 @@ control {
   name: "only-a-node-asks-for-errors"
   msg: "only a node asks for the errors kept here"
 }
+
+control {
+  name: "the-errors-passed-on-were-not-written"
+  msg: "the errors passed on were not written"
+}
