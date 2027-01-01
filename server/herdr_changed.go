@@ -42,12 +42,22 @@ func (s *QNTXServer) sayAndHearAgentsChanged(link *overnats.Link) error {
 			}
 		}
 	})
-	return link.HearAgentsChanged(s.heardAgentsChanged)
+	s.peersChanged = make(chan struct{}, 1)
+	if err := link.HearAgentsChanged(s.heardAgentsChanged); err != nil {
+		return err
+	}
+	s.readPeersAgents()
+	return nil
 }
 
-// 「[Opus 5.5] heardAgentsChanged keeps that the node of did said its agents changed.」
+// 「[Opus 5.5] heardAgentsChanged keeps that the node of did said its agents changed, and」
+// 「[Opus 5.5] has it read (readPeersAgents).」
 func (s *QNTXServer) heardAgentsChanged(did string, seq uint64) {
 	s.agentsChangedOf.Store(did, agentsChangedHeard{seq: seq, at: time.Now()})
+	select {
+	case s.peersChanged <- struct{}{}:
+	default:
+	}
 }
 
 // 「[Opus 5.5] agentsChangedAt is when the node of did was last heard to say its agents」

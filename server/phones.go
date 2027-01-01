@@ -587,6 +587,10 @@ func (s *QNTXServer) showWhatWaits(ctx context.Context, now time.Time) error {
 	if err := s.showSessionsBlocked(ctx, live, now); err != nil {
 		failed = append(failed, err.Error())
 	}
+	// 「[Opus 5.5] And a peer's agent that waits on a person, as the peer last said it (herdr_peers.go).」
+	if err := s.showPeersSessionsBlocked(ctx, live, now); err != nil {
+		failed = append(failed, err.Error())
+	}
 	if len(live) > 0 {
 		open, err := s.openApprovals()
 		if err != nil {
@@ -723,6 +727,9 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 	var blocked []blockedSession
 	var sessionsErr error
 	sessionsRead := false
+	var peersWaiting []peerBlocked
+	var peersUnheard map[string]bool
+	peersRead := false
 	for token, stands := range live {
 		var waits *waitsShown
 		var wears *errors.Error
@@ -804,6 +811,16 @@ func (s *QNTXServer) moveWhatStands(ctx context.Context, live map[string]started
 				continue
 			}
 			waits, became = sessionStandsAs(blocked, terminal)
+		} else if rest, aPeers := strings.CutPrefix(stands.Waits, peerSessionWaitsPrefix); aPeers {
+			if !peersRead {
+				peersWaiting, peersUnheard = s.peersBlocked()
+				peersRead = true
+			}
+			// 「[Opus 5.5] A peer not heard now: what stands of it is left as it is.」
+			if peer, _, _ := strings.Cut(rest, "/"); peersUnheard[peer] {
+				continue
+			}
+			waits, became = peerSessionStandsAs(peersWaiting, stands.Waits)
 		} else if subject, anApproval := strings.CutPrefix(stands.Waits, "approval/"); anApproval {
 			i := slices.IndexFunc(open, func(st *approvalState) bool { return st.subject == subject })
 			switch {
