@@ -5,7 +5,7 @@ control {
 
 control {
   name: "answers-get-and-delete-and-key-answers"
-  msg: "${errors-path} answers GET and DELETE, and ${errors-path}/{key} answers DELETE"
+  msg: "${errors-path} answers GET and DELETE, ${errors-path}/{key} answers DELETE, and ${errors-path}/{id} answers GET with the error shown under that id"
 }
 
 control {
