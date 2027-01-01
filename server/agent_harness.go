@@ -381,10 +381,11 @@ func (s *QNTXServer) sayTo(ctx context.Context, h *harness, agent *rootAgent, sp
 		// the Node Agent's turn once released (laye_delivered.go).
 		called, fromDID := s.calledInMemory(agent.home), spokenBy(caller)
 		from := s.whoSpeaks(caller, fromDID)
+		at, _ := s.layeOf(caller.Context())
 		said, err := s.collectSaid(ctx,
 			collectedFor{DID: agent.did, Called: called, Model: spec.Model},
 			collectedSaid{From: from, FromDID: fromDID, Says: sent["says"], At: time.Now(), Room: roomOf(caller)},
-			layeSaid{To: called, ToDID: agent.did, FromDID: fromDID, From: from, Says: sent["says"], Person: s.nodesPerson(), Node: true})
+			layeSaid{To: called, ToDID: agent.did, FromDID: fromDID, From: from, Says: sent["says"], Person: s.nodesPerson(), Node: true, at: at})
 		if err != nil {
 			return nil, &protocol.Refusal{Why: sigil.Failed, Says: governance.Say("what-was-said-to-by-no-person", "called", agent.called, "error", err.Error())}
 		}

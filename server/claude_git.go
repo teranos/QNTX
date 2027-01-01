@@ -73,5 +73,12 @@ func (s *QNTXServer) gitEnvironment(agent *rootAgent) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []string{"GIT_CONFIG_GLOBAL=" + config}, nil
+	return []string{"GIT_CONFIG_GLOBAL=" + config, gitInstructionsOff}, nil
 }
+
+// "I have complained about sessions keeping work back from me by holding back on pushing the PR almost every single time"
+//
+// 「[Opus 5.5] Claude Code tells every agent, in its Bash tool's git section: "Commit or push only」
+// 「[Opus 5.5] when the user asks." An agent whose git is its own pushes its work where ROOT sees it,」
+// 「[Opus 5.5] so that section is not told.」
+const gitInstructionsOff = "CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS=1"

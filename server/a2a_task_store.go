@@ -143,7 +143,11 @@ func (t tasksOnLines) Get(ctx context.Context, id a2asdk.TaskID) (*taskstore.Sto
 		// 「[Fable 5.2] collected it (laye_task.go). Only GetTask asks: what cancels or adds」
 		// 「[Fable 5.2] to a Task writes it, and the node writes none of laye's.」
 		if exchange, at := a2aExchangeFrom(ctx); at && exchange.operation == "GetTask" {
-			kept, collected, err := t.s.layesTask(ctx, call.agent, string(id))
+			layes := []string{t.s.personsLaye()}
+			if call.request != nil {
+				layes = t.s.layesToAskAfter(call.request.Context())
+			}
+			kept, collected, err := t.s.layesTask(ctx, layes, call.agent, string(id))
 			if err != nil {
 				return nil, a2aRefusal(a2asdk.ErrInternalError, governance.Say("task-is-none-the-node-holds-and", "id", string(id), "error", err.Error()))
 			}
