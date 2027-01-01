@@ -62,6 +62,11 @@ the error goes in as an error and not as a string.
 「[Opus 5.6] `/api/errors` and `/api/sentry/day` answer the same on any node. Deleting, +10, pausing and a」
 「[Opus 5.6] cap are done at the node that keeps errors: another node's word of who asks is not enough there.」
 
+"so it could be an id we later look up in QNTX Errors and sentry."
+
+「[Opus 5.6] `/api/errors/<id>` is the error a person was shown under that id, every id it was ever shown」
+「[Opus 5.6] under included. An id a node does not have is answered with the node that keeps errors.」
+
 「[Opus 5.6] A node whose own `dsn` is another node's `ix/sentry` sends its errors there under the name in」
 「[Opus 5.6] that DSN, and does not pass them on a second time.」
 
