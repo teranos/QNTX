@@ -161,7 +161,7 @@ func (h *Handler) locateGitHubOfThePrimary(ctx context.Context, target string) (
 func (h *Handler) askThePrimaryOfGitHub(ctx context.Context, path, target string) ([]byte, error) {
 	at := h.loginAt + path
 	for {
-		status, later, body, err := h.askThePrimaryOnce(ctx, at, target)
+		status, later, body, err := h.askThePrimaryOnce(ctx, at, target, primaryAnswerMost)
 		if err != nil {
 			return nil, err
 		}
@@ -182,8 +182,11 @@ func (h *Handler) askThePrimaryOfGitHub(ctx context.Context, path, target string
 	}
 }
 
+// 「[Opus 5.6] primaryAnswerMost is the most read of what the primary says GitHub said.」
+const primaryAnswerMost = 4 << 20
+
 // 「[Opus 5.6] askThePrimaryOnce is one ask: the status, the body, and with a 429 how long to leave it.」
-func (h *Handler) askThePrimaryOnce(ctx context.Context, at, target string) (status int, later time.Duration, body []byte, err error) {
+func (h *Handler) askThePrimaryOnce(ctx context.Context, at, target string, most int64) (status int, later time.Duration, body []byte, err error) {
 	did, signed, err := h.asserted(h.loginAt, time.Now())
 	if err != nil {
 		return 0, 0, nil, err
@@ -202,12 +205,15 @@ func (h *Handler) askThePrimaryOnce(ctx context.Context, at, target string) (sta
 	if err != nil {
 		return 0, 0, nil, errors.Wrapf(err, "%s did not answer", at)
 	}
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, most+1))
 	if closeErr := resp.Body.Close(); closeErr != nil {
 		return 0, 0, nil, errors.Wrapf(closeErr, "the primary's answer at %s did not close", at)
 	}
 	if readErr != nil {
 		return 0, 0, nil, errors.Wrapf(readErr, "the primary's answer at %s did not read", at)
+	}
+	if int64(len(body)) > most {
+		return 0, 0, nil, errors.Newf("the primary's answer at %s for %s is longer than %d bytes", at, target, most)
 	}
 	later = peerAsksEvery
 	if seconds, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && seconds > 0 {

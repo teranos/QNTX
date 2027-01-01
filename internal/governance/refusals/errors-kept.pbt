@@ -37,3 +37,23 @@ control {
   name: "no-error-is-kept-under"
   msg: "no error is kept under ${key}"
 }
+
+control {
+  name: "errors-are-kept-at"
+  msg: "errors are kept at ${node}: read them on any node, and change what it keeps there"
+}
+
+control {
+  name: "the-node-that-keeps-errors-did-not"
+  msg: "the node that keeps errors, ${node}, did not answer"
+}
+
+control {
+  name: "a-peer-reads-errors-and-the-day"
+  msg: "a peer reads the errors and Sentry's day here, and ${path} is neither"
+}
+
+control {
+  name: "only-a-node-asks-for-errors"
+  msg: "only a node asks for the errors kept here"
+}

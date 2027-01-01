@@ -47,6 +47,8 @@ type QNTXServer struct {
 	issuesWrite           sync.Mutex          // one take-and-write of the issue ledger at a time, the last one included
 	errorsSeen            *errorLedger        // every Error the node answered with since the last write to errors_kept
 	errorsWrite           sync.Mutex          // one take-and-write of errorsSeen at a time, the last one included
+	errorsPassing         sync.Mutex          // 「[Opus 5.6] one pass of errors to the node that keeps them at a time, the last one included; holds errorsWait」
+	errorsWait            bool                // 「[Opus 5.6] the node that keeps errors did not take the last ones」
 	spansWrite            sync.Mutex          // one take-and-write of the spans the node ended at a time, the last one included
 	spansFile             *SpansFile          // where the spans the node ended stand; nil where they stand in the operational store
 	activitiesHeld        activitiesHeld      // the Live Activities as last read, until the node writes of one again

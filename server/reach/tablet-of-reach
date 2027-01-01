@@ -66,6 +66,8 @@ REACH is '/auth/laye/delivered'                                           of ANY
 REACH is '/auth/admit'                                                    of ANYONE
 # A peer asks GitHub through its primary, the same way: the token stays here.
 REACH is '/auth/github' '/auth/github/location'                           of ANYONE
+# 「[Opus 5.6] A peer asks its primary for the errors it keeps, the same way.」
+REACH is '/auth/errors'                                                   of ANYONE
 # A peer hands the primary a file for another peer, signing as its did:key: the
 # handler asks who it is, as for GitHub above.
 REACH is '/auth/files'                                                    of ANYONE
