@@ -78,13 +78,39 @@ func (s *QNTXServer) HandleIxSentry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	from := errors.From(sender)
-	var id string
-	for _, raw := range events {
-		var event sentEvent
-		if err := json.Unmarshal(raw, &event); err != nil {
+	// 「[Opus 5.6] Each event is read before any is counted: a sender told no sends them again.」
+	read := make([]sentEvent, len(events))
+	passed := make([]passedOn, len(events))
+	passes := false
+	for i, raw := range events {
+		event := &read[i]
+		if err := json.Unmarshal(raw, event); err != nil {
 			writeError(w, http.StatusBadRequest, governance.Say("an-event-of-is-not-json", "sender", sender, "error", err.Error()))
 			return
 		}
+		if said, has := event.Extra[passedOnAs]; has {
+			passes = true
+			if !s.takesPassedOn() {
+				writeError(w, http.StatusMisdirectedRequest, governance.Say("errors-are-kept-at", "node", s.errorsGoTo()))
+				return
+			}
+			if err := json.Unmarshal(said, &passed[i]); err != nil {
+				writeError(w, http.StatusBadRequest, governance.Say("an-event-of-is-not-json", "sender", sender, "error", err.Error()))
+				return
+			}
+		}
+	}
+	// 「[Opus 5.6] A node that passes errors on lets go of them when told yes, so they are written by then.」
+	if passes {
+		if err := s.takePassedOn(r.Context(), read, passed, from, sender); err != nil {
+			writeWrappedError(w, s.logger, err, governance.Say("the-errors-passed-on-were-not-written"), http.StatusServiceUnavailable)
+			return
+		}
+		respond(w, s.logger, http.StatusOK, map[string]any{"taken": len(read)})
+		return
+	}
+	var id string
+	for _, event := range read {
 		made, where := event.made(from, sender)
 		s.errorsSeen.countBy(made, where, event.sender())
 		id = event.EventID
@@ -241,6 +267,9 @@ func (e sentEvent) sender() errors.Sender {
 // 「[Opus 5.5] contexts and in extra under this name.」
 const sentWhole = "sacred_error"
 
+// 「[Opus 5.5] namedNoLine is the location of an Error whose sender named none.」
+const namedNoLine = "the sender named no line of code"
+
 type sentMessage struct {
 	Message   string `json:"message"`
 	Formatted string `json:"formatted"`
@@ -279,6 +308,11 @@ func (e sentEvent) made(from *errors.Origin, sender string) (errors.Error, strin
 	for _, whole := range []json.RawMessage{e.Contexts[sentWhole], e.Extra[sentWhole]} {
 		var sent errors.Error
 		if len(whole) > 0 && json.Unmarshal(whole, &sent) == nil && sent.ID() != "" {
+			// 「[Opus 5.6] One kept with no line has none here either, so an error sent here and one passed on」
+			// 「[Opus 5.6] by the node it was sent to are one row.」
+			if sent.Location() == namedNoLine {
+				return sent, ""
+			}
 			return sent, sent.Location()
 		}
 	}
@@ -313,7 +347,7 @@ func (e sentEvent) made(from *errors.Origin, sender string) (errors.Error, strin
 		where = last.where()
 	}
 	// 「[Opus 5.5] An event that names no line keeps none: Make would otherwise write this file's own line.」
-	location := firstOf(where, "the sender named no line of code")
+	location := firstOf(where, namedNoLine)
 	return from.Make(errors.What{
 		Severity: severityOfLevel(e.Level),
 		Context:  errors.Context{Surface: surface, Region: firstOf(shown.Region, tags["region"])},
