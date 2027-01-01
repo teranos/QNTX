@@ -155,6 +155,8 @@ name = "the-node"
 
 # "QNTX can distribute error sentry projects because everything gets sent there anyways"
 # 「[Opus 5.5] The project of each source's errors. A source not here goes to dsn.」
+# 「[Opus 5.6] The node that has this keeps the errors of every node. One that has a [nodes] primary and not」
+# 「[Opus 5.6] this passes its errors on to that primary, and sends Sentry none (docs/sentry.md).」
 # 「[Opus 5.5] Each is a project by the name it has here; sources sent to one project are one,」
 # 「[Opus 5.5] named by the first of them. Sentry is asked of it by the id its DSN ends in.」
 # 「[Opus 5.5] Keys are lower case: the reader lowers them, and ix/sentry a sender.」

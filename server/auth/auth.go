@@ -155,6 +155,9 @@ type Handler struct {
 	// 「[Opus 5.6] What each peer may still ask of GitHub, and of the lines (peer_budget.go).」
 	githubAsks peerBudget
 	lineAsks   peerBudget
+	errorAsks  peerBudget
+	// 「[Opus 5.6] errorsForPeers answers a peer's read of the errors kept here (errors_for_peers.go).」
+	errorsForPeers ErrorsForPeer
 	// nodes.peers: this primary's peers, by did:key and by name.
 	nodes map[string]Client
 	// 「[Opus 5.5] What each peer's own signed card says it is called (peer_names.go).」
@@ -736,6 +739,8 @@ func (h *Handler) Routes() map[string]http.HandlerFunc {
 	// A peer asks GitHub through this node, signing as itself.
 	mux.answer(githubForPeersPath, h.handleGitHubForPeers)
 	mux.answer(githubLocationForPeersPath, h.handleGitHubLocationForPeers)
+	// 「[Opus 5.6] A peer asks for the errors kept here, signing as itself.」
+	mux.answer(errorsForPeersPath, h.handleErrorsForPeers)
 	// A peer hands this node a file for another peer, signing as itself.
 	mux.answer(filesForPeersPath, h.handleFilesForPeers)
 	// A node whose people log in at another sends them there and takes them back.
