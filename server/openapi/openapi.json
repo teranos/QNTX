@@ -920,6 +920,11 @@
         "ANYONE"
       ]
     },
+    "/auth/errors": {
+      "x-qntx-reach": [
+        "ANYONE"
+      ]
+    },
     "/auth/files": {
       "x-qntx-reach": [
         "ANYONE"

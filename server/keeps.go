@@ -18,6 +18,7 @@ const (
 	keepsMemory      = "memory"
 	keepsNotes       = "notes"
 	keepsTranscripts = "transcripts"
+	keepsErrors      = "errors"
 )
 
 // 「[Opus 5.6] keeps is what this node keeps for its peers. What could not be read is not」
@@ -40,6 +41,9 @@ func (s *QNTXServer) keeps() []string {
 		if _, err := s.held.Serves(groundNamespace); err == nil {
 			kept = append(kept, keepsTranscripts)
 		}
+	}
+	if s.nodeDB != nil && s.saysErrorsProjects() {
+		kept = append(kept, keepsErrors)
 	}
 	return kept
 }
