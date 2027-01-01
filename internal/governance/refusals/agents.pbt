@@ -127,3 +127,8 @@ control {
   name: "node-agent-harness-is-one-of-got"
   msg: "Node Agent harness is one of ${hs}, got ${sent}"
 }
+
+control {
+  name: "herdr-everywhere-is-asked-through-the-gate"
+  msg: "the agents everywhere are asked for through the gate, as someone each peer can be asked as, and this asking came through none"
+}
