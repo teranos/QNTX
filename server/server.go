@@ -79,6 +79,9 @@ type QNTXServer struct {
 	agentsCore            bool                // every agent but the Node Agent lives and runs in the agents' herdr-core (herdr phase 3)
 	loginMoves            sync.Mutex          // 「[Opus 5.6] held while a namespace's sign-in is looked for and moved (loginHome)」
 	coreFeeds             coreFeeds           // each herdr-core the node follows on a feed of its events (herdr phase 4)
+	agentsChangedOf       sync.Map            // when each node on NATS was last heard to say its agents changed, by its did (herdr_changed.go)
+	peersAgents           sync.Map            // what each peer last said runs in its cores, by its did (herdr_peers.go)
+	peersChanged          chan struct{}       // told when a peer says its agents changed (herdr_peers.go)
 	laye                  layeHeld            // what laye last showed for each person, and until when laye is not asked after too many requests
 	noNodeAgent           error               // Why the Node Agent am.toml names did not start, for whoever speaks to it
 	namespaceAgents       agentsHeld          // Each namespace agent this node has held, by its purpose (ADR-048)

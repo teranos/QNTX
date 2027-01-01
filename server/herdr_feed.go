@@ -31,11 +31,22 @@ type coreFeeds struct {
 	// 「[Opus 5.5] changed; one telling stands for any number until it is heard.」
 	changed chan struct{}
 	once    sync.Once
+	// "Phases 6 is really like the North Star here"
+	//
+	// 「[Opus 5.5] agentsChanged is told when what herdr here says of the node's agents」
+	// 「[Opus 5.5] may have changed; one telling stands for any number until it is heard.」
+	agentsChanged chan struct{}
+	agentsOnce    sync.Once
 }
 
 func (c *coreFeeds) told() chan struct{} {
 	c.once.Do(func() { c.changed = make(chan struct{}, 1) })
 	return c.changed
+}
+
+func (c *coreFeeds) agentsTold() chan struct{} {
+	c.agentsOnce.Do(func() { c.agentsChanged = make(chan struct{}, 1) })
+	return c.agentsChanged
 }
 
 // 「[Opus 5.5] followCore follows core on a feed of its own, from now until the node」
@@ -46,18 +57,26 @@ func (s *QNTXServer) followCore(core herdr.Core) {
 	s.coreFeeds.Lock()
 	s.coreFeeds.held = append(s.coreFeeds.held, coreFeed{core: core, feed: feed})
 	s.coreFeeds.Unlock()
-	told := s.coreFeeds.told()
+	told, agentsTold := s.coreFeeds.told(), s.coreFeeds.agentsTold()
 	s.wg.Go("herdr.feed.waits", func() {
-		waiting := ""
+		waiting, agents := "", ""
 		for {
 			changed := feed.Changed()
-			if terminals, err := feed.Terminals(); err == nil {
+			terminals, err := feed.Terminals()
+			if err == nil {
 				if now := whoWaits(terminals); now != waiting {
 					waiting = now
 					select {
 					case told <- struct{}{}:
 					default:
 					}
+				}
+			}
+			if now := agentsSaid(terminals, err); now != agents {
+				agents = now
+				select {
+				case agentsTold <- struct{}{}:
+				default:
 				}
 			}
 			select {

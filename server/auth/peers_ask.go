@@ -148,7 +148,7 @@ const (
 
 // 「[Opus 5.6] askedPeer is what the peer answered, and the way it was asked.」
 func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level, peer Client, namespaces []string, what peerAsk, within time.Duration, most int64) (PeerAnswer, string) {
-	answer, path := PeerAnswer{Name: peer.Label}, what.path
+	answer := PeerAnswer{Name: peer.Label}
 	person, err := named.TextOf("the person asking", admitted.Identity)
 	if err != nil {
 		answer.Err = errors.Wrapf(err, "nobody to carry to %s", peer.Label)
@@ -159,6 +159,27 @@ func (h *Handler) askedPeer(ctx context.Context, admitted Admission, level Level
 		answer.Err = errors.Wrapf(err, "this node did not sign to carry you to %s", peer.Label)
 		return answer, unasked
 	}
+	return h.askedAs(ctx, carriedAs, peer, what, within, most)
+}
+
+// "The primary carries a request for a peer to it: the peer decides who is in."
+//
+// 「[Opus 5.5] AskPeerAsNode asks one peer one GET of path as this node itself, signed by its own」
+// 「[Opus 5.5] key for the peer's origin: nobody is carried, and the peer's gate decides whether」
+// 「[Opus 5.5] this node reaches it. A refusal is answered as the peer made it.」
+func (h *Handler) AskPeerAsNode(ctx context.Context, peer Client, path string, within time.Duration, most int64) PeerAnswer {
+	signed, err := h.SignedAsNode(peer.Origin.String())
+	if err != nil {
+		return PeerAnswer{Name: peer.Label, Err: errors.Wrapf(err, "this node did not sign to ask %s", peer.Label)}
+	}
+	answer, _ := h.askedAs(ctx, signed, peer, peerAsk{path: path}, within, most)
+	return answer
+}
+
+// 「[Opus 5.5] askedAs is what the peer answered to what, asked under carriedAs, and the way it」
+// 「[Opus 5.5] was asked.」
+func (h *Handler) askedAs(ctx context.Context, carriedAs string, peer Client, what peerAsk, within time.Duration, most int64) (PeerAnswer, string) {
+	answer, path := PeerAnswer{Name: peer.Label}, what.path
 	ctx, cancel := context.WithTimeout(ctx, within)
 	defer cancel()
 	// 「[Opus 5.6] NATS carries a GET and no body: a POST sent over it would be answered as」

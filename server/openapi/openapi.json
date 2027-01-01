@@ -472,6 +472,16 @@
         "ROOT"
       ]
     },
+    "/api/herdr/everywhere": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
+    "/api/herdr/here": {
+      "x-qntx-reach": [
+        "ROOT"
+      ]
+    },
     "/api/keys/{namespace}": {
       "x-qntx-reach": [
         "ROOT",
