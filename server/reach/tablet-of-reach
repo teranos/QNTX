@@ -206,6 +206,8 @@ REACH is 'staands:activity' 'staands:visits'                              of ROO
 # What arrives on a socket is gated per attestation by mayRead, not here.
 REACH is '/ws' '/ws/llm'                                                  of ROOT SUPER
 REACH is '/am/version'                                                    of ROOT SUPER
+# Every node of the cluster, as Kubernetes's own NodeList and Node.
+REACH is '/api/v1/nodes' '/api/v1/nodes/{name}'                           of ROOT SUPER
 # What the node does in Ground's place, and what it left for whoever asks.
 REACH is '/am/ground'                                                     of ROOT SUPER
 REACH is '/am/syscap'                                                     of ROOT

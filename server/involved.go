@@ -19,19 +19,19 @@ import (
 // "「[Opus 5.5] SO THEY KNOW DURING THE NEXT WAKE」"
 // "「[Opus 5.5] NO, ANY ONE THAT WAKES. PR MERGE UPDATES DONT WAKE PER SE, THEY GET COLLECTED ON A WAKING COLLECTION」"
 //
-// 「[Opus 5.5] A session is involved in a pull request when it asked GitHub about it」
-// 「[Opus 5.5] through the node (github ask): the node writes that down. When the pull」
-// 「[Opus 5.5] request is merged or closed, that is collected for each session that was」
-// 「[Opus 5.5] involved, as something that wakes nobody: they know at their next wake.」
+// 「[Fable 5.2] A session is involved in a pull request when it asked GitHub about it」
+// 「[Fable 5.2] through the node (github ask): the node writes that down. When the pull」
+// 「[Fable 5.2] request is merged or closed, that is collected for each session that was」
+// 「[Fable 5.2] involved, as something that wakes nobody: they know at their next wake.」
 
-// 「[Opus 5.5] involvedIn is what the lines about who was involved in one pull request are」
-// 「[Opus 5.5] about, the pull request by its name after it: owner/repo#n. Each line's」
-// 「[Opus 5.5] predicate is one agent's DID.」
+// 「[Fable 5.2] involvedIn is what the lines about who was involved in one pull request are」
+// 「[Fable 5.2] about, the pull request by its name after it: owner/repo#n. Each line's」
+// 「[Fable 5.2] predicate is one agent's DID.」
 const involvedIn = "INVOLVED IN "
 
-// 「[Opus 5.5] pullAskedAbout is the pull request an asking of GitHub is about, by its」
-// 「[Opus 5.5] name, owner/repo#n: what was asked names it, or, for one that was opened by」
-// 「[Opus 5.5] the asking, what GitHub answered does.」
+// 「[Fable 5.2] pullAskedAbout is the pull request an asking of GitHub is about, by its」
+// 「[Fable 5.2] name, owner/repo#n: what was asked names it, or, for one that was opened by」
+// 「[Fable 5.2] the asking, what GitHub answered does.」
 func pullAskedAbout(request []byte, answered map[string]any) (string, bool) {
 	var asked map[string]any
 	if err := json.Unmarshal(request, &asked); err != nil {
@@ -51,7 +51,7 @@ func pullAskedAbout(request []byte, answered map[string]any) (string, bool) {
 		}
 	}
 	if number == 0 {
-		// 「[Opus 5.5] Opened by this asking: GitHub answers its number, and that it is a pull request by its head.」
+		// 「[Fable 5.2] Opened by this asking: GitHub answers its number, and that it is a pull request by its head.」
 		if _, opened := answered["head"]; opened {
 			number = numberSaid(answered["number"])
 		}
@@ -86,8 +86,8 @@ func numberSaid(said any) int64 {
 	return 0
 }
 
-// 「[Opus 5.5] theAgentAsking is the DID of the agent that asks in ctx, by a key of its」
-// 「[Opus 5.5] own, and empty where a person asks or nobody the node admitted.」
+// 「[Fable 5.2] theAgentAsking is the DID of the agent that asks in ctx, by a key of its」
+// 「[Fable 5.2] own, and empty where a person asks or nobody the node admitted.」
 func theAgentAsking(ctx context.Context) string {
 	caller := sigil.Caller(ctx)
 	if caller == nil {
@@ -111,7 +111,7 @@ func involvedKey(kind, pull string) string {
 	return kind + strings.ToLower(pull)
 }
 
-// 「[Opus 5.5] wasInvolved writes down that the agent asking in ctx asked GitHub about a」
+// 「[Fable 5.2] wasInvolved writes down that the agent asking in ctx asked GitHub about a」
 // 「[Fable 5.2, Opus 5.5] pull request, and answers what was not written down: an agent that is not」
 // 「[Fable 5.2, Opus 5.5] written down is told nothing when the pull request is over.」
 func (g *gitHub) wasInvolved(ctx context.Context, operation, pull string) error {
@@ -133,8 +133,8 @@ func (g *gitHub) wasInvolved(ctx context.Context, operation, pull string) error 
 	return nil
 }
 
-// 「[Opus 5.5] collectedForDID is whose collection an agent's DID names: the Node Agent's,」
-// 「[Opus 5.5] or that of the session that holds a name by it. No name held, there is」
+// 「[Fable 5.2] collectedForDID is whose collection an agent's DID names: the Node Agent's,」
+// 「[Fable 5.2] or that of the session that holds a name by it. No name held, there is」
 // 「[Fable 5.2, Opus 5.5] nowhere the node delivers to. Names that were not read are an error, and」
 // 「[Fable 5.2, Opus 5.5] not a session without one.」
 func (s *QNTXServer) collectedForDID(did string) (collectedFor, bool, error) {
@@ -160,7 +160,7 @@ const toldOver = "TOLD OVER "
 // 「[Fable 5.2, Opus 5.5] closing twice tells each session once.」
 var tellingOver sync.Mutex
 
-// 「[Opus 5.5] pullIsOver collects, for each session that was involved in a pull request,」
+// 「[Fable 5.2] pullIsOver collects, for each session that was involved in a pull request,」
 // 「[Fable 5.2, Opus 5.5] that it was merged or closed. It wakes nobody. closedAt is GitHub's time of」
 // 「[Fable 5.2, Opus 5.5] this closing, which names it: a session is told of one closing once, however」
 // 「[Fable 5.2, Opus 5.5] often GitHub delivers it, and one that was not told is told when GitHub」

@@ -172,6 +172,8 @@ func (s *QNTXServer) setupHTTPRoutes() {
 	s.answer("/api/agent/live", s.HandleNodeAgentLive)                                 // The Node Agent's turn as it prints it (SSE)
 	s.answer("/api/elements/{element}/live", s.HandleElementLive)                      // An element agent's turn as it prints it (SSE)
 	s.answer("/api/plugins/{name}/config", s.HandlePluginConfig)                       // Plugin configuration (GET/PUT)
+	s.answer(kubeNodesPath, s.kubeNodes)                                               // Every node, as Kubernetes's NodeList (GET)
+	s.answer(kubeNodePath, s.kubeNode)                                                 // One node by its name, as Kubernetes's Node (GET)
 	s.answer("/am/statusline", s.statusLine)                                           // What a status line draws (GET)
 	s.answer("/api/types/", s.HandleTypes)                                             // Get specific type (GET /api/types/{typename})
 	s.answer("/api/types", s.HandleTypes)                                              // List/create types (GET/POST)
