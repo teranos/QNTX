@@ -47,6 +47,29 @@ error itself — carries the stack of where it came from. That last part is why
 the error goes in as an error and not as a string.
 
 
+## 「[Opus 5.6] One node keeps errors」
+
+"that's like where errors end up. No matter what like node you address."
+
+"We don't want to send to Sentry directly if Q is down."
+
+「[Opus 5.6] The node whose `am.toml` has a `[sentry.projects]` keeps the errors of every node, and says」
+「[Opus 5.6] `errors` on its card. Every other node takes an error at `ix/sentry` the same, writes it to its」
+「[Opus 5.6] own `errors_kept`, and passes it on each minute to its primary, or to the peer whose card says it」
+「[Opus 5.6] keeps errors, with how often it was seen since and when. What is not taken waits there, for the」
+「[Opus 5.6] seven days a row stays. Such a node sends Sentry no error itself; its logs and spans go as before.」
+
+「[Opus 5.6] `/api/errors` and `/api/sentry/day` answer the same on any node. Deleting, +10, pausing and a」
+「[Opus 5.6] cap are done at the node that keeps errors: another node's word of who asks is not enough there.」
+
+"so it could be an id we later look up in QNTX Errors and sentry."
+
+「[Opus 5.6] `/api/errors/<id>` is the error a person was shown under that id, every id it was ever shown」
+「[Opus 5.6] under included. An id a node does not have is answered with the node that keeps errors.」
+
+「[Opus 5.6] A node whose own `dsn` is another node's `ix/sentry` sends its errors there under the name in」
+「[Opus 5.6] that DSN, and does not pass them on a second time.」
+
 ## Issues are capped, and kept in QNTX
 
 "WE DONT NEED TO SEND 3000 ERRORS"

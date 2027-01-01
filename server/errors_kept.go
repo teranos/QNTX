@@ -51,12 +51,17 @@ const errorDay = "2006-01-02"
 
 // 「[Opus 5.5] errorSeen is one different error since the last write.」
 type errorSeen struct {
-	made        errors.Error
+	made errors.Error
+	// 「[Opus 5.6] where is the line of code it is keyed by: it goes with the error to the node that keeps it.」
+	where       string
 	count       int
 	first, last time.Time
 	// "With rows of most frequently firing errors"
 	// 「[Opus 5.5] days is count by the UTC day each was seen on, so a write that spans midnight splits it truly.」
 	days map[string]int
+	// 「[Opus 5.6] ids is each id it was shown under, and when (errors_shown.go).」
+	ids       map[string]time.Time
+	idsMissed int
 	// 「[Claude] by is what the binary that sent it to ix/sentry last said of itself; zero for the node's own.」
 	by errors.Sender
 }
@@ -94,27 +99,46 @@ func (l *errorLedger) count(made errors.Error, where string) { l.countBy(made, w
 
 // 「[Claude] countBy counts an Error another binary sent, with what that binary says of itself.」
 func (l *errorLedger) countBy(made errors.Error, where string, by errors.Sender) {
+	l.countPassed(made, where, by, passedOn{Count: 1, Where: where})
+}
+
+// 「[Opus 5.6] countPassed counts an Error another node passed on, as often as it was seen there, on the day」
+// 「[Opus 5.6] it was last seen (errors_passed_on.go).」
+func (l *errorLedger) countPassed(made errors.Error, where string, by errors.Sender, passed passedOn) {
 	key := sameError(made, where)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	// 「[Opus 5.5] The time is taken under the lock, so a later one is never written before an earlier.」
-	now := l.now()
+	passed = passed.asOf(l.now())
 	seen, held := l.seen[key]
 	if !held {
 		if len(l.seen) >= errorsHeld || l.held[made.Source()] >= errorsHeldBySender {
 			l.missed++
 			return
 		}
-		seen = &errorSeen{first: now, days: map[string]int{}}
+		seen = &errorSeen{first: passed.First, where: where, days: map[string]int{}}
 		l.seen[key] = seen
 		l.held[made.Source()]++
 	}
-	seen.made, seen.last, seen.by = made, now, by
-	seen.count++
+	if passed.First.Before(seen.first) {
+		seen.first = passed.First
+	}
+	if !passed.Last.Before(seen.last) {
+		seen.made, seen.last, seen.by = made, passed.Last, by
+	}
+	seen.count += passed.Count
+	for id, at := range passed.IDs {
+		// 「[Opus 5.6] Never later than it was last seen: a time to come would keep the id for ever.」
+		if at.After(passed.Last) {
+			at = passed.Last
+		}
+		seen.shownAs(at, id)
+	}
+	seen.shownAs(passed.Last, made.ID())
 	if seen.days == nil {
 		seen.days = map[string]int{}
 	}
-	seen.days[now.UTC().Format(errorDay)]++
+	seen.days[passed.Last.UTC().Format(errorDay)] += passed.Count
 }
 
 // 「[Opus 5.5] take hands over what was seen, and how many were missed, since the last take.」
@@ -157,7 +181,17 @@ func (l *errorLedger) giveBack(taken map[string]*errorSeen) {
 			continue
 		}
 		since.count += back.count
-		since.first = back.first
+		for id, at := range back.ids {
+			since.shownAs(at, id)
+		}
+		since.idsMissed += back.idsMissed
+		// 「[Opus 5.6] What came since may be older, where a node passed it on.」
+		if back.first.Before(since.first) {
+			since.first = back.first
+		}
+		if back.last.After(since.last) {
+			since.made, since.last, since.by = back.made, back.last, back.by
+		}
 		for day, n := range back.days {
 			since.days[day] += n
 		}
@@ -183,6 +217,7 @@ func (s *QNTXServer) keepErrors() {
 				return
 			case <-ticker.C:
 				s.writeErrorsOnce(s.ctx)
+				s.passErrorsOn(s.ctx)
 			}
 		}
 	})
@@ -197,6 +232,7 @@ func (s *QNTXServer) flushErrors() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	s.writeErrorsOnce(ctx)
+	s.passErrorsOn(ctx)
 }
 
 // 「[Opus 5.5] writeErrorsOnce writes what was seen, and takes away what was last seen」
@@ -214,25 +250,45 @@ func (s *QNTXServer) writeErrorsOnce(ctx context.Context) {
 		s.logger.Named("errors").Warnw("The errors the node answered with were not written to errors_kept", "errors", len(taken), "error", err)
 		return
 	}
+	for _, seen := range taken {
+		if seen.idsMissed > 0 {
+			s.logger.Named("errors").Warnw("An error was shown under more ids than one write holds", "title", seen.made.Title(), "missed", seen.idsMissed, "held", errorIDsHeld)
+		}
+	}
 	// 「[Opus 5.5] What the node knows of Sentry refusing, kept where a write of it failed before.」
 	logger.KeepRefusal()
+	// 「[Opus 5.6] What a node passed on since is written already, and is offered with the rest.」
+	for key, seen := range s.errorsTakenIn {
+		if _, here := taken[key]; !here {
+			taken[key] = seen
+		}
+	}
+	s.errorsTakenIn = nil
 	// "so everything goes to QNTX, we make nice errors to send to Sentry"
-	if logger.SentryRunning() {
+	// 「[Opus 5.6] The node that keeps them does, and no other: one whose errors go on sends Sentry none.」
+	if logger.SentryRunning() && !s.passesErrorsOn() {
 		s.offerToSentry(ctx, taken, shownBy)
 	}
 	gone := s.errorsSeen.now().Add(-errorsKeptFor).UTC()
 	if _, err := s.nodeDB.ExecContext(ctx, `DELETE FROM errors_kept WHERE last_seen < ?`, gone.Format(keptTime)); err != nil {
 		s.logger.Named("errors").Warnw("Errors last seen before "+gone.Format(keptTime)+" were not taken away", "error", err)
 	}
+	s.forgetTakenIn(ctx, gone)
 	// 「[Opus 5.5] A day goes with its error, and a day older than errorsKeptFor goes on its own.」
 	if _, err := s.nodeDB.ExecContext(ctx,
 		`DELETE FROM errors_kept_days WHERE day < ? OR key NOT IN (SELECT key FROM errors_kept)`, gone.Format(errorDay)); err != nil {
 		s.logger.Named("errors").Warnw("Days of errors before "+gone.Format(errorDay)+" were not taken away", "error", err)
 	}
+	// 「[Opus 5.6] An id goes with its error, and one shown longer ago than errorsKeptFor goes on its own.」
+	if _, err := s.nodeDB.ExecContext(ctx,
+		`DELETE FROM errors_kept_ids WHERE at < ? OR key NOT IN (SELECT key FROM errors_kept)`, gone.Format(keptTime)); err != nil {
+		s.logger.Named("errors").Warnw("Ids of errors shown before "+gone.Format(keptTime)+" were not taken away", "error", err)
+	}
 }
 
 // 「[Opus 5.5] writeErrors adds what was seen to each row: its count, its last time, and」
-// 「[Opus 5.5] its latest Error. A row's first time is when it was first written.」
+// 「[Opus 5.5] its latest Error.」
+// 「[Opus 5.6] One passed on may be older than the row, so a row's times are its earliest and its latest.」
 func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) error {
 	if len(taken) == 0 {
 		return nil
@@ -242,16 +298,27 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 		return errors.Wrapf(err, "failed to begin writing %d errors to errors_kept", len(taken))
 	}
 	defer tx.Rollback()
+	if err := writeErrorsIn(ctx, tx, taken); err != nil {
+		return err
+	}
+	return errors.Wrapf(tx.Commit(), "failed to commit %d errors to errors_kept", len(taken))
+}
+
+// 「[Opus 5.6] writeErrorsIn is writeErrors in a write that holds something else too.」
+func writeErrorsIn(ctx context.Context, tx *sql.Tx, taken map[string]*errorSeen) error {
+	const later = `excluded.last_seen >= errors_kept.last_seen`
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO errors_kept (key, error, count, first_seen, last_seen, sender_environment, sender_release, sender_server_name)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO errors_kept (key, error, said_at, count, first_seen, last_seen, sender_environment, sender_release, sender_server_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET
-			error              = excluded.error,
+			error              = CASE WHEN `+later+` THEN excluded.error ELSE errors_kept.error END,
+			said_at            = excluded.said_at,
 			count              = errors_kept.count + excluded.count,
-			last_seen          = excluded.last_seen,
-			sender_environment = excluded.sender_environment,
-			sender_release     = excluded.sender_release,
-			sender_server_name = excluded.sender_server_name`)
+			first_seen         = MIN(errors_kept.first_seen, excluded.first_seen),
+			last_seen          = MAX(errors_kept.last_seen, excluded.last_seen),
+			sender_environment = CASE WHEN `+later+` THEN excluded.sender_environment ELSE errors_kept.sender_environment END,
+			sender_release     = CASE WHEN `+later+` THEN excluded.sender_release ELSE errors_kept.sender_release END,
+			sender_server_name = CASE WHEN `+later+` THEN excluded.sender_server_name ELSE errors_kept.sender_server_name END`)
 	if err != nil {
 		return errors.Wrap(err, "failed to prepare the errors_kept upsert")
 	}
@@ -268,10 +335,13 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 		if err != nil {
 			return errors.Wrapf(err, "error %s did not marshal", seen.made.ID())
 		}
-		if _, err := stmt.ExecContext(ctx, key, string(said), seen.count,
+		if _, err := stmt.ExecContext(ctx, key, string(said), seen.where, seen.count,
 			seen.first.UTC().Format(keptTime), seen.last.UTC().Format(keptTime),
 			seen.by.Environment, seen.by.Release, seen.by.ServerName); err != nil {
 			return errors.Wrapf(err, "failed to write error %s to errors_kept", seen.made.ID())
+		}
+		if err := writeIDsIn(ctx, tx, key, seen); err != nil {
+			return err
 		}
 		for day, n := range seen.days {
 			if _, err := daily.ExecContext(ctx, key, day, n); err != nil {
@@ -279,7 +349,7 @@ func writeErrors(ctx context.Context, db *sql.DB, taken map[string]*errorSeen) e
 			}
 		}
 	}
-	return errors.Wrapf(tx.Commit(), "failed to commit %d errors to errors_kept", len(taken))
+	return nil
 }
 
 // 「[Opus 5.5] errorKept is one row as it is read.」
@@ -294,16 +364,27 @@ type errorKept struct {
 	Error     json.RawMessage `json:"error"`
 	// 「[Fable 5.2] Project is the Sentry project an error of its source goes to; none where the node does not know it.」
 	Project string `json:"project,omitempty"`
+	// "No matter what like node you address."
+	// 「[Opus 5.6] Server is where it was last seen, as its sender says it; none for this node's own.」
+	Server string `json:"server,omitempty"`
 }
 
 // 「[Opus 5.5] HandleErrors answers /api/errors: GET reads the rows, the latest first;」
 // 「[Opus 5.5] DELETE empties the table. /api/errors/{key} DELETE takes one row away.」
+// 「[Opus 5.6] /api/errors/{id} GET is the error that was shown under id (errors_shown.go).」
 func (s *QNTXServer) HandleErrors(w http.ResponseWriter, r *http.Request) {
 	if s.nodeDB == nil {
 		writeError(w, http.StatusServiceUnavailable, governance.Say("this-node-keeps-no-errors-it-has"))
 		return
 	}
 	key := strings.Trim(strings.TrimPrefix(r.URL.Path, errorsPath), "/")
+	if r.Method == http.MethodGet && key != "" {
+		s.readShown(w, r, key)
+		return
+	}
+	if s.readWhereErrorsAreKept(w, r, errorsPath) {
+		return
+	}
 	switch {
 	case r.Method == http.MethodGet && key == "":
 		s.listErrors(w, r)
@@ -321,7 +402,7 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 	}
 	today := now().UTC().Format(errorDay)
 	rows, err := s.nodeDB.QueryContext(r.Context(), `
-		SELECT k.key, k.count, COALESCE(d.count, 0), k.first_seen, k.last_seen, k.error
+		SELECT k.key, k.count, COALESCE(d.count, 0), k.first_seen, k.last_seen, k.error, k.sender_server_name
 		FROM errors_kept k LEFT JOIN errors_kept_days d ON d.key = k.key AND d.day = ?
 		ORDER BY k.last_seen DESC LIMIT ?`, today, errorsListed)
 	if err != nil {
@@ -333,17 +414,14 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var row errorKept
 		var said string
-		if err := rows.Scan(&row.Key, &row.Count, &row.Today, &row.FirstSeen, &row.LastSeen, &said); err != nil {
+		if err := rows.Scan(&row.Key, &row.Count, &row.Today, &row.FirstSeen, &row.LastSeen, &said, &row.Server); err != nil {
 			writeWrappedError(w, s.logger, err, governance.Say("failed-to-read-a-row-of-errors"), http.StatusInternalServerError)
 			return
 		}
 		row.Error = json.RawMessage(said)
 		// "The Error has one definition for every language"
 		// 「[Opus 5.5] Its source as the Error says it, in either shape: error.proto's says it in its chain.」
-		var from errors.Error
-		if err := json.Unmarshal(row.Error, &from); err == nil {
-			row.Project = s.projectOf(from.Source())
-		}
+		row.Project = s.projectOfKept(row.Error)
 		kept = append(kept, row)
 	}
 	if err := rows.Err(); err != nil {
@@ -358,6 +436,16 @@ func (s *QNTXServer) listErrors(w http.ResponseWriter, r *http.Request) {
 	respond(w, s.logger, http.StatusOK, map[string]any{"errors": kept, "count": len(kept), "day": today, "sentry": ladder})
 }
 
+// 「[Opus 5.6] projectOfKept is the Sentry project a kept Error goes to, and none for one that does not read.」
+func (s *QNTXServer) projectOfKept(kept json.RawMessage) string {
+	var from errors.Error
+	if err := json.Unmarshal(kept, &from); err != nil {
+		s.logger.Named("errors").Warnw("A kept error does not read as an Error", "kept", string(kept), "error", err)
+		return ""
+	}
+	return s.projectOf(from.Source())
+}
+
 func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key string) {
 	// 「[Opus 5.5] Not while a write is taking or committing what was seen: it would put the row back.」
 	s.errorsWrite.Lock()
@@ -370,10 +458,10 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 			return 0, errors.Wrap(err, "failed to begin deleting from errors_kept")
 		}
 		defer tx.Rollback()
-		kept, days := `DELETE FROM errors_kept`, `DELETE FROM errors_kept_days`
+		kept, days, ids := `DELETE FROM errors_kept`, `DELETE FROM errors_kept_days`, `DELETE FROM errors_kept_ids`
 		var args []any
 		if key != "" {
-			kept, days, args = kept+` WHERE key = ?`, days+` WHERE key = ?`, []any{key}
+			kept, days, ids, args = kept+` WHERE key = ?`, days+` WHERE key = ?`, ids+` WHERE key = ?`, []any{key}
 		}
 		gone, err := tx.ExecContext(r.Context(), kept, args...)
 		if err != nil {
@@ -381,6 +469,9 @@ func (s *QNTXServer) deleteErrors(w http.ResponseWriter, r *http.Request, key st
 		}
 		if _, err := tx.ExecContext(r.Context(), days, args...); err != nil {
 			return 0, errors.Wrap(err, "failed to delete from errors_kept_days")
+		}
+		if _, err := tx.ExecContext(r.Context(), ids, args...); err != nil {
+			return 0, errors.Wrap(err, "failed to delete from errors_kept_ids")
 		}
 		n, err := gone.RowsAffected()
 		if err != nil {

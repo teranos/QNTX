@@ -78,6 +78,11 @@ type AgentConfig struct {
 	// 「[Fable 5.2] Ground is where mycelia puts ground on this machine: the path its pbt names. Each agent」
 	// 「[Fable 5.2] runs under the ground put there, and the node compiles none.」
 	Ground string `mapstructure:"ground"`
+	// "herdr-core is something that has been getting worked on and is something i want Mycelia to deploy on every machine as well"
+	//
+	// 「[Opus 5.6] HerdrCore is where mycelia puts herdr-core on this machine, as Ground is for ground: the node runs」
+	// 「[Opus 5.6] the one put there, and fetches none.」
+	HerdrCore string `mapstructure:"herdr_core"`
 	// "I can write what governs the agents myself, in my Obsidian, as pbt, and it reaches them without any agent in between."
 	//
 	// 「[Opus 5.6] Controls is the repository, as owner/repo, whose controls/*.pbt on its default branch govern every」
