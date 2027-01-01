@@ -126,7 +126,7 @@ func TestAnErrorWaitsWhileTheNodeThatKeepsThemIsAway(t *testing.T) {
 	status, took := http.StatusServiceUnavailable, ""
 	s := passingTo(t, func(body string) int {
 		if status == http.StatusOK {
-			took = body
+			took += body
 		}
 		return status
 	})
@@ -138,11 +138,13 @@ func TestAnErrorWaitsWhileTheNodeThatKeepsThemIsAway(t *testing.T) {
 	}
 	assert.True(t, s.errorsWait)
 
+	// 「[Opus 5.6] The one that was on its way goes as it was, and the one seen since after it.」
 	status = http.StatusOK
 	s.passErrorsOn(t.Context())
-	assert.Zero(t, errorsThatWait(t, s))
 	assert.False(t, s.errorsWait)
-	assert.Contains(t, took, `"count":2`)
+	s.passErrorsOn(t.Context())
+	assert.Zero(t, errorsThatWait(t, s))
+	assert.Equal(t, 2, strings.Count(took, `"passed_on":{"count":1,`), took)
 }
 
 // 「[Opus 5.6] Taken and not answered, an error goes again as the same event, also where it was seen since,」
