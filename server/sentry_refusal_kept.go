@@ -62,7 +62,8 @@ func (s *QNTXServer) keepSentryRefusal() {
 // 「[Opus 5.5] refusal: Sentry's answer to it says at once whether it refuses (internal/logger/sentry_refused.go),」
 // 「[Opus 5.5] and that is kept. A real error, counted against the month as the ladder counts what it sends.」
 func (s *QNTXServer) askSentry(ctx context.Context, send func(errors.Error, errors.Sender) bool) {
-	if s.nodeDB == nil {
+	// 「[Opus 5.6] A node whose errors another keeps sends Sentry none, this one included.」
+	if s.nodeDB == nil || s.passesErrorsOn() {
 		return
 	}
 	rows, err := s.nodeDB.QueryContext(ctx,

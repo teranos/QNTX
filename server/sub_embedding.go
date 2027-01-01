@@ -34,6 +34,8 @@ func (embeddingSubsystem) Init(s *QNTXServer) error {
 		Invalidator: s.embeddingClusterInvalidator,
 		In:          s.embeddingsFor,
 	}
+	// 「[Opus 5.6] Before errors are kept: whether they stay here is read from it (errors_passed_on.go).」
+	s.sentryConfig = s.deps.cfg.Sentry
 	s.setupCheckpointSchedule()
 	s.setupWeeklyReport(s.deps.cfg)
 	s.setupReading(s.deps.cfg)
