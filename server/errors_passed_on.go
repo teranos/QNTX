@@ -1,6 +1,6 @@
 package server
 
-// "errors end up, no matter what node you address"
+// "that's like where errors end up. No matter what like node you address."
 // "We don't want to send to Sentry directly if Q is down."
 //
 // 「[Opus 5.6] Errors are kept by one node, whose am.toml says which Sentry project each source's go to」

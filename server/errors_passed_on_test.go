@@ -16,7 +16,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// "errors end up, no matter what node you address"
+// "that's like where errors end up. No matter what like node you address."
 
 // 「[Opus 5.6] sendsAnError posts one event to ix/sentry of the node at origin, as the sender laye.」
 func sendsAnError(t *testing.T, origin, event string) int {

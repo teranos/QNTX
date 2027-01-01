@@ -49,7 +49,7 @@ the error goes in as an error and not as a string.
 
 ## 「[Opus 5.6] One node keeps errors」
 
-"errors end up, no matter what node you address"
+"that's like where errors end up. No matter what like node you address."
 
 "We don't want to send to Sentry directly if Q is down."
 

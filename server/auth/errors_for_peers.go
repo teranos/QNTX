@@ -9,7 +9,7 @@ import (
 	errors "github.com/teranos/sacred-error"
 )
 
-// "errors end up, no matter what node you address"
+// "that's like where errors end up. No matter what like node you address."
 //
 // 「[Opus 5.6] The errors of every node are kept by one. A peer asked for them asks its primary, signing as」
 // 「[Opus 5.6] its did:key, as it does for GitHub (github_for_peers.go), and shows what it is told to whom it」

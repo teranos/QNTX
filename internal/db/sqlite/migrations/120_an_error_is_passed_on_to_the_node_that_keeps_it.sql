@@ -1,4 +1,4 @@
--- "errors end up, no matter what node you address"
+-- "that's like where errors end up. No matter what like node you address."
 --
 -- 「[Opus 5.6] How many of count this node passed on to the node that keeps errors. What is over waits,」
 -- 「[Opus 5.6] and goes with the next pass. Every error kept before was sent by the way there was then.」
