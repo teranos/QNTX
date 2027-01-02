@@ -153,6 +153,11 @@ name = "the-node"
 # organization = "<org slug>"
 # project      = "<project slug or id>"
 
+# 「[Opus 5.6] The plan the organization is on, as the table at https://sentry.io/pricing names it. How many errors and」
+# 「[Opus 5.6] spans it holds in a month is read there, and is nowhere in QNTX.」
+# 「[Opus 5.6] Default: "Developer", the free one」
+# 「[Opus 5.6] plan         = "Developer"」
+
 # "QNTX can distribute error sentry projects because everything gets sent there anyways"
 # 「[Opus 5.5] The project of each source's errors. A source not here goes to dsn.」
 # 「[Opus 5.6] The node that has this keeps the errors of every node. One that has a [nodes] primary and not」

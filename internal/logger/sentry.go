@@ -3,6 +3,7 @@ package logger
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"sync"
@@ -92,8 +93,8 @@ func AddSentryOutput(opt SentryOptions) error {
 	// 「[Opus 5.5] lines on it and raises no issue of its own.」
 	if err := errors.Report(errors.Reporting{
 		// 「[Opus 5.5] What is sent is the node's to decide, against the month (server/errors_sentry.go);」
-		// 「[Opus 5.5] a day of the month's whole budget is the most sacred-error lets through.」
-		PerDay:      SentryPerMonth,
+		// 「[Opus 5.6] sacred-error holds back none of it.」
+		PerDay:      math.MaxInt,
 		DSN:         opt.DSN,
 		Logs:        true,
 		Environment: opt.Environment,

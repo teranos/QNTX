@@ -78,8 +78,8 @@ const (
 )
 
 // 「[Opus 5.6] SentryQuota is what every project took of a quota in its period, and in the last 24 hours. Refused is that」
-// 「[Opus 5.6] Sentry takes no more now, as Sentry says it. What was taken being past what the node holds it to is not that:」
-// 「[Opus 5.6] on 2 January 2027 Sentry had taken 2962 errors of 2000, and was taking them still.」
+// 「[Opus 5.6] Sentry takes no more now, as Sentry says it. What was taken being past what the plan holds is not that: Sentry」
+// 「[Opus 5.6] goes on taking past it before it first refuses (server/sentry_plan.go).」
 type SentryQuota struct {
 	Took    int  `json:"took"`
 	Of      int  `json:"of"`

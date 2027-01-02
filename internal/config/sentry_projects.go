@@ -15,6 +15,17 @@ import (
 // 「[Opus 5.5] SentryPerDayDefault is the cap a day of a project am.toml names and [sentry.per_day] does not.」
 const SentryPerDayDefault = 100
 
+// 「[Opus 5.6] SentryPlanFree is the plan an organization at Sentry is on that pays for none.」
+const SentryPlanFree = "Developer"
+
+// 「[Opus 5.6] PlanNamed is the plan am.toml says, and the free one where it says none.」
+func (c SentryConfig) PlanNamed() string {
+	if c.Plan == "" {
+		return SentryPlanFree
+	}
+	return c.Plan
+}
+
 // 「[Opus 5.5] SentryProject is one project am.toml sends errors to: Name as am.toml says it, ID the project the」
 // 「[Opus 5.5] DSN ends in, which is what Sentry is asked by, and PerDay its cap a day.」
 type SentryProject struct {

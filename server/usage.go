@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/plugin/grpc/services"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
@@ -146,16 +145,9 @@ func (u usageSentry) Capped() []string                          { return u.s.sen
 func (u usageSentry) Period(now time.Time) (from, to time.Time) { return sentryPeriod(now) }
 func (u usageSentry) RaisedBy() int                             { return sentryRaisedBy }
 
-// 「[Opus 5.6] sentrySpansPerMonth is the most spans Sentry takes in one period on this plan: https://sentry.io/pricing, read on」
-// 「[Opus 5.6] 28 December 2026.」
-const sentrySpansPerMonth = 5_000_000
-
+// 「[Opus 5.6] All holds what was taken also where what the plan holds was not read: the error says why it was not.」
 func (u usageSentry) All(ctx context.Context, of string, now time.Time) (usage.SentryQuota, error) {
-	most := map[string]int{usage.SentryErrors: logger.SentryPerMonth, usage.SentrySpans: sentrySpansPerMonth}
-	quota := usage.SentryQuota{Of: most[of]}
-	if quota.Of == 0 {
-		return quota, errors.Newf("the node knows no quota of %q at Sentry", of)
-	}
+	quota := usage.SentryQuota{}
 	every := sentryAsked{dataset: of, project: everySentryProject}
 	var err error
 	if quota.Took, err = u.s.sentryPeriodTook(ctx, every, now); err != nil {
@@ -169,7 +161,8 @@ func (u usageSentry) All(ctx context.Context, of string, now time.Time) (usage.S
 		quota.PerDay += one
 	}
 	quota.Refused = last.refused
-	return quota, nil
+	quota.Of, err = u.s.sentryMost(ctx, of, now)
+	return quota, err
 }
 
 func (u usageSentry) Day(ctx context.Context, project string, now time.Time) (usage.SentryDay, error) {
