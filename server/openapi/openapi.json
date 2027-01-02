@@ -801,6 +801,18 @@
       ],
       "x-qntx-prefix": true
     },
+    "/api/v1/nodes": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
+    "/api/v1/nodes/{name}": {
+      "x-qntx-reach": [
+        "ROOT",
+        "SUPER"
+      ]
+    },
     "/api/vectors/{index}": {
       "x-qntx-reach": [
         "ROOT"
