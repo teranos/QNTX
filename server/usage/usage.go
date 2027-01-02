@@ -19,7 +19,6 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/governance"
-	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -529,7 +528,7 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 	_, until := s.node.Sentry.Period(now)
 	var (
 		waits sync.WaitGroup
-		took  int
+		quota SentryQuota
 		why   string
 	)
 	each := func(name string, do func()) {
@@ -541,7 +540,7 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 	}
 	each("what Sentry took this period, for the Usage element", func() {
 		var err error
-		if took, err = s.node.Sentry.Took(ctx, now); err != nil {
+		if quota, err = s.node.Sentry.All(ctx, SentryErrors, now); err != nil {
 			why = err.Error()
 		}
 	})
@@ -566,7 +565,7 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	waits.Wait()
-	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "took": took, "of": logger.SentryPerMonth,
+	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "took": quota.Took, "of": quota.Of,
 		"until": until.Format(time.RFC3339), "raised_by": s.node.Sentry.RaisedBy(), "why": why, "projects": projects})
 }
 

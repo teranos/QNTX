@@ -60,9 +60,8 @@ type Node struct {
 type Sentry interface {
 	// 「[Opus 5.6] Capped is each project with a cap a day.」
 	Capped() []string
-	// 「[Opus 5.6] Period is the quota's period now is in, and Took what was taken in it.」
+	// 「[Opus 5.6] Period is the quota's period now is in.」
 	Period(now time.Time) (from, to time.Time)
-	Took(ctx context.Context, now time.Time) (int, error)
 	Day(ctx context.Context, project string, now time.Time) (SentryDay, error)
 	Hours(ctx context.Context, project string, now time.Time) ([usageHoursDrawn]int, error)
 	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans.」

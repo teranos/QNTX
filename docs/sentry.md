@@ -94,6 +94,10 @@ raised or withheld, and the ledger is written to the operational db's
 occurrences, how many were raised to Sentry, when it was first and last seen,
 and the last error it carried. What Sentry did not get is in that table.
 
+「[Opus 5.6] How many errors and spans Sentry takes in a month is read from the table on its pricing page, at the plan」
+「[Opus 5.6] `[sentry] plan` names (`server/sentry_plan.go`), once a day. Until the page was read once, nothing is held」
+「[Opus 5.6] back for the month; each project's cap a day stands.」
+
 ## Writing a line worth having
 
 The instrumentation ships what you already write. What arrives is only as good

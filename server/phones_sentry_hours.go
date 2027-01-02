@@ -16,10 +16,10 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
@@ -224,8 +224,12 @@ func (s *QNTXServer) sentryPeriodAskedAt(now time.Time) time.Time {
 
 // 「[Fable 5.2] runsOutBeforeWhole is whether Sentry takes no more before its quota is whole again: it is out, or at」
 // 「[Fable 5.2] the rate it is taking now it will be. took and perHour are Sentry's own, as for runsOutSaid.」
-func runsOutBeforeWhole(took int, perHour float64, now time.Time) bool {
-	left := logger.SentryPerMonth - took
+// 「[Opus 5.6] most is what the quota holds; where that is not known, 0, neither is this.」
+func runsOutBeforeWhole(took, most int, perHour float64, now time.Time) bool {
+	if most == 0 {
+		return false
+	}
+	left := most - took
 	if left <= 0 {
 		return true
 	}
@@ -239,12 +243,15 @@ func runsOutBeforeWhole(took int, perHour float64, now time.Time) bool {
 // 「[Fable 5.2] runsOutSaid is when Sentry takes no more, at the rate it is taking now: the day and how many days」
 // 「[Fable 5.2] from now, or hours inside two days. took is what Sentry accepted this period and perHour every」
 // 「[Fable 5.2] project's rate now together, both Sentry's own. Empty where nothing is being taken.」
-func runsOutSaid(took int, perHour float64, now time.Time) string {
+// 「[Opus 5.6] Empty too where what the quota holds, most, is not known.」
+func runsOutSaid(took, most int, perHour float64, now time.Time) string {
 	now = now.UTC()
 	_, whole := sentryPeriod(now)
 	again := fmt.Sprintf("%d %s", whole.Day(), whole.Month().String()[:3])
-	left := logger.SentryPerMonth - took
+	left := most - took
 	switch {
+	case most == 0:
+		return ""
 	case left <= 0:
 		return "Sentry is out until " + again
 	case perHour <= 0:
@@ -268,13 +275,17 @@ func runsOutSaid(took int, perHour float64, now time.Time) string {
 // 「[Fable 5.2] usageSaid is slot 1 of the expanded island (ios-common, head and side): left of the camera what」
 // 「[Fable 5.2] Sentry took of the quota period, 12 characters a line at most; right of it what Sentry took of」
 // 「[Opus 5.5] the whole organization in the last 24 hours, and how long until the quota at that, 18 at most.」
-func usageSaid(took, perDay int, now time.Time) (head, side []string) {
+// 「[Opus 5.6] Where what the quota holds, most, is not known, it says what was taken and when it is whole again.」
+func usageSaid(took, most, perDay int, now time.Time) (head, side []string) {
 	now = now.UTC()
 	_, whole := sentryPeriod(now)
 	again := fmt.Sprintf("%d %s", whole.Day(), whole.Month().String()[:3])
-	head = []string{"Sentry Usage", fmt.Sprintf("%d/%d", took, logger.SentryPerMonth)}
+	head = []string{"Sentry Usage", fmt.Sprintf("%d/%d", took, most)}
 	said := fmt.Sprintf("%d per day", perDay)
-	left := logger.SentryPerMonth - took
+	if most == 0 {
+		return []string{"Sentry Usage", strconv.Itoa(took)}, []string{said, "until " + again}
+	}
+	left := most - took
 	switch {
 	case left <= 0:
 		return head, []string{said, "out until " + again}

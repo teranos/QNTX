@@ -147,6 +147,8 @@ type QNTXServer struct {
 	sentryHoursRead  map[sentryAsked]hoursRead
 	sentryPeriodRead map[sentryAsked]periodRead
 	sentryCall       sentryTool
+	// 「[Opus 5.6] What the node's plan at Sentry holds, as Sentry last said it (sentry_plan.go).」
+	sentryPlan sentryPlanRead
 	// 「[Opus 5.5] What stands of Sentry, as the island is told it (phones_sentry.go); nil is sentryStandingNow.」
 	sentryStands func(context.Context, time.Time) (sentryStanding, bool)
 	// 「[Opus 5.6] What is billed and used (server/usage), made on first use (usage.go).」
