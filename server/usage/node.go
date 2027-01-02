@@ -64,7 +64,8 @@ type Sentry interface {
 	Period(now time.Time) (from, to time.Time)
 	Day(ctx context.Context, project string, now time.Time) (SentryDay, error)
 	Hours(ctx context.Context, project string, now time.Time) ([usageHoursDrawn]int, error)
-	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans.」
+	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans: the one answer of it, which the」
+	// 「[Opus 5.6] element and the widget both read.」
 	All(ctx context.Context, of string, now time.Time) (SentryQuota, error)
 	// 「[Opus 5.6] RaisedBy is what one press raises a project's day by.」
 	RaisedBy() int
@@ -77,10 +78,13 @@ const (
 )
 
 // 「[Opus 5.6] SentryQuota is what every project took of a quota in its period, and in the last 24 hours. Refused is that」
-// 「[Opus 5.6] Sentry takes no more now, whatever it counted.」
+// 「[Opus 5.6] Sentry takes no more now, as Sentry says it. What was taken being past what the plan holds is not that: Sentry」
+// 「[Opus 5.6] goes on taking past it before it first refuses (server/sentry_plan.go).」
 type SentryQuota struct {
-	Took, Of, PerDay int
-	Refused          bool
+	Took    int  `json:"took"`
+	Of      int  `json:"of"`
+	PerDay  int  `json:"per_day"`
+	Refused bool `json:"refused"`
 }
 
 // 「[Opus 5.6] SentryDay is one project's day.」
