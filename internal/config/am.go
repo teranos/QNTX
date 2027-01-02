@@ -355,6 +355,10 @@ type SentryConfig struct {
 	Organization string `mapstructure:"organization"` // The organization's slug
 	Project      string `mapstructure:"project"`      // The project's slug or id
 
+	// 「[Opus 5.6] Plan is the plan the organization is on, as the table at https://sentry.io/pricing names it: how many」
+	// 「[Opus 5.6] errors and spans it holds is read there (server/sentry_plan.go). Empty is SentryPlanFree.」
+	Plan string `mapstructure:"plan"`
+
 	// "QNTX can distribute error sentry projects because everything gets sent there anyways"
 	// 「[Opus 5.5] Projects is the DSN of each source's own project; a source not in it goes to dsn (sentry_projects.go).」
 	Projects map[string]string `mapstructure:"projects"`

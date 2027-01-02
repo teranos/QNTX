@@ -63,9 +63,15 @@ func keptSentryConfig() appcfg.SentryConfig {
 	}
 }
 
+// 「[Opus 5.6] keptSentryPlan is a pricing page on which the plan holds 2,000 errors: what the tests here count against is」
+// 「[Opus 5.6] what the page says, and nothing in the node says 2000.」
+func keptSentryPlan(context.Context) (string, error) {
+	return "| Telemetry | Developer |\n|---|---|\n| Errors | 2,000 |\n| Spans | 5M |\n", nil
+}
+
 func keptServer(t *testing.T, now func() time.Time) *QNTXServer {
 	return &QNTXServer{nodeDB: qntxtest.CreateTestDB(t), errorsSeen: newErrorLedger(now), logger: zap.NewNop().Sugar(),
-		sentryConfig: keptSentryConfig()}
+		sentryConfig: keptSentryConfig(), sentryPlan: sentryPlanRead{page: keptSentryPlan}}
 }
 
 // 「[Opus 5.5] A row adds up across writes, and keeps the latest Error of it.」

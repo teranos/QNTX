@@ -96,11 +96,11 @@ func shadeStanding(ladder sentryLadder, took, perDay int, sending []projectSendi
 	// 「[Fable 5.2] count says the quota ends before it is whole again (phones_sentry_hours.go, runsOutBeforeWhole):」
 	// 「[Fable 5.2] a warning, and a panic once it is out. Only where it lasts does nothing stand.」
 	if !holds {
-		if notRead != nil || !runsOutBeforeWhole(took, perHourNow, now) {
+		if notRead != nil || !runsOutBeforeWhole(took, ladder.PerMonth, perHourNow, now) {
 			return sentryStanding{}, false
 		}
 		severity = errors.Warn
-		if took >= logger.SentryPerMonth {
+		if took >= ladder.PerMonth {
 			severity = errors.Panic
 		}
 	}
@@ -117,12 +117,12 @@ func shadeStanding(ladder sentryLadder, took, perDay int, sending []projectSendi
 	// "Nowhere do I see how many days we have until we run out"
 	// 「[Fable 5.2] The first row is when Sentry runs out at the rate it takes now, from what Sentry itself says it」
 	// 「[Fable 5.2] took this quota period (phones_sentry_hours.go, runsOutSaid).」
-	if out := runsOutSaid(took, perHour, now); out != "" && notRead == nil {
+	if out := runsOutSaid(took, ladder.PerMonth, perHour, now); out != "" && notRead == nil {
 		rows, said = append([]string{out}, rows...), append([]string{out}, said...)
 	}
 	var head, side []string
 	if notRead == nil {
-		head, side = usageSaid(took, perDay, now)
+		head, side = usageSaid(took, ladder.PerMonth, perDay, now)
 	}
 	whose := func(source string) bool { return projectOf != nil && sends[projectOf(source)] }
 	says := strings.Join(said, ", ")

@@ -19,7 +19,6 @@ import (
 	"github.com/teranos/QNTX/ats"
 	"github.com/teranos/QNTX/ats/types"
 	"github.com/teranos/QNTX/internal/governance"
-	"github.com/teranos/QNTX/internal/logger"
 	"github.com/teranos/QNTX/internal/sacred"
 	errors "github.com/teranos/sacred-error"
 )
@@ -519,6 +518,15 @@ type usageProject struct {
 	Why   string               `json:"why,omitempty"`
 }
 
+// 「[Opus 5.6] usageQuota is one quota at Sentry as it is answered: whose it is, and why it was not read.」
+type usageQuota struct {
+	Name string `json:"name"`
+	SentryQuota
+	Until string `json:"until"`
+	Why   string `json:"why,omitempty"`
+}
+
+// 「[Opus 5.6] quotas is every quota at Sentry. took, of and why beside it are its errors, for an element that reads no quotas.」
 // 「[Fable 5.2] HandleSentry is what Sentry took: of the quota since the 11th, and each project with a cap, its」
 // 「[Fable 5.2] day and its last hours. GET. Each is asked at once, as Sentry answers one in a second or more.」
 func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
@@ -526,12 +534,9 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now, ctx := time.Now(), r.Context()
-	_, until := s.node.Sentry.Period(now)
-	var (
-		waits sync.WaitGroup
-		took  int
-		why   string
-	)
+	_, whole := s.node.Sentry.Period(now)
+	until := whole.Format(time.RFC3339)
+	var waits sync.WaitGroup
 	each := func(name string, do func()) {
 		waits.Add(1)
 		sacred.Go(name, func() {
@@ -539,12 +544,17 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 			do()
 		})
 	}
-	each("what Sentry took this period, for the Usage element", func() {
-		var err error
-		if took, err = s.node.Sentry.Took(ctx, now); err != nil {
-			why = err.Error()
-		}
-	})
+	quotas := []usageQuota{{Name: SentryErrors, Until: until}, {Name: SentrySpans, Until: until}}
+	for i := range quotas {
+		one := &quotas[i]
+		each("a quota at Sentry, for the Usage element", func() {
+			var err error
+			if one.SentryQuota, err = s.node.Sentry.All(ctx, one.Name, now); err != nil {
+				s.logger.Named("usage").Errorw("A quota at Sentry was not read for the Usage element", "of", one.Name, "error", err)
+				one.Why = err.Error()
+			}
+		})
+	}
 	projects := []usageProject{}
 	for _, project := range s.node.Sentry.Capped() {
 		projects = append(projects, usageProject{SentryDay: SentryDay{Project: project}})
@@ -566,8 +576,9 @@ func (s *Usage) HandleSentry(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	waits.Wait()
-	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "took": took, "of": logger.SentryPerMonth,
-		"until": until.Format(time.RFC3339), "raised_by": s.node.Sentry.RaisedBy(), "why": why, "projects": projects})
+	s.answer(w, map[string]any{"now": now.UTC().Format(time.RFC3339), "quotas": quotas,
+		"took": quotas[0].Took, "of": quotas[0].Of, "until": until, "why": quotas[0].Why,
+		"raised_by": s.node.Sentry.RaisedBy(), "projects": projects})
 }
 
 // 「[Fable 5.2] usageRefused answers a press that says nothing that can be done.」
