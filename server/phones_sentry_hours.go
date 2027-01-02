@@ -96,7 +96,7 @@ func (s *QNTXServer) sentryCounted(ctx context.Context, of sentryAsked, every st
 type hoursRead struct {
 	at    time.Time
 	hours [sentryHoursDrawn]int
-	// 「[Opus 5.6] refused is that Sentry refused some of it in this hour or the one before, its quota used up.」
+	// 「[Opus 5.6] refused is that Sentry last refused some of it, its quota used up, and took none in an hour since.」
 	refused bool
 }
 
@@ -122,14 +122,17 @@ func (s *QNTXServer) sentryHoursOf(ctx context.Context, of sentryAsked, now time
 		return read, err
 	}
 	read = hoursRead{at: now}
+	var latest time.Time
 	for _, bucket := range accepted {
+		if start := time.UnixMilli(bucket.Start); bucket.Count > 0 && start.After(latest) {
+			latest = start
+		}
 		hour := int(time.UnixMilli(bucket.Start).Sub(first) / time.Hour)
 		if hour >= 0 && hour < sentryHoursDrawn {
 			read.hours[hour] += bucket.Count
 		}
 	}
 	// 「[Opus 5.6] What was refused before the quota was whole again says nothing of the one that stands.」
-	latest := now.Truncate(time.Hour).Add(-time.Hour)
 	if from, _ := sentryPeriod(now); from.After(latest) {
 		latest = from
 	}

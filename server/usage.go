@@ -146,10 +146,6 @@ func (u usageSentry) Capped() []string                          { return u.s.sen
 func (u usageSentry) Period(now time.Time) (from, to time.Time) { return sentryPeriod(now) }
 func (u usageSentry) RaisedBy() int                             { return sentryRaisedBy }
 
-func (u usageSentry) Took(ctx context.Context, now time.Time) (int, error) {
-	return u.s.sentryTookThisPeriod(ctx, now)
-}
-
 // 「[Opus 5.6] sentrySpansPerMonth is the most spans Sentry takes in one period on this plan: https://sentry.io/pricing, read on」
 // 「[Opus 5.6] 28 December 2026.」
 const sentrySpansPerMonth = 5_000_000

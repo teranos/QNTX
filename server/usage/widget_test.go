@@ -67,6 +67,10 @@ func TestAQuotaAtSentrySaysWhenItRunsOutAndWhenItIsBack(t *testing.T) {
 			WidgetRow{Used: "100", Of: "2000", Says: "until 11 Jan", Share: 0.05, Heading: 0.05}},
 		"Sentry refuses, whatever it counted": {SentryQuota{Took: 3_999_999, Of: 4_000_000, Refused: true},
 			WidgetRow{Used: "3.9M", Of: "4M", Says: "out, back 11 Jan", Share: 1, Heading: 1}},
+		"past what it is held to, and Sentry takes them still": {SentryQuota{Took: 2962, Of: 2000, PerDay: 100},
+			WidgetRow{Used: "2962", Of: "2000", Says: "4312 by 11 Jan", Share: 1, Heading: 1}},
+		"past it, and nothing is taken": {SentryQuota{Took: 2962, Of: 2000},
+			WidgetRow{Used: "2962", Of: "2000", Says: "until 11 Jan", Share: 1, Heading: 1}},
 	} {
 		t.Run(says, func(t *testing.T) {
 			s := onANode(t, func(node *Node) { node.Sentry = quotas{each: map[string]SentryQuota{SentrySpans: quota.SentryQuota}} })
@@ -255,4 +259,34 @@ func TestACountIsCutAndNotRounded(t *testing.T) {
 	for n, says := range map[int]string{0: "0", 1613: "1613", 9999: "9999", 10_000: "10k", 45_678: "45.6k", 999_999: "999.9k", 4_999_999: "4.9M", 5_000_000: "5M"} {
 		assert.Equal(t, says, widgetCount(n))
 	}
+}
+
+func (q quotas) Capped() []string { return nil }
+func (q quotas) RaisedBy() int    { return 10 }
+
+// 「[Opus 5.6] The element is answered each quota as the widget reads it, its spans too, and one not read says why alone. What」
+// 「[Opus 5.6] it reads today, took, of, until and why, is of its errors, as before.」
+func TestTheElementIsAnsweredTheQuotasTheWidgetReads(t *testing.T) {
+	answered := func(each map[string]SentryQuota) map[string]any {
+		s := onANode(t, func(node *Node) { node.Sentry = quotas{each: each} })
+		w := httptest.NewRecorder()
+		s.HandleSentry(w, httptest.NewRequest(http.MethodGet, SentryPath, nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		said := map[string]any{}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &said))
+		return said
+	}
+	whole := "2027-01-11T00:00:00Z"
+	failures := SentryQuota{Took: 2962, Of: 2000, PerDay: 1269}
+
+	said := answered(map[string]SentryQuota{SentryErrors: failures, SentrySpans: {Took: 5_000_294, Of: 5_000_000, PerDay: 132_526, Refused: true}})
+	assert.Equal(t, []any{
+		map[string]any{"name": "errors", "took": 2962.0, "of": 2000.0, "per_day": 1269.0, "refused": false, "until": whole},
+		map[string]any{"name": "spans", "took": 5_000_294.0, "of": 5_000_000.0, "per_day": 132_526.0, "refused": true, "until": whole},
+	}, said["quotas"])
+	assert.Equal(t, []any{2962.0, 2000.0, whole, ""}, []any{said["took"], said["of"], said["until"], said["why"]})
+
+	said = answered(map[string]SentryQuota{SentryErrors: failures})
+	assert.Equal(t, "Sentry was not asked of its spans", said["quotas"].([]any)[1].(map[string]any)["why"])
+	assert.Empty(t, said["why"], "the errors were read")
 }

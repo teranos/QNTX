@@ -60,12 +60,12 @@ type Node struct {
 type Sentry interface {
 	// 「[Opus 5.6] Capped is each project with a cap a day.」
 	Capped() []string
-	// 「[Opus 5.6] Period is the quota's period now is in, and Took what was taken in it.」
+	// 「[Opus 5.6] Period is the quota's period now is in.」
 	Period(now time.Time) (from, to time.Time)
-	Took(ctx context.Context, now time.Time) (int, error)
 	Day(ctx context.Context, project string, now time.Time) (SentryDay, error)
 	Hours(ctx context.Context, project string, now time.Time) ([usageHoursDrawn]int, error)
-	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans.」
+	// 「[Opus 5.6] All is one of the quotas of the organization, its errors or its spans: the one answer of it, which the」
+	// 「[Opus 5.6] element and the widget both read.」
 	All(ctx context.Context, of string, now time.Time) (SentryQuota, error)
 	// 「[Opus 5.6] RaisedBy is what one press raises a project's day by.」
 	RaisedBy() int
@@ -78,10 +78,13 @@ const (
 )
 
 // 「[Opus 5.6] SentryQuota is what every project took of a quota in its period, and in the last 24 hours. Refused is that」
-// 「[Opus 5.6] Sentry takes no more now, whatever it counted.」
+// 「[Opus 5.6] Sentry takes no more now, as Sentry says it. What was taken being past what the node holds it to is not that:」
+// 「[Opus 5.6] on 2 January 2027 Sentry had taken 2962 errors of 2000, and was taking them still.」
 type SentryQuota struct {
-	Took, Of, PerDay int
-	Refused          bool
+	Took    int  `json:"took"`
+	Of      int  `json:"of"`
+	PerDay  int  `json:"per_day"`
+	Refused bool `json:"refused"`
 }
 
 // 「[Opus 5.6] SentryDay is one project's day.」

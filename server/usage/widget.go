@@ -130,9 +130,9 @@ func (s *Usage) widgetSentry(ctx context.Context, name, of string, r widgetReads
 	row.Heading = widgetShare(r.heads(took, perDay, whole), most)
 	back := "back " + r.date(whole)
 	switch {
-	case quota.Refused || quota.Took >= quota.Of:
+	case quota.Refused:
 		row.Share, row.Heading, row.Says = 1, 1, "out, "+back
-	case r.heads(took, perDay, whole) >= most:
+	case took < most && r.heads(took, perDay, whole) >= most:
 		row.Says = "runs out " + r.date(r.runsOut(took, most, perDay)) + ", " + back
 	case quota.PerDay > 0:
 		row.Says = widgetCount(int(r.heads(took, perDay, whole))) + " by " + r.date(whole)

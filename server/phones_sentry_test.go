@@ -640,6 +640,7 @@ func TestTheSpansAreCountedBesideTheErrors(t *testing.T) {
 	now := time.Date(2026, 12, 28, 12, 10, 0, 0, time.UTC)
 	s := keptServer(t, func() time.Time { return now })
 	refusedAt, reason, asked := time.Date(2026, 12, 27, 20, 0, 0, 0, time.UTC), "span_usage_exceeded", []string{}
+	takenAt := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
 	s.sentryCall = func(_ context.Context, _ string, arguments map[string]any) (json.RawMessage, error) {
 		dataset, _ := arguments["dataset"].(string)
 		every, _ := arguments["interval"].(string)
@@ -648,7 +649,7 @@ func TestTheSpansAreCountedBesideTheErrors(t *testing.T) {
 		assert.False(t, named, "no project is named")
 		at, count := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), map[string]int{"errors": 1200, "spans": 3_300_000}[dataset]
 		if every == "1h" {
-			at, count = time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC), map[string]int{"errors": 40, "spans": 140_000}[dataset]
+			at, count = takenAt, map[string]int{"errors": 40, "spans": 140_000}[dataset]
 		}
 		return json.Marshal(map[string]any{
 			"acceptedEvents": []any{map[string]any{"outcome": "accepted", "start": at.UnixMilli(), "count": count}},
@@ -668,6 +669,11 @@ func TestTheSpansAreCountedBesideTheErrors(t *testing.T) {
 	now = now.Add(time.Hour)
 	refusedAt = now.Add(-time.Hour).Truncate(time.Hour)
 	assert.True(t, read(usage.SentrySpans).Refused, "it refuses them now")
+	now = now.Add(5 * time.Hour)
+	assert.True(t, read(usage.SentrySpans).Refused, "nothing was sent since, and it takes no more for that")
+	takenAt = refusedAt.Add(time.Hour)
+	now = now.Add(time.Hour)
+	assert.False(t, read(usage.SentrySpans).Refused, "it took some in an hour since")
 	now, reason = now.Add(time.Hour), "key_quota"
 	refusedAt = now.Truncate(time.Hour)
 	assert.False(t, read(usage.SentrySpans).Refused, "a limit of a key is not the quota")
