@@ -14,12 +14,12 @@ import (
 // "Sentry takes at most 2K errors per month"
 // 「[Opus 5.5] The lowest shade whose pace fits the month is the shade; past the month, nothing.」
 func TestTheShadeIsTheLowestWhosePaceFitsTheMonth(t *testing.T) {
-	assert.Equal(t, priorityPlugin, shadeOf(0, [4]int{100, 60, 30, 5}, 20).Shade, "everything fits")
-	assert.Equal(t, priorityAgents, shadeOf(0, [4]int{150, 80, 40, 5}, 20).Shade, "plugins held back first")
-	assert.Equal(t, priorityPeers, shadeOf(0, [4]int{150, 120, 40, 5}, 20).Shade, "then ramen, mycelia and ag")
-	assert.Equal(t, priorityNode, shadeOf(0, [4]int{150, 120, 110, 5}, 20).Shade, "then only the node's own")
-	assert.Equal(t, shadeNothing, shadeOf(1990, [4]int{10, 10, 10, 10}, 10).Shade, "not even the node's own fits")
-	assert.Equal(t, shadeNothing, shadeOf(2000, [4]int{}, 10).Shade, "the month is spent")
+	assert.Equal(t, priorityPlugin, shadeOf(0, 2000, [4]int{100, 60, 30, 5}, 20).Shade, "everything fits")
+	assert.Equal(t, priorityAgents, shadeOf(0, 2000, [4]int{150, 80, 40, 5}, 20).Shade, "plugins held back first")
+	assert.Equal(t, priorityPeers, shadeOf(0, 2000, [4]int{150, 120, 40, 5}, 20).Shade, "then ramen, mycelia and ag")
+	assert.Equal(t, priorityNode, shadeOf(0, 2000, [4]int{150, 120, 110, 5}, 20).Shade, "then only the node's own")
+	assert.Equal(t, shadeNothing, shadeOf(1990, 2000, [4]int{10, 10, 10, 10}, 10).Shade, "not even the node's own fits")
+	assert.Equal(t, shadeNothing, shadeOf(2000, 2000, [4]int{}, 10).Shade, "the month is spent")
 }
 
 // "it is more desirable to have the Nodes take priority over their plugins when it comes to error reporting."

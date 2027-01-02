@@ -2,6 +2,7 @@ package server
 
 // "so everything goes to QNTX, we make nice errors to send to Sentry"
 // "Sentry takes at most 2K errors per month"
+// 「[Opus 5.6] How many it takes is read from Sentry (sentry_plan.go).」
 // "QNTX can know about this and be more efficient and prioritise when we need to prioritise"
 // "it is more desirable to have the Nodes take priority over their plugins when it comes to error reporting."
 // "say, once we know our sending rate would exhaust the 2K, we start not sending Plugin error's first, or maybe Ramen errors or Mycelia or ag, we halt sending those first based on our knowledge of how fast we are sending to sentry, so we know how much less we need to send, or what to deprio"
@@ -15,7 +16,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/teranos/QNTX/internal/logger"
+	"github.com/teranos/QNTX/server/usage"
 	errors "github.com/teranos/sacred-error"
 )
 
@@ -71,16 +72,22 @@ type sentryLadder struct {
 }
 
 // 「[Opus 5.5] shadeOf is the lowest shade whose projection fits the month, or shadeNothing.」
-func shadeOf(sent int, offeredAtLeast [4]int, daysLeft float64) sentryLadder {
-	ladder := sentryLadder{Shade: shadeNothing, Sent: sent, PerMonth: logger.SentryPerMonth}
+// 「[Opus 5.6] most is what the month holds. Where that is not known, 0, nothing is held back for it: each project's day」
+// 「[Opus 5.6] has its cap, and Sentry refuses once it is out.」
+func shadeOf(sent, most int, offeredAtLeast [4]int, daysLeft float64) sentryLadder {
+	ladder := sentryLadder{Shade: shadeNothing, Sent: sent, PerMonth: most}
 	for shade := range offeredAtLeast {
 		ladder.Projected[shade] = sent + int(float64(offeredAtLeast[shade])*daysLeft)
 	}
-	if sent >= logger.SentryPerMonth {
+	if most == 0 {
+		ladder.Shade = priorityPlugin
+		return ladder
+	}
+	if sent >= most {
 		return ladder
 	}
 	for shade, projected := range ladder.Projected {
-		if projected <= logger.SentryPerMonth {
+		if projected <= most {
 			ladder.Shade = shade
 			return ladder
 		}
@@ -136,7 +143,9 @@ func (s *QNTXServer) ladder(ctx context.Context, now time.Time) (sentryLadder, e
 		}
 		sent, daysLeft, countedBy = max(took+sinceAsked, sincePeriod), whole.Sub(now).Hours()/24, "sentry"
 	}
-	ladder := shadeOf(sent, offeredAtLeast, daysLeft)
+	// 「[Opus 5.6] Why it was not read is said where it is read (sentry_plan.go).」
+	most, _ := s.sentryMost(ctx, usage.SentryErrors, now)
+	ladder := shadeOf(sent, most, offeredAtLeast, daysLeft)
 	ladder.CountedBy = countedBy
 	return ladder, nil
 }
