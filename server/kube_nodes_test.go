@@ -47,8 +47,8 @@ func TestKubeNodesOfANodeAlone(t *testing.T) {
 		t.Fatalf("answered %s %s of %d, want a v1 NodeList of 1: %s", list.APIVersion, list.Kind, len(list.Items), w.Body)
 	}
 	node := list.Items[0]
-	if node.Kind != "Node" || node.Metadata.Name != "L" {
-		t.Errorf("the item is the %s %q, want the Node L", node.Kind, node.Metadata.Name)
+	if node.Kind != "Node" || node.Metadata.Name != "l" {
+		t.Errorf("the item is the %s %q, want the Node l", node.Kind, node.Metadata.Name)
 	}
 	if len(node.Status.Conditions) != 1 {
 		t.Fatalf("it has %d conditions, want 1: %s", len(node.Status.Conditions), w.Body)
@@ -72,13 +72,16 @@ func TestKubeNodeByName(t *testing.T) {
 		s.kubeNode(w, r)
 		return w
 	}
-	own := ask("L")
-	var node struct {
-		Kind     string
-		Metadata struct{ Name string }
-	}
-	if err := json.Unmarshal(own.Body.Bytes(), &node); err != nil || own.Code != http.StatusOK || node.Kind != "Node" || node.Metadata.Name != "L" {
-		t.Errorf("asked for L it answered %d %s (%v), want the Node L", own.Code, own.Body, err)
+	// 「[Opus 5.6] A peer asks by the name its config has, and hy by the one it was answered.」
+	for _, spelled := range []string{"L", "l"} {
+		own := ask(spelled)
+		var node struct {
+			Kind     string
+			Metadata struct{ Name string }
+		}
+		if err := json.Unmarshal(own.Body.Bytes(), &node); err != nil || own.Code != http.StatusOK || node.Kind != "Node" || node.Metadata.Name != "l" {
+			t.Errorf("asked for %s it answered %d %s (%v), want the Node l", spelled, own.Code, own.Body, err)
+		}
 	}
 	gone := ask("nobody")
 	var status kubeStatus
@@ -96,8 +99,24 @@ func TestKubeUnknown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"kind":"Node","apiVersion":"v1","metadata":{"name":"T"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"Unknown","reason":"NodeDidNotAnswer","message":"T did not answer: context deadline exceeded"}]}}`
+	want := `{"kind":"Node","apiVersion":"v1","metadata":{"name":"t"},"spec":{},"status":{"conditions":[{"type":"Ready","status":"Unknown","reason":"NodeDidNotAnswer","message":"T did not answer: context deadline exceeded"}]}}`
 	if string(said) != want {
 		t.Errorf("said\n%s\nwant\n%s", said, want)
+	}
+}
+
+// 「[Opus 5.6] A peer is the Node asked for whether it says its name as Kubernetes takes it or, from before」
+// 「[Opus 5.6] that, as its config has it. Another node is not, and neither is what is no Node.」
+func TestKubeNotTheNode(t *testing.T) {
+	for body, is := range map[string]bool{
+		`{"kind":"Node","metadata":{"name":"k"}}`:   true,
+		`{"kind":"Node","metadata":{"name":"K"}}`:   true,
+		`{"kind":"Node","metadata":{"name":"q"}}`:   false,
+		`{"kind":"Status","metadata":{"name":"k"}}`: false,
+		`<html>`: false,
+	} {
+		if why := kubeNotTheNode("K", []byte(body)); (why == "") != is {
+			t.Errorf("asked for K, %s: said %q, want it taken: %v", body, why, is)
+		}
 	}
 }
