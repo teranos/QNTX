@@ -91,13 +91,19 @@ func (s *QNTXServer) kubeName() string {
 	return s.deps.cfg.Node.Name
 }
 
+// "are you saying you want to rename all nodes ? or just how it answers to hy ?"
+//
+// 「[Opus 5.6] kubeNameOf is a node's name as Kubernetes takes one, which has no upper case: Q is q in these」
+// 「[Opus 5.6] answers, and Q everywhere else. Who asks may spell it either way.」
+func kubeNameOf(name string) string { return strings.ToLower(name) }
+
 // 「[Fable 5.2] kubeOwnNode is this node as it says itself: it answers, so it is Ready, since it began.」
 // 「[Fable 5.2] Its times are spelled as Kubernetes spells a time: UTC, to the second.」
 func (s *QNTXServer) kubeOwnNode(now time.Time) kubeNode {
 	now, since := now.UTC().Truncate(time.Second), s.startedAt.UTC().Truncate(time.Second)
 	return kubeNode{
 		Kind: "Node", APIVersion: "v1",
-		Metadata: kubeNamed{Name: s.kubeName()},
+		Metadata: kubeNamed{Name: kubeNameOf(s.kubeName())},
 		Status: kubeNodeStatus{
 			Conditions: []kubeCondition{{
 				Type: "Ready", Status: "True", Reason: kubeReasonAnswered,
@@ -114,7 +120,7 @@ func (s *QNTXServer) kubeOwnNode(now time.Time) kubeNode {
 func kubeUnknown(name, reason, message string) kubeNode {
 	return kubeNode{
 		Kind: "Node", APIVersion: "v1",
-		Metadata: kubeNamed{Name: name},
+		Metadata: kubeNamed{Name: kubeNameOf(name)},
 		Status:   kubeNodeStatus{Conditions: []kubeCondition{{Type: "Ready", Status: "Unknown", Reason: reason, Message: message}}},
 	}
 }
@@ -135,17 +141,26 @@ func (s *QNTXServer) kubePeerNode(r *http.Request, admitted auth.Admission, peer
 	case answer.Status != http.StatusOK:
 		return unknown(kubeReasonRefused, fmt.Sprintf("%s answered %d: %s", peer.Label, answer.Status, strings.TrimSpace(string(answer.Body))))
 	}
+	if message := kubeNotTheNode(peer.Label, answer.Body); message != "" {
+		return unknown(kubeReasonNotANode, message)
+	}
+	return answer.Body
+}
+
+// 「[Opus 5.6] kubeNotTheNode is why body is not the Node asked for, and empty when it is. A peer from before」
+// 「[Opus 5.6] kubeNameOf says its name as its config has it, so the case of it is not held against it.」
+func kubeNotTheNode(asked string, body []byte) string {
 	var said struct {
 		Kind     string    `json:"kind"`
 		Metadata kubeNamed `json:"metadata"`
 	}
-	if err := json.Unmarshal(answer.Body, &said); err != nil {
-		return unknown(kubeReasonNotANode, fmt.Sprintf("%s answered what is no JSON (%v): %s", peer.Label, err, answer.Body))
+	if err := json.Unmarshal(body, &said); err != nil {
+		return fmt.Sprintf("%s answered what is no JSON (%v): %s", asked, err, body)
 	}
-	if said.Kind != "Node" || said.Metadata.Name != peer.Label {
-		return unknown(kubeReasonNotANode, fmt.Sprintf("%s was asked for the Node %q, and answered the %s %q", peer.Label, peer.Label, said.Kind, said.Metadata.Name))
+	if said.Kind != "Node" || kubeNameOf(said.Metadata.Name) != kubeNameOf(asked) {
+		return fmt.Sprintf("%s was asked for the Node %q, and answered the %s %q", asked, asked, said.Kind, said.Metadata.Name)
 	}
-	return answer.Body
+	return ""
 }
 
 // 「[Fable 5.2] kubeNodes is GET /api/v1/nodes: this node, then each peer, every peer asked at once.」
@@ -179,13 +194,13 @@ func (s *QNTXServer) kubeNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	if name == s.kubeName() {
+	if kubeNameOf(name) == kubeNameOf(s.kubeName()) {
 		respond(w, s.logger, http.StatusOK, s.kubeOwnNode(time.Now()))
 		return
 	}
 	if admitted, asked := auth.AdmissionFrom(r.Context()); asked && s.authHandler != nil {
 		for _, peer := range s.authHandler.Peers() {
-			if peer.Label == name {
+			if kubeNameOf(peer.Label) == kubeNameOf(name) {
 				w.Header().Set("Content-Type", "application/json")
 				deliver(w, s.logger, s.kubePeerNode(r, admitted, peer), "the Node of "+name)
 				return
